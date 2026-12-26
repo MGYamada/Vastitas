@@ -4,7 +4,7 @@ set_option autoImplicit false
 namespace VastitasOracle.FlowWires.Lookup
 open VastitasKernel LLVM ExactFlow Framing ExactLibrary FlowMachine MidIR FlowData
 
-variable (c : Constants) (fn i dst : Nat) (params : List Kind) (w : PhiInputs) (ops : Array Op)
+variable (c : Scanned) (fn i dst : Nat) (params : List Kind) (w : PhiInputs) (ops : Array Op)
 
 theorem idle (r : Array Nat) (s : String)
     (hs : s.startsWith "  %in" ∨ s.startsWith "  %base" ∨ s.startsWith "  %row") :

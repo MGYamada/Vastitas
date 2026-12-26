@@ -34,7 +34,7 @@ theorem prim_text (i dst idx n : Nat) (r : Kind) (xs : List (Kind × Nat)) :
     String.join_cons,String.join_append,String.join_nil,String.append_empty,String.append_assoc,sep,suffix_]
 
 
-variable (c : Constants) (fn i dst : Nat) (params : List Kind) (w : PhiInputs) (ops : Array Op)
+variable (c : Scanned) (fn i dst : Nat) (params : List Kind) (w : PhiInputs) (ops : Array Op)
     (hd : dst = params.length + ops.size) (bound : dst < 4096)
     (narrow : Bool) (fs : Array Signature) (tables : Array FiniteTable)
     (slots : Array Kind) (count : Nat)

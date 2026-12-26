@@ -235,10 +235,10 @@ theorem scan_all (f : Func) (step : String → State → Option (ForInStep State
   rw [← Array.toList_map (xs := f.blocks),Array.toArray_toList (xs := f.blocks.map loose)] at h
   simpa [wiring] using h
 
-theorem blocks (f : Func) (ok : WellWired f) (c : Constants) (fn : Nat)
+theorem blocks (f : Func) (ok : WellWired f) (c : Scanned) (fn : Nat)
     (txt : Block × Nat → String)
     (reads : ∀ v ∈ f.blocks.toList.zipIdx, ∀ w : PhiInputs,
-      readBlock c fn v.2 (txt v) w = some (loose v.1,collect f w v)) :
+      readBlock c.1 c.2 fn v.2 (txt v) w = some (loose v.1,collect f w v)) :
     ∃ st : State, Steps (blockStep c fn) (f.blocks.toList.zipIdx.map txt) (#[],{}) st ∧
       st.1.mapIdx (connect st.2) = f.blocks := by
   refine ⟨_,scan_all f (blockStep c fn) txt ?localStep,reconnect f ok⟩

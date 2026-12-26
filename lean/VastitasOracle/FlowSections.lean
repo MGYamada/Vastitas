@@ -3,6 +3,10 @@ import VastitasOracle.FlowFraming
 set_option autoImplicit false
 namespace VastitasKernel.LLVM.ExactFlow
 open ExactLibrary
+
+/-- The literals and the reports that the heading of a function declares. -/
+abbrev Scanned := Constants × Reports
+
 namespace Framing
 
 theorem readKind_name (k : Kind) : readKind k.name = some k := by
@@ -52,20 +56,23 @@ theorem steps_iff {α σ : Type} (step : α → σ → Option (ForInStep σ))
         rw [ha]
         exact (ih _).mpr ht
 
-def globalStep (fn : Nat) (line : String) (constants : Constants) : Option (ForInStep Constants) := do
+def globalStep (fn : Nat) (line : String) (s : Scanned) : Option (ForInStep Scanned) := do
+  let mut constants := s.1
+  let mut reports := s.2
+  if line.startsWith "@vq_at" then
+    let name :: _ := line.splitOn " = " | none
+    reports := reports.insert (← indexOf name "@vq_at") (← readReport line)
   if line.startsWith "@c" then
-    let block :: _ := (← strip line (s!"@c{fn}_") "").splitOn "_" | do
-      none
-      return .yield constants
+    let block :: _ := (← strip line (s!"@c{fn}_") "").splitOn "_" | none
     let i ← indexOf block ""
     let (slot,value) ← readGlobal line (constantScope fn i).text
-    return .yield (constants.insert i ((constants.getD i {}).insert slot value))
-  else return .yield constants
+    constants := constants.insert i ((constants.getD i {}).insert slot value)
+  return .yield (constants,reports)
 
 abbrev State := Array Block × PhiInputs
 
-def blockStep (c : Constants) (fn : Nat) (part : String) (s : State) : Option (ForInStep State) := do
-  let (b,more) ← readBlock c fn s.1.size part s.2
+def blockStep (c : Scanned) (fn : Nat) (part : String) (s : State) : Option (ForInStep State) := do
+  let (b,more) ← readBlock c.1 c.2 fn s.1.size part s.2
   return .yield (s.1.push b, more)
 
 def connect (wires : PhiInputs) (i : Nat) (b : Block) : Block :=
@@ -83,29 +90,25 @@ theorem connect_edges (w : PhiInputs) (i : Nat) (b : Block)
 /-- Local evidence for a single function. The raw blocks are unconnected.
 Only after the last block can a back edge receive all its arguments. -/
 def Section (fn : Nat) (s : String) (f : Func) : Prop :=
-  ∃ head parts ret lines constants st,
+  ∃ head parts ret lines scanned st,
     s.splitOn "; block (" = head :: parts ∧
     (0 < parts.length ∧ parts.length ≤ maxBlocks) ∧
     head.splitOn "\n" = ret :: lines ∧ readKind ret = some f.result ∧
     publicName lines = f.exported ∧
-    Steps (globalStep fn) lines {} constants ∧
-    Steps (blockStep constants fn) parts (#[], {}) (st : State) ∧
+    Steps (globalStep fn) lines ({},{}) scanned ∧
+    Steps (blockStep scanned fn) parts (#[], {}) (st : State) ∧
     st.1.mapIdx (connect st.2) = f.blocks
 
-private theorem global_next (fn : Nat) (x : String) (s t : Constants) :
+private theorem global_next (fn : Nat) (x : String) (s t : Scanned) :
     globalStep fn x s = some (.done t) → False := by
-  unfold globalStep
-  split
-  · intro h
-    obtain ⟨a,_,h⟩ := Option.bind_eq_some_iff.mp h
-    split at h
-    · obtain ⟨b,_,h⟩ := Option.bind_eq_some_iff.mp h
-      obtain ⟨⟨_,_⟩,_,h⟩ := Option.bind_eq_some_iff.mp h
-      simp [pure] at h
-    · contradiction
-  · intro h; simp [pure] at h
+  intro h
+  simp only [globalStep,pure,bind] at h
+  repeat' first
+    | (simp only [Option.some.injEq,reduceCtorEq] at h; done)
+    | split at h
+    | obtain ⟨_,_,h⟩ := Option.bind_eq_some_iff.mp h
 
-private theorem block_next (c : Constants) (fn : Nat) (x : String) (s t : State) :
+private theorem block_next (c : Scanned) (fn : Nat) (x : String) (s t : State) :
     blockStep c fn x s = some (.done t) → False := by
   intro h
   obtain ⟨⟨_,_⟩,_,h⟩ := Option.bind_eq_some_iff.mp h
@@ -117,8 +120,8 @@ private theorem readFunction_eq (s : String) (fn : Nat) :
       guard (0 < parts.length && parts.length ≤ maxBlocks)
       let ret :: lines := head.splitOn "\n" | none
       let result ← readKind ret
-      let constants ← forIn lines {} (globalStep fn)
-      let st ← forIn parts (#[], {}) (blockStep constants fn)
+      let scanned ← forIn lines ({},{}) (globalStep fn)
+      let st ← forIn parts (#[], {}) (blockStep scanned fn)
       return ⟨result, st.1.mapIdx (connect st.2), publicName lines⟩) := by rfl
 
 theorem readFunction_iff (s : String) (fn : Nat) (f : Func) :

@@ -7,7 +7,7 @@ open VastitasKernel LLVM ExactFlow Framing ExactLibrary FlowMachine MidIR
 def writing (w : PhiInputs) (ops : Array Op) (quotient : Option Op) (read : Array Nat)
     (table : Option Nat) : Frame := (none,ops,none,quotient,read,table,none,none,none,w)
 
-def dispatch (c : Constants) (fn i dst : Nat) (w : PhiInputs) (ops : Array Op)
+def dispatch (c : Scanned) (fn i dst : Nat) (w : PhiInputs) (ops : Array Op)
     (quotient : Option Op) (read : Array Nat) (table : Option Nat) (line rhs : String) :
     Option (ForInStep Frame) := do
   if rhs.startsWith "select " then
@@ -17,7 +17,7 @@ def dispatch (c : Constants) (fn i dst : Nat) (w : PhiInputs) (ops : Array Op)
   if rhs.startsWith "call i32 @vq_t" then
     let id :: _ := (← strip rhs "call i32 @vq_t" "").splitOn "(" | none
     return next (ops.push (.lookup (← indexOf id "") read.toList)) none quotient #[] table none none none w
-  return next (ops.push (← readOp (c.getD i {}) fn i dst line rhs)) none quotient read table none none none w
+  return next (ops.push (← readOp (c.1.getD i {}) fn i dst line rhs)) none quotient read table none none none w
 
 theorem reg_safe {c : Char} (d : c.isDigit = false) (m : c ∉ ['%','b','v']) (i s : Nat) :
     c ∉ (reg i s).text.toList := by
@@ -35,7 +35,7 @@ theorem write_start {i : Nat} {line : String} (matchi : line.startsWith (s!"  %b
   exact p.elim (fun h => (show 'v' ∉ "  %base".toList by decide) (h.subset (by simp)))
     (fun h => (show 'a' ∉ ("  %b" ++ toString i ++ "v").toList by simp at d; simp [d]) (h.subset (by decide)))
 
-theorem assign_row (c : Constants) (fn i dst : Nat) (params : List Kind) (w : PhiInputs)
+theorem assign_row (c : Scanned) (fn i dst : Nat) (params : List Kind) (w : PhiInputs)
     (ops : Array Op) (q : Option Op) (r : Array Nat) (t : Option Nat) (line rhs : String)
     (hd : dst = params.length + ops.size) (bound : dst < 4096)
     (eq : line = "  " ++ (reg i dst).text ++ " = " ++ rhs) (safe : '=' ∉ rhs.toList)
@@ -67,12 +67,12 @@ theorem assign_row (c : Constants) (fn i dst : Nat) (params : List Kind) (w : Ph
     guard,b,bound,decide_true,Bool.and_self,Option.pure_def]
   rfl
 
-theorem assign_step (c : Constants) (fn i dst : Nat) (params : List Kind) (w : PhiInputs)
+theorem assign_step (c : Scanned) (fn i dst : Nat) (params : List Kind) (w : PhiInputs)
     (ops : Array Op) (op : Op) (line rhs : String)
     (hd : dst = params.length + ops.size) (bound : dst < 4096)
     (eq : line = "  " ++ (reg i dst).text ++ " = " ++ rhs) (safe : '=' ∉ rhs.toList)
     (normal : ∀ p ∈ ["phi ","select ","load ","call i32 @vq_t"], rhs.startsWith p = false)
-    (read : readOp (c.getD i {}) fn i dst line rhs = some op) :
+    (read : readOp (c.1.getD i {}) fn i dst line rhs = some op) :
     row c fn i params line (running w ops) = some (.yield (running w (ops.push op))) := by
   change row c fn i params line (writing w ops none #[] none) = _
   rw [assign_row _ _ _ _ _ _ _ _ _ _ _ _ hd bound eq safe (normal _ (by simp))]

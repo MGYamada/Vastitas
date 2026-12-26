@@ -160,11 +160,11 @@ theorem read_step (k : Std.HashMap Nat String) (fn i dst : Nat) (s : Step)
       ↓reduceIte,refs,(oper_find op).1,(oper_find op).2,bind,Option.bind_some,refs_fields,
       List.length_map,ht.1,beq_self_eq_true,guard,pure,mappedArgs]
 
-theorem exact_steps (k : Constants) (fn i dst : Nat) (params : List Kind) (w : PhiInputs)
+theorem exact_steps (k : Scanned) (fn i dst : Nat) (params : List Kind) (w : PhiInputs)
     (ops : Array ExactFlow.Op) (hd : dst = params.length + ops.size) (bound : dst < 4096)
     (narrow : Bool) (fs : Array Signature) (tables : Array FiniteTable) (slots : Array Kind)
     (s : Step) (typed : OpTyped fs slots (.exact s,dst))
-    (lit : ∀ v, s.literal = some v → (k.getD i {})[dst]? = some v) :
+    (lit : ∀ v, s.literal = some v → (k.1.getD i {})[dst]? = some v) :
     Framing.Steps (row k fn i params) ((opLines narrow fs tables slots fn i dst (.exact s)).map Line.text)
       (running w ops) (running w (ops.push (.exact s))) := by
   let r := rhs (prefixReg i) fn i dst s

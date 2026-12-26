@@ -8,22 +8,22 @@ namespace VastitasOracle.FlowWires
 open VastitasKernel LLVM ExactFlow Framing ExactLibrary FlowMachine
 
 abbrev ExactSteps : Prop :=
-  ∀ (k : Constants) (fn i dst : Nat) (params : List Kind) (w : PhiInputs)
+  ∀ (k : Scanned) (fn i dst : Nat) (params : List Kind) (w : PhiInputs)
     (ops : Array Op) (_ : dst = params.length + ops.size) (_ : dst < 4096)
     (narrow : Bool) (fs : Array Signature) (tables : Array FiniteTable) (slots : Array Kind)
     (s : Step) (_ : OpTyped fs slots (.exact s,dst))
-    (_ : ∀ v, s.literal = some v → (k.getD i {})[dst]? = some v),
+    (_ : ∀ v, s.literal = some v → (k.1.getD i {})[dst]? = some v),
     Steps (row k fn i params)
       ((opLines narrow fs tables slots fn i dst (.exact s)).map Line.text)
       (running w ops) (running w (ops.push (.exact s)))
 
-private theorem operation (exact_steps : ExactSteps) (k : Constants) (fn i dst : Nat) (params : List Kind)
+private theorem operation (exact_steps : ExactSteps) (k : Scanned) (fn i dst : Nat) (params : List Kind)
     (w : PhiInputs) (ops : Array Op) (hd : dst = params.length + ops.size) (bound : dst < 4096)
     (narrow : Bool) (fs : Array Signature) (tables : Array FiniteTable) (slots : Array Kind)
     (count : Nat) (op : Op) (valid : Op.validPrimitive count tables op = true)
     (hc : count ≤ 4096) (hf : fs.size ≤ 4096) (ht : tables.size ≤ 4096)
     (typed : OpTyped fs slots (op,dst))
-    (lit : ∀ s, op = .exact s → ∀ v, s.literal = some v → (k.getD i {})[dst]? = some v) :
+    (lit : ∀ s, op = .exact s → ∀ v, s.literal = some v → (k.1.getD i {})[dst]? = some v) :
     Steps (row k fn i params) ((opLines narrow fs tables slots fn i dst op).map Line.text)
       (running w ops) (running w (ops.push op)) := by
   cases op
@@ -32,7 +32,7 @@ private theorem operation (exact_steps : ExactSteps) (k : Constants) (fn i dst :
   case lookup t args => exact lookup_roundtrip _ _ _ _ _ _ _ _ _ _ _ _ _ _ hd bound valid ht typed
   all_goals exact local_steps _ _ _ _ _ _ _ hd bound _ _ _ _ _ _ valid hc typed (by trivial)
 
-private theorem stream (k : Constants) (fn i : Nat) (params : List Kind) (w : PhiInputs)
+private theorem stream (k : Scanned) (fn i : Nat) (params : List Kind) (w : PhiInputs)
     (narrow : Bool) (fs : Array Signature) (tables : Array FiniteTable) (slots : Array Kind)
     (xs : List Op) (a : Array Op) (start : Nat) (hs : start = params.length + a.size)
     (ok : ∀ (op : Op) (dst : Nat), (op,dst) ∈ xs.zipIdx start →
@@ -53,7 +53,7 @@ private theorem stream (k : Constants) (fn i : Nat) (params : List Kind) (w : Ph
 theorem allOps (exact_steps : ExactSteps) (c : Code) (fn : Nat) (f : Func)
     (vc : c.validFrame = true) (vf : validFn c.signatures f = true)
     (vd : f.validData c.primitives.size c.tables c.diagonals = true)
-    (k : Constants) (lit : FlowGlobals.Literals k f) (i : Nat) (b : Block) (hit : f.blocks[i]? = some b)
+    (k : Scanned) (lit : FlowGlobals.Literals k.1 f) (i : Nat) (b : Block) (hit : f.blocks[i]? = some b)
     (w : PhiInputs) :
     Steps (row k fn i b.params)
       (((b.ops.zipIdx b.params.length).flatMap fun (op,dst) =>

@@ -4,23 +4,6 @@ namespace VastitasOracle.FlowOriginBounds
 open VastitasKernel LLVM LLVM.ExactFlow ResourceSource
 open Indexed MidIR
 
-private theorem loop_invariant {α β : Type} {xs : List α} {s t : β}
-    {f : α → β → Option (ForInStep β)}
-    (h : forIn xs s f = some t) (P : β → Prop) (init : P s)
-    (step : ∀ x acc out, P acc → f x acc = some out → P out.value) : P t := by
-  induction xs generalizing s with
-  | nil =>
-    simp at h
-    exact h ▸ init
-  | cons x xs ih =>
-    rw [List.forIn_cons] at h
-    obtain ⟨next, hstep, hrest⟩ := Option.bind_eq_some_iff.mp h
-    cases next with
-    | done u =>
-      have h' : u = t := Option.some.inj hrest
-      exact h' ▸ step x s _ init hstep
-    | yield u => exact ih hrest (step x s _ init hstep)
-
 private def inRange (outputs : Array (Nat × Option String)) : Prop :=
   ∀ row ∈ outputs, row.1 < 4096
 
@@ -29,37 +12,15 @@ private theorem observed_indices {env origin f resolve observations out outputs}
     inRange outputs := by
   simp only [lowerObservedEntry, Option.pure_def, Option.bind_eq_bind,
     Option.bind_eq_some_iff] at h
-  obtain ⟨_,_,h⟩ := h
-  split at h <;> try contradiction
-  simp only [Option.bind_eq_some_iff, Option.some.injEq] at h
-  obtain ⟨⟨steps,rest⟩,_,state,hloop,tail⟩ := h
-  obtain ⟨_,_,_,_,_,_,_,_,_,_,eq⟩ := tail
-  rw [← (Prod.mk.inj eq).2]
-  apply loop_invariant hloop (fun st => inRange st.2.1)
-  · simp [inRange]
-  intro ⟨x,i⟩ st next init step
-  cases x <;> simp only [Option.bind_eq_some_iff] at step
-  · obtain ⟨_,_,h⟩ := step
-    split at h
-    · split at h
-      · simp only [Option.bind_eq_some_iff,Option.some.injEq] at h
-        obtain ⟨_,_,_,bound,_,_,rfl⟩ := h
-        simp [guard] at bound
-        intro row mem
-        cases Array.mem_push.mp mem with
-        | inl prev => exact init _ prev
-        | inr e => rw [e]; exact bound
-      · rw [← Option.some.inj h]; exact init
-    · rw [← Option.some.inj h]; exact init
-  · obtain ⟨_,_,h⟩ := step
-    split at h
-    · simp only [Option.bind_eq_some_iff,Option.some.injEq] at h
-      obtain ⟨_,_,rfl⟩ := h
-      exact init
-    · contradiction
-  · obtain ⟨_,_,_,_,h⟩ := step
-    rw [← Option.some.inj h]
-    exact init
+  obtain ⟨_,_,_,_,_,_,_,_,_,bound,_,_,eq⟩ := h
+  simp only [guard,Bool.and_eq_true,List.all_eq_true,decide_eq_true_eq] at bound
+  split at bound
+  · rename_i ok
+    rw [← (Prod.mk.inj (Option.some.inj eq)).2]
+    intro row mem
+    obtain ⟨src,found,rfl⟩ := List.mem_map.mp (List.mem_toArray.mp mem)
+    exact ok.1.1.1 src found
+  · contradiction
 
 private theorem body_indices {env origin f resolve observations out outputs}
     (h : PackageLink.lowerBody env origin f resolve observations = some (out,outputs)) :

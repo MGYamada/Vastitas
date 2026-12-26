@@ -296,6 +296,22 @@ theorem splitOn_intercalate_second (m : String) (xs : List String) (ne : xs ≠ 
   · intro a ha h
     exact safe a ha (h.subset (by simp [hm]))
 
+/-- A separator may repeat its first character when no piece has it. -/
+theorem splitOn_intercalate_fresh (m : String) (xs : List String) (ne : xs ≠ [])
+    (c : Char) (t : List Char) (hm : m.toList = c :: t)
+    (safe : ∀ x ∈ xs, c ∉ x.toList) : (String.intercalate m xs).splitOn m = xs := by
+  have hn : m.toList ≠ [] := by simp [hm]
+  rw [String.splitOn,ite_eq_right (by simpa using hn)]
+  refine pieces xs ne hn ?_ ?_ [] [] rfl
+  · intro a ha b x y h ne pref
+    rw [hm] at pref
+    cases y with
+    | nil => contradiction
+    | cons e y =>
+      exact safe a ha (h ▸ List.mem_append_right _ ((List.cons_prefix_cons.mp pref).1 ▸ List.Mem.head _))
+  · intro a ha h
+    exact safe a ha (h.subset (by simp [hm]))
+
 private theorem accum (s m : String) (b i j : Pos.Raw) (r : List String) :
     r.reverse <+: s.splitOnAux m b i j r := by
   fun_induction String.splitOnAux

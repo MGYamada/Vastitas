@@ -8,9 +8,9 @@ open VastitasKernel LLVM ExactFlow Framing FlowShape FlowMachine FlowPieces Flow
 
 /-! Show that the block delimiter never occurs within an individual
 chunk of a printed function, even across its line boundaries. -/
-private theorem declarations_ok (fn : Nat) (f : Func) :
-    LS (globals fn f ++ [defineLine fn f]) := by
-  refine LS.app ?_ (LS.cons ?_ LS.nil)
+private theorem declarations_ok (fn : Nat) (f : Func) (placed : FlowReports.Placed f) :
+    LS (globals fn f ++ (reports f ++ [defineLine fn f])) := by
+  refine LS.app ?_ (LS.app ?_ (LS.cons ?_ LS.nil))
   · intro l hl
     obtain ⟨⟨b,i⟩,_,h⟩ := List.mem_flatMap.mp hl
     obtain ⟨_,_,h⟩ := List.mem_filterMap.mp h
@@ -21,6 +21,10 @@ private theorem declarations_ok (fn : Nat) (f : Func) :
     rw [← Option.some.inj h]
     unfold constantName constantScope
     safeParts
+  · intro l hl
+    obtain ⟨⟨b,_⟩,hb,h⟩ := List.mem_filterMap.mp hl
+    obtain ⟨call,hc,h⟩ := Option.bind_eq_some_iff.mp h
+    exact report h (placed b (List.fst_mem_of_mem_zipIdx hb) call hc)
   · simp only [defineLine,fnName,reg]
     safeParts
     all_goals split <;> safeParts
@@ -28,23 +32,23 @@ private theorem declarations_ok (fn : Nat) (f : Func) :
 
 /-- Public comments only need the actual delimiter exclusions. Ordinary
 declarations satisfy the stronger alphabet invariant of the printer. -/
-theorem heading_ok (fn : Nat) (f : Func)
+theorem heading_ok (fn : Nat) (f : Func) (placed : FlowReports.Placed f)
     (named : ∀ s, f.exported = some s → Spelling s) :
     ∀ l ∈ heading fn f, (¬ "; block (".toList <:+: l.text.toList) ∧ '\n' ∉ l.text.toList := by
   intro l hl
-  rw [heading,List.append_assoc] at hl
+  rw [heading,List.append_assoc,List.append_assoc] at hl
   rcases List.mem_append.mp hl with mem | mem
   · obtain ⟨s,hs,rfl⟩ := List.mem_map.mp mem
     have e : f.exported = some s := by simpa using hs
     rw [Line.text,String.join_cons,String.join_cons,String.join_nil,String.append_empty]
     exact (named s e).2.2
-  · have ok := declarations_ok fn f l mem
+  · have ok := declarations_ok fn f placed l mem
     exact ⟨OK.no_block ok, OK.no_lf ok⟩
 
-theorem heading_single (fn : Nat) (f : Func)
+theorem heading_single (fn : Nat) (f : Func) (placed : FlowReports.Placed f)
     (named : ∀ s, f.exported = some s → Spelling s) :
     Single (heading fn f) :=
-  fun l hl => (heading_ok fn f named l hl).2
+  fun l hl => (heading_ok fn f placed named l hl).2
 
 private theorem body_ok (c : Code) (fn : Nat) (f : Func) (v : Item) :
     LS (label v.2 :: following c fn f v) := by
@@ -98,12 +102,12 @@ private theorem clear (xs : List Line) (all : ∀ l ∈ xs, ¬ "; block (".toLis
       String.toList_append,String.toList_append]
     exact delimiter (by decide) (all l (.head _)) (ih (fun a h => all a (.tail _ h)))
 
-theorem chunk_clear (c : Code) (fn : Nat) (f : Func)
+theorem chunk_clear (c : Code) (fn : Nat) (f : Func) (placed : FlowReports.Placed f)
     (named : ∀ s, f.exported = some s → Spelling s) :
     ∀ x ∈ chunks c fn f, ¬ "; block (".toList <:+: x.toList := by
   intro x hx
   rcases List.mem_cons.mp hx with rfl | hx
-  · exact clear (heading fn f) (fun l hl => (heading_ok fn f named l hl).1) _ (kind f.result)
+  · exact clear (heading fn f) (fun l hl => (heading_ok fn f placed named l hl).1) _ (kind f.result)
   · obtain ⟨v,_,rfl⟩ := List.mem_map.mp hx
     have last : LS (footer f v) := by unfold footer; split <;> safeParts
     have all := LS.app (body_ok c fn f v) last

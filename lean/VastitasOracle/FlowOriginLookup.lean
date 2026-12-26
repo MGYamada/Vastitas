@@ -5,7 +5,7 @@ set_option autoImplicit false
 namespace VastitasOracle.FlowWires
 open VastitasKernel LLVM ExactFlow Framing ExactLibrary FlowMachine MidIR Lookup
 
-theorem lookup_roundtrip (c : Constants) (fn i dst : Nat) (params : List Kind) (w : PhiInputs)
+theorem lookup_roundtrip (c : Scanned) (fn i dst : Nat) (params : List Kind) (w : PhiInputs)
     (ops : Array Op) (narrow : Bool) (fs : Array Signature) (tables : Array FiniteTable)
     (slots : Array Kind) (table : Nat) (args : List Nat) (count : Nat)
     (hd : dst = params.length + ops.size) (bound : dst < 4096)

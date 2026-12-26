@@ -112,7 +112,7 @@ theorem simple_binary (i : Nat) (f : BinaryFloat.Format) (ar : Arithmetic) (a b 
     simp only [readReal,FlowData.apart start "bitcast " (by cases ar <;> decide),Bool.false_eq_true,
       ↓reduceIte,spl,read,find,bind,Option.bind_some,pure]
 
-variable (c : Constants) (fn i dst : Nat) (params : List Kind) (w : PhiInputs) (ops : Array Op)
+variable (c : Scanned) (fn i dst : Nat) (params : List Kind) (w : PhiInputs) (ops : Array Op)
     (hd : dst = params.length + ops.size) (bound : dst < 4096)
 
 theorem div_ignored (line : String) (hit : line.startsWith "  %zero" || line.startsWith "  %product") :

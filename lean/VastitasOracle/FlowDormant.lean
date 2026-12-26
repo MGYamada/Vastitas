@@ -37,16 +37,16 @@ private theorem head_eq {m xs a b : Octets} {as bs : List Octets} (ne : m ≠ []
     (one : Layout m xs (a :: as)) (two : Layout m xs (b :: bs)) : a = b :=
   (List.cons.inj (((cut_iff ne).mpr one).symm.trans ((cut_iff ne).mpr two))).1
 
-private theorem identify {c : Code} (parts : Components c) (named : FlowOriginMarks.Named c)
+private theorem identify {c : Code} (placed : ∀ f ∈ c.functions.toList, FlowReports.Placed f) (parts : Components c) (named : FlowOriginMarks.Named c)
     (ne : c.bodyLines ≠ []) : Prelude (front c) c := by
   obtain ⟨x,_,s,_,hm,hf,_,_,pre⟩ := parts
   rw [body_eq c ne] at hm
   have eq := head_eq (by decide) hm
-    (joined (by decide) (by decide) _ (by simp) (FlowOriginMarks.outer named) (module_end c))
+    (joined (by decide) (by decide) _ (by simp) (FlowOriginMarks.outer placed named) (module_end c))
   rw [eq] at hf
   have es := head_eq (by decide) hf
     (joined (by decide) (by decide) (pieces c) (by simp [FlowPieces.pieces])
-      (FlowOriginMarks.inner named) (pieces_end c))
+      (FlowOriginMarks.inner placed named) (pieces_end c))
   have textEq := congrArg text es
   rw [text_utf,text_utf] at textEq
   rwa [← Option.some.inj textEq]
@@ -79,7 +79,7 @@ theorem necessary {c : Code} (v : c.valid = true) (parts : Components c)
     (named : FlowOriginMarks.Named c) (off : c.effects = false) : c.diagonals = #[] := by
   by_cases blank : c.bodyLines = []
   · exact empty parts blank
-  have actual := identify parts named blank
+  have actual := identify (FlowReports.all_placed v) parts named blank
   let erased := { c with diagonals := #[] }
   have ok : erased.valid = true := erase_valid v off
   have split := FlowMachine.front_split c (FlowOriginMarks.no_lf v)

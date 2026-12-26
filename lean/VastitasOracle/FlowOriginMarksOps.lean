@@ -93,16 +93,21 @@ theorem stored (ds : Array (List UInt64)) (i : Nat) (call : StorageCall) :
   simp only [storageLine,storageSymbol]
   apply L.app
   · apply L.app
-    · safeParts
-      split
-      all_goals try simp only [extentReg]
-      all_goals safeParts
-    · generalize call.diagonals = diags
-      induction diags with
-      | nil => exact L.nil
-      | cons d ds ih =>
-        simp only [List.flatMap_cons,List.cons_append,List.nil_append,DiagonalConstant.operands,DiagonalConstant.name] at ih ⊢
-        safeParts
+    · apply L.app
+      · safeParts
+        split
+        all_goals try simp only [extentReg]
+        all_goals safeParts
+      · generalize call.diagonals = diags
+        induction diags with
+        | nil => exact L.nil
+        | cons d ds ih =>
+          simp only [List.flatMap_cons,List.cons_append,List.nil_append,DiagonalConstant.operands,DiagonalConstant.name] at ih ⊢
+          safeParts
+    · split
+      · exact L.nil
+      · unfold reportName
+        split <;> safeParts
   · safeParts
 
 theorem output (i : Nat) (k : ExactLibrary.Kind) (label : Option String) : L (outputCall i k label) := by

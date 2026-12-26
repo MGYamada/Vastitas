@@ -7,6 +7,7 @@ open ExactLibrary MidIR
 
 abbrev PhiInputs := Std.HashMap (Nat × Nat) (Array Nat)
 abbrev Constants := Std.HashMap Nat (Std.HashMap Nat String)
+abbrev Reports := Std.HashMap Nat (List StorageEffects.SourcePlace)
 
 def readSlot (i : Nat) (s : String) := indexOf s (s!"%b{i}v")
 
@@ -90,17 +91,21 @@ def readOp (consts : Std.HashMap Nat String) (fn i dst : Nat) (line rhs : String
     return ← readReal i rhs
   return .exact (← readCall consts dst (line.replace (s!"%b{i}v") "%v") (constantScope fn i).text)
 
+/-- A line or a column has at most ten digits, like every number below 2^32. -/
+def readPosition (s : String) : Option Nat := do
+  guard (s.length ≤ 10)
+  s.toNat?
+
 /-- Read the report of an `expect`. -/
 def readReport (line : String) : Option (List StorageEffects.SourcePlace) := do
   let [_,quoted] := line.splitOn " x i8] c\"" | none
   ((← strip quoted "" "\\00\"").splitOn ", called at ").mapM fun place => do
     let [position,name] := place.splitOn " in " | none
     let [line,column] := position.splitOn ":" | none
-    return ⟨← indexOf line "", ← indexOf column "", name.splitOn "::"⟩
+    return ⟨← readPosition line, ← readPosition column, name.splitOn "::"⟩
 
 /-- Read the call of the storage runtime of block `i`. -/
-def readStorageCall (i : Nat) (reports : Std.HashMap Nat (List StorageEffects.SourcePlace)) (line : String) :
-    Option StorageCall := do
+def readStorageCall (i : Nat) (reports : Reports) (line : String) : Option StorageCall := do
   let [_,call] := line.splitOn " = call i32 @vq_storage_" | none
   let [name,args] := call.splitOn "(ptr %arena" | none
   let callee ← StorageEffects.Callee.all.find? (·.name == name)
@@ -120,8 +125,7 @@ def readStorageCall (i : Nat) (reports : Std.HashMap Nat (List StorageEffects.So
     rest := tail
   return ⟨callee, arguments, diagonals.reverse, if reported then reports.getD i [] else []⟩
 
-def readBlock (c : Constants) (reports : Std.HashMap Nat (List StorageEffects.SourcePlace)) (fn i : Nat)
-    (s : String) (inputs : PhiInputs) :
+def readBlock (c : Constants) (reports : Reports) (fn i : Nat) (s : String) (inputs : PhiInputs) :
     Option (Block × PhiInputs) := do
   let signature :: label :: lines := s.splitOn "\n" | none
   let params ← (fields (← strip signature "" ")")).mapM readKind
@@ -230,7 +234,7 @@ def readFunction (s : String) (fn : Nat) : Option Func := do
   let result ← readKind ret
   let exported := (lines.head?.filter (·.startsWith "; public ")).map fun line => (line.drop 9).toString
   let mut constants : Constants := {}
-  let mut reports := {}
+  let mut reports : Reports := {}
   for line in lines do
     if line.startsWith "@vq_at" then
       let name :: _ := line.splitOn " = " | none

@@ -31,8 +31,8 @@ theorem Code.components (v : c.valid = true) (rep : c.Representable)
   · exact FlowOriginBounds.empty_components c rep.live v empty
   have pre := FlowData.printed_prelude v rep.outputs (FlowWires.output_indices v) rep.diagonals
     rep.live (FlowMachine.front_split c (FlowOriginMarks.no_lf v))
-  refine FlowPieces.of_pieces c empty (FlowOriginMarks.outer rep.names)
-    (FlowOriginMarks.inner rep.names) pre (FlowEntry.main_entry c v) ?_
+  refine FlowPieces.of_pieces c empty (FlowOriginMarks.outer (FlowReports.all_placed v) rep.names)
+    (FlowOriginMarks.inner (FlowReports.all_placed v) rep.names) pre (FlowEntry.main_entry c v) ?_
   rintro ⟨f,fn⟩ mem
   have hf := List.mem_of_getElem? (List.mk_mem_zipIdx_iff_getElem?.mp mem)
   obtain ⟨frame,functions⟩ := Bool.and_eq_true_iff.mp v

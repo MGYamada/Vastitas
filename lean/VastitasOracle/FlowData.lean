@@ -450,9 +450,10 @@ theorem read_bytes (bytes : ByteArray) (data : ByteArray)
     bind,Option.bind_some,pure,Bytes.parseByte_hexDigits,List.take_succ_eq_append_getElem hi']
   simp [ByteArray.push]
 
-theorem split_second (a m b : String) (c d : Char) (t : List Char)
+/-- The text before the separator does not have its second character. -/
+theorem split_before (a m b : String) (c d : Char) (t : List Char)
     (hm : m.toList = c :: d :: t) (diff : c ≠ d)
-    (left : d ∉ a.toList) (right : d ∉ b.toList) : (a ++ m ++ b).splitOn m = [a,b] := by
+    (left : d ∉ a.toList) (right : ¬ m.toList <:+: b.toList) : (a ++ m ++ b).splitOn m = [a,b] := by
   apply FlowSplit.splitOn_pair
   · intro h
     rw [h] at hm
@@ -469,8 +470,12 @@ theorem split_second (a m b : String) (c d : Char) (t : List Char)
       | cons f y =>
         have eq := (List.cons_prefix_cons.mp (List.cons_prefix_cons.mp pref).2).1
         exact left (h ▸ List.mem_append_right _ (List.Mem.tail e (eq ▸ List.Mem.head _)))
-  · intro h
-    exact right (h.subset (by rw [hm]; simp))
+  · exact right
+
+theorem split_second (a m b : String) (c d : Char) (t : List Char)
+    (hm : m.toList = c :: d :: t) (diff : c ≠ d)
+    (left : d ∉ a.toList) (right : d ∉ b.toList) : (a ++ m ++ b).splitOn m = [a,b] :=
+  split_before a m b c d t hm diff left fun h => right (h.subset (by rw [hm]; simp))
 
 theorem escape_clean {c : Char} (hc : c ≠ '\\') (he : ∀ j : Fin 16, c ≠ hexChar j)
     (bs : Octets) : c ∉ (escapeText bs).toList := by

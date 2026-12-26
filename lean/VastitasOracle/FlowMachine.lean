@@ -16,7 +16,7 @@ def next (ops : Array Op) (comparison quotient : Option Op) (read : Array Nat)
 
 /-- One physical line. A terminator commits its result before the edge stubs.
 The equality below checks the entire step against the implementation. -/
-def row (c : Constants) (fn i : Nat) (params : List Kind) (line : String) (t : Frame) :
+def row (c : Scanned) (fn i : Nat) (params : List Kind) (line : String) (t : Frame) :
     Option (ForInStep Frame) := do
   let dest := fun str => indexOf str (s!"label %e{i}_")
   let mut ops := t.2.1
@@ -88,11 +88,11 @@ def row (c : Constants) (fn i : Nat) (params : List Kind) (line : String) (t : F
         let id :: _ := (← strip rhs "call i32 @vq_t" "").splitOn "(" | none
         ops := ops.push (.lookup (← indexOf id "") read.toList)
         read := #[]
-      else ops := ops.push (← readOp (c.getD i {}) fn i slot line rhs)
+      else ops := ops.push (← readOp (c.1.getD i {}) fn i slot line rhs)
   else if line.startsWith "  %cond" then
     cond := some (← readSlot i (← strip line (s!"  %cond{i} = icmp ne i32 ") ", 0"))
   else if line.startsWith "  %status" then
-    call := some (← readStorageCall i line)
+    call := some (← readStorageCall i c.2 line)
   else if line.startsWith "  %done" || line.startsWith "  %extent" then
     -- The canonical text of the call decides these lines.
     return next ops comparison quotient read table cond call refusal inputs
@@ -123,8 +123,8 @@ private theorem chain {α β : Type} {x : Option α} {f g : α → Option β} (e
     (x >>= f) = (x >>= g) := congrArg (fun k => x >>= k) (funext eq)
 
 set_option maxHeartbeats 1000000 in
-theorem readBlock_eq (c : Constants) (fn i : Nat) (s : String) (w : PhiInputs) :
-    readBlock c fn i s w = (do
+theorem readBlock_eq (c : Scanned) (fn i : Nat) (s : String) (w : PhiInputs) :
+    readBlock c.1 c.2 fn i s w = (do
       let signature :: label :: lines := s.splitOn "\n" | none
       let params ← (fields (← strip signature "" ")")).mapM readKind
       guard (label == s!"b{i}:")

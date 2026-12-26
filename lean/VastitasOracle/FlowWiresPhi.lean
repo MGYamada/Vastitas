@@ -199,7 +199,7 @@ theorem phi_split (i s : Nat) (k : Kind) (legs : Row) (ne : legs ≠ []) :
     simp [phiText,clean,abi]
 
 set_option maxHeartbeats 600000 in
-theorem phi_step (c : Constants) (fn i s : Nat) (k : Kind) (params : List Kind)
+theorem phi_step (c : Scanned) (fn i s : Nat) (k : Kind) (params : List Kind)
     (legs : Row) (w : PhiInputs) (ne : legs ≠ []) (nz : i ≠ 0)
     (hi : i < 100000) (hs : s < 100000) (hp : s < params.length)
     (hl : ∀ l ∈ legs, l.1 < 100000 ∧ l.2[s]?.getD 0 < 100000) :
@@ -242,7 +242,7 @@ theorem phi_step (c : Constants) (fn i s : Nat) (k : Kind) (params : List Kind)
     guard,hp,decide_true,Bool.and_self,Option.pure_def,phi_read _ _ _ _ _ ne hi hl]
   rfl
 
-theorem phis_steps (c : Constants) (fn : Nat) (f : Func) (i : Nat) (b : Block) (w : PhiInputs)
+theorem phis_steps (c : Scanned) (fn : Nat) (f : Func) (i : Nat) (b : Block) (w : PhiInputs)
     (hi : i < 100000) (hp : b.params.length ≤ 100000)
     (ne : i ≠ 0 → (predecessors f)[i]?.getD [] ≠ [])
     (hl : ∀ l ∈ (predecessors f)[i]?.getD [], ∀ s : Nat,
@@ -295,7 +295,7 @@ theorem phi_bounds {fs : Array Signature} {f : Func} (valid : validFn fs f = tru
     change x < 100000
     omega
 
-theorem phis_valid (c : Constants) (fn : Nat) {fs : Array Signature} {f : Func}
+theorem phis_valid (c : Scanned) (fn : Nat) {fs : Array Signature} {f : Func}
     (valid : validFn fs f = true) {i : Nat} {b : Block} (hit : f.blocks[i]? = some b)
     (w : PhiInputs) :
     Steps (FlowMachine.row c fn i b.params) ((phis i b ((predecessors f)[i]?.getD [])).map Line.text)

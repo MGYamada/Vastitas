@@ -27,7 +27,7 @@ theorem strip_end (p s : String) : strip (p ++ s) p "" = some s := by
 theorem safe_eq (i s : Nat) : '=' ∉ (reg i s).text.toList := reg_safe (by decide) (by decide) _ _
 theorem safe_status (i s : Nat) : ';' ∉ (reg i s).text.toList := reg_safe (by decide) (by decide) _ _
 
-variable (c : Constants) (fn i dst : Nat) (params : List Kind) (w : PhiInputs) (ops : Array Op)
+variable (c : Scanned) (fn i dst : Nat) (params : List Kind) (w : PhiInputs) (ops : Array Op)
     (hd : dst = params.length + ops.size) (bound : dst < 4096)
 
 def assign (i dst : Nat) := "  " :: reg i dst ++ [" = "]
@@ -36,7 +36,7 @@ include hd bound in
 theorem assign_lines (op : Op) (ls : Line) (rhs : String)
     (eq : ls.text = "  " ++ (reg i dst).text ++ " = " ++ rhs) (safe : '=' ∉ rhs.toList)
     (normal : ordinary rhs)
-    (read : readOp (c.getD i {}) fn i dst ls.text rhs = some op) :
+    (read : readOp (c.1.getD i {}) fn i dst ls.text rhs = some op) :
     Steps (row c fn i params) [ls.text] (running w ops) (running w (ops.push op)) :=
   .cons (assign_step _ _ _ _ _ _ _ _ _ _ hd bound eq safe normal read) .nil
 

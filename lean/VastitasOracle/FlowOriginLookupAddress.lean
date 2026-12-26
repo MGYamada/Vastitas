@@ -14,7 +14,7 @@ structure Printed (i dst : Nat) (args : List Nat) (emit : Instr → Line) : Prop
   add : ∀ axis a b, (emit (.add (.index axis) a b)).text.startsWith "  %in"
   select : ∀ a b t, (emit (.select .row a b t)).text.startsWith "  %row"
 
-variable (c : Constants) (fn i dst : Nat) (params : List Kind) (w : PhiInputs) (ops : Array Op)
+variable (c : Scanned) (fn i dst : Nat) (params : List Kind) (w : PhiInputs) (ops : Array Op)
     (args : List Nat) (safe : ∀ x ∈ args, x < 100000) (emit : Instr → Line)
     (h : Printed i dst args emit)
 

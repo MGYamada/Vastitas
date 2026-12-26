@@ -7,8 +7,9 @@ namespace VastitasOracle.FlowControl
 open VastitasKernel LLVM ExactFlow Framing FlowMachine FlowWires MidIR.StorageEffects
 open FlowData
 
-/-! Read the LLVM storage call, including all constant and extent arguments
-and the triples of operands that identify coefficient tables. -/
+/-! Read the LLVM storage call, including all constant and extent arguments,
+the triples of operands that identify coefficient tables and the report of an
+`expect`. -/
 abbrev Pool := Array (List UInt64)
 abbrev Arg := Argument Nat
 
@@ -117,20 +118,20 @@ def diagStep (_ : Nat) (s : DiagState) : Option (ForInStep DiagState) := do
   let pointer :: _ :: uniform :: tail := s.1 | none
   return .yield (tail, (← DiagonalConstant.readOperand pointer uniform) :: s.2)
 
-theorem diag_loop (ds : Pool) (items : List (Nat × Bool))
+theorem diag_loop (ds : Pool) (items : List (Nat × Bool)) (left : List String)
     (ok : ∀ d ∈ items, d.1 < 100000000) :
-    forIn [:items.length] (items.flatMap (diagText ds),[]) diagStep = some ([],items.reverse) := by
+    forIn [:items.length] (items.flatMap (diagText ds) ++ left,[]) diagStep = some (left,items.reverse) := by
   rw [Std.Legacy.Range.forIn_eq_forIn_range']
   simp only [Std.Legacy.Range.size,Nat.sub_zero,Nat.add_sub_cancel,Nat.div_one]
   suffices ∀ (j : Nat) (acc : List (Nat × Bool)),
-      forIn (List.range' j items.length) (items.flatMap (diagText ds),acc) diagStep =
-        some ([],items.reverse ++ acc) by simpa using this 0 []
+      forIn (List.range' j items.length) (items.flatMap (diagText ds) ++ left,acc) diagStep =
+        some (left,items.reverse ++ acc) by simpa using this 0 []
   induction items with
   | nil => intros; rfl
   | cons d items ih =>
     intro j acc
-    have step : diagStep j ((d :: items).flatMap (diagText ds),acc) =
-        some (.yield (items.flatMap (diagText ds),d :: acc)) := by
+    have step : diagStep j ((d :: items).flatMap (diagText ds) ++ left,acc) =
+        some (.yield (items.flatMap (diagText ds) ++ left,d :: acc)) := by
       simp only [List.flatMap_cons,diagText,DiagonalConstant.operands,List.cons_append,List.nil_append,
         diagStep,operand _ _ (ok d (.head _))]
       rfl
@@ -156,6 +157,7 @@ structure Readable (call : StorageCall) : Prop where
   count : call.diagonals.length = call.target.diagonalCount
   args : ∀ a ∈ call.arguments, readable a
   ids : ∀ d ∈ call.diagonals, d.1 < 100000000
+  silent : (call.target == .expect) = false → call.places = []
 
 /-- The storage ABI validator supplies the two field counts and the
 20-digit word bound. Slot and table bounds come from the enclosing code. -/
@@ -164,14 +166,14 @@ theorem storage_valid {call : StorageCall} {ds : Pool}
     (reads : ∀ x ∈ call.reads, x < 100000) (bound : ds.size < 100000000) : Readable call := by
   simp only [Option.any_eq_true,StorageCall.site,Site.valid,Site.call,bind,Option.bind_eq_some_iff,
     pure,Option.some.injEq,Bool.and_eq_true] at v
-  obtain ⟨_,⟨diag,hd,rfl⟩,⟨_,⟨words,hw,rfl⟩,ok⟩,_⟩ := v
+  obtain ⟨_,⟨diag,hd,rfl⟩,⟨⟨⟨⟨_,⟨words,hw,rfl⟩,ok⟩,silent⟩,_⟩,_⟩,_⟩ := v
   have count := diagonalCount ok
   simp only [Call.valid,Bool.and_eq_true] at ok
   have arity : words.length = call.target.arity := eq_of_beq ok.1.1.1
   have numbers := zip_bound arity ok.1.2
   obtain ⟨argLen,argument⟩ := map_info hw
   obtain ⟨diagLen,diagonal⟩ := map_info hd
-  refine ⟨argLen.trans arity,diagLen.trans count,?_,?_⟩
+  refine ⟨argLen.trans arity,diagLen.trans count,?_,?_,?_⟩
   · intro a ha
     cases a with
     | constant n =>
@@ -185,9 +187,16 @@ theorem storage_valid {call : StorageCall} {ds : Pool}
     simp only [Option.map_eq_some_iff] at eq
     obtain ⟨_,at_,_⟩ := eq
     exact Nat.lt_trans (Array.getElem?_eq_some_iff.mp at_).choose bound
+  · intro other
+    simpa [other] using silent
+
+/-- The operand with the report of its source, which only an `expect` takes. -/
+def source (i : Nat) (call : StorageCall) : List String :=
+  if call.target != .expect then [] else
+    [if call.places.isEmpty then "ptr null" else "ptr @vq_at" ++ toString i]
 
 def tokens (ds : Pool) (i : Nat) (call : StorageCall) : List String :=
-  call.arguments.map (argText i) ++ call.diagonals.flatMap (diagText ds)
+  call.arguments.map (argText i) ++ (call.diagonals.flatMap (diagText ds) ++ source i call)
 
 def fields (ds : Pool) (i : Nat) (call : StorageCall) : String :=
   String.intercalate ", " ("" :: tokens ds i call)
@@ -216,10 +225,25 @@ theorem arg_join (i : Nat) (xs : List Arg) :
 theorem storage_text (ds : Pool) (i : Nat) (call : StorageCall) :
     (storageLine ds i call).text = "  %status" ++ toString i ++ " = call i32 @vq_storage_" ++
       (call.target.name ++ "(ptr %arena" ++ (fields ds i call ++ ")")) := by
-  rw [fields,← token_join,tokens,List.flatMap_append,String.join_append,← arg_join]
+  rw [fields,← token_join,tokens,List.flatMap_append,List.flatMap_append,String.join_append,
+    String.join_append,← arg_join]
+  have last : String.join (if call.target != .expect then [] else
+      if call.places.isEmpty then [", ptr null"] else ", ptr " :: reportName i) =
+      String.join ((source i call).flatMap fun s => [", ",s]) := by
+    unfold source
+    split
+    · rfl
+    · split
+      · decide +kernel
+      · simp [reportName,← String.append_assoc]
+  rw [← last]
   change String.join (["  %status", toString i, " = call i32 "] ++ storageSymbol call.target ++
     "(ptr %arena" :: call.arguments.flatMap (formatArg i) ++
-    (call.diagonals.flatMap (diagText ds)).flatMap (fun s => [", ",s]) ++ [")"]) = _
+    (call.diagonals.flatMap (diagText ds)).flatMap (fun s => [", ",s]) ++
+    (if call.target != .expect then [] else
+      if call.places.isEmpty then [", ptr null"] else ", ptr " :: reportName i) ++ [")"]) = _
+  generalize (if call.target != .expect then [] else
+    if call.places.isEmpty then [", ptr null"] else ", ptr " :: reportName i : Line) = last
   simp [storageSymbol,String.append_assoc]
   rfl
 
@@ -236,11 +260,20 @@ private theorem token_safe (ds : Pool) (i : Nat) (call : StorageCall) {c : Char}
   · obtain ⟨a,_,rfl⟩ := List.mem_map.mp hx
     cases a <;> simp only [argText,String.toList_append,List.mem_append,decimal_safe d,or_false]
     all_goals rcases hc with rfl | rfl | rfl <;> decide
+  rcases List.mem_append.mp hx with hx | hx
   · obtain ⟨d',_,hx⟩ := List.mem_flatMap.mp hx
     simp only [diagText,DiagonalConstant.operands,List.mem_cons,List.not_mem_nil,or_false] at hx
     rcases hx with rfl | rfl | rfl <;>
       simp only [DiagonalConstant.name,String.toList_append,List.mem_append,decimal_safe d,or_false]
     all_goals rcases hc with rfl | rfl | rfl <;> decide
+  · unfold source at hx
+    split at hx
+    · contradiction
+    · rw [List.mem_singleton.mp hx]
+      split
+      · rcases hc with rfl | rfl | rfl <;> decide
+      · simp only [String.toList_append,List.mem_append,decimal_safe d,or_false]
+        rcases hc with rfl | rfl | rfl <;> decide
 
 theorem fields_safe (ds : Pool) (i : Nat) (call : StorageCall) {c : Char}
     (hc : c = '=' ∨ c = '(') : c ∉ (fields ds i call).toList := by
@@ -268,9 +301,16 @@ theorem diag_length (ds : Pool) (items : List (Nat × Bool)) :
     rw [List.flatMap_cons,List.length_append,ih,List.length_cons,Nat.mul_succ,Nat.add_comm]
     rfl
 
-/-- The actual printer and reader agree on the complete invocation line. -/
-theorem storage_read (ds : Pool) (i : Nat) (call : StorageCall) (ok : Readable call) :
-    readStorageCall i (storageLine ds i call).text = some call := by
+theorem source_length (i : Nat) (call : StorageCall) :
+    (source i call).length = (call.target == .expect).toNat := by
+  unfold source
+  cases h : call.target == .expect <;> simp [bne,h]
+
+/-- The printer and the reader agree on the complete line of the call. The
+heading of the function supplies the report of its block. -/
+theorem storage_read (ds : Pool) (i : Nat) (call : StorageCall) (ok : Readable call) (rs : Reports)
+    (reported : rs.getD i [] = call.places) :
+    readStorageCall i rs (storageLine ds i call).text = some call := by
   obtain ⟨name,eq,paren⟩ := callee_name call.target
   have split := split_second ("  %status" ++ toString i) " = call i32 @vq_storage_"
     (call.target.name ++ "(ptr %arena" ++ (fields ds i call ++ ")")) ' ' '='
@@ -285,19 +325,28 @@ theorem storage_read (ds : Pool) (i : Nat) (call : StorageCall) (ok : Readable c
       decide)
   have back := strip "" (fields ds i call) ")"
   rw [String.empty_append] at back
-  have size : (tokens ds i call).length = call.target.arity + 3 * call.target.diagonalCount := by
-    rw [tokens,List.length_append,List.length_map,diag_length,ok.arity,ok.count]
+  have size : (tokens ds i call).length =
+      call.target.arity + 3 * call.target.diagonalCount + (call.target == .expect).toNat := by
+    rw [tokens,List.length_append,List.length_append,List.length_map,diag_length,source_length,ok.arity,
+      ok.count,Nat.add_assoc]
   have left : (tokens ds i call).take call.target.arity = call.arguments.map (argText i) := by
     rw [tokens,← ok.arity,← List.length_map (f := argText i), List.take_left]
-  have right : (tokens ds i call).drop call.target.arity = call.diagonals.flatMap (diagText ds) := by
+  have right : (tokens ds i call).drop call.target.arity =
+      call.diagonals.flatMap (diagText ds) ++ source i call := by
     rw [tokens,← ok.arity,← List.length_map (f := argText i), List.drop_left]
   rw [storage_text]
   simp only [readStorageCall,split,second,name,bind,Option.bind_some,back,split_fields,size,
     beq_self_eq_true,guard,↓reduceIte,pure,left,right]
   change Option.bind ((call.arguments.map (argText i)).mapM (argRead i)) _ = _
   rw [args_read _ _ ok.args]
-  change Option.bind (forIn [:call.target.diagonalCount] (call.diagonals.flatMap (diagText ds),[]) diagStep) _ = _
-  rw [← ok.count,diag_loop _ _ ok.ids]
-  simp
+  change Option.bind (forIn [:call.target.diagonalCount]
+    (call.diagonals.flatMap (diagText ds) ++ source i call,[]) diagStep) _ = _
+  have places : (if call.target == .expect then rs.getD i [] else []) = call.places := by
+    split
+    · exact reported
+    · rename_i other
+      exact (ok.silent (Bool.eq_false_iff.mpr other)).symm
+  rw [← ok.count,diag_loop _ _ _ ok.ids]
+  simp only [Option.bind_some,List.reverse_reverse,places]
 
 end VastitasOracle.FlowControl

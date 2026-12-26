@@ -6,7 +6,7 @@ open VastitasKernel LLVM LLVM.ExactFlow Framing FlowPieces
 
 def Named (c : Code) := ∀ f ∈ c.functions.toList, ∀ s, f.exported = some s → Spelling s
 
-theorem functions {P : Line → Prop} {c : Code}
+theorem functions {P : Line → Prop} {c : Code} (placed : ∀ f ∈ c.functions.toList, FlowReports.Placed f)
     (head : ∀ f ∈ c.functions.toList, P ["; flow -> ",f.result.name])
     (body : ∀ f ∈ c.functions.toList, ∀ l, Part f l → P l) :
     ∀ l ∈ prints c c.functions.toList 0, P l := by
@@ -27,8 +27,8 @@ theorem functions {P : Line → Prop} {c : Code}
       rw [shape] at h
       cases List.mem_cons.mp h with
       | inl e => rw [e]; exact head f (.head ..)
-      | inr h => exact body f (.head ..) l (function_tail _ _ _ _ _ _ _ l h)
-    | inr h => exact ih (fun _ hf => head _ (.tail _ hf)) (fun _ hf => body _ (.tail _ hf)) _ l h
+      | inr h => exact body f (.head ..) l (function_tail _ _ _ _ _ _ _ (placed f (.head ..)) l h)
+    | inr h => exact ih (fun _ hf => placed _ (.tail _ hf)) (fun _ hf => head _ (.tail _ hf)) (fun _ hf => body _ (.tail _ hf)) _ l h
 
 theorem export_control {c : Code} (v : c.valid = true) {f : Func} (mf : f ∈ c.functions.toList)
     {s : String} (h : f.exported = some s) : '\n' ∉ s.toList := by
@@ -51,7 +51,7 @@ theorem no_lf {c : Code} (v : c.valid = true) :
   rcases hl with ((h | h) | h) | h
   · exact OK.no_lf (prelude c _ h)
   · exact OK.no_lf (tables _ _ _ _ h)
-  · refine functions (c := c) (P := fun l => '\n' ∉ l.text.toList) ?_ ?_ l h
+  · refine functions (c := c) (P := fun l => '\n' ∉ l.text.toList) (FlowReports.all_placed v) ?_ ?_ l h
     · intro f _
       simp only [Line.text,String.join_cons,String.join_nil,String.append_empty,
         String.toList_append,List.mem_append]
@@ -105,7 +105,7 @@ theorem rendered {mark : Octets} {ls : List Line} (ne : mark ≠ []) (nl : 10 �
       String.append_assoc,utf_append,utf_append]
     exact newline nl (h _ (.head ..)) (ih (fun l hl => h _ (.tail _ hl)))
 
-theorem outer {c : Code} (named : Named c) :
+theorem outer {c : Code} (placed : ∀ f ∈ c.functions.toList, FlowReports.Placed f) (named : Named c) :
     ∀ x ∈ prefixBytes c :: closing c, ¬ mainMark <:+: x := by
   intro x hx
   cases List.mem_cons.mp hx with
@@ -121,7 +121,7 @@ theorem outer {c : Code} (named : Named c) :
     cases List.mem_append.mp hl with
     | inl h => exact OK.main (LS.app (prelude c) (tables _ _ _) l h)
     | inr h =>
-      refine functions (c := c) (P := fun l => ¬ mainMark <:+: utf l.text)
+      refine functions (c := c) (P := fun l => ¬ mainMark <:+: utf l.text) placed
         ?_ (fun _ mem _ part => (part.reserve named mem).1) l h
       intro f _
       have ok := main_tag (OK.append (s := " flow -> ") (by decide +kernel) (kind f.result))
@@ -136,7 +136,7 @@ theorem outer {c : Code} (named : Named c) :
       apply newline (a := []) (by decide +kernel) (by decide +kernel)
       exact rendered (by decide +kernel) (by decide +kernel) fun l hl => OK.main (main c l hl)
 
-theorem inner {c : Code} (named : Named c) : ∀ x ∈ pieces c, ¬ flowMark <:+: x := by
+theorem inner {c : Code} (placed : ∀ f ∈ c.functions.toList, FlowReports.Placed f) (named : Named c) : ∀ x ∈ pieces c, ¬ flowMark <:+: x := by
   intro x hx
   cases List.mem_cons.mp hx with
   | inl e =>
@@ -153,7 +153,7 @@ theorem inner {c : Code} (named : Named c) : ∀ x ∈ pieces c, ¬ flowMark <:+
     apply rendered (by decide +kernel) (by decide +kernel)
     intro l hl
     simp only [prints,functionsLines,List.append_nil] at hl
-    exact ((function_tail _ _ _ _ _ _ _ l hl).reserve named hf).2
+    exact ((function_tail _ _ _ _ _ _ _ (placed f hf) l hl).reserve named hf).2
 
 theorem artifact_names {json main} {req : ResourceSource.Wire.CheckedInput json main}
     {header : TargetHeader} (a : Artifact req header) : Named a.model :=

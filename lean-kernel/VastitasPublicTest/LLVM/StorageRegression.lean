@@ -174,6 +174,10 @@ private def expected (places : List SourcePlace) : Code :=
   let name (n : Nat) := String.ofList (List.replicate n 'a')
   let valid (places : List SourcePlace) := (expected places).valid
   let place : SourcePlace := ⟨1, 1, ["main"]⟩
+  -- Every valid position is read back, up to the last one.
+  for n in [0, 99999, 100000, 2 ^ 32 - 1] do
+    let code := expected [⟨n, 1, ["main"]⟩, ⟨1, n, ["main"]⟩]
+    unless code.valid && parse code.print == some code do return false
   return valid (List.replicate 9 place) && !valid (List.replicate 10 place) && valid [⟨1, 1, [name 128]⟩] &&
     !valid [⟨1, 1, [name 129]⟩] && !valid [⟨1, 1, []⟩] && !valid [⟨1, 1, ["é"]⟩] && !valid [⟨2 ^ 32, 1, ["main"]⟩] &&
     !(linear [{ stored alloc with places := [place] }, stored drop] 0).valid &&

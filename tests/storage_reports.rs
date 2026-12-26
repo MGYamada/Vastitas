@@ -81,6 +81,16 @@ resource fn outer({cells}, choose: Bool) -> Unit {{
     }
 }
 
+/// A source has more lines than the module has blocks or slots.
+#[test]
+fn a_report_names_a_line_of_six_digits() {
+    let scratch = Scratch::empty("a late line");
+    let entry = ENTRY.replace("// calls", "expect(r, 0, 0, f64(2));");
+    let late = "\n".repeat(99_992) + &entry;
+    scratch.write_package("app", &late, "");
+    assert_eq!(report(&scratch), "100000:5 in main");
+}
+
 #[test]
 fn a_report_has_eight_calls_and_cuts_a_long_name() {
     let scratch = Scratch::empty("limits of a report");

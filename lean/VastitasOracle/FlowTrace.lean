@@ -62,10 +62,10 @@ theorem signature (ps : List Kind) : strip (Line.text (names ps ++ [")"])) "" ")
     some (names ps).text := by
   simpa [Line.text] using FlowData.strip "" (names ps).text ")"
 
-theorem block_iff (c : Constants) (fn i : Nat) (w : PhiInputs)
+theorem block_iff (c : Scanned) (fn i : Nat) (w : PhiInputs)
     (ps : List Kind) (s : String) (rest : List String)
     (split : s.splitOn "\n" = (names ps ++ [")"]).text :: s!"b{i}:" :: rest)
-    (r : Result) : readBlock c fn i s w = some r ↔ Lines (row c fn i ps) rest (initial w) r := by
+    (r : Result) : readBlock c.1 c.2 fn i s w = some r ↔ Lines (row c fn i ps) rest (initial w) r := by
   rw [readBlock_eq,split]
   simp only [signature,bind,Option.bind_some,FlowWires.names_read,beq_self_eq_true,guard,↓reduceIte,pure]
   exact finish_iff ..

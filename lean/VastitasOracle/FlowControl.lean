@@ -37,7 +37,7 @@ private def active (w : PhiInputs) (ops : Array Op) (cond : Option Nat := none)
 
 /-- The suffix of the row reader after the operation tests. The equality
 in row_late checks the step against the original transition. -/
-private def late (i : Nat) (ps : List Kind) (line : String) (w : PhiInputs) (ops : Array Op)
+private def late (rs : Reports) (i : Nat) (ps : List Kind) (line : String) (w : PhiInputs) (ops : Array Op)
     (cond : Option Nat) (call : Option StorageCall) (refusal : Option Refusal) :
     Option (ForInStep Frame) := do
   let dest := fun str => ExactLibrary.indexOf str (s!"label %e{i}_")
@@ -47,7 +47,7 @@ private def late (i : Nat) (ps : List Kind) (line : String) (w : PhiInputs) (ops
     return .yield (active w ops (some (← readSlot i
       (← ExactLibrary.strip line (s!"  %cond{i} = icmp ne i32 ") ", 0"))) call refusal)
   else if line.startsWith "  %status" then
-    return .yield (active w ops cond (some (← readStorageCall i line)) refusal)
+    return .yield (active w ops cond (some (← readStorageCall i rs line)) refusal)
   else if line.startsWith "  %done" || line.startsWith "  %extent" then
     return .yield (active w ops cond call refusal)
   else if line.startsWith "  call void @vq_storage_refuse(" then
@@ -73,12 +73,12 @@ private def Late (p : String) : Prop :=
   Distinct p "  %quotient" ∧ Distinct p "  %b"
 private instance (p : String) : Decidable (Late p) := by unfold Late; infer_instance
 
-variable {c : Constants} {fn i : Nat} {ps : List Kind} {line tag : String} {w : PhiInputs}
+variable {c : Scanned} {fn i : Nat} {ps : List Kind} {line tag : String} {w : PhiInputs}
     {ops : Array Op}
 
 private theorem row_late (h : line.startsWith tag) (ok : Late tag)
     {cond : Option Nat} {call : Option StorageCall} {refusal : Option Refusal} :
-    row c fn i ps line (active w ops cond call refusal) = late i ps line w ops cond call refusal := by
+    row c fn i ps line (active w ops cond call refusal) = late c.2 i ps line w ops cond call refusal := by
   obtain ⟨cmp,ok,cell,inn,base,rr,zero,prod,quot,b⟩ := ok
   have no : line.startsWith (s!"  %b{i}v") = false := by
     rw [String.startsWith_string_eq_false_iff]
@@ -111,7 +111,7 @@ private theorem ordinary (h : line.startsWith "  call void @vastitas_") :
     Bool.false_or,Bool.false_eq_true,↓reduceIte]
   rfl
 
-theorem output_skip (c : Constants) (fn i : Nat) (ps : List Kind) (w : PhiInputs)
+theorem output_skip (c : Scanned) (fn i : Nat) (ps : List Kind) (w : PhiInputs)
     (l : Option String) (k : Kind) :
     row c fn i ps (outputCall i k l).text (initial w) = some (.yield (initial w)) := by
   change row _ _ _ _ _ (running w #[]) = some (.yield (running w #[]))
@@ -245,6 +245,7 @@ private theorem extent_skip (call : StorageCall) :
   rfl
 
 private theorem invoke_lines (ds : Pool) (call : StorageCall) (y n : Edge) (ok : Readable call)
+    (reported : c.2.getD i [] = call.places)
     (hy : y.dest < 100000) (hn : n.dest < 100000) (tail : List String) :
     Lines (row c fn i ps)
       (((extentLines i call).map Line.text) ++ (storageLine ds i call).text ::
@@ -256,7 +257,7 @@ private theorem invoke_lines (ds : Pool) (call : StorageCall) (y n : Edge) (ok :
   · have h : (storageLine ds i call).text.startsWith "  %status" := by rw [storage_text]; simp
     change row _ _ _ _ _ (active w ops) = _
     rw [row_late h (by decide)]
-    simp only [late,apart h "  %cond" (by decide),h,Bool.false_eq_true,↓reduceIte,storage_read _ _ _ ok,
+    simp only [late,apart h "  %cond" (by decide),h,Bool.false_eq_true,↓reduceIte,storage_read _ _ _ ok _ reported,
       bind,Option.bind_some,pure]
   refine .more (t := active w ops none (some call)) ?_ ?_
   · have h := text_prefix "  %done" [toString i," = icmp eq i32 %status",toString i,", 0"]
@@ -325,11 +326,12 @@ theorem slots_small {b : Block} {fs : Array Signature} {slots : Array Kind}
 
 /-- Recover every exit with empty edge arguments. The subsequent
 reconnection pass supplies those arguments from the phi instructions. -/
-theorem control_lines (c : Constants) (fn i : Nat) (w : PhiInputs) (tail : List String)
+theorem control_lines (c : Scanned) (fn i : Nat) (w : PhiInputs) (tail : List String)
     (f : Func) (b : Block) (fs : Array Signature) (diagonals : Array (List UInt64))
     {count : Nat} {tables : Array FiniteTable}
     (vf : validFn fs f = true) (vd : f.validData count tables diagonals = true)
-    (hb : f.blocks[i]? = some b) (hd : diagonals.size < 100000000) :
+    (hb : f.blocks[i]? = some b) (hd : diagonals.size < 100000000)
+    (reported : ∀ call, b.exit.call? = some call → c.2.getD i [] = call.places) :
     Lines (row c fn i b.params)
       ((control diagonals i f.result b ((b.slotKinds fs).getD #[])).map Line.text ++ tail)
       (running w b.ops.toArray) (FlowWires.loose b,w) := by
@@ -345,7 +347,7 @@ theorem control_lines (c : Constants) (fn i : Nat) (w : PhiInputs) (tail : List 
   rw [eq,Option.getD_some]
   have result : b.ops.toArray.toList = b.ops := List.toList_toArray
   unfold control FlowWires.loose connect
-  cases e : b.exit <;> rw [e] at exit edge data
+  cases e : b.exit <;> rw [e] at exit edge data reported
   · rename_i r
     have end_ := ret_line (c := c) (fn := fn) (i := i) (w := w) (ps := b.params) (ops := b.ops.toArray)
       (slots[r]?.getD .int) r (slot exit) tail
@@ -374,7 +376,7 @@ theorem control_lines (c : Constants) (fn i : Nat) (w : PhiInputs) (tail : List 
     have valid := storage_valid (call := call) (Bool.and_eq_true_iff.mp data).1
       (fun x hx => slot (exit.2 x hx)) hd
     have end_ := invoke_lines (c := c) (fn := fn) (i := i) (w := w) (ps := b.params) (ops := b.ops.toArray)
-      diagonals call y n valid (edge y (.head _)) (edge n (.tail _ (.head _))) tail
+      diagonals call y n valid (reported _ rfl) (edge y (.head _)) (edge n (.tail _ (.head _))) tail
     rw [result] at end_
     simp only [List.map_append,List.map_cons,List.map_nil,List.append_assoc,List.cons_append,List.nil_append,
       Line.text,String.join_append,String.join_cons,String.join_nil,String.append_empty,String.append_assoc,

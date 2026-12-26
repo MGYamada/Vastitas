@@ -1,5 +1,6 @@
 import VastitasOracle.FlowOriginMarksOps
 import VastitasOracle.FlowOriginMarksTokens
+import VastitasOracle.FlowReports
 
 set_option autoImplicit false
 namespace VastitasOracle.FlowOriginMarks
@@ -79,13 +80,40 @@ theorem literal {s : ExactLibrary.Step} {v : String} (h : s.literal = some v) : 
   cases s <;> simp only [ExactLibrary.Step.literal,Option.some.injEq] at h <;> try contradiction
   all_goals rw [←h]; safeParts
 
+theorem path_part {s : String} (h : ∀ c ∈ s.toList, FlowReports.nameChar c = true) : OK s := by
+  apply OK.none
+  · intro c hc
+    have v := h c hc
+    simp only [FlowReports.nameChar,Char.isAlphanum,Char.isAlpha,Char.isUpper,Char.isLower,Char.isDigit,
+      Bool.or_eq_true,Bool.and_eq_true,decide_eq_true_eq,beq_iff_eq] at v
+    rcases v with ((((⟨_,v⟩ | ⟨_,v⟩) | ⟨_,v⟩) | rfl) | rfl) | rfl <;>
+      first | decide | exact UInt32.le_trans v (by decide)
+  all_goals intro hit; exact absurd (h _ hit) (by decide +kernel)
+
+/-- The names in a report have none of the reserved tokens. -/
+theorem report {i : Nat} {call : StorageCall} {l : Line} (h : reportLine i call = some l)
+    (valid : ∀ p ∈ call.places, p.valid = true) : L l := by
+  rw [(FlowReports.line_some h).2]
+  have places : L (reportText call.places) := by
+    refine L.sep (by decide +kernel) ?_
+    intro x hx
+    obtain ⟨p,hp,rfl⟩ := List.mem_map.mp hx
+    have parts : LS (p.function.map fun part => [part]) := by
+      intro y hy
+      obtain ⟨part,hpart,rfl⟩ := List.mem_map.mp hy
+      exact L.cons (path_part ((FlowReports.spelled (valid p hp)).chars part hpart)) L.nil
+    exact L.app (by safeParts) (L.sep (by decide +kernel) parts)
+  unfold FlowReports.constant reportName
+  safeParts
+
 theorem function_tail (narrow : Bool) (fs : Array Signature) (tables : Array FiniteTable)
-    (diagonals : Array (List UInt64)) (fn : Nat) (f : Func) (sites : Array (Nat × Option String)) :
+    (diagonals : Array (List UInt64)) (fn : Nat) (f : Func) (sites : Array (Nat × Option String))
+    (placed : FlowReports.Placed f) :
     ∀ l ∈ (functionLines narrow fs tables diagonals fn f sites).tail, Part f l := by
   intro l hl
   simp only [functionLines,Id.run,pure,bind,List.cons_append,List.nil_append,List.tail_cons,
     List.mem_append,List.mem_singleton] at hl
-  rcases hl with (((h | h) | h) | h) | h
+  rcases hl with ((((h | h) | h) | h) | h) | h
   · split at h
     · obtain rfl := List.mem_singleton.mp h
       exact .note (by assumption)
@@ -99,6 +127,9 @@ theorem function_tail (narrow : Bool) (fs : Array Signature) (tables : Array Fin
     apply Part.simple
     unfold constantName constantScope
     safeParts
+  · obtain ⟨⟨b,_⟩,hb,h⟩ := List.mem_filterMap.mp h
+    obtain ⟨call,hc,h⟩ := Option.bind_eq_some_iff.mp h
+    exact .simple (report h (placed b (List.fst_mem_of_mem_zipIdx hb) call hc))
   · rw [h]
     apply Part.simple
     simp only [fnName,reg]

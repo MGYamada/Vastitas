@@ -127,10 +127,10 @@ private theorem inv_safe {c : Char} (d : c.isDigit = false) (h : c ∉ "ptri32fl
   exact ⟨⟨⟨rest.1.1.1,abi_safe h _⟩,rest.1.1.2⟩,
     ⟨⟨FlowData.decimal_safe d _,rest.1.2⟩,args_safe d h hv sep _ _ _,rest.2⟩⟩
 
-private theorem inv_read (c : Constants) (fn i dst : Nat) (line : String) (k : Kind)
+private theorem inv_read (c : Scanned) (fn i dst : Nat) (line : String) (k : Kind)
     (id : Nat) (slots : Array Kind) (args : List Nat)
     (hi : id < 100000) (bound : ∀ a ∈ args, a < 100000) :
-    readOp (c.getD i {}) fn i dst line (invokeRhs k id (argsText slots i args)) =
+    readOp (c.1.getD i {}) fn i dst line (invokeRhs k id (argsText slots i args)) =
       some (.invoke id args) := by
   let a := argsText slots i args
   have clean : ∀ x : Char, x ∈ ['@','('] → x ∉ (toString id ++ "(" ++ (a ++ ")")).toList ∨ x = '(' := by
@@ -163,7 +163,7 @@ private theorem inv_read (c : Constants) (fn i dst : Nat) (line : String) (k : K
   rw [show (fields a).mapM (readArg i) = some args from read_args slots i args bound]
   rfl
 
-theorem invoke (c : Constants) (fn i dst : Nat) (params : List Kind) (w : PhiInputs)
+theorem invoke (c : Scanned) (fn i dst : Nat) (params : List Kind) (w : PhiInputs)
     (ops : Array ExactFlow.Op) (hd : dst = params.length + ops.size) (bound : dst < 4096)
     (narrow : Bool) (fs : Array Signature) (tables : Array FiniteTable) (slots : Array Kind)
     (id : Nat) (args : List Nat) (hf : fs.size ≤ 4096) (typed : OpTyped fs slots (.invoke id args,dst)) :

@@ -12,6 +12,9 @@ def global (fn i : Nat) (t : ExactFlow.Op × Nat) : Option Line := do
 def globals (fn : Nat) (f : Func) :=
   f.blocks.toList.zipIdx.flatMap fun (b,i) => (b.ops.zipIdx b.params.length).filterMap (global fn i)
 
+def reports (f : Func) : List Line :=
+  f.blocks.toList.zipIdx.filterMap fun (b,i) => b.exit.call?.bind (reportLine i)
+
 def note (f : Func) : List Line := f.exported.toList.map fun s => ["; public ",s]
 
 def defineLine (fn : Nat) (f : Func) : Line :=
@@ -20,7 +23,7 @@ def defineLine (fn : Nat) (f : Func) : Line :=
   [if f.exported.isSome then "define " else "define internal ", f.result.abi, " "] ++
     fnName fn ++ "(" :: separated ", " params ++ [") {"]
 
-def heading (fn : Nat) (f : Func) := note f ++ globals fn f ++ [defineLine fn f]
+def heading (fn : Nat) (f : Func) := note f ++ globals fn f ++ reports f ++ [defineLine fn f]
 
 def sites (c : Code) (fn : Nat) (f : Func) : Array (Option (Option String)) := Id.run do
   let src := if c.entry == some fn then c.outputs else #[]
@@ -39,7 +42,7 @@ def blocks (c : Code) (fn : Nat) (f : Func) := f.blocks.toList.zipIdx.flatMap (b
 theorem shape (c : Code) (fn : Nat) (f : Func) :
     (prints c [f] fn).tail = heading fn f ++ blocks c fn f ++ [["}"]] := by
   simp only [prints, functionsLines,List.append_nil, functionLines,Id.run]
-  unfold heading note defineLine globals blocks block sites
+  unfold heading note defineLine globals reports blocks block sites
   simp only [Id.run]
   cases f.exported <;> rfl
 

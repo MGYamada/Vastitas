@@ -62,7 +62,7 @@ theorem call_bound {c : Call} (h : c.valid = true) :
 theorem site_bound {α : Type} {s : Site α} (h : s.valid = true) :
     ∀ d ∈ s.diagonals, d.entries.length ≤ 4096 := by
   simp only [Site.valid,Bool.and_eq_true,Option.any_eq_true] at h
-  obtain ⟨c,call,ok⟩ := h.1
+  obtain ⟨c,call,ok⟩ := h.1.1.1.1
   simp only [Site.call,Option.pure_def,Option.bind_eq_bind,Option.bind_eq_some_iff,Option.some.injEq] at call
   obtain ⟨_,_,rfl⟩ := call
   exact call_bound ok

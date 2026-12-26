@@ -2209,7 +2209,7 @@ The model has at most 4096 output descriptors and each diagonal table has at mos
 A module without storage effects has no diagonal tables.
 Each public comment occupies one line and excludes the main, flow and block separators.
 The proof obtains these conditions from successful reads and constructs the read of the printed bytes from the conditions alone.
-It covers empty libraries, both table formats, all operations and exits, and phi inputs on forward and backward edges.
+It covers empty libraries, both table formats, all operations and exits, the reports of `expect` statements, and phi inputs on forward and backward edges.
 For every actual artifact the linked request and translation establish validity and all representation conditions before the readback check.
 The reader returns that artifact's model from its print if and only if the complete print fits the byte limit.
 The executable and library routes keep their existing readback checks.

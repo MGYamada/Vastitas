@@ -39,7 +39,7 @@ theorem reals (name : String) (f : BinaryFloat.Format) (i a b : Nat)
 def comparing (w : PhiInputs) (ops : Array Op) (op : Op) : Frame :=
   (none,ops,some op,none,#[],none,none,none,none,w)
 
-variable (c : Constants) (fn i dst : Nat) (params : List Kind) (w : PhiInputs) (ops : Array Op)
+variable (c : Scanned) (fn i dst : Nat) (params : List Kind) (w : PhiInputs) (ops : Array Op)
     (hd : dst = params.length + ops.size) (bound : dst < 4096)
 
 include hd in

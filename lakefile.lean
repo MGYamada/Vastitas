@@ -2,7 +2,7 @@ import Lake
 open Lake DSL System
 
 package vastitas where
-  version := v!"0.1.5"
+  version := v!"0.1.6"
   -- One step writes both halves of the connection to LLVM. A cache would restore only one.
   enableArtifactCache := false
 

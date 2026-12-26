@@ -58,11 +58,6 @@ VStorageStatus vgemm_backend_check(void) {
     return backend_status;
 }
 
-static int overlaps(const VStorageDense *a, const VStorageDense *b) {
-    return a->allocation == b->allocation && a->start < a->end && b->start < b->end &&
-        a->start < b->end && b->start < a->end;
-}
-
 static enum CBLAS_TRANSPOSE operation(const VStorageDense *view, uint8_t conjugate) {
     if (conjugate && vstorage_is_complex(view->scalar))
         return view->transposed ? CblasConjTrans : CblasConjNoTrans;
@@ -120,7 +115,7 @@ VStorageStatus vgemm_execute_scaled_as(VStorageArena *arena, int expected_scalar
     if (a.scalar != b.scalar || a.scalar != c.scalar ||
         (expected_scalar != -1 && c.scalar != expected_scalar)) return VS_SCALAR;
     if (a.columns != b.rows || c.rows != a.rows || c.columns != b.columns) return VS_SHAPE;
-    if (overlaps(&a, &c) || overlaps(&b, &c)) return VS_ALIAS;
+    if (vstorage_overlaps(&a, &c) || vstorage_overlaps(&b, &c)) return VS_ALIAS;
     if (vstorage_component_bytes(c.scalar) == 4)
         return update32(arena, output, output_view, a, b, c, left_conjugate, right_conjugate,
                         mode, alpha_input, beta_input, report);
@@ -165,7 +160,7 @@ VStorageStatus vgemm_diagonal_pair(VStorageArena *arena,
         a.columns != b.rows || original_right.rows != b.rows || c.rows != 1 || c.columns != 1) return VS_SHAPE;
     /* The owner-only scratch contract is stricter than a disjoint loan. */
     if (scratch == left || scratch == right || scratch == output ||
-        overlaps(&a, &c) || overlaps(&original_right, &c)) return VS_ALIAS;
+        vstorage_overlaps(&a, &c) || vstorage_overlaps(&original_right, &c)) return VS_ALIAS;
     if ((status = vdiagonal_validate_for(diagonal, b.rows, b.scalar)) != VS_OK) return status;
     if (b.bytes > UINT64_MAX - c.bytes) return VS_OVERFLOW;
     if ((status = vstorage_prepare_write(arena, b.bytes + c.bytes)) != VS_OK) return status;

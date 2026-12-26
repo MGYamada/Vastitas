@@ -255,7 +255,9 @@ assumes = ["mathlib", "rust-frontend"]
 note = """
 The two map arrays in (b, c) and (b′, c′) decode, with `Matrix.toLin` in
 their frames, to one linear map: the Fréchet derivative `fderiv ℝ` of the
-real map of F at p. The second array is the first between the transitions
+real map of F at p. `checked_frame_arrays_same_map` also states that the
+vectors of the four frames are the columns of the declared matrices at p and
+at F(p). The second array is the first between the transitions
 `Q_c′·P_c` and `Q_b·P_b′`. The proofs read the reverse pass through
 `reverse_covector_eq_comp_fderiv` and use no chain-rule theorem;
 `lean-bridge/Audit.lean` checks this.

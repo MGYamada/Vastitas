@@ -198,7 +198,6 @@ A shape is written in the language of `IndexedPrimitiveShapes.lean`:
 | `Shape.tail` | `none`, or `some count` for a variadic tail of integers whose count depends on the environment |
 | `Relation` | `sameRef`; `sameApplication`; `fixedFrom`; `pointDimension`; `refines`; `freshBrand`; `sameFrame`; `frameObject`; `frameBound` |
 | `ResultTemplate` | `natural`; `boolean`; `integerPair`; `freshObject implementation`; `globalObject id`; `indexed family slots`; `application operand`; `constant application`; `uncallable` |
-| `Shape.families` | `shaped`, the default, or `early`: when the role table reports the operands' families |
 
 A frame index has slots of its own. `frameVar` admits any frame and
 `fixedFrame` exactly one; an object slot never matches a frame index, and a
@@ -469,8 +468,8 @@ Five proofs case on every binding and close the other arms by automation:
 `DeclarationExtension.lean`, `validPrimitiveBinding_of_metricOrNature` in
 `SmoothMetricWeakening.lean` and `validPrimitiveBinding_of_extension` in
 `FrameWeakening.lean`. `validPrimitiveBinding_of_extension` in
-`SpectralWeakening.lean` cases on every binding too. `validPrimitiveBinding_of_extension` in
-`NatureWeakening.lean` names `metricFlat` and `metricSharp` and passes every
+`SpectralWeakening.lean` and in `GluingWeakening.lean` cases on every binding too.
+`validPrimitiveBinding_of_extension` in `NatureWeakening.lean` names `metricFlat` and `metricSharp` and passes every
 other binding to `validPrimitiveBinding_of_metricOrNature`. An entry that
 matches on its own data before it builds its shape, as `cotangentJacobian`
 matches on the indices of its map type, needs a named case in `allocates_iff`.

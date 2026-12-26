@@ -14,7 +14,8 @@ Vastitas arm. `LoopControls.c` gives two C programs of the same computation:
 Every program compares its result with the expected integer and exits with 0
 only when both agree. The three arms run once in each round, in rotating
 order, and one run times the whole process. The record keeps every time, the
-runtime calls of the LLVM module and the peak resident bytes of each arm.
+runtime calls of the LLVM module and the peak resident bytes of each arm, which
+one more run of each program gives under a small launcher.
 """
 import argparse
 from dataclasses import dataclass
@@ -27,12 +28,13 @@ import sys
 import tempfile
 import time
 
-from harness import (LEAN_COMMIT, LLVM_VERSION, PAIRS, ROOT, WARMUP_PAIRS, capture, cpu_name, digest,
-                     host_key, linux_runtime_libraries, runtime_call_sites)
+from harness import (LEAN_COMMIT, LLVM_VERSION, PAIRS, PEAK_MEMORY, ROOT, WARMUP_PAIRS, capture, cpu_name, digest,
+                     host_key, linux_runtime_libraries, peak_bytes, peak_launcher, runtime_call_sites)
 import verdict
 
 CONTROLS = "experiments/compiler_validation/performance/LoopControls.c"
-SOURCES = ("experiments/compiler_validation/performance/loops.py", CONTROLS, "config/performance-budgets.toml")
+SOURCES = ("experiments/compiler_validation/performance/loops.py", CONTROLS, PEAK_MEMORY,
+           "config/performance-budgets.toml")
 PROGRAMS = ("vastitas", "exact_c", "machine_c")
 
 
@@ -104,7 +106,8 @@ def program(load):
 
 
 def build(name, work, args, environment):
-    """Build the three programs and return them with the runtime calls of the LLVM module."""
+    """Build the three programs and the launcher that reports their memory. The last result
+    has the runtime calls of the LLVM module."""
     load = LOOPS[name]
     source = work / "loop.vast"
     source.write_text(program(load))
@@ -129,33 +132,30 @@ def build(name, work, args, environment):
             run(args.lean_prefix / "bin/leanc", *sdk, work / "exact.o", *libraries, "-o", programs[arm])
         else:
             run(args.clang, *sdk, *flags, ROOT / CONTROLS, "-o", programs[arm])
-    return programs, runtime_call_sites(module["ir"])
+    return programs, peak_launcher(args.clang, sdk, work), runtime_call_sites(module["ir"])
 
 
 def timed(path):
-    """Wall nanoseconds and peak resident bytes of one run, which must confirm its own result."""
+    """Wall nanoseconds of one run, which must confirm its own result."""
     start = time.perf_counter_ns()
     process = subprocess.Popen([path], stdout=subprocess.DEVNULL, stderr=subprocess.DEVNULL)
-    _, status, usage = os.wait4(process.pid, 0)
+    _, status = os.waitpid(process.pid, 0)
     elapsed = time.perf_counter_ns() - start
     process.returncode = os.waitstatus_to_exitcode(status)
     if process.returncode != 0:
         raise ValueError(f"{path.name} failed its exact check")
-    return elapsed, usage.ru_maxrss * (1 if sys.platform == "darwin" else 1024)
+    return elapsed
 
 
 def sample(programs, rounds, warmup):
     """Run every program once in each round, in rotating order, and drop the warm-up rounds."""
-    rows, peak = [], dict.fromkeys(PROGRAMS, 0)
+    rows = []
     for index in range(-warmup, rounds):
         order = [PROGRAMS[(index + shift) % len(PROGRAMS)] for shift in range(len(PROGRAMS))]
-        row = {}
-        for arm in order:
-            row[arm], rss = timed(programs[arm])
-            peak[arm] = max(peak[arm], rss)
+        row = {arm: timed(programs[arm]) for arm in order}
         if index >= 0:
             rows.append(row)
-    return rows, peak
+    return rows
 
 
 def judge(rows, budgets):
@@ -169,8 +169,9 @@ def judge(rows, budgets):
 def measure(name, args, budgets, environment):
     load = LOOPS[name]
     with tempfile.TemporaryDirectory(prefix=f"vastitas-loop-{name}-") as directory:
-        programs, calls = build(name, Path(directory), args, environment)
-        rows, peak = sample(programs, 1 if args.smoke else PAIRS, 0 if args.smoke else WARMUP_PAIRS)
+        programs, launcher, calls = build(name, Path(directory), args, environment)
+        rows = sample(programs, 1 if args.smoke else PAIRS, 0 if args.smoke else WARMUP_PAIRS)
+        peak = {arm: peak_bytes(launcher, [programs[arm]]) for arm in PROGRAMS}
     return {"iterations": load.n, "expected": str(load.expected(load.n)), "runtime_call_sites": calls,
             "peak_rss_bytes": peak, "elapsed_ns": rows,
             **({} if args.smoke else {"judged": judge(rows, budgets)})}

@@ -48,6 +48,9 @@ import VastitasOracle.SpectralRuntime
 import VastitasOracle.SpectralPrimitives
 import VastitasOracle.SpectralCore
 import VastitasOracle.SpectralWeakening
+import VastitasOracle.ClassRanks
+import VastitasOracle.MetricWeakening
+import VastitasOracle.EnvironmentWeakening
 import VastitasOracle.SpectralAcceptance
 import VastitasOracle.SpectralAverage
 import VastitasOracle.NatureModel

@@ -63,9 +63,11 @@ theorem let_constructor_coverage (module : Core.Module) (fuel symbol : Nat)
     simp [eval, evaluated]
 
 /-- A typed identity binding in an ordinary or assembled function produces the
-same whole MidIR function as returning the parameter directly. -/
+same whole MidIR function as returning the parameter directly. The binding
+writes no output: only the entry point has outputs, each in its own block. -/
 theorem lower_linked_typed_forwarder (env : Environment) (key : FunctionSource.Compiler.Key)
-    (f : Core.Function) (resolve : Links) (src localId : Nat) (ann : Core.Result) :
+    (f : Core.Function) (resolve : Links) (src localId : Nat) (ann : Core.Result)
+    (silent : resolve.output localId = none) :
     lowerLinkedFunction env key {f with body := .scope (.letE localId
       (.ascribe ann.type (.variable src ann)) (.variable localId ann))} resolve =
     lowerLinkedFunction env key {f with body := .scope (.variable src ann)} resolve := by
@@ -92,7 +94,7 @@ theorem lower_linked_typed_forwarder (env : Environment) (key : FunctionSource.C
     lowerLinkedFunction env key {f with body := .scope source} resolve
   unfold lowerLinkedFunction
   simp only [foldedBinding, foldedDirect, ite_self, wrapped, direct, results, StateT.run_bind]
-  simp only [show binding = .letE localId rhs body from rfl, letBound]
+  simp only [show binding = .letE localId rhs body from rfl, (letBound _ _ _).1 silent]
   simp only [show rhs = .ascribe ann.type source from rfl, ascribed]
   simp only [show source = .variable src ann from rfl, show body = .variable localId ann from rfl, Core.Term.result,
     ite_true, variableRead, bound, List.lookup_cons_self, Option.map_some]
@@ -102,7 +104,7 @@ theorem lower_linked_typed_forwarder (env : Environment) (key : FunctionSource.C
 function, including its nominal identity, ABI and checked block graph. -/
 theorem execute_linked_typed_forwarder (env : Environment) (key : FunctionSource.Compiler.Key)
     (f : Core.Function) (resolve : Links) (src localId : Nat) (ann : Core.Result)
-    (module : Core.Module) (values : Values) (fuel : Nat) :
+    (module : Core.Module) (values : Values) (fuel : Nat) (silent : resolve.output localId = none) :
     let direct := Core.Term.scope (.variable src ann)
     let bound := Core.Term.scope (.letE localId (.ascribe ann.type (.variable src ann)) (.variable localId ann))
     eval module (fuel+4) values bound = eval module (fuel+2) values direct ∧
@@ -111,6 +113,6 @@ theorem execute_linked_typed_forwarder (env : Environment) (key : FunctionSource
   dsimp only
   constructor
   · cases h : values src <;> simp [eval, h, bindValue]
-  · rw [lower_linked_typed_forwarder]
+  · rw [lower_linked_typed_forwarder (silent := silent)]
 
 end VastitasOracle.MidIR

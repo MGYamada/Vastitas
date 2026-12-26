@@ -3,7 +3,7 @@
 //! regression `VastitasPublicTest.LoopRegression` changes the compiled forms.
 mod common;
 
-use common::{Run, Scratch, cli, exits, native, ran, reject, success};
+use common::{Run, Scratch, check, cli, exits, native, ran, reject, success};
 use serde_json::json;
 use std::process::Command;
 
@@ -377,99 +377,285 @@ fn main() -> Int {{ println!(sum({iterations})); println!(power(5000) / power(49
 }
 
 #[test]
+fn loops_that_shrink_a_number_in_other_steps_end() {
+    let source = "
+fn gcd(x: Nat, y: Nat) -> Nat {
+    let mut a = x;
+    let mut b = y;
+    while b != 0 { let r = a - a / b * b; a = b; b = r; }
+    a
+}
+fn gcd_int(x: Int, y: Int) -> Int {
+    let mut a = x;
+    let mut b = y;
+    while b != 0 { let r = a - a / b * b; a = b; b = r; }
+    a
+}
+fn root(n: Nat) -> Nat {
+    let mut low: Nat = 0;
+    let mut high = n + 1;
+    while high - low > 1 {
+        let two: Nat = 2;
+        let middle = (low + high) / two;
+        if middle * middle <= n { low = middle; } else { high = middle; }
+    }
+    low
+}
+fn first_from(f: Fn<(Int), Bool>, from: Int, to: Int) -> Int {
+    let mut low = from;
+    let mut high = to;
+    while low < high {
+        let middle = (low + high) / 2;
+        if f(middle) { high = middle; } else { low = middle + 1; }
+    }
+    low
+}
+fn digits(n: Nat) -> Nat {
+    let mut rest = n;
+    let mut sum: Nat = 0;
+    while rest > 0 { let ten: Nat = 10; let q = rest / ten; sum = sum + (rest - q * 10); rest = q; }
+    sum
+}
+fn smallest_divisor(n: Nat) -> Nat {
+    let mut d: Nat = 2;
+    while d * d <= n {
+        if n / d * d == n { break; }
+        d = d + 1;
+    }
+    if d * d <= n { d } else { n }
+}
+fn doublings(n: Nat) -> Nat {
+    let mut power: Nat = 1;
+    let mut count: Nat = 0;
+    while power > 0 && power < n { power = power + power; count = count + 1; }
+    count
+}
+fn pairs_with_sum(sum: Int, last: Int) -> Int {
+    let mut i = 0;
+    let mut j = last;
+    let mut found = 0;
+    while i < j {
+        if i + j == sum { found = found + 1; i = i + 1; j = j - 1; continue; }
+        if i + j < sum { i = i + 1; } else { j = j - 1; }
+    }
+    found
+}
+fn cells(rows: Nat, columns: Nat) -> Nat {
+    let mut row: Nat = 0;
+    let mut column: Nat = 0;
+    let mut count: Nat = 0;
+    while row < rows {
+        if column < columns { column = column + 1; count = count + 1; }
+        else { column = 0; row = row + 1; }
+    }
+    count
+}
+fn either(x: Nat, y: Nat) -> Nat {
+    let mut a = x;
+    let mut b = y;
+    let mut steps: Nat = 0;
+    while a > 0 || b > 0 {
+        if a > 0 { a = a - 1; } else { b = b - 2; }
+        steps = steps + 1;
+    }
+    steps
+}
+fn thirds(n: Int) -> Int {
+    let mut i = 0;
+    let mut count = 0;
+    loop { i = i + 3; if i >= n { break count; } count = count + 1; }
+}
+fn main() -> Int {
+    println!(gcd(1071, 462));
+    println!(gcd(0, 5));
+    println!(gcd_int(-48, 18));
+    println!(gcd_int(48, -18));
+    println!(root(10000000000000000000000000000000000000000));
+    println!(first_from(fn(x: Int) -> Bool { x * x * x >= -30 }, -100, 100));
+    println!(digits(987654321));
+    println!(pair(smallest_divisor(91), smallest_divisor(97)));
+    println!(doublings(1000));
+    println!(pairs_with_sum(10, 20));
+    println!(cells(3, 4));
+    println!(either(3, 5));
+    println!(thirds(10));
+    0
+}";
+    let lines = [
+        "21",
+        "5",
+        "6",
+        "6",
+        "100000000000000000000",
+        "-3",
+        "45",
+        "(7, 97)",
+        "10",
+        "5",
+        "12",
+        "6",
+        "3",
+    ];
+    native(source, &[], prints(&lines), "shrinking.vast");
+    // A bound at or below zero, a check after the change, and a check of a
+    // sum, a difference, a multiple or a quotient.
+    for body in [
+        "while n >= 1 { n = n - 1; }",
+        "while i != 5 && i < 5 { i = i + 2; }",
+        "loop { i = i + 1; if i >= 5 { break; } }",
+        "while i + 3 <= n { i = i + 1; }",
+        "while i < n - 3 { i = i + 1; }",
+        "while 2 * i < n { i = i + 1; }",
+        "let two: Nat = 2; while i < n / two { i = i + 1; }",
+        "while i * i < n { i = i + 1; }",
+        // A `Nat` from outside the loop is not negative either.
+        "let k: Nat = 0; while i < n { i = i + k + 1; }",
+        "let last: Nat = 9; while i <= last / i { i = i + 1; }",
+        "let k: Nat = 3; while k * i < n - k { i = i + 1; if i > k { break; } }",
+        "while i < n { if i == 3 { i = i + 2; continue; } i = i + 1; }",
+        "while !(i >= n) { i = i + 1; }",
+        "while i < n { let next = i + 1; i = next; }",
+        "while i < n { n = n - 1; }",
+        "while i < n { let k = i; i = n; n = k; }",
+    ] {
+        let source = main(&format!(
+            "let mut i: Nat = 0; let mut n: Nat = 9; {body} println!(i);"
+        ));
+        success(&check(&source, "shrinking.vast"));
+    }
+}
+
+#[test]
 fn a_loop_without_evidence_names_the_path_that_does_not_progress() {
     let declare = "let mut i: Nat = 0; let mut n: Nat = 9;";
-    for (body, place, expected) in [
+    let other = "help: when you know an upper bound for the number of steps, write `for _ in 0..bound { if done { break; } … }`";
+    // The last column says whether the message shows the other form of a loop.
+    for (body, place, expected, helps) in [
         // The path of `continue` keeps the counter.
         (
             "while i < 10 { if i == 3 { continue; } i = i + 1; }",
             "continue;",
-            "without `i = i + 1;`",
-        ),
-        // The counter starts again, or an inner loop moves it back.
-        (
-            "while i < 10 { i = i + 1; i = 0; }",
-            "}",
-            "move `i` by exactly one",
-        ),
-        (
-            "while i < 10 { i = i + 1; for _ in 0..1 { i = i - 1; } }",
-            "}",
-            "move `i` by exactly one",
-        ),
-        (
-            "while i < 10 { i = i + 2; }",
-            "}",
-            "by exactly one towards `10`",
-        ),
-        // A natural number stays at zero, so it needs the guard `i > 0`.
-        (
-            "loop { i = i - 1; if n == 0 { break; } }",
-            "loop",
-            "this loop has no counter",
-        ),
-        (
-            "while n >= 1 { n = n - 1; }",
-            "while",
-            "`n >= 1` can hold forever; the loop must continue only while `n > 0`",
-        ),
-        (
-            "loop { if n < i { break; } n = n - 1; }",
-            "loop",
-            "`n >= i` can hold forever; the loop must continue only while `n > i`",
+            "without evidence that `10 - i` got smaller; every path must make it smaller",
+            false,
         ),
         (
             "while n >= 1 { if n == 3 { continue; } n = n - 1; }",
             "continue;",
-            "without `n = n - 1;`",
+            "without evidence that `n` got smaller",
+            false,
         ),
-        // The check comes after the change.
+        // The counter starts again, or an inner loop moves it back.
         (
-            "loop { i = i + 1; if i >= 5 { break; } }",
-            "loop",
-            "before an iteration changes a `let mut` variable by one, a condition must compare it",
+            "while i < 10 { i = i + 1; i = 1; }",
+            "}",
+            "without evidence that `10 - i` got smaller",
+            true,
+        ),
+        (
+            "while i < 10 { i = i + 1; for _ in 0..1 { i = i - 1; } }",
+            "}",
+            "without evidence that `10 - i` got smaller",
+            true,
+        ),
+        // A natural number stays at zero, so it needs the check `i > 0`.
+        (
+            "loop { i = i - 1; if n == 0 { break; } }",
+            "}",
+            "without the check `i > 0`",
+            false,
+        ),
+        (
+            "while n >= 0 { n = n - 1; }",
+            "}",
+            "without the check `n > 0`",
+            false,
+        ),
+        (
+            "let mut p: Nat = 1; while p < n { p = p * 2; }",
+            "}",
+            "a `Nat` stays at zero, so this path can repeat forever when `p` is 0; it must continue only while `p > 0`",
+            false,
+        ),
+        // The value of a divisor from outside the loop is not known.
+        (
+            "let two: Nat = 2; while n > 0 { n = n / two; }",
+            "}",
+            "without evidence that `n` got smaller",
+            true,
+        ),
+        (
+            "let k: Nat = 0; while i < n { i = i + k; }",
+            "}",
+            "without evidence that `n - i` got smaller",
+            true,
         ),
         // The bound moves with the counter.
         (
             "while i < n { i = i + 1; n = n + 1; }",
-            "while",
-            "this loop has no counter",
-        ),
-        // Euclid's algorithm ends, but not by this rule.
-        (
-            "while n != 0 { let r = i - i / n * n; i = n; n = r; }",
             "}",
-            "move `n` by exactly one towards `0`",
+            "without evidence that `n - i` got smaller",
+            true,
         ),
-        ("loop { }", "loop", "this loop has no counter"),
+        // Two numbers without an order: each path makes one of them larger.
+        (
+            "while i < 9 { if n > 0 { i = i - 1; n = n - 1; } else { i = i + 1; n = 5; } }",
+            "if n > 0",
+            "without evidence that `9 - i` got smaller; every path must make it smaller",
+            false,
+        ),
+        // Newton's method ends, but not by a linear argument.
+        (
+            "while n * n > 30 { let two: Nat = 2; let m: Nat = 30; n = (n + m / n) / two; }",
+            "}",
+            "without evidence that `n` got smaller",
+            true,
+        ),
+        ("loop { }", "loop", "this loop has no condition", true),
         (
             "while true { i = i + 1; }",
             "while",
-            "this loop has no counter",
+            "this loop has no condition",
+            true,
         ),
-        ("let x = loop { };", "loop", "this loop has no counter"),
+        (
+            "let x = loop { };",
+            "loop",
+            "this loop has no condition",
+            true,
+        ),
         // A counter that goes up needs `i < n`, whatever test the loop has.
         (
             "while i != n { i = i + 1; }",
             "}",
-            "without the check `i < n`",
+            "without the check `i < n`; every path must make it",
+            false,
         ),
         (
             "let last = 7; let mut j = 0; loop { if last == j { break; } j = j + 1; }",
             "}",
             "without the check `j < last`",
+            false,
         ),
-        // No path moves the variable of the comparison by one.
+        // Half of an integer below zero is not nearer to zero.
         (
             "let mut j = 27; while j != 1 { j = j / 2; }",
-            "while",
-            "this loop has no counter",
+            "}",
+            "without the check `j > 1`",
+            false,
         ),
         // The integer below zero passes the test `j != 0`.
         (
             "let mut j = 5; while j != 0 { j = j - 1; }",
             "}",
             "without the check `j > 0`",
+            false,
+        ),
+        // The distance of the bounds of a bisection can stay at one.
+        (
+            "let mut low = 0; let mut high = 9; while low < high { let middle = (low + high) / 2; if middle < 4 { low = middle; } else { high = middle; } }",
+            "if middle",
+            "without evidence that `high - low` got smaller",
+            false,
         ),
     ] {
         let source = main(&format!("{declare} {body}"));
@@ -480,31 +666,20 @@ fn a_loop_without_evidence_names_the_path_that_does_not_progress() {
         );
         let column: usize = message.split(':').nth(2).unwrap().parse().unwrap();
         assert!(source[column - 1..].starts_with(place), "{body}: {message}");
-        // A loop with no variable that moves by one needs another form.
-        let other = "help: when you know an upper bound for the number of steps, write `for _ in 0..bound { if done { break; } … }`";
-        let steps = body.contains("i = i + 1") || body.contains("n = n - 1");
-        let counted = steps || body.contains("j = j + 1") || body.contains("j = j - 1");
-        if !counted || message.contains("no counter") {
-            assert!(message.contains(other), "{body}: {message}");
-        } else if !expected.contains("move `i` by exactly one") {
-            assert!(!message.contains(other), "{body}: {message}");
-        }
+        assert_eq!(message.contains(other), helps, "{body}: {message}");
     }
-    // The compiler tries the first comparisons, each in two directions.
+    // The compiler tries the first bounds that the conditions give.
     let compared = |count: usize| {
         main(&format!(
-            "let mut i = 0; let mut x = 0; loop {{ {} if i >= 5 {{ break; }} i = i + 1; }}",
+            "let mut i = 0; loop {{ {} if i >= 5 {{ break; }} i = i + 1; }}",
             (0..count)
-                .map(|k| format!("if i > {} {{ x = 1; }} ", k + 100))
+                .map(|k| format!("if i > {} {{ continue; }} ", k + 100))
                 .collect::<String>()
         ))
     };
-    native(&compared(15), &[], exits(0), "compared.vast");
-    let message = reject(&compared(16), "E_LIMIT", "compared.vast");
-    assert!(
-        message.contains("tries at most 32 combinations"),
-        "{message}"
-    );
+    reject(&compared(10), "E_TERMINATION", "compared.vast");
+    let message = reject(&compared(40), "E_LIMIT", "compared.vast");
+    assert!(message.contains("tries at most 32 bounds"), "{message}");
     // An unused function needs the same evidence.
     let source = format!("fn unused() -> Int {{ loop {{ }} }} {}", main(""));
     reject(&source, "E_TERMINATION", "unused.vast");
@@ -630,7 +805,7 @@ fn assignments_and_exits_outside_their_rules_are_refused() {
         ),
         ("for i in 0..3 { };", "E_PARSE", "remove this `;`"),
         (
-            "for i in 0..3 { println!(i); }",
+            "for i in 0..3 { let x = show!(i); }",
             "E_UNSUPPORTED",
             "top level of `fn main`",
         ),

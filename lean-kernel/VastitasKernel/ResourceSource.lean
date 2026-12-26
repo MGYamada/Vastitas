@@ -1229,22 +1229,24 @@ structure Execution (functions : List Functions.Function) (entry : Nat) (environ
 
 /-- Check output placement again, independently of the parser. -/
 def misplacedObservation : String :=
-  "`show!` and `println!` are allowed only at the top level of `fn main`"
+  "`show!` is allowed only at the top level of `fn main`, and `println!` only there and in the loops and `if` statements there"
 
 /-- The compiled entry point does not bind the top-level statements of its
 source in order. Elaboration keeps them, so no accepted program reaches it. -/
 private def unbound (span : Span) : Namespace.Result α :=
   Namespace.problem span "E_INTERNAL_OBSERVATION" "the compiled entry point does not bind its top-level statements in order"
 
-/-- The observations of the entry point, checked independently of the
-frontend (#836): only the pure entry point `main` has them; each names a
-top-level `let` statement of its body, each statement at most once and in the
-order of the statements; and its value, in the compiled Core of the checked
-pure program, has a displayable type. Label presence selects the statement
-form. The text of a label is presentation data. -/
+/-- The outputs of the entry point, checked independently of the frontend
+(#836): only the pure entry point `main` has them; each observation names a
+top-level statement of its body or its result, each at most once and in order.
+A label names a `let` with `show!`, whose value has a displayable type in the
+compiled Core of the checked pure program. An observation without a label names
+a statement with a `println!`, and every such statement has one. Elaboration
+found the bindings of these and their types. The text of a label is
+presentation data. -/
 def checkObservations (program : Program) {requireMain : Bool}
     (checked : Indexed.AuthoritySource.CheckedProgram program.pureProgram requireMain) :
-    Namespace.Result (List Indexed.Core.Observation) := do
+    Namespace.Result (List Indexed.Core.Output) := do
   let source := program.pureProgram.source
   let span (owner : Indexed.DeclId) : Span :=
     ((source.functions.find? (·.1 == owner)).map (·.2.span)).getD {}
@@ -1255,54 +1257,69 @@ def checkObservations (program : Program) {requireMain : Bool}
     unless owner == main do Namespace.problem (span owner) "E_UNSUPPORTED" misplacedObservation
     if shown.isSome then Namespace.problem (span owner) "E_PROTOCOL" "the entry point has two observation lists"
     shown := some observations
-  let some observations := shown | return []
+  let observations := shown.getD []
   let some (_, function) := entry | return []
-  let .mk statements _ _ := function.body
+  let .mk statements result _ := function.body
   unless Indexed.Core.Observation.ordered observations do
     Namespace.problem function.span "E_PROTOCOL" "observations must name top-level statements of main in order"
+  let printing := statements.map Indexed.FunctionSource.Loops.printsStatement ++
+    [Indexed.FunctionSource.Loops.printsResult result]
+  let printed := (observations.filter (·.label.isNone)).map (·.statement)
   let statements := statements.toArray
   for observation in observations do
     match statements[observation.statement]? with
-    | some (.letE name annotation _ span) =>
-      unless observation.label.isNone == Indexed.FunctionSource.printBinding name annotation span do
-        Namespace.problem span "E_PROTOCOL" "output form differs from its statement"
-    | some statement => Namespace.problem statement.span "E_UNSUPPORTED" misplacedObservation
-    | none => Namespace.problem function.span "E_PROTOCOL" "an observation names no top-level statement of main"
+    | some statement =>
+      unless observation.label.isNone || (statement matches .letE ..) do
+        Namespace.problem statement.span "E_UNSUPPORTED" misplacedObservation
+    | none =>
+      unless observation.label.isNone && observation.statement == statements.size do
+        Namespace.problem function.span "E_PROTOCOL" "an observation names no top-level statement of main"
+  unless (printing.zipIdx.filter (·.1)).map (·.2) == printed do
+    Namespace.problem function.span "E_PROTOCOL" "the observations without a label must name the statements with `println!`"
+  -- Without an output the compiled Core has nothing to show.
+  if observations.isEmpty then return []
   let core := checked.compiled.core.module
   let some id := core.main | unbound function.span
   let some compiled := core.functions.find? (·.id == id) | unbound function.span
   let .scope body := compiled.body | unbound function.span
-  let some (steps, _) := Indexed.Core.Observation.statements (Indexed.Core.Observation.extent observations) body
+  let labelled := observations.filter (·.label.isSome)
+  let some (steps, _) := Indexed.Core.Observation.statements (Indexed.Core.Observation.extent labelled) body
     | unbound function.span
   let steps := steps.toArray
   let functionLets := Std.HashMap.ofList checked.executable.lowered.functionLets
-  for observation in observations do
-    let macroName := if observation.label.isSome then "show!" else "println!"
+  let mut outputs := []
+  for observation in labelled do
     let some (.letE _ _ _ statementSpan) := statements[observation.statement]? | unbound function.span
     let some (.letE symbol value) := steps[observation.statement]? | unbound function.span
     -- Core erases a Fn value to `Unit`; elaboration remembers it.
     if let some label := functionLets[symbol]? then
       Namespace.problem statementSpan "E_TYPE"
-        s!"`{macroName}` cannot display a value of type {label}; it displays Int, Nat, Bool, Unit and Pair values"
+        s!"`show!` cannot display a value of type {label}; it displays Int, Nat, Bool, Unit and Pair values"
     unless Indexed.Core.Observation.displayable value.result.type do
       let label := Indexed.Source.Diagnostics.typeLabel core.declarations checked.compiler.input.body.geometry {}
         value.result.type
       Namespace.problem statementSpan "E_TYPE"
-        s!"`{macroName}` cannot display a value of type {label}; it displays Int, Nat, Bool, Unit and Pair values"
-  return observations
+        s!"`show!` cannot display a value of type {label}; it displays Int, Nat, Bool, Unit and Pair values"
+    outputs := { symbol, label := observation.label } :: outputs
+  return outputs.reverse ++ checked.executable.lowered.printed.reverse.map ({ symbol := ·, label := none })
 
 /-- The value of an accepted result with the equation that accepts it. -/
-private def withAcceptance (result : Namespace.Result α) : Namespace.Result {value // result = .ok value} :=
+def withAcceptance (result : Namespace.Result α) : Namespace.Result {value // result = .ok value} :=
   match result with
   | .ok value => .ok ⟨value, rfl⟩
   | .error diagnostic => .error diagnostic
+
+theorem withAcceptance_ok {result : Namespace.Result α} {value : α} (accepted : result = .ok value) :
+    withAcceptance result = .ok ⟨value, accepted⟩ := by
+  subst accepted
+  rfl
 
 structure Checked (program : Program) (requireMain : Bool) where
   envelope : envelope program = .ok ()
   pureProgram : Indexed.AuthoritySource.CheckedProgram program.pureProgram (requireMain && program.entry.isNone)
   pureAccepted : Indexed.AuthoritySource.checkProgram program.pureProgram (requireMain && program.entry.isNone) = .ok pureProgram
-  /-- The observations of the entry point (#836). -/
-  observations : List Indexed.Core.Observation
+  /-- The bindings of the entry point whose values the program writes (#836). -/
+  observations : List Indexed.Core.Output
   observed : checkObservations program pureProgram = .ok observations
   values : ResourcePure.Checked program.pureProgram pureProgram program.pureFragments
   targets : ResourcePure.Targets values
@@ -1316,7 +1333,8 @@ structure Checked (program : Program) (requireMain : Bool) where
   runSources : ∀ id (same : program.entry = some id),
     RunSources lowered (execution id same).checked.context.realizationRuns.toList
 
-private def statementSpan : Statement → Span
+/-- The position of a statement. -/
+def Statement.span : Statement → Span
   | .affineRealization _ site _ => site.span
   | .value _ _ _ span | .runtime _ span | .runtimeNumerical _ span | .action _ span
   | .numerical _ span | .tensor _ span | .realization _ _ _ _ _ span => span
@@ -1393,7 +1411,7 @@ private def statementBindings : Nat → List Statement → List Functions.Statem
   | 0, _, _ | _, [], _ | _, _, [] => []
   | fuel + 1, source :: sources, lowered :: rest =>
     let here := (statementSymbols lowered).zip (statementNames source) |>.map fun (symbol, name) =>
-      (symbol, name, statementSpan source, introducesVector source)
+      (symbol, name, source.span, introducesVector source)
     let children := match source, lowered with
       | .branch _ yes no _, .branch _ left right
       | .branchValue _ yes no _, .branch _ left right =>
@@ -1435,7 +1453,7 @@ private def siteSpan (source : Function) (place : ErrorPlace) (part : Option Err
   | .header => source.span
   | .result => match source.valueBody with | .mk _ _ span => span
   | .statement position => match statementAt position source.body with
-    | some statement => (part.bind (partSpan statement)).getD (statementSpan statement)
+    | some statement => (part.bind (partSpan statement)).getD (statement.span)
     | none => source.span
 
 /-- A binding that denotes the loan or the allocation of another binding: its
@@ -1532,7 +1550,7 @@ private def scopeNote (program : Program) (diagnostic : Diagnostic) : Diagnostic
       function.span.start ≤ diagnostic.span.start && diagnostic.span.end ≤ function.span.end
     | return diagnostic
   for statement in (nested 4096 function.body).reverse do
-    let place := statementSpan statement
+    let place := statement.span
     if place.end ≤ diagnostic.span.start then
       for name in statementNames statement do
         if diagnostic.message == unknownName name then

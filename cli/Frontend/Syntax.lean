@@ -202,8 +202,9 @@ def Node.tagged (tag : String) (fields : Array (String × Node) := #[]) (key := 
 
 def Node.names (path : Array String) : Node := .list (path.map .text)
 
-/-- An output statement of `fn main`. A label selects `show!`. The span of the
-macro invocation is not on the wire. -/
+/-- A statement of the body of `fn main` that writes lines. A label selects
+`show!`. A statement without a label is a `println!`, or a loop or an `if` with
+one. The span of the first macro invocation is not on the wire. -/
 structure Observation where
   statement : Nat
   label : Option String

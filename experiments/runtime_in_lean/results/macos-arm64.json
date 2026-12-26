@@ -523,192 +523,192 @@
   "arms.h": "50741a79c3372b8738e108e270d89a7fc300e20845f49ec0f2b52ad8cdd8cc7f",
   "counted.c": "bc4ea75cff472cd298ed172e42f13d76aedc04884a2c1e6ff744ce140665b1a8",
   "driver.c": "9cd247ea101b9842595a98ffb3338cdd1ae7848c6d6a994a412ee750ebc95185",
-  "lean-kernel/native/storage.c": "0bdcd36efe3bd4ed172b90d9cf35fcef8c6e34e08cb210516388f7f3011d0cd1",
+  "lean-kernel/native/storage.c": "a9e885687ca42856495fb544a72c9eebe1f55b75b7d6590318363cd152f0d7e0",
   "llvm/runtime/exact.c": "720a9d5788b2b242a3bea1b67cce9155e11a08c33890d5add002ef411e6b584a",
   "measure.py": "6a68a6ad77172a68eba458012bb69dc8db79d6f6233d1824fa5ed033e84e196b",
   "reference.c": "8bf61db839295f084d47d5b85a238e29d3124cfd5dcb2f9718b53a383ecfa799"
  },
  "times": [
   {
-   "calls": 131072,
+   "calls": 65536,
    "case": "copy-contiguous",
    "n": 8,
    "nanoseconds": [
     {
-     "blocks": 3384000,
-     "c": 1241000,
-     "direct": 1264000,
-     "ordinary": 7547000
+     "blocks": 1118000,
+     "c": 885000,
+     "direct": 731000,
+     "ordinary": 3867000
     },
     {
-     "blocks": 3016000,
-     "c": 1256000,
-     "direct": 1240000,
-     "ordinary": 11003000
+     "blocks": 1328000,
+     "c": 787000,
+     "direct": 793000,
+     "ordinary": 3633000
     },
     {
-     "blocks": 2096000,
-     "c": 1385000,
-     "direct": 1335000,
-     "ordinary": 8543000
+     "blocks": 1078000,
+     "c": 681000,
+     "direct": 790000,
+     "ordinary": 5631000
     },
     {
-     "blocks": 2165000,
-     "c": 1418000,
-     "direct": 2067000,
-     "ordinary": 8128000
+     "blocks": 1109000,
+     "c": 696000,
+     "direct": 691000,
+     "ordinary": 3628000
     },
     {
-     "blocks": 3960000,
-     "c": 1908000,
-     "direct": 1449000,
-     "ordinary": 11691000
+     "blocks": 2172000,
+     "c": 1083000,
+     "direct": 661000,
+     "ordinary": 4189000
     },
     {
-     "blocks": 1984000,
-     "c": 3239000,
-     "direct": 1418000,
-     "ordinary": 12319000
+     "blocks": 1034000,
+     "c": 926000,
+     "direct": 907000,
+     "ordinary": 6495000
     },
     {
-     "blocks": 1999000,
-     "c": 1317000,
-     "direct": 1322000,
-     "ordinary": 10904000
+     "blocks": 2460000,
+     "c": 1649000,
+     "direct": 656000,
+     "ordinary": 3967000
     },
     {
-     "blocks": 2683000,
-     "c": 1865000,
-     "direct": 2057000,
-     "ordinary": 8829000
+     "blocks": 1053000,
+     "c": 996000,
+     "direct": 659000,
+     "ordinary": 5218000
     },
     {
-     "blocks": 2057000,
-     "c": 1311000,
-     "direct": 1308000,
-     "ordinary": 8545000
+     "blocks": 1069000,
+     "c": 995000,
+     "direct": 682000,
+     "ordinary": 4593000
     },
     {
-     "blocks": 2739000,
-     "c": 3347000,
-     "direct": 1299000,
-     "ordinary": 11232000
+     "blocks": 1102000,
+     "c": 951000,
+     "direct": 669000,
+     "ordinary": 3788000
     },
     {
-     "blocks": 3896000,
-     "c": 1335000,
-     "direct": 1281000,
-     "ordinary": 14625000
+     "blocks": 1086000,
+     "c": 669000,
+     "direct": 695000,
+     "ordinary": 3696000
     },
     {
-     "blocks": 1985000,
-     "c": 1461000,
-     "direct": 1354000,
-     "ordinary": 10119000
+     "blocks": 1191000,
+     "c": 869000,
+     "direct": 831000,
+     "ordinary": 4205000
     },
     {
-     "blocks": 2048000,
-     "c": 1368000,
-     "direct": 1332000,
-     "ordinary": 9436000
+     "blocks": 1028000,
+     "c": 695000,
+     "direct": 649000,
+     "ordinary": 4312000
     },
     {
-     "blocks": 1954000,
-     "c": 1313000,
-     "direct": 1316000,
-     "ordinary": 6742000
+     "blocks": 2409000,
+     "c": 1314000,
+     "direct": 634000,
+     "ordinary": 6372000
     },
     {
-     "blocks": 1952000,
-     "c": 1275000,
-     "direct": 1377000,
-     "ordinary": 6706000
+     "blocks": 1299000,
+     "c": 728000,
+     "direct": 764000,
+     "ordinary": 3627000
     },
     {
-     "blocks": 1972000,
-     "c": 1311000,
-     "direct": 1255000,
-     "ordinary": 7109000
+     "blocks": 1224000,
+     "c": 1054000,
+     "direct": 629000,
+     "ordinary": 3961000
     },
     {
-     "blocks": 5172000,
-     "c": 1412000,
-     "direct": 1359000,
-     "ordinary": 9614000
+     "blocks": 1056000,
+     "c": 659000,
+     "direct": 676000,
+     "ordinary": 4224000
     },
     {
-     "blocks": 1930000,
-     "c": 1346000,
-     "direct": 3458000,
-     "ordinary": 8030000
+     "blocks": 1265000,
+     "c": 751000,
+     "direct": 642000,
+     "ordinary": 3860000
     },
     {
-     "blocks": 3424000,
-     "c": 1780000,
-     "direct": 1244000,
-     "ordinary": 6694000
+     "blocks": 1281000,
+     "c": 684000,
+     "direct": 654000,
+     "ordinary": 3911000
     },
     {
-     "blocks": 1935000,
-     "c": 1364000,
-     "direct": 1347000,
-     "ordinary": 7119000
+     "blocks": 978000,
+     "c": 654000,
+     "direct": 646000,
+     "ordinary": 7680000
     },
     {
-     "blocks": 2032000,
-     "c": 2128000,
-     "direct": 1262000,
-     "ordinary": 6760000
+     "blocks": 1066000,
+     "c": 1628000,
+     "direct": 1159000,
+     "ordinary": 4745000
     },
     {
-     "blocks": 2096000,
-     "c": 1332000,
-     "direct": 2736000,
-     "ordinary": 7217000
+     "blocks": 2550000,
+     "c": 1162000,
+     "direct": 652000,
+     "ordinary": 4269000
     },
     {
-     "blocks": 1976000,
-     "c": 3091000,
-     "direct": 2085000,
-     "ordinary": 6749000
+     "blocks": 1412000,
+     "c": 1087000,
+     "direct": 864000,
+     "ordinary": 5118000
     },
     {
-     "blocks": 1915000,
-     "c": 1377000,
-     "direct": 1307000,
-     "ordinary": 8955000
+     "blocks": 1648000,
+     "c": 742000,
+     "direct": 1115000,
+     "ordinary": 6586000
     }
    ],
    "summary": {
     "blocks": {
      "interval": [
-      1.4286137995015449,
-      1.5690312738367658
+      1.298988040478381,
+      1.684420772303595
      ],
      "judgement": "fail",
-     "median_ratio": 1.5087763357538408,
-     "nanoseconds": 15.659332275390625
+     "median_ratio": 1.5391895350873648,
+     "nanoseconds": 17.61627197265625
     },
     "c": {
-     "nanoseconds": 10.471343994140625
+     "nanoseconds": 13.3819580078125
     },
     "direct": {
      "interval": [
-      0.9431565266209845,
-      1.0022848438690022
+      0.7034700315457413,
+      0.9877675840978594
      ],
      "judgement": "pass",
-     "median_ratio": 0.9687915637469124,
-     "nanoseconds": 10.173797607421875
+     "median_ratio": 0.8943365680291985,
+     "nanoseconds": 10.3607177734375
     },
     "ordinary": {
      "interval": [
-      5.219208211143695,
-      6.503267973856209
+      4.604193403678492,
+      5.524663677130045
      ],
      "judgement": "fail",
-     "median_ratio": 5.848920795461452,
-     "nanoseconds": 65.185546875
+     "median_ratio": 4.915728962818004,
+     "nanoseconds": 64.30816650390625
     }
    }
   },
@@ -718,363 +718,363 @@
    "n": 64,
    "nanoseconds": [
     {
-     "blocks": 1367000,
-     "c": 1210000,
-     "direct": 1764000,
-     "ordinary": 10084000
+     "blocks": 2348000,
+     "c": 956000,
+     "direct": 1325000,
+     "ordinary": 8221000
     },
     {
-     "blocks": 1871000,
-     "c": 2472000,
-     "direct": 1556000,
-     "ordinary": 7169000
+     "blocks": 1427000,
+     "c": 1201000,
+     "direct": 1861000,
+     "ordinary": 10808000
     },
     {
-     "blocks": 1146000,
-     "c": 1047000,
-     "direct": 1228000,
-     "ordinary": 10258000
+     "blocks": 2377000,
+     "c": 2407000,
+     "direct": 2417000,
+     "ordinary": 11182000
     },
     {
-     "blocks": 1334000,
-     "c": 1183000,
-     "direct": 1458000,
-     "ordinary": 6472000
+     "blocks": 2078000,
+     "c": 1626000,
+     "direct": 1466000,
+     "ordinary": 7489000
     },
     {
-     "blocks": 1136000,
-     "c": 1038000,
-     "direct": 2904000,
-     "ordinary": 7342000
+     "blocks": 2207000,
+     "c": 1522000,
+     "direct": 2366000,
+     "ordinary": 13099000
     },
     {
-     "blocks": 2303000,
-     "c": 1860000,
-     "direct": 1093000,
-     "ordinary": 7091000
+     "blocks": 1454000,
+     "c": 1064000,
+     "direct": 1330000,
+     "ordinary": 9723000
     },
     {
-     "blocks": 1686000,
-     "c": 970000,
-     "direct": 1100000,
-     "ordinary": 7889000
+     "blocks": 1724000,
+     "c": 2372000,
+     "direct": 2139000,
+     "ordinary": 8203000
     },
     {
-     "blocks": 1719000,
-     "c": 2601000,
-     "direct": 1301000,
-     "ordinary": 5831000
+     "blocks": 2058000,
+     "c": 2546000,
+     "direct": 2148000,
+     "ordinary": 11647000
     },
     {
-     "blocks": 2171000,
-     "c": 1127000,
-     "direct": 1776000,
-     "ordinary": 6303000
+     "blocks": 1161000,
+     "c": 1443000,
+     "direct": 2005000,
+     "ordinary": 7893000
     },
     {
-     "blocks": 1500000,
-     "c": 1185000,
-     "direct": 1765000,
-     "ordinary": 7286000
+     "blocks": 1231000,
+     "c": 1213000,
+     "direct": 1048000,
+     "ordinary": 6067000
     },
     {
-     "blocks": 2784000,
-     "c": 1194000,
-     "direct": 1180000,
-     "ordinary": 9747000
+     "blocks": 3082000,
+     "c": 2827000,
+     "direct": 2625000,
+     "ordinary": 13196000
+    },
+    {
+     "blocks": 2826000,
+     "c": 2411000,
+     "direct": 2809000,
+     "ordinary": 9947000
+    },
+    {
+     "blocks": 1473000,
+     "c": 2340000,
+     "direct": 1686000,
+     "ordinary": 8562000
+    },
+    {
+     "blocks": 1333000,
+     "c": 1111000,
+     "direct": 1097000,
+     "ordinary": 6698000
+    },
+    {
+     "blocks": 1916000,
+     "c": 1492000,
+     "direct": 1899000,
+     "ordinary": 9454000
+    },
+    {
+     "blocks": 2404000,
+     "c": 2334000,
+     "direct": 1373000,
+     "ordinary": 14440000
+    },
+    {
+     "blocks": 2160000,
+     "c": 1712000,
+     "direct": 1426000,
+     "ordinary": 11783000
+    },
+    {
+     "blocks": 5926000,
+     "c": 4959000,
+     "direct": 1386000,
+     "ordinary": 8098000
+    },
+    {
+     "blocks": 2122000,
+     "c": 1574000,
+     "direct": 1967000,
+     "ordinary": 6711000
+    },
+    {
+     "blocks": 2385000,
+     "c": 1602000,
+     "direct": 1359000,
+     "ordinary": 8004000
+    },
+    {
+     "blocks": 1488000,
+     "c": 1370000,
+     "direct": 1546000,
+     "ordinary": 7089000
+    },
+    {
+     "blocks": 1507000,
+     "c": 1651000,
+     "direct": 1298000,
+     "ordinary": 8680000
     },
     {
      "blocks": 1838000,
-     "c": 1205000,
-     "direct": 1247000,
-     "ordinary": 5883000
+     "c": 2407000,
+     "direct": 2804000,
+     "ordinary": 9833000
     },
     {
-     "blocks": 1150000,
-     "c": 994000,
-     "direct": 1065000,
-     "ordinary": 6349000
-    },
-    {
-     "blocks": 1077000,
-     "c": 1069000,
-     "direct": 1028000,
-     "ordinary": 6071000
-    },
-    {
-     "blocks": 1214000,
-     "c": 1895000,
-     "direct": 2378000,
-     "ordinary": 7007000
-    },
-    {
-     "blocks": 2416000,
-     "c": 2159000,
-     "direct": 1227000,
-     "ordinary": 5993000
-    },
-    {
-     "blocks": 1137000,
-     "c": 1046000,
-     "direct": 1257000,
-     "ordinary": 6599000
-    },
-    {
-     "blocks": 1182000,
-     "c": 1046000,
-     "direct": 1200000,
-     "ordinary": 6104000
-    },
-    {
-     "blocks": 1158000,
-     "c": 1134000,
-     "direct": 1067000,
-     "ordinary": 6051000
-    },
-    {
-     "blocks": 1278000,
-     "c": 1264000,
-     "direct": 1203000,
-     "ordinary": 9589000
-    },
-    {
-     "blocks": 1437000,
-     "c": 1445000,
-     "direct": 1140000,
-     "ordinary": 5973000
-    },
-    {
-     "blocks": 1267000,
-     "c": 1161000,
-     "direct": 1188000,
-     "ordinary": 8583000
-    },
-    {
-     "blocks": 1451000,
-     "c": 1262000,
-     "direct": 1263000,
-     "ordinary": 6277000
-    },
-    {
-     "blocks": 1220000,
-     "c": 1275000,
-     "direct": 1254000,
-     "ordinary": 6098000
+     "blocks": 3029000,
+     "c": 1813000,
+     "direct": 1950000,
+     "ordinary": 16406000
     }
    ],
    "summary": {
     "blocks": {
      "interval": [
-      1.0211640211640212,
-      1.1497622820919176
+      1.0148392415498764,
+      1.2779827798277983
      ],
      "judgement": "inconclusive",
-     "median_ratio": 1.10679623246993,
-     "nanoseconds": 659.423828125
+     "median_ratio": 1.180152133694754,
+     "nanoseconds": 1009.765625
     },
     "c": {
-     "nanoseconds": 580.810546875
+     "nanoseconds": 800.048828125
     },
     "direct": {
      "interval": [
-      0.961646398503274,
-      1.1728748806112703
+      0.8639736191261336,
+      1.1650767316466197
      ],
      "judgement": "inconclusive",
-     "median_ratio": 1.0290552928688603,
-     "nanoseconds": 604.248046875
+     "median_ratio": 0.9957766445526979,
+     "nanoseconds": 865.966796875
     },
     "ordinary": {
      "interval": [
-      4.882157676348548,
-      6.454390889967101
+      4.605781057810578,
+      6.186803770351328
      ],
      "judgement": "fail",
-     "median_ratio": 5.635931714370378,
-     "nanoseconds": 3191.162109375
+     "median_ratio": 5.088050679680589,
+     "nanoseconds": 4427.24609375
     }
    }
   },
   {
-   "calls": 32,
+   "calls": 16,
    "case": "copy-contiguous",
    "n": 512,
    "nanoseconds": [
     {
-     "blocks": 1674000,
-     "c": 2147000,
-     "direct": 2073000,
-     "ordinary": 6158000
+     "blocks": 1100000,
+     "c": 5552000,
+     "direct": 1783000,
+     "ordinary": 5375000
     },
     {
-     "blocks": 1692000,
-     "c": 1740000,
-     "direct": 1743000,
-     "ordinary": 6310000
+     "blocks": 2493000,
+     "c": 4174000,
+     "direct": 2311000,
+     "ordinary": 4707000
     },
     {
-     "blocks": 2748000,
-     "c": 1805000,
-     "direct": 1871000,
-     "ordinary": 7049000
+     "blocks": 24492000,
+     "c": 10464000,
+     "direct": 2228000,
+     "ordinary": 7603000
     },
     {
-     "blocks": 2769000,
-     "c": 2118000,
-     "direct": 1813000,
-     "ordinary": 6443000
+     "blocks": 2027000,
+     "c": 3329000,
+     "direct": 2918000,
+     "ordinary": 6833000
     },
     {
-     "blocks": 4356000,
-     "c": 1676000,
-     "direct": 1776000,
-     "ordinary": 15451000
+     "blocks": 1194000,
+     "c": 1869000,
+     "direct": 1706000,
+     "ordinary": 5260000
     },
     {
-     "blocks": 1789000,
-     "c": 3493000,
-     "direct": 4101000,
-     "ordinary": 12627000
+     "blocks": 2389000,
+     "c": 2576000,
+     "direct": 1516000,
+     "ordinary": 5970000
     },
     {
-     "blocks": 1555000,
-     "c": 1706000,
-     "direct": 2467000,
-     "ordinary": 16460000
+     "blocks": 1258000,
+     "c": 1503000,
+     "direct": 1068000,
+     "ordinary": 3255000
     },
     {
-     "blocks": 1494000,
-     "c": 1441000,
-     "direct": 2059000,
-     "ordinary": 12015000
+     "blocks": 1395000,
+     "c": 1275000,
+     "direct": 1092000,
+     "ordinary": 3585000
     },
     {
-     "blocks": 2646000,
-     "c": 1616000,
-     "direct": 1711000,
-     "ordinary": 7192000
+     "blocks": 1138000,
+     "c": 802000,
+     "direct": 1092000,
+     "ordinary": 6254000
     },
     {
-     "blocks": 1619000,
-     "c": 1810000,
-     "direct": 3638000,
-     "ordinary": 7870000
+     "blocks": 1652000,
+     "c": 1317000,
+     "direct": 1076000,
+     "ordinary": 3343000
     },
     {
-     "blocks": 1700000,
-     "c": 1584000,
-     "direct": 2579000,
-     "ordinary": 6646000
+     "blocks": 1743000,
+     "c": 1101000,
+     "direct": 1066000,
+     "ordinary": 5449000
     },
     {
-     "blocks": 3128000,
-     "c": 3967000,
-     "direct": 3493000,
-     "ordinary": 6702000
+     "blocks": 1054000,
+     "c": 1185000,
+     "direct": 1963000,
+     "ordinary": 7196000
     },
     {
-     "blocks": 1483000,
-     "c": 1793000,
-     "direct": 2013000,
-     "ordinary": 10481000
+     "blocks": 898000,
+     "c": 2245000,
+     "direct": 1932000,
+     "ordinary": 6717000
     },
     {
-     "blocks": 1776000,
-     "c": 1737000,
-     "direct": 1652000,
-     "ordinary": 5975000
+     "blocks": 1026000,
+     "c": 1278000,
+     "direct": 1038000,
+     "ordinary": 3755000
     },
     {
-     "blocks": 1420000,
-     "c": 1341000,
-     "direct": 1384000,
-     "ordinary": 6026000
+     "blocks": 1150000,
+     "c": 877000,
+     "direct": 1002000,
+     "ordinary": 5866000
     },
     {
-     "blocks": 1608000,
-     "c": 1472000,
-     "direct": 1365000,
-     "ordinary": 5810000
+     "blocks": 1432000,
+     "c": 1098000,
+     "direct": 953000,
+     "ordinary": 4949000
     },
     {
-     "blocks": 2202000,
-     "c": 1207000,
-     "direct": 1382000,
-     "ordinary": 7543000
+     "blocks": 1112000,
+     "c": 948000,
+     "direct": 1060000,
+     "ordinary": 3866000
     },
     {
-     "blocks": 1654000,
-     "c": 1527000,
-     "direct": 1346000,
-     "ordinary": 7921000
+     "blocks": 1115000,
+     "c": 1011000,
+     "direct": 1092000,
+     "ordinary": 3759000
     },
     {
-     "blocks": 1596000,
-     "c": 1498000,
-     "direct": 1625000,
-     "ordinary": 6950000
+     "blocks": 1150000,
+     "c": 998000,
+     "direct": 896000,
+     "ordinary": 5172000
     },
     {
-     "blocks": 2011000,
-     "c": 2286000,
-     "direct": 1628000,
-     "ordinary": 6594000
+     "blocks": 914000,
+     "c": 1041000,
+     "direct": 912000,
+     "ordinary": 4179000
     },
     {
-     "blocks": 1464000,
-     "c": 1654000,
-     "direct": 1732000,
-     "ordinary": 6187000
+     "blocks": 851000,
+     "c": 1050000,
+     "direct": 899000,
+     "ordinary": 4590000
     },
     {
-     "blocks": 1884000,
-     "c": 1682000,
-     "direct": 2231000,
-     "ordinary": 7132000
+     "blocks": 709000,
+     "c": 665000,
+     "direct": 654000,
+     "ordinary": 3145000
     },
     {
-     "blocks": 1463000,
-     "c": 1393000,
-     "direct": 2772000,
-     "ordinary": 6049000
+     "blocks": 828000,
+     "c": 1048000,
+     "direct": 1116000,
+     "ordinary": 3393000
     },
     {
-     "blocks": 1810000,
-     "c": 1764000,
-     "direct": 2032000,
-     "ordinary": 10588000
+     "blocks": 810000,
+     "c": 767000,
+     "direct": 926000,
+     "ordinary": 4408000
     }
    ],
    "summary": {
     "blocks": {
      "interval": [
-      0.9114888628370457,
-      1.0831696136214801
+      0.8104761904761905,
+      1.1523046092184368
      ],
-     "judgement": "pass",
-     "median_ratio": 1.0435156350803287,
-     "nanoseconds": 53000.0
+     "judgement": "inconclusive",
+     "median_ratio": 0.9917347068922235,
+     "nanoseconds": 71500.0
     },
     "c": {
-     "nanoseconds": 52937.5
+     "nanoseconds": 71437.5
     },
     "direct": {
      "interval": [
-      1.0017241379310344,
-      1.1519274376417235
+      0.8561904761904762,
+      0.9834586466165414
      ],
-     "judgement": "inconclusive",
-     "median_ratio": 1.059226499917295,
-     "nanoseconds": 57562.5
+     "judgement": "pass",
+     "median_ratio": 0.8763100964972044,
+     "nanoseconds": 67750.0
     },
     "ordinary": {
      "interval": [
-      3.740628778718259,
-      4.6395193591455275
+      2.765163452741518,
+      4.507285974499089
      ],
      "judgement": "fail",
-     "median_ratio": 4.291308333753019,
-     "nanoseconds": 218734.375
+     "median_ratio": 3.4778481550275218,
+     "nanoseconds": 301750.0
     }
    }
   },
@@ -1084,180 +1084,180 @@
    "n": 8,
    "nanoseconds": [
     {
-     "blocks": 6652000,
-     "c": 1276000,
-     "direct": 1308000,
-     "ordinary": 4627000
+     "blocks": 8408000,
+     "c": 1489000,
+     "direct": 2355000,
+     "ordinary": 6375000
     },
     {
-     "blocks": 6580000,
-     "c": 1313000,
-     "direct": 1301000,
-     "ordinary": 4712000
-    },
-    {
-     "blocks": 6203000,
-     "c": 1285000,
-     "direct": 1239000,
-     "ordinary": 4464000
-    },
-    {
-     "blocks": 6973000,
-     "c": 1240000,
-     "direct": 1228000,
-     "ordinary": 4534000
-    },
-    {
-     "blocks": 6356000,
-     "c": 1228000,
-     "direct": 1346000,
-     "ordinary": 4404000
-    },
-    {
-     "blocks": 8062000,
-     "c": 2209000,
-     "direct": 1277000,
-     "ordinary": 4886000
-    },
-    {
-     "blocks": 7422000,
-     "c": 1407000,
-     "direct": 1505000,
-     "ordinary": 7102000
-    },
-    {
-     "blocks": 6517000,
-     "c": 1319000,
-     "direct": 1331000,
-     "ordinary": 8747000
-    },
-    {
-     "blocks": 9530000,
-     "c": 3531000,
-     "direct": 2747000,
-     "ordinary": 4872000
-    },
-    {
-     "blocks": 6714000,
-     "c": 1360000,
-     "direct": 2042000,
-     "ordinary": 7488000
-    },
-    {
-     "blocks": 6524000,
-     "c": 1362000,
-     "direct": 1400000,
-     "ordinary": 4747000
-    },
-    {
-     "blocks": 6509000,
-     "c": 1343000,
-     "direct": 1304000,
-     "ordinary": 4720000
-    },
-    {
-     "blocks": 7218000,
-     "c": 1405000,
-     "direct": 1293000,
-     "ordinary": 4636000
-    },
-    {
-     "blocks": 6538000,
-     "c": 1339000,
-     "direct": 1327000,
-     "ordinary": 4648000
-    },
-    {
-     "blocks": 10137000,
-     "c": 1342000,
-     "direct": 1334000,
-     "ordinary": 4745000
-    },
-    {
-     "blocks": 6573000,
-     "c": 1327000,
-     "direct": 1312000,
-     "ordinary": 4746000
-    },
-    {
-     "blocks": 6738000,
-     "c": 1355000,
-     "direct": 1351000,
-     "ordinary": 6513000
-    },
-    {
-     "blocks": 7949000,
-     "c": 1337000,
-     "direct": 1345000,
-     "ordinary": 4794000
-    },
-    {
-     "blocks": 6938000,
-     "c": 1315000,
-     "direct": 1459000,
-     "ordinary": 4891000
-    },
-    {
-     "blocks": 6460000,
-     "c": 1899000,
-     "direct": 1351000,
-     "ordinary": 5831000
-    },
-    {
-     "blocks": 6833000,
-     "c": 1344000,
-     "direct": 1362000,
-     "ordinary": 4800000
-    },
-    {
-     "blocks": 8309000,
-     "c": 1299000,
+     "blocks": 9453000,
+     "c": 1842000,
      "direct": 1444000,
-     "ordinary": 4771000
+     "ordinary": 5038000
     },
     {
-     "blocks": 11394000,
-     "c": 2313000,
-     "direct": 1398000,
-     "ordinary": 4832000
+     "blocks": 10929000,
+     "c": 1705000,
+     "direct": 1374000,
+     "ordinary": 5625000
     },
     {
-     "blocks": 8302000,
-     "c": 1320000,
-     "direct": 2201000,
-     "ordinary": 5277000
+     "blocks": 7696000,
+     "c": 1311000,
+     "direct": 1326000,
+     "ordinary": 4876000
+    },
+    {
+     "blocks": 7512000,
+     "c": 1349000,
+     "direct": 2278000,
+     "ordinary": 4707000
+    },
+    {
+     "blocks": 8341000,
+     "c": 1375000,
+     "direct": 1362000,
+     "ordinary": 5016000
+    },
+    {
+     "blocks": 8083000,
+     "c": 1474000,
+     "direct": 1283000,
+     "ordinary": 5164000
+    },
+    {
+     "blocks": 7997000,
+     "c": 1347000,
+     "direct": 1520000,
+     "ordinary": 5199000
+    },
+    {
+     "blocks": 7852000,
+     "c": 1458000,
+     "direct": 1462000,
+     "ordinary": 7549000
+    },
+    {
+     "blocks": 8100000,
+     "c": 1477000,
+     "direct": 1558000,
+     "ordinary": 5326000
+    },
+    {
+     "blocks": 8261000,
+     "c": 2756000,
+     "direct": 2067000,
+     "ordinary": 5147000
+    },
+    {
+     "blocks": 8685000,
+     "c": 1562000,
+     "direct": 1385000,
+     "ordinary": 7954000
+    },
+    {
+     "blocks": 7668000,
+     "c": 1478000,
+     "direct": 1281000,
+     "ordinary": 4954000
+    },
+    {
+     "blocks": 8708000,
+     "c": 1721000,
+     "direct": 1351000,
+     "ordinary": 4937000
+    },
+    {
+     "blocks": 8144000,
+     "c": 1562000,
+     "direct": 2123000,
+     "ordinary": 5359000
+    },
+    {
+     "blocks": 9769000,
+     "c": 1466000,
+     "direct": 1612000,
+     "ordinary": 5175000
+    },
+    {
+     "blocks": 8721000,
+     "c": 1526000,
+     "direct": 1477000,
+     "ordinary": 5208000
+    },
+    {
+     "blocks": 7680000,
+     "c": 1375000,
+     "direct": 2048000,
+     "ordinary": 6448000
+    },
+    {
+     "blocks": 7427000,
+     "c": 1400000,
+     "direct": 1704000,
+     "ordinary": 4691000
+    },
+    {
+     "blocks": 7390000,
+     "c": 1376000,
+     "direct": 1400000,
+     "ordinary": 4676000
+    },
+    {
+     "blocks": 8169000,
+     "c": 1438000,
+     "direct": 1445000,
+     "ordinary": 5228000
+    },
+    {
+     "blocks": 11093000,
+     "c": 1484000,
+     "direct": 1406000,
+     "ordinary": 5504000
+    },
+    {
+     "blocks": 8163000,
+     "c": 1442000,
+     "direct": 1473000,
+     "ordinary": 5962000
+    },
+    {
+     "blocks": 9403000,
+     "c": 2356000,
+     "direct": 1894000,
+     "ordinary": 5734000
     }
    ],
    "summary": {
     "blocks": {
      "interval": [
-      4.926070038910506,
-      5.225474535188182
+      5.370639534883721,
+      5.680806675938804
      ],
      "judgement": "fail",
-     "median_ratio": 4.99205897314114,
-     "nanoseconds": 103.53851318359375
+     "median_ratio": 5.564374283981401,
+     "nanoseconds": 124.603271484375
     },
     "c": {
-     "nanoseconds": 20.45440673828125
+     "nanoseconds": 22.51434326171875
     },
     "direct": {
      "interval": [
-      0.9840042532964421,
-      1.025078369905956
+      0.8866837387964148,
+      1.054840893703453
      ],
      "judgement": "pass",
-     "median_ratio": 0.9955433593084069,
-     "nanoseconds": 20.53070068359375
+     "median_ratio": 1.003805678134736,
+     "nanoseconds": 22.39227294921875
     },
     "ordinary": {
      "interval": [
-      3.4853157121879588,
-      3.6564516129032256
+      3.3913423337416555,
+      3.7088948787061993
      ],
      "judgement": "fail",
-     "median_ratio": 3.5810639054581817,
-     "nanoseconds": 72.97515869140625
+     "median_ratio": 3.516702886411302,
+     "nanoseconds": 79.39910888671875
     }
    }
   },
@@ -1267,363 +1267,363 @@
    "n": 64,
    "nanoseconds": [
     {
-     "blocks": 2264000,
-     "c": 1082000,
-     "direct": 1091000,
-     "ordinary": 7251000
+     "blocks": 3038000,
+     "c": 1155000,
+     "direct": 1360000,
+     "ordinary": 11714000
     },
     {
-     "blocks": 2508000,
-     "c": 1331000,
-     "direct": 1709000,
-     "ordinary": 9073000
+     "blocks": 2398000,
+     "c": 1975000,
+     "direct": 1215000,
+     "ordinary": 7642000
     },
     {
-     "blocks": 2455000,
-     "c": 1028000,
-     "direct": 1065000,
-     "ordinary": 10848000
+     "blocks": 3411000,
+     "c": 1885000,
+     "direct": 1169000,
+     "ordinary": 10912000
     },
     {
-     "blocks": 2706000,
-     "c": 1029000,
-     "direct": 1042000,
-     "ordinary": 7375000
+     "blocks": 2566000,
+     "c": 1159000,
+     "direct": 3361000,
+     "ordinary": 9752000
     },
     {
-     "blocks": 2371000,
-     "c": 1567000,
-     "direct": 1106000,
-     "ordinary": 6860000
+     "blocks": 6092000,
+     "c": 3265000,
+     "direct": 1474000,
+     "ordinary": 15867000
     },
     {
-     "blocks": 2290000,
-     "c": 1089000,
-     "direct": 1131000,
-     "ordinary": 6244000
+     "blocks": 2629000,
+     "c": 1219000,
+     "direct": 3485000,
+     "ordinary": 7060000
     },
     {
-     "blocks": 2345000,
-     "c": 1062000,
-     "direct": 1095000,
-     "ordinary": 6461000
+     "blocks": 2570000,
+     "c": 1392000,
+     "direct": 1214000,
+     "ordinary": 7417000
     },
     {
-     "blocks": 2677000,
-     "c": 1046000,
-     "direct": 1062000,
-     "ordinary": 20205000
+     "blocks": 2799000,
+     "c": 1295000,
+     "direct": 1073000,
+     "ordinary": 6529000
     },
     {
-     "blocks": 3723000,
-     "c": 29003000,
-     "direct": 13742000,
-     "ordinary": 15832000
-    },
-    {
-     "blocks": 4110000,
-     "c": 3253000,
-     "direct": 2025000,
-     "ordinary": 10932000
-    },
-    {
-     "blocks": 25012000,
-     "c": 4596000,
-     "direct": 1257000,
-     "ordinary": 109927000
-    },
-    {
-     "blocks": 55019000,
-     "c": 4158000,
-     "direct": 2303000,
-     "ordinary": 9868000
-    },
-    {
-     "blocks": 27299000,
-     "c": 3267000,
-     "direct": 2182000,
-     "ordinary": 9480000
-    },
-    {
-     "blocks": 2678000,
-     "c": 1432000,
-     "direct": 1130000,
-     "ordinary": 6992000
-    },
-    {
-     "blocks": 2238000,
-     "c": 1166000,
-     "direct": 1888000,
-     "ordinary": 6649000
-    },
-    {
-     "blocks": 2334000,
-     "c": 1134000,
-     "direct": 1113000,
-     "ordinary": 6169000
-    },
-    {
-     "blocks": 4627000,
-     "c": 1222000,
-     "direct": 2083000,
-     "ordinary": 14744000
-    },
-    {
-     "blocks": 2202000,
+     "blocks": 3817000,
      "c": 1104000,
-     "direct": 1034000,
-     "ordinary": 6210000
+     "direct": 1038000,
+     "ordinary": 6785000
     },
     {
-     "blocks": 2473000,
-     "c": 1072000,
-     "direct": 1067000,
-     "ordinary": 6218000
+     "blocks": 2316000,
+     "c": 1104000,
+     "direct": 1354000,
+     "ordinary": 7288000
     },
     {
-     "blocks": 2426000,
-     "c": 1046000,
-     "direct": 1115000,
-     "ordinary": 6282000
+     "blocks": 2332000,
+     "c": 1103000,
+     "direct": 1087000,
+     "ordinary": 7476000
     },
     {
-     "blocks": 2294000,
-     "c": 1052000,
-     "direct": 1090000,
-     "ordinary": 6794000
+     "blocks": 2470000,
+     "c": 1081000,
+     "direct": 6132000,
+     "ordinary": 11184000
     },
     {
-     "blocks": 2279000,
-     "c": 1049000,
-     "direct": 1068000,
-     "ordinary": 6388000
+     "blocks": 3081000,
+     "c": 1988000,
+     "direct": 1149000,
+     "ordinary": 9289000
     },
     {
-     "blocks": 2339000,
-     "c": 1050000,
-     "direct": 1132000,
-     "ordinary": 6571000
+     "blocks": 3450000,
+     "c": 2120000,
+     "direct": 1161000,
+     "ordinary": 7653000
     },
     {
-     "blocks": 2321000,
-     "c": 1028000,
-     "direct": 1030000,
-     "ordinary": 12234000
+     "blocks": 6100000,
+     "c": 5219000,
+     "direct": 2061000,
+     "ordinary": 12741000
+    },
+    {
+     "blocks": 3054000,
+     "c": 1105000,
+     "direct": 1106000,
+     "ordinary": 8980000
+    },
+    {
+     "blocks": 2612000,
+     "c": 1129000,
+     "direct": 1756000,
+     "ordinary": 8768000
+    },
+    {
+     "blocks": 2611000,
+     "c": 1575000,
+     "direct": 1462000,
+     "ordinary": 8194000
+    },
+    {
+     "blocks": 7722000,
+     "c": 2436000,
+     "direct": 3236000,
+     "ordinary": 8517000
+    },
+    {
+     "blocks": 2715000,
+     "c": 1289000,
+     "direct": 1096000,
+     "ordinary": 7476000
+    },
+    {
+     "blocks": 3581000,
+     "c": 1067000,
+     "direct": 1098000,
+     "ordinary": 8652000
+    },
+    {
+     "blocks": 6583000,
+     "c": 1559000,
+     "direct": 1091000,
+     "ordinary": 6760000
+    },
+    {
+     "blocks": 3317000,
+     "c": 3147000,
+     "direct": 2065000,
+     "ordinary": 9837000
+    },
+    {
+     "blocks": 4764000,
+     "c": 1218000,
+     "direct": 1266000,
+     "ordinary": 8965000
     }
    ],
    "summary": {
     "blocks": {
      "interval": [
-      2.058201058201058,
-      2.3229571984435795
+      1.846264367816092,
+      2.3135518157661648
      ],
      "judgement": "fail",
-     "median_ratio": 2.1943531467279613,
-     "nanoseconds": 1191.650390625
+     "median_ratio": 2.1354598577821546,
+     "nanoseconds": 1487.3046875
     },
     "c": {
-     "nanoseconds": 535.400390625
+     "nanoseconds": 630.859375
     },
     "direct": {
      "interval": [
-      0.8987120375055504,
-      1.0359922178988328
+      0.699807568954458,
+      1.0891970774323716
      ],
      "judgement": "pass",
-     "median_ratio": 1.0104757773191135,
-     "nanoseconds": 543.9453125
+     "median_ratio": 0.934235679779158,
+     "nanoseconds": 605.712890625
     },
     "ordinary": {
      "interval": [
-      5.620204203848482,
-      6.7014787430683915
+      4.859724349157734,
+      6.777878513145965
      ],
      "judgement": "fail",
-     "median_ratio": 6.044770140396741,
-     "nanoseconds": 3477.294921875
+     "median_ratio": 5.790245951044797,
+     "nanoseconds": 4191.650390625
     }
    }
   },
   {
-   "calls": 8,
+   "calls": 16,
    "case": "copy-padded",
    "n": 512,
    "nanoseconds": [
     {
-     "blocks": 1157000,
-     "c": 1673000,
-     "direct": 1750000,
-     "ordinary": 1535000
+     "blocks": 1672000,
+     "c": 1116000,
+     "direct": 1096000,
+     "ordinary": 4006000
     },
     {
-     "blocks": 650000,
-     "c": 749000,
-     "direct": 899000,
-     "ordinary": 1566000
+     "blocks": 1546000,
+     "c": 1138000,
+     "direct": 1805000,
+     "ordinary": 7042000
     },
     {
-     "blocks": 554000,
-     "c": 541000,
-     "direct": 537000,
-     "ordinary": 1606000
+     "blocks": 1209000,
+     "c": 1287000,
+     "direct": 1148000,
+     "ordinary": 8225000
     },
     {
-     "blocks": 524000,
-     "c": 574000,
-     "direct": 615000,
-     "ordinary": 2505000
+     "blocks": 2578000,
+     "c": 2025000,
+     "direct": 1284000,
+     "ordinary": 3728000
     },
     {
-     "blocks": 1375000,
-     "c": 1041000,
-     "direct": 1048000,
-     "ordinary": 3840000
+     "blocks": 1833000,
+     "c": 1592000,
+     "direct": 1499000,
+     "ordinary": 5224000
     },
     {
-     "blocks": 623000,
-     "c": 604000,
-     "direct": 1187000,
-     "ordinary": 1761000
+     "blocks": 2400000,
+     "c": 2387000,
+     "direct": 1455000,
+     "ordinary": 6116000
     },
     {
-     "blocks": 1233000,
-     "c": 1151000,
-     "direct": 1070000,
-     "ordinary": 1808000
+     "blocks": 1140000,
+     "c": 1714000,
+     "direct": 2183000,
+     "ordinary": 6903000
     },
     {
-     "blocks": 1470000,
-     "c": 1318000,
-     "direct": 1124000,
-     "ordinary": 4123000
+     "blocks": 2495000,
+     "c": 1758000,
+     "direct": 1535000,
+     "ordinary": 3445000
     },
     {
-     "blocks": 743000,
-     "c": 1053000,
-     "direct": 1127000,
-     "ordinary": 3513000
+     "blocks": 1238000,
+     "c": 2561000,
+     "direct": 2456000,
+     "ordinary": 3845000
     },
     {
-     "blocks": 724000,
-     "c": 1699000,
-     "direct": 539000,
-     "ordinary": 1534000
+     "blocks": 1942000,
+     "c": 2508000,
+     "direct": 1231000,
+     "ordinary": 3342000
     },
     {
-     "blocks": 1543000,
-     "c": 1213000,
-     "direct": 584000,
-     "ordinary": 3752000
+     "blocks": 1210000,
+     "c": 1879000,
+     "direct": 1321000,
+     "ordinary": 3882000
     },
     {
-     "blocks": 585000,
-     "c": 555000,
-     "direct": 841000,
-     "ordinary": 2156000
+     "blocks": 1468000,
+     "c": 1578000,
+     "direct": 1337000,
+     "ordinary": 4772000
     },
     {
-     "blocks": 611000,
-     "c": 712000,
-     "direct": 953000,
-     "ordinary": 1669000
+     "blocks": 2429000,
+     "c": 1969000,
+     "direct": 2061000,
+     "ordinary": 8217000
     },
     {
-     "blocks": 575000,
-     "c": 606000,
-     "direct": 560000,
-     "ordinary": 1546000
-    },
-    {
-     "blocks": 606000,
-     "c": 543000,
-     "direct": 532000,
-     "ordinary": 1518000
-    },
-    {
-     "blocks": 514000,
-     "c": 579000,
-     "direct": 505000,
-     "ordinary": 2662000
-    },
-    {
-     "blocks": 573000,
-     "c": 1176000,
-     "direct": 1138000,
-     "ordinary": 1617000
-    },
-    {
-     "blocks": 572000,
-     "c": 534000,
-     "direct": 548000,
-     "ordinary": 1583000
-    },
-    {
-     "blocks": 1004000,
-     "c": 1068000,
-     "direct": 1136000,
-     "ordinary": 1559000
-    },
-    {
-     "blocks": 1492000,
-     "c": 1181000,
-     "direct": 1863000,
-     "ordinary": 3734000
-    },
-    {
-     "blocks": 738000,
-     "c": 868000,
-     "direct": 1087000,
-     "ordinary": 2036000
-    },
-    {
-     "blocks": 571000,
-     "c": 545000,
-     "direct": 1208000,
-     "ordinary": 1569000
-    },
-    {
-     "blocks": 838000,
-     "c": 557000,
-     "direct": 534000,
-     "ordinary": 2614000
+     "blocks": 1608000,
+     "c": 2408000,
+     "direct": 1708000,
+     "ordinary": 6153000
     },
     {
      "blocks": 1223000,
-     "c": 954000,
-     "direct": 562000,
-     "ordinary": 1709000
+     "c": 2239000,
+     "direct": 2163000,
+     "ordinary": 3611000
+    },
+    {
+     "blocks": 8995000,
+     "c": 2182000,
+     "direct": 3142000,
+     "ordinary": 3602000
+    },
+    {
+     "blocks": 1103000,
+     "c": 1520000,
+     "direct": 1717000,
+     "ordinary": 3493000
+    },
+    {
+     "blocks": 1320000,
+     "c": 1213000,
+     "direct": 1309000,
+     "ordinary": 5202000
+    },
+    {
+     "blocks": 1736000,
+     "c": 1368000,
+     "direct": 2009000,
+     "ordinary": 5495000
+    },
+    {
+     "blocks": 1685000,
+     "c": 1289000,
+     "direct": 1186000,
+     "ordinary": 8660000
+    },
+    {
+     "blocks": 1969000,
+     "c": 1757000,
+     "direct": 2165000,
+     "ordinary": 5684000
+    },
+    {
+     "blocks": 1567000,
+     "c": 1250000,
+     "direct": 2931000,
+     "ordinary": 7369000
+    },
+    {
+     "blocks": 1384000,
+     "c": 1265000,
+     "direct": 1188000,
+     "ordinary": 4720000
+    },
+    {
+     "blocks": 1141000,
+     "c": 1435000,
+     "direct": 1857000,
+     "ordinary": 6477000
     }
    ],
    "summary": {
     "blocks": {
      "interval": [
-      0.8877374784110535,
-      1.0846901529754338
+      0.7951219512195122,
+      1.2536
      ],
-     "judgement": "pass",
-     "median_ratio": 1.027743264251876,
-     "nanoseconds": 85875.0
+     "judgement": "inconclusive",
+     "median_ratio": 1.0911410966179953,
+     "nanoseconds": 99218.75
     },
     "c": {
-     "nanoseconds": 101062.5
+     "nanoseconds": 103312.5
     },
     "direct": {
      "interval": [
-      0.9587073608617595,
-      1.1319687173409738
+      0.891996891996892,
+      1.1296052631578948
      ],
      "judgement": "inconclusive",
-     "median_ratio": 1.016470766009347,
-     "nanoseconds": 115750.0
+     "median_ratio": 0.9625283327976472,
+     "nanoseconds": 101343.75
     },
     "ordinary": {
      "interval": [
-      2.218204918385805,
-      3.1282245827010624
+      2.298026315789474,
+      4.027421236872812
      ],
      "judgement": "fail",
-     "median_ratio": 2.8972309982380464,
-     "nanoseconds": 216875.0
+     "median_ratio": 3.258233398066027,
+     "nanoseconds": 325812.5
     }
    }
   },
@@ -1633,447 +1633,447 @@
    "n": 8,
    "nanoseconds": [
     {
-     "c": 2267000,
-     "direct": 2280000,
-     "ordinary": 6493000
+     "c": 1757000,
+     "direct": 1580000,
+     "ordinary": 7769000
     },
     {
-     "c": 1141000,
-     "direct": 1068000,
-     "ordinary": 4976000
+     "c": 1135000,
+     "direct": 1380000,
+     "ordinary": 5153000
     },
     {
-     "c": 2117000,
-     "direct": 2316000,
-     "ordinary": 7360000
+     "c": 1217000,
+     "direct": 1305000,
+     "ordinary": 7668000
     },
     {
-     "c": 2227000,
-     "direct": 2335000,
-     "ordinary": 6612000
+     "c": 1221000,
+     "direct": 1284000,
+     "ordinary": 6654000
     },
     {
-     "c": 1256000,
-     "direct": 1132000,
-     "ordinary": 4950000
+     "c": 1403000,
+     "direct": 1590000,
+     "ordinary": 8550000
     },
     {
-     "c": 1067000,
-     "direct": 1066000,
-     "ordinary": 5418000
+     "c": 1106000,
+     "direct": 1634000,
+     "ordinary": 5260000
     },
     {
-     "c": 1066000,
-     "direct": 1198000,
-     "ordinary": 5417000
+     "c": 1609000,
+     "direct": 1184000,
+     "ordinary": 5210000
     },
     {
-     "c": 1095000,
-     "direct": 1144000,
-     "ordinary": 4625000
+     "c": 1149000,
+     "direct": 1239000,
+     "ordinary": 5495000
     },
     {
-     "c": 1065000,
-     "direct": 1091000,
-     "ordinary": 4664000
+     "c": 2365000,
+     "direct": 1281000,
+     "ordinary": 5227000
     },
     {
-     "c": 1108000,
-     "direct": 1066000,
-     "ordinary": 4627000
+     "c": 4301000,
+     "direct": 1219000,
+     "ordinary": 12019000
     },
     {
-     "c": 1081000,
-     "direct": 1079000,
-     "ordinary": 4631000
+     "c": 1853000,
+     "direct": 1592000,
+     "ordinary": 6962000
     },
     {
-     "c": 1087000,
-     "direct": 1082000,
-     "ordinary": 10528000
+     "c": 1515000,
+     "direct": 1326000,
+     "ordinary": 6904000
     },
     {
-     "c": 1096000,
-     "direct": 1141000,
-     "ordinary": 4700000
+     "c": 1586000,
+     "direct": 1364000,
+     "ordinary": 6538000
     },
     {
-     "c": 1566000,
-     "direct": 1080000,
-     "ordinary": 9299000
+     "c": 1192000,
+     "direct": 1129000,
+     "ordinary": 5507000
     },
     {
-     "c": 1105000,
-     "direct": 1091000,
-     "ordinary": 4947000
+     "c": 2243000,
+     "direct": 2223000,
+     "ordinary": 6183000
     },
     {
-     "c": 1074000,
-     "direct": 1107000,
-     "ordinary": 5552000
+     "c": 1861000,
+     "direct": 1172000,
+     "ordinary": 5152000
     },
     {
-     "c": 1091000,
-     "direct": 1138000,
-     "ordinary": 4844000
+     "c": 1447000,
+     "direct": 1250000,
+     "ordinary": 9982000
     },
     {
-     "c": 1194000,
-     "direct": 1202000,
-     "ordinary": 4704000
+     "c": 1735000,
+     "direct": 2324000,
+     "ordinary": 10731000
     },
     {
-     "c": 1118000,
-     "direct": 1069000,
-     "ordinary": 4817000
+     "c": 1504000,
+     "direct": 1302000,
+     "ordinary": 10934000
     },
     {
-     "c": 1174000,
-     "direct": 1089000,
-     "ordinary": 7347000
+     "c": 1949000,
+     "direct": 7283000,
+     "ordinary": 11044000
     },
     {
-     "c": 1533000,
-     "direct": 1396000,
-     "ordinary": 5323000
+     "c": 1301000,
+     "direct": 1350000,
+     "ordinary": 6470000
     },
     {
-     "c": 1139000,
-     "direct": 1107000,
-     "ordinary": 4676000
+     "c": 1276000,
+     "direct": 1362000,
+     "ordinary": 6574000
     },
     {
-     "c": 1100000,
-     "direct": 1153000,
-     "ordinary": 6876000
+     "c": 1447000,
+     "direct": 1439000,
+     "ordinary": 8570000
     },
     {
-     "c": 2234000,
-     "direct": 2353000,
-     "ordinary": 5993000
+     "c": 1201000,
+     "direct": 1625000,
+     "ordinary": 7757000
     }
    ],
    "summary": {
     "c": {
-     "nanoseconds": 33.966064453125
+     "nanoseconds": 45.0286865234375
     },
     "direct": {
      "interval": [
-      0.9719051799824407,
-      1.041058394160584
+      0.8656914893617021,
+      1.0723089564502877
      ],
      "judgement": "pass",
-     "median_ratio": 1.0023986218466412,
-     "nanoseconds": 34.1644287109375
+     "median_ratio": 0.9927773452291564,
+     "nanoseconds": 41.3818359375
     },
     "ordinary": {
      "interval": [
-      4.105355575065847,
-      4.476923076923077
+      4.421741605008537,
+      5.666495638789122
      ],
      "judgement": "fail",
-     "median_ratio": 4.298453964979173,
-     "nanoseconds": 157.1502685546875
+     "median_ratio": 4.769148264785638,
+     "nanoseconds": 206.878662109375
     }
    }
   },
   {
-   "calls": 1024,
+   "calls": 512,
    "case": "copy-transposed",
    "n": 64,
    "nanoseconds": [
     {
-     "c": 1712000,
-     "direct": 1496000,
-     "ordinary": 8794000
+     "c": 1681000,
+     "direct": 1715000,
+     "ordinary": 5923000
     },
     {
-     "c": 1902000,
-     "direct": 1531000,
-     "ordinary": 11831000
+     "c": 968000,
+     "direct": 1288000,
+     "ordinary": 7017000
     },
     {
-     "c": 1532000,
-     "direct": 1620000,
-     "ordinary": 12433000
+     "c": 1217000,
+     "direct": 1241000,
+     "ordinary": 5577000
     },
     {
-     "c": 1588000,
-     "direct": 1638000,
-     "ordinary": 17821000
+     "c": 960000,
+     "direct": 834000,
+     "ordinary": 10027000
     },
     {
-     "c": 2598000,
-     "direct": 3086000,
-     "ordinary": 12311000
+     "c": 795000,
+     "direct": 784000,
+     "ordinary": 11098000
     },
     {
-     "c": 1493000,
-     "direct": 1674000,
-     "ordinary": 15551000
+     "c": 878000,
+     "direct": 1264000,
+     "ordinary": 5610000
     },
     {
-     "c": 1499000,
-     "direct": 1637000,
-     "ordinary": 8698000
+     "c": 1002000,
+     "direct": 1100000,
+     "ordinary": 8185000
     },
     {
-     "c": 1487000,
-     "direct": 1538000,
-     "ordinary": 9110000
+     "c": 1171000,
+     "direct": 1497000,
+     "ordinary": 5912000
     },
     {
-     "c": 1534000,
-     "direct": 1871000,
-     "ordinary": 9780000
+     "c": 1377000,
+     "direct": 1094000,
+     "ordinary": 5494000
     },
     {
-     "c": 1527000,
-     "direct": 2085000,
-     "ordinary": 14610000
+     "c": 2432000,
+     "direct": 1213000,
+     "ordinary": 7443000
     },
     {
-     "c": 1542000,
-     "direct": 1685000,
-     "ordinary": 12222000
+     "c": 959000,
+     "direct": 776000,
+     "ordinary": 5798000
     },
     {
-     "c": 1843000,
-     "direct": 2014000,
-     "ordinary": 12297000
+     "c": 823000,
+     "direct": 910000,
+     "ordinary": 7242000
     },
     {
-     "c": 1517000,
-     "direct": 1481000,
-     "ordinary": 10782000
+     "c": 1028000,
+     "direct": 888000,
+     "ordinary": 5685000
     },
     {
-     "c": 1492000,
-     "direct": 1515000,
-     "ordinary": 9303000
+     "c": 1086000,
+     "direct": 800000,
+     "ordinary": 6344000
     },
     {
-     "c": 1576000,
-     "direct": 1533000,
-     "ordinary": 8914000
+     "c": 1507000,
+     "direct": 1514000,
+     "ordinary": 5811000
     },
     {
-     "c": 1542000,
-     "direct": 1537000,
-     "ordinary": 9813000
+     "c": 1675000,
+     "direct": 1708000,
+     "ordinary": 7004000
     },
     {
-     "c": 1555000,
-     "direct": 1610000,
-     "ordinary": 12543000
+     "c": 1038000,
+     "direct": 1189000,
+     "ordinary": 20500000
     },
     {
-     "c": 1629000,
-     "direct": 1557000,
-     "ordinary": 10155000
+     "c": 920000,
+     "direct": 1109000,
+     "ordinary": 5280000
     },
     {
-     "c": 1582000,
-     "direct": 1619000,
-     "ordinary": 9663000
+     "c": 1060000,
+     "direct": 868000,
+     "ordinary": 5935000
     },
     {
-     "c": 1730000,
-     "direct": 1568000,
-     "ordinary": 9412000
+     "c": 1008000,
+     "direct": 1014000,
+     "ordinary": 5729000
     },
     {
-     "c": 1549000,
-     "direct": 1946000,
-     "ordinary": 9707000
+     "c": 1176000,
+     "direct": 1298000,
+     "ordinary": 8532000
     },
     {
-     "c": 2429000,
-     "direct": 1618000,
-     "ordinary": 11116000
+     "c": 845000,
+     "direct": 1139000,
+     "ordinary": 7106000
     },
     {
-     "c": 1997000,
-     "direct": 2244000,
-     "ordinary": 11926000
+     "c": 962000,
+     "direct": 826000,
+     "ordinary": 7909000
     },
     {
-     "c": 2466000,
-     "direct": 3453000,
-     "ordinary": 12023000
+     "c": 1184000,
+     "direct": 1788000,
+     "ordinary": 7258000
     }
    ],
    "summary": {
     "c": {
-     "nanoseconds": 1528.80859375
+     "nanoseconds": 2017.578125
     },
     "direct": {
      "interval": [
-      0.996757457846952,
-      1.092783505154639
+      0.86875,
+      1.1057108140947751
      ],
-     "judgement": "pass",
-     "median_ratio": 1.0348335088451468,
-     "nanoseconds": 1581.54296875
+     "judgement": "inconclusive",
+     "median_ratio": 1.0197110585118776,
+     "nanoseconds": 2195.3125
     },
     "ordinary": {
      "interval": [
-      5.964482037565506,
-      6.74146891509438
+      5.393903389893439,
+      7.255102040816326
      ],
      "judgement": "fail",
-     "median_ratio": 6.234570255605093,
-     "nanoseconds": 10692.3828125
+     "median_ratio": 5.9437508761620546,
+     "nanoseconds": 13035.15625
     }
    }
   },
   {
-   "calls": 16,
+   "calls": 1,
    "case": "copy-transposed",
    "n": 512,
    "nanoseconds": [
     {
-     "c": 1634000,
-     "direct": 1564000,
-     "ordinary": 9267000
+     "c": 324000,
+     "direct": 122000,
+     "ordinary": 820000
     },
     {
-     "c": 1648000,
-     "direct": 3532000,
-     "ordinary": 9922000
+     "c": 702000,
+     "direct": 156000,
+     "ordinary": 703000
     },
     {
-     "c": 1526000,
-     "direct": 1633000,
-     "ordinary": 9620000
+     "c": 339000,
+     "direct": 134000,
+     "ordinary": 3097000
     },
     {
-     "c": 1599000,
-     "direct": 1623000,
-     "ordinary": 13931000
+     "c": 95000,
+     "direct": 118000,
+     "ordinary": 1937000
     },
     {
-     "c": 1620000,
-     "direct": 1676000,
-     "ordinary": 9516000
+     "c": 1239000,
+     "direct": 1107000,
+     "ordinary": 1439000
     },
     {
-     "c": 1815000,
-     "direct": 1590000,
-     "ordinary": 11707000
+     "c": 354000,
+     "direct": 282000,
+     "ordinary": 1281000
     },
     {
-     "c": 1731000,
-     "direct": 1493000,
-     "ordinary": 14665000
+     "c": 474000,
+     "direct": 128000,
+     "ordinary": 908000
     },
     {
-     "c": 1637000,
-     "direct": 2272000,
-     "ordinary": 10789000
+     "c": 109000,
+     "direct": 106000,
+     "ordinary": 598000
     },
     {
-     "c": 4762000,
-     "direct": 2413000,
-     "ordinary": 13695000
+     "c": 128000,
+     "direct": 124000,
+     "ordinary": 599000
     },
     {
-     "c": 1842000,
-     "direct": 1830000,
-     "ordinary": 22988000
+     "c": 184000,
+     "direct": 126000,
+     "ordinary": 596000
     },
     {
-     "c": 1751000,
-     "direct": 1540000,
-     "ordinary": 20072000
+     "c": 1134000,
+     "direct": 248000,
+     "ordinary": 2958000
     },
     {
-     "c": 4833000,
-     "direct": 5827000,
-     "ordinary": 11406000
+     "c": 106000,
+     "direct": 103000,
+     "ordinary": 1213000
     },
     {
-     "c": 1884000,
-     "direct": 4617000,
-     "ordinary": 17850000
+     "c": 175000,
+     "direct": 96000,
+     "ordinary": 4733000
     },
     {
-     "c": 5663000,
-     "direct": 1532000,
-     "ordinary": 43967000
+     "c": 128000,
+     "direct": 285000,
+     "ordinary": 738000
     },
     {
-     "c": 1785000,
-     "direct": 1709000,
-     "ordinary": 10778000
+     "c": 112000,
+     "direct": 98000,
+     "ordinary": 663000
     },
     {
-     "c": 2953000,
-     "direct": 4889000,
-     "ordinary": 15343000
+     "c": 127000,
+     "direct": 598000,
+     "ordinary": 634000
     },
     {
-     "c": 7341000,
-     "direct": 5489000,
-     "ordinary": 15434000
+     "c": 106000,
+     "direct": 102000,
+     "ordinary": 589000
     },
     {
-     "c": 7034000,
-     "direct": 2759000,
-     "ordinary": 90319000
+     "c": 120000,
+     "direct": 100000,
+     "ordinary": 565000
     },
     {
-     "c": 5058000,
-     "direct": 2581000,
-     "ordinary": 71580000
+     "c": 110000,
+     "direct": 104000,
+     "ordinary": 569000
     },
     {
-     "c": 2323000,
-     "direct": 1907000,
-     "ordinary": 15704000
+     "c": 116000,
+     "direct": 117000,
+     "ordinary": 1335000
     },
     {
-     "c": 1621000,
-     "direct": 1550000,
-     "ordinary": 10335000
+     "c": 979000,
+     "direct": 211000,
+     "ordinary": 631000
     },
     {
-     "c": 1637000,
-     "direct": 1564000,
-     "ordinary": 10713000
+     "c": 130000,
+     "direct": 459000,
+     "ordinary": 874000
     },
     {
-     "c": 13073000,
-     "direct": 8950000,
-     "ordinary": 30042000
+     "c": 348000,
+     "direct": 128000,
+     "ordinary": 1236000
     },
     {
-     "c": 1691000,
-     "direct": 1735000,
-     "ordinary": 16039000
+     "c": 97000,
+     "direct": 97000,
+     "ordinary": 628000
     }
    ],
    "summary": {
     "c": {
-     "nanoseconds": 112500.0
+     "nanoseconds": 129000.0
     },
     "direct": {
      "interval": [
-      0.848477140204139,
-      1.02602010644589
+      0.5485714285714286,
+      0.9716981132075472
      ],
      "judgement": "pass",
-     "median_ratio": 0.9566801096683145,
-     "nanoseconds": 111406.25
+     "median_ratio": 0.8842312348668281,
+     "nanoseconds": 125000.0
     },
     "ordinary": {
      "interval": [
-      6.020631067961165,
-      8.471981513575967
+      3.5517241379310347,
+      5.919642857142857
      ],
      "judgement": "fail",
-     "median_ratio": 6.497213036681021,
-     "nanoseconds": 893625.0
+     "median_ratio": 5.082426628489621,
+     "nanoseconds": 779000.0
     }
    }
   },
@@ -2083,747 +2083,747 @@
    "n": 4,
    "nanoseconds": [
     {
-     "c": 1202000,
-     "direct": 1128000,
-     "ordinary": 2665000
+     "c": 2439000,
+     "direct": 1597000,
+     "ordinary": 1990000
     },
     {
-     "c": 1244000,
-     "direct": 1114000,
-     "ordinary": 2198000
+     "c": 1392000,
+     "direct": 1362000,
+     "ordinary": 2041000
     },
     {
-     "c": 1243000,
-     "direct": 1163000,
-     "ordinary": 1976000
+     "c": 1346000,
+     "direct": 1491000,
+     "ordinary": 2399000
     },
     {
-     "c": 1242000,
-     "direct": 3608000,
-     "ordinary": 3879000
+     "c": 1312000,
+     "direct": 1372000,
+     "ordinary": 2156000
     },
     {
-     "c": 2044000,
-     "direct": 6690000,
-     "ordinary": 6171000
+     "c": 1159000,
+     "direct": 1327000,
+     "ordinary": 1950000
     },
     {
-     "c": 1199000,
-     "direct": 1937000,
-     "ordinary": 4973000
+     "c": 1988000,
+     "direct": 2702000,
+     "ordinary": 4985000
     },
     {
-     "c": 1090000,
-     "direct": 1354000,
-     "ordinary": 2810000
+     "c": 3402000,
+     "direct": 2877000,
+     "ordinary": 5121000
     },
     {
-     "c": 1107000,
-     "direct": 1590000,
-     "ordinary": 2810000
+     "c": 4462000,
+     "direct": 1094000,
+     "ordinary": 1756000
     },
     {
-     "c": 1208000,
-     "direct": 16074000,
-     "ordinary": 2381000
+     "c": 1157000,
+     "direct": 1121000,
+     "ordinary": 1778000
     },
     {
-     "c": 1552000,
-     "direct": 1831000,
-     "ordinary": 3152000
+     "c": 1527000,
+     "direct": 3236000,
+     "ordinary": 2976000
     },
     {
-     "c": 7966000,
-     "direct": 1463000,
-     "ordinary": 3272000
+     "c": 1378000,
+     "direct": 2735000,
+     "ordinary": 1841000
     },
     {
-     "c": 3276000,
-     "direct": 3447000,
-     "ordinary": 4385000
+     "c": 1974000,
+     "direct": 2341000,
+     "ordinary": 1777000
     },
     {
-     "c": 3128000,
-     "direct": 1152000,
-     "ordinary": 2025000
+     "c": 1134000,
+     "direct": 1185000,
+     "ordinary": 2171000
     },
     {
-     "c": 3906000,
-     "direct": 1344000,
-     "ordinary": 5550000
+     "c": 1195000,
+     "direct": 1176000,
+     "ordinary": 2002000
     },
     {
-     "c": 1149000,
-     "direct": 1084000,
-     "ordinary": 3739000
+     "c": 2465000,
+     "direct": 4620000,
+     "ordinary": 4180000
     },
     {
-     "c": 1294000,
-     "direct": 1172000,
-     "ordinary": 2191000
+     "c": 2465000,
+     "direct": 2171000,
+     "ordinary": 3564000
     },
     {
-     "c": 1165000,
-     "direct": 1075000,
-     "ordinary": 2516000
+     "c": 3152000,
+     "direct": 1104000,
+     "ordinary": 1936000
     },
     {
-     "c": 1473000,
-     "direct": 1105000,
-     "ordinary": 3958000
+     "c": 1066000,
+     "direct": 1107000,
+     "ordinary": 1965000
     },
     {
-     "c": 1264000,
-     "direct": 1145000,
-     "ordinary": 1951000
+     "c": 1150000,
+     "direct": 1100000,
+     "ordinary": 1799000
     },
     {
-     "c": 1718000,
-     "direct": 1686000,
-     "ordinary": 1894000
+     "c": 1119000,
+     "direct": 1109000,
+     "ordinary": 1849000
     },
     {
-     "c": 4909000,
-     "direct": 1560000,
-     "ordinary": 1763000
+     "c": 1117000,
+     "direct": 1174000,
+     "ordinary": 6067000
     },
     {
-     "c": 1106000,
-     "direct": 1256000,
-     "ordinary": 1776000
+     "c": 1266000,
+     "direct": 2642000,
+     "ordinary": 2049000
     },
     {
-     "c": 1121000,
-     "direct": 1072000,
-     "ordinary": 1773000
+     "c": 1237000,
+     "direct": 1346000,
+     "ordinary": 2059000
     },
     {
-     "c": 1331000,
-     "direct": 1770000,
-     "ordinary": 1801000
+     "c": 1508000,
+     "direct": 1551000,
+     "ordinary": 2551000
     }
    ],
    "summary": {
     "c": {
-     "nanoseconds": 76.5380859375
+     "nanoseconds": 83.1298828125
     },
     "direct": {
      "interval": [
-      0.9058544303797469,
-      1.1797680412371134
+      0.978448275862069,
+      1.1165344779843243
      ],
      "judgement": "inconclusive",
-     "median_ratio": 0.94985904820466,
-     "nanoseconds": 82.33642578125
+     "median_ratio": 1.0417175417175417,
+     "nanoseconds": 83.43505859375
     },
     "ordinary": {
      "interval": [
-      1.5052966350425672,
-      2.349024351473844
+      1.5052910052910053,
+      1.6916445623342176
      ],
      "judgement": "fail",
-     "median_ratio": 1.7300402053504427,
-     "nanoseconds": 158.111572265625
+     "median_ratio": 1.6478304344035397,
+     "nanoseconds": 124.81689453125
     }
    }
   },
   {
-   "calls": 512,
+   "calls": 256,
    "case": "product",
    "n": 32,
    "nanoseconds": [
     {
-     "c": 2292000,
-     "direct": 2063000,
-     "ordinary": 2151000
+     "c": 923000,
+     "direct": 1842000,
+     "ordinary": 2594000
     },
     {
-     "c": 1842000,
-     "direct": 1260000,
-     "ordinary": 2082000
+     "c": 1622000,
+     "direct": 1605000,
+     "ordinary": 2282000
     },
     {
-     "c": 3166000,
-     "direct": 1729000,
-     "ordinary": 5437000
+     "c": 632000,
+     "direct": 652000,
+     "ordinary": 1272000
     },
     {
-     "c": 1992000,
-     "direct": 2033000,
-     "ordinary": 6295000
+     "c": 624000,
+     "direct": 763000,
+     "ordinary": 2338000
     },
     {
-     "c": 1264000,
-     "direct": 2474000,
-     "ordinary": 2283000
+     "c": 851000,
+     "direct": 1120000,
+     "ordinary": 2303000
     },
     {
-     "c": 1291000,
-     "direct": 1317000,
-     "ordinary": 2319000
+     "c": 1667000,
+     "direct": 1678000,
+     "ordinary": 2767000
     },
     {
-     "c": 1278000,
-     "direct": 1293000,
-     "ordinary": 2225000
+     "c": 1184000,
+     "direct": 1131000,
+     "ordinary": 3431000
     },
     {
-     "c": 1223000,
-     "direct": 1210000,
-     "ordinary": 2646000
+     "c": 1065000,
+     "direct": 1339000,
+     "ordinary": 2318000
     },
     {
-     "c": 1265000,
-     "direct": 1319000,
-     "ordinary": 2191000
+     "c": 598000,
+     "direct": 616000,
+     "ordinary": 3183000
     },
     {
-     "c": 1364000,
-     "direct": 1335000,
-     "ordinary": 2435000
+     "c": 740000,
+     "direct": 1636000,
+     "ordinary": 2103000
     },
     {
-     "c": 1551000,
-     "direct": 2857000,
-     "ordinary": 4922000
+     "c": 684000,
+     "direct": 600000,
+     "ordinary": 1167000
     },
     {
-     "c": 1406000,
-     "direct": 1243000,
-     "ordinary": 2405000
+     "c": 611000,
+     "direct": 865000,
+     "ordinary": 1203000
     },
     {
-     "c": 1317000,
-     "direct": 1255000,
-     "ordinary": 2368000
+     "c": 701000,
+     "direct": 880000,
+     "ordinary": 2126000
     },
     {
-     "c": 7872000,
-     "direct": 1304000,
-     "ordinary": 2536000
+     "c": 687000,
+     "direct": 1563000,
+     "ordinary": 2224000
     },
     {
-     "c": 1706000,
-     "direct": 10781000,
-     "ordinary": 3733000
+     "c": 3136000,
+     "direct": 1822000,
+     "ordinary": 1938000
     },
     {
-     "c": 2746000,
-     "direct": 1714000,
-     "ordinary": 4483000
+     "c": 1650000,
+     "direct": 721000,
+     "ordinary": 1963000
     },
     {
-     "c": 2693000,
-     "direct": 1324000,
-     "ordinary": 3318000
+     "c": 984000,
+     "direct": 700000,
+     "ordinary": 1432000
     },
     {
-     "c": 2698000,
-     "direct": 2454000,
-     "ordinary": 4562000
+     "c": 877000,
+     "direct": 964000,
+     "ordinary": 2468000
     },
     {
-     "c": 2008000,
-     "direct": 2104000,
-     "ordinary": 3259000
+     "c": 692000,
+     "direct": 682000,
+     "ordinary": 1160000
     },
     {
-     "c": 2568000,
-     "direct": 3039000,
-     "ordinary": 3155000
+     "c": 651000,
+     "direct": 657000,
+     "ordinary": 1212000
     },
     {
-     "c": 2299000,
-     "direct": 3233000,
-     "ordinary": 5416000
+     "c": 616000,
+     "direct": 707000,
+     "ordinary": 1194000
     },
     {
-     "c": 1240000,
-     "direct": 2198000,
-     "ordinary": 2490000
+     "c": 642000,
+     "direct": 701000,
+     "ordinary": 1134000
     },
     {
-     "c": 1266000,
-     "direct": 1270000,
-     "ordinary": 2108000
+     "c": 664000,
+     "direct": 625000,
+     "ordinary": 1213000
     },
     {
-     "c": 1269000,
-     "direct": 1193000,
-     "ordinary": 2155000
+     "c": 750000,
+     "direct": 645000,
+     "ordinary": 1238000
     }
    ],
    "summary": {
     "c": {
-     "nanoseconds": 3180.6640625
+     "nanoseconds": 2814.453125
     },
     "direct": {
      "interval": [
-      0.9095626389918459,
-      1.042687747035573
+      0.9855491329479769,
+      1.2227564102564104
      ],
-     "judgement": "pass",
-     "median_ratio": 0.9962649791580283,
-     "nanoseconds": 2977.5390625
+     "judgement": "inconclusive",
+     "median_ratio": 1.0308729520342068,
+     "nanoseconds": 3179.6875
     },
     "ordinary": {
      "interval": [
-      1.665086887835703,
-      1.7980258162490508
+      1.706140350877193,
+      2.810400866738895
      ],
      "judgement": "fail",
-     "median_ratio": 1.7246623587075125,
-     "nanoseconds": 4908.203125
+     "median_ratio": 1.9536075626501157,
+     "nanoseconds": 7941.40625
     }
    }
   },
   {
-   "calls": 2,
+   "calls": 1,
    "case": "product",
    "n": 256,
    "nanoseconds": [
     {
-     "c": 1780000,
-     "direct": 1779000,
-     "ordinary": 1882000
+     "c": 1102000,
+     "direct": 1323000,
+     "ordinary": 1372000
     },
     {
-     "c": 1782000,
-     "direct": 1689000,
-     "ordinary": 1859000
+     "c": 1084000,
+     "direct": 1247000,
+     "ordinary": 1919000
     },
     {
-     "c": 1831000,
-     "direct": 1772000,
-     "ordinary": 1838000
+     "c": 1361000,
+     "direct": 1574000,
+     "ordinary": 1006000
     },
     {
-     "c": 1788000,
-     "direct": 1777000,
-     "ordinary": 2229000
+     "c": 5116000,
+     "direct": 1299000,
+     "ordinary": 2531000
     },
     {
-     "c": 3337000,
-     "direct": 4872000,
-     "ordinary": 4862000
+     "c": 1272000,
+     "direct": 1070000,
+     "ordinary": 1080000
     },
     {
-     "c": 1788000,
-     "direct": 2169000,
-     "ordinary": 2403000
+     "c": 993000,
+     "direct": 1008000,
+     "ordinary": 1173000
     },
     {
-     "c": 1703000,
-     "direct": 1946000,
-     "ordinary": 1904000
+     "c": 1099000,
+     "direct": 1031000,
+     "ordinary": 989000
     },
     {
-     "c": 1828000,
-     "direct": 1802000,
-     "ordinary": 1859000
+     "c": 1145000,
+     "direct": 949000,
+     "ordinary": 1090000
     },
     {
-     "c": 1703000,
-     "direct": 1870000,
-     "ordinary": 2032000
+     "c": 953000,
+     "direct": 948000,
+     "ordinary": 1110000
     },
     {
-     "c": 2990000,
-     "direct": 1906000,
-     "ordinary": 4211000
+     "c": 930000,
+     "direct": 1052000,
+     "ordinary": 983000
     },
     {
-     "c": 1699000,
-     "direct": 1840000,
-     "ordinary": 1993000
+     "c": 935000,
+     "direct": 846000,
+     "ordinary": 1020000
     },
     {
-     "c": 1824000,
-     "direct": 1987000,
-     "ordinary": 2071000
+     "c": 1065000,
+     "direct": 1029000,
+     "ordinary": 1042000
     },
     {
-     "c": 10177000,
-     "direct": 3086000,
-     "ordinary": 2841000
+     "c": 1035000,
+     "direct": 998000,
+     "ordinary": 2011000
     },
     {
-     "c": 3626000,
-     "direct": 5517000,
-     "ordinary": 4494000
+     "c": 896000,
+     "direct": 1163000,
+     "ordinary": 1120000
     },
     {
-     "c": 5591000,
-     "direct": 2275000,
-     "ordinary": 4272000
+     "c": 879000,
+     "direct": 1021000,
+     "ordinary": 1053000
     },
     {
-     "c": 2436000,
-     "direct": 2169000,
-     "ordinary": 2303000
+     "c": 1007000,
+     "direct": 855000,
+     "ordinary": 946000
     },
     {
-     "c": 4853000,
-     "direct": 1814000,
-     "ordinary": 2784000
+     "c": 877000,
+     "direct": 1058000,
+     "ordinary": 1054000
     },
     {
-     "c": 3907000,
-     "direct": 2142000,
-     "ordinary": 4223000
+     "c": 1147000,
+     "direct": 1105000,
+     "ordinary": 1146000
     },
     {
-     "c": 2285000,
-     "direct": 4506000,
-     "ordinary": 3492000
+     "c": 921000,
+     "direct": 1188000,
+     "ordinary": 1268000
     },
     {
-     "c": 7115000,
-     "direct": 2505000,
-     "ordinary": 2336000
+     "c": 2699000,
+     "direct": 1480000,
+     "ordinary": 1043000
     },
     {
-     "c": 1966000,
-     "direct": 1866000,
-     "ordinary": 3006000
+     "c": 1132000,
+     "direct": 1455000,
+     "ordinary": 1550000
     },
     {
-     "c": 7891000,
-     "direct": 3879000,
-     "ordinary": 2412000
+     "c": 1232000,
+     "direct": 1154000,
+     "ordinary": 1388000
     },
     {
-     "c": 8500000,
-     "direct": 4349000,
-     "ordinary": 7526000
+     "c": 1266000,
+     "direct": 1174000,
+     "ordinary": 1623000
     },
     {
-     "c": 3963000,
-     "direct": 9172000,
-     "ordinary": 8987000
+     "c": 1014000,
+     "direct": 1010000,
+     "ordinary": 3441000
     }
    ],
    "summary": {
     "c": {
-     "nanoseconds": 1180250.0
+     "nanoseconds": 1074500.0
     },
     "direct": {
      "interval": [
-      0.6374581939799331,
-      1.0893640350877194
+      0.9327278712372442,
+      1.150369003690037
      ],
-     "judgement": "pass",
-     "median_ratio": 0.97677698809824,
-     "nanoseconds": 1032250.0
+     "judgement": "inconclusive",
+     "median_ratio": 0.9804752966909538,
+     "nanoseconds": 1064000.0
     },
     "ordinary": {
      "interval": [
-      1.0038230475150192,
-      1.2393822393822393
+      0.9784037558685446,
+      1.2450090744101634
      ],
      "judgement": "inconclusive",
-     "median_ratio": 1.0994537410531797,
-     "nanoseconds": 1203750.0
+     "median_ratio": 1.1456831468636297,
+     "nanoseconds": 1115000.0
+    }
+   }
+  },
+  {
+   "calls": 16384,
+   "case": "view",
+   "n": 1024,
+   "nanoseconds": [
+    {
+     "c": 247000,
+     "direct": 250000,
+     "ordinary": 248000
+    },
+    {
+     "c": 248000,
+     "direct": 270000,
+     "ordinary": 248000
+    },
+    {
+     "c": 251000,
+     "direct": 253000,
+     "ordinary": 247000
+    },
+    {
+     "c": 265000,
+     "direct": 250000,
+     "ordinary": 247000
+    },
+    {
+     "c": 247000,
+     "direct": 248000,
+     "ordinary": 286000
+    },
+    {
+     "c": 248000,
+     "direct": 250000,
+     "ordinary": 247000
+    },
+    {
+     "c": 248000,
+     "direct": 249000,
+     "ordinary": 259000
+    },
+    {
+     "c": 248000,
+     "direct": 249000,
+     "ordinary": 250000
+    },
+    {
+     "c": 254000,
+     "direct": 251000,
+     "ordinary": 270000
+    },
+    {
+     "c": 94000,
+     "direct": 250000,
+     "ordinary": 264000
+    },
+    {
+     "c": 47000,
+     "direct": 41000,
+     "ordinary": 48000
+    },
+    {
+     "c": 52000,
+     "direct": 41000,
+     "ordinary": 41000
+    },
+    {
+     "c": 55000,
+     "direct": 50000,
+     "ordinary": 46000
+    },
+    {
+     "c": 41000,
+     "direct": 40000,
+     "ordinary": 40000
+    },
+    {
+     "c": 45000,
+     "direct": 39000,
+     "ordinary": 47000
+    },
+    {
+     "c": 41000,
+     "direct": 40000,
+     "ordinary": 41000
+    },
+    {
+     "c": 41000,
+     "direct": 40000,
+     "ordinary": 40000
+    },
+    {
+     "c": 40000,
+     "direct": 40000,
+     "ordinary": 42000
+    },
+    {
+     "c": 47000,
+     "direct": 49000,
+     "ordinary": 40000
+    },
+    {
+     "c": 51000,
+     "direct": 40000,
+     "ordinary": 41000
+    },
+    {
+     "c": 40000,
+     "direct": 41000,
+     "ordinary": 40000
+    },
+    {
+     "c": 47000,
+     "direct": 71000,
+     "ordinary": 75000
+    },
+    {
+     "c": 41000,
+     "direct": 41000,
+     "ordinary": 42000
+    },
+    {
+     "c": 50000,
+     "direct": 49000,
+     "ordinary": 46000
+    }
+   ],
+   "summary": {
+    "c": {
+     "nanoseconds": 3.143310546875
+    },
+    "direct": {
+     "interval": [
+      0.975609756097561,
+      1.0079681274900398
+     ],
+     "judgement": "pass",
+     "median_ratio": 1.0,
+     "nanoseconds": 3.021240234375
+    },
+    "ordinary": {
+     "interval": [
+      0.975609756097561,
+      1.024390243902439
+     ],
+     "judgement": "pass",
+     "median_ratio": 1.0,
+     "nanoseconds": 2.899169921875
     }
    }
   },
   {
    "calls": 524288,
-   "case": "view",
-   "n": 1024,
-   "nanoseconds": [
-    {
-     "c": 1748000,
-     "direct": 1372000,
-     "ordinary": 1853000
-    },
-    {
-     "c": 1826000,
-     "direct": 1464000,
-     "ordinary": 2841000
-    },
-    {
-     "c": 1839000,
-     "direct": 1539000,
-     "ordinary": 1322000
-    },
-    {
-     "c": 1567000,
-     "direct": 2153000,
-     "ordinary": 3474000
-    },
-    {
-     "c": 3285000,
-     "direct": 2083000,
-     "ordinary": 1364000
-    },
-    {
-     "c": 1369000,
-     "direct": 1360000,
-     "ordinary": 1746000
-    },
-    {
-     "c": 1344000,
-     "direct": 2963000,
-     "ordinary": 1580000
-    },
-    {
-     "c": 1489000,
-     "direct": 1366000,
-     "ordinary": 3340000
-    },
-    {
-     "c": 4409000,
-     "direct": 4534000,
-     "ordinary": 7486000
-    },
-    {
-     "c": 7074000,
-     "direct": 8214000,
-     "ordinary": 6805000
-    },
-    {
-     "c": 3895000,
-     "direct": 5000000,
-     "ordinary": 4904000
-    },
-    {
-     "c": 4729000,
-     "direct": 1597000,
-     "ordinary": 2257000
-    },
-    {
-     "c": 5271000,
-     "direct": 3229000,
-     "ordinary": 3582000
-    },
-    {
-     "c": 1457000,
-     "direct": 3827000,
-     "ordinary": 1595000
-    },
-    {
-     "c": 5356000,
-     "direct": 1451000,
-     "ordinary": 1494000
-    },
-    {
-     "c": 6722000,
-     "direct": 6724000,
-     "ordinary": 1391000
-    },
-    {
-     "c": 1425000,
-     "direct": 1396000,
-     "ordinary": 1819000
-    },
-    {
-     "c": 1457000,
-     "direct": 1904000,
-     "ordinary": 5510000
-    },
-    {
-     "c": 5032000,
-     "direct": 1417000,
-     "ordinary": 3123000
-    },
-    {
-     "c": 1527000,
-     "direct": 1505000,
-     "ordinary": 1433000
-    },
-    {
-     "c": 1364000,
-     "direct": 2037000,
-     "ordinary": 1377000
-    },
-    {
-     "c": 1830000,
-     "direct": 1367000,
-     "ordinary": 4910000
-    },
-    {
-     "c": 1576000,
-     "direct": 1453000,
-     "ordinary": 1650000
-    },
-    {
-     "c": 1576000,
-     "direct": 1438000,
-     "ordinary": 1448000
-    }
-   ],
-   "summary": {
-    "c": {
-     "nanoseconds": 3.4084320068359375
-    },
-    "direct": {
-     "interval": [
-      0.8017524644030668,
-      1.0283511000226808
-     ],
-     "judgement": "pass",
-     "median_ratio": 0.9508017187639148,
-     "nanoseconds": 2.99072265625
-    },
-    "ordinary": {
-     "interval": [
-      0.840421187161035,
-      1.2753834915997078
-     ],
-     "judgement": "inconclusive",
-     "median_ratio": 1.053511482303198,
-     "nanoseconds": 3.50189208984375
-    }
-   }
-  },
-  {
-   "calls": 1048576,
    "case": "nat-add-small",
    "n": 1024,
    "nanoseconds": [
     {
-     "c": 3921000,
-     "direct": 2673000,
-     "ordinary": 4844000
+     "c": 1845000,
+     "direct": 1233000,
+     "ordinary": 1594000
     },
     {
-     "c": 1846000,
-     "direct": 2366000,
-     "ordinary": 2381000
+     "c": 1967000,
+     "direct": 1256000,
+     "ordinary": 1802000
     },
     {
-     "c": 2204000,
-     "direct": 2314000,
-     "ordinary": 2376000
+     "c": 1688000,
+     "direct": 1846000,
+     "ordinary": 7676000
     },
     {
-     "c": 3652000,
-     "direct": 2629000,
-     "ordinary": 2594000
+     "c": 1990000,
+     "direct": 1863000,
+     "ordinary": 1471000
     },
     {
-     "c": 5296000,
-     "direct": 2551000,
-     "ordinary": 2267000
+     "c": 907000,
+     "direct": 1284000,
+     "ordinary": 2260000
     },
     {
-     "c": 1871000,
-     "direct": 2454000,
-     "ordinary": 2575000
+     "c": 2032000,
+     "direct": 1827000,
+     "ordinary": 2970000
     },
     {
-     "c": 6430000,
-     "direct": 5107000,
-     "ordinary": 4614000
+     "c": 1035000,
+     "direct": 1220000,
+     "ordinary": 1266000
     },
     {
-     "c": 3514000,
-     "direct": 3870000,
-     "ordinary": 4564000
+     "c": 1123000,
+     "direct": 1292000,
+     "ordinary": 1379000
     },
     {
-     "c": 3237000,
-     "direct": 3167000,
-     "ordinary": 4462000
+     "c": 1088000,
+     "direct": 1345000,
+     "ordinary": 1518000
     },
     {
-     "c": 1992000,
-     "direct": 2444000,
-     "ordinary": 2590000
+     "c": 1967000,
+     "direct": 2122000,
+     "ordinary": 2123000
     },
     {
-     "c": 2123000,
-     "direct": 2460000,
-     "ordinary": 2253000
+     "c": 1129000,
+     "direct": 2045000,
+     "ordinary": 1858000
     },
     {
-     "c": 2225000,
-     "direct": 2327000,
-     "ordinary": 2680000
+     "c": 1327000,
+     "direct": 1513000,
+     "ordinary": 1679000
     },
     {
-     "c": 2020000,
-     "direct": 2491000,
-     "ordinary": 2400000
+     "c": 2084000,
+     "direct": 1819000,
+     "ordinary": 1649000
     },
     {
-     "c": 2011000,
-     "direct": 2729000,
-     "ordinary": 2300000
+     "c": 1109000,
+     "direct": 1916000,
+     "ordinary": 1243000
     },
     {
-     "c": 1883000,
-     "direct": 2560000,
-     "ordinary": 2274000
+     "c": 956000,
+     "direct": 1209000,
+     "ordinary": 1167000
     },
     {
-     "c": 1938000,
-     "direct": 2405000,
-     "ordinary": 2339000
+     "c": 1148000,
+     "direct": 1265000,
+     "ordinary": 1467000
     },
     {
-     "c": 1931000,
-     "direct": 2271000,
-     "ordinary": 2248000
+     "c": 995000,
+     "direct": 1343000,
+     "ordinary": 1409000
     },
     {
-     "c": 2086000,
-     "direct": 8159000,
-     "ordinary": 2457000
+     "c": 1082000,
+     "direct": 1529000,
+     "ordinary": 1231000
     },
     {
-     "c": 1952000,
-     "direct": 2264000,
-     "ordinary": 2273000
+     "c": 1004000,
+     "direct": 1307000,
+     "ordinary": 1546000
     },
     {
-     "c": 2072000,
-     "direct": 4809000,
-     "ordinary": 11928000
+     "c": 1028000,
+     "direct": 1282000,
+     "ordinary": 1335000
     },
     {
-     "c": 2062000,
-     "direct": 3108000,
-     "ordinary": 2483000
+     "c": 1349000,
+     "direct": 1561000,
+     "ordinary": 6319000
     },
     {
-     "c": 2182000,
-     "direct": 2830000,
-     "ordinary": 2532000
+     "c": 937000,
+     "direct": 1572000,
+     "ordinary": 1136000
     },
     {
-     "c": 5132000,
-     "direct": 8137000,
-     "ordinary": 4156000
+     "c": 2675000,
+     "direct": 1388000,
+     "ordinary": 1304000
     },
     {
-     "c": 5723000,
-     "direct": 3668000,
-     "ordinary": 3639000
+     "c": 2039000,
+     "direct": 1746000,
+     "ordinary": 3173000
     }
    ],
    "summary": {
     "c": {
-     "nanoseconds": 2.007007598876953
+     "nanoseconds": 2.1715164184570312
     },
     "direct": {
      "interval": [
-      1.0499092558983667,
-      1.296975252062328
+      1.0788002033553634,
+      1.2646443514644352
      ],
      "judgement": "inconclusive",
-     "median_ratio": 1.201491101641158,
-     "nanoseconds": 2.4743080139160156
+     "median_ratio": 1.153821603285175,
+     "nanoseconds": 2.7666091918945312
     },
     "ordinary": {
      "interval": [
-      1.119221613564871,
-      1.2076473712161444
+      1.1377079482439927,
+      1.4160804020100501
      ],
      "judgement": "fail",
-     "median_ratio": 1.1829855804372382,
-     "nanoseconds": 2.391338348388672
+     "median_ratio": 1.246610402081302,
+     "nanoseconds": 2.92205810546875
     }
    }
   },
@@ -2833,147 +2833,147 @@
    "n": 1024,
    "nanoseconds": [
     {
-     "c": 899000,
-     "direct": 1082000,
-     "ordinary": 993000
+     "c": 1130000,
+     "direct": 898000,
+     "ordinary": 916000
     },
     {
-     "c": 3428000,
-     "direct": 1158000,
-     "ordinary": 1082000
+     "c": 1887000,
+     "direct": 910000,
+     "ordinary": 1288000
     },
     {
-     "c": 2267000,
-     "direct": 5492000,
-     "ordinary": 10771000
+     "c": 938000,
+     "direct": 1359000,
+     "ordinary": 1418000
     },
     {
-     "c": 5656000,
-     "direct": 8344000,
-     "ordinary": 5574000
+     "c": 1553000,
+     "direct": 1149000,
+     "ordinary": 1681000
     },
     {
-     "c": 2223000,
-     "direct": 935000,
-     "ordinary": 2490000
+     "c": 933000,
+     "direct": 948000,
+     "ordinary": 950000
     },
     {
-     "c": 924000,
-     "direct": 1934000,
-     "ordinary": 913000
+     "c": 1204000,
+     "direct": 1084000,
+     "ordinary": 1068000
     },
     {
-     "c": 941000,
-     "direct": 1503000,
-     "ordinary": 996000
+     "c": 1633000,
+     "direct": 1001000,
+     "ordinary": 1418000
     },
     {
-     "c": 2480000,
-     "direct": 1815000,
-     "ordinary": 1037000
+     "c": 1295000,
+     "direct": 916000,
+     "ordinary": 1556000
     },
     {
-     "c": 1249000,
-     "direct": 1021000,
-     "ordinary": 2594000
+     "c": 1215000,
+     "direct": 885000,
+     "ordinary": 2568000
     },
     {
-     "c": 887000,
-     "direct": 2218000,
-     "ordinary": 995000
+     "c": 1933000,
+     "direct": 2495000,
+     "ordinary": 2481000
     },
     {
-     "c": 1160000,
-     "direct": 957000,
-     "ordinary": 927000
+     "c": 974000,
+     "direct": 986000,
+     "ordinary": 1202000
     },
     {
-     "c": 1145000,
-     "direct": 977000,
-     "ordinary": 1001000
+     "c": 1034000,
+     "direct": 1041000,
+     "ordinary": 1064000
     },
     {
-     "c": 911000,
-     "direct": 928000,
-     "ordinary": 915000
+     "c": 1076000,
+     "direct": 1122000,
+     "ordinary": 2124000
     },
     {
-     "c": 1081000,
-     "direct": 961000,
-     "ordinary": 1111000
+     "c": 1234000,
+     "direct": 1945000,
+     "ordinary": 1139000
     },
     {
-     "c": 2736000,
-     "direct": 1932000,
-     "ordinary": 1456000
-    },
-    {
-     "c": 2028000,
-     "direct": 1295000,
-     "ordinary": 1114000
-    },
-    {
-     "c": 1203000,
-     "direct": 1025000,
-     "ordinary": 1031000
+     "c": 1075000,
+     "direct": 1637000,
+     "ordinary": 1096000
     },
     {
      "c": 1108000,
-     "direct": 1015000,
-     "ordinary": 1002000
+     "direct": 910000,
+     "ordinary": 2389000
     },
     {
-     "c": 1010000,
-     "direct": 1068000,
-     "ordinary": 4359000
+     "c": 2246000,
+     "direct": 1920000,
+     "ordinary": 968000
     },
     {
-     "c": 918000,
-     "direct": 1410000,
-     "ordinary": 946000
-    },
-    {
-     "c": 1030000,
-     "direct": 2253000,
-     "ordinary": 3108000
+     "c": 908000,
+     "direct": 952000,
+     "ordinary": 1455000
     },
     {
      "c": 910000,
-     "direct": 2985000,
-     "ordinary": 2527000
+     "direct": 959000,
+     "ordinary": 863000
     },
     {
-     "c": 915000,
-     "direct": 869000,
-     "ordinary": 1325000
+     "c": 1012000,
+     "direct": 1190000,
+     "ordinary": 1447000
     },
     {
-     "c": 1038000,
-     "direct": 1038000,
-     "ordinary": 1675000
+     "c": 1166000,
+     "direct": 863000,
+     "ordinary": 931000
+    },
+    {
+     "c": 863000,
+     "direct": 860000,
+     "ordinary": 1013000
+    },
+    {
+     "c": 1300000,
+     "direct": 2544000,
+     "ordinary": 962000
+    },
+    {
+     "c": 1569000,
+     "direct": 1572000,
+     "ordinary": 2542000
     }
    ],
    "summary": {
     "c": {
-     "nanoseconds": 133.60595703125
+     "nanoseconds": 140.13671875
     },
     "direct": {
      "interval": [
-      0.8520365752285952,
-      1.3697536114927988
+      0.8212996389891697,
+      1.0484581497797356
      ],
-     "judgement": "inconclusive",
-     "median_ratio": 0.9748633879781421,
-     "nanoseconds": 136.71875
+     "judgement": "pass",
+     "median_ratio": 1.0043409359039317,
+     "nanoseconds": 124.6337890625
     },
     "ordinary": {
      "interval": [
-      0.9043321299638989,
-      1.121758737316798
+      0.9230145867098866,
+      1.2834971546818417
      ],
      "judgement": "inconclusive",
-     "median_ratio": 1.0291265853653622,
-     "nanoseconds": 133.85009765625
+     "median_ratio": 1.0557173300319715,
+     "nanoseconds": 151.9775390625
     }
    }
   }

@@ -7,8 +7,9 @@
 //! composite, a branch) by the runtime reverse pass with saved forward values.
 //! These tests pin that shape for the Stage 3 acceptance program, check that
 //! the wire cannot name the compiler's declarations, and run the corpus
-//! packages where a branch chooses the map and where a tape is bound by `let`
-//! or passed to a function. `tests/emit_golden.rs` pins the same programs
+//! packages where a branch chooses the map, where a tape is bound by `let`,
+//! returned or passed to a function, and where a site has several steps that
+//! the compilation does not open. `tests/emit_golden.rs` pins the same programs
 //! byte for byte; `tests/smooth_differential.rs` runs the acceptance program
 //! with its mutations.
 mod common;
@@ -28,6 +29,8 @@ const TAPE_MANIFEST: &str = include_str!("emit_corpus/reverse-tape/Vastitas.toml
 const TAPE_MAIN: &str = include_str!("emit_corpus/reverse-tape/main.vast");
 const DOMAIN_MANIFEST: &str = include_str!("emit_corpus/reverse-domain/Vastitas.toml");
 const DOMAIN_MAIN: &str = include_str!("emit_corpus/reverse-domain/main.vast");
+const OPAQUE_MANIFEST: &str = include_str!("emit_corpus/reverse-opaque/Vastitas.toml");
+const OPAQUE_MAIN: &str = include_str!("emit_corpus/reverse-opaque/main.vast");
 
 /// The names under which these programs call the reverse passes.
 const REVERSE: &[&str] = &[
@@ -457,31 +460,37 @@ fn the_wire_cannot_name_the_compiled_declarations() {
             replaced(&format!("{main}/right/callee"), json!("__vastitas_rf0")),
             "E_NAME",
         ),
-        // The bindings of the compiled steps have no wire form.
-        (
-            replaced(
-                &format!(
-                    "{module}/indexed_declarations/{}/binding/op",
-                    declaration("dline")
-                ),
-                json!("smooth_apply"),
-            ),
-            "E_PROTOCOL",
-        ),
-        (
-            replaced(
-                &format!(
-                    "{module}/indexed_declarations/{}/binding/op",
-                    declaration("dline")
-                ),
-                json!("cotangent_jacobian"),
-            ),
-            "E_PROTOCOL",
-        ),
     ];
     for (request, code) in cases {
         assert_wire_rejected(&kernel(&request, "check"), code);
         assert_wire_rejected(&kernel(&request, "check-entry"), code);
+    }
+    // The bindings of the compiled steps have no wire form: the decoder knows
+    // no such operation, with no other field that it could refuse.
+    let binding = format!(
+        "{module}/indexed_declarations/{}/binding",
+        declaration("dline")
+    );
+    for operation in ["smooth_apply", "cotangent_jacobian"] {
+        let request = replaced(&binding, json!({ "op": operation }));
+        for mode in ["check", "check-entry"] {
+            let response = kernel(&request, mode);
+            assert_wire_rejected(&response, "E_PROTOCOL");
+            assert_eq!(
+                response["diagnostics"][0]["message"], "unknown indexed primitive contract",
+                "{response}"
+            );
+        }
+    }
+}
+
+/// A run of a program that shows its failures and exits with status 1 when
+/// one fails.
+fn failed(failures: i32) -> Run {
+    Run {
+        status: 1,
+        stdout: String::new(),
+        stderr: format!("failures = {failures}\n"),
     }
 }
 
@@ -493,12 +502,6 @@ fn a_branch_chooses_the_map_of_a_reverse_pass() {
         run(&package(BRANCH_MANIFEST, BRANCH_MAIN)),
         common::shows(&["failures = 0"])
     );
-    // The program shows its failures and exits with status 1 when one fails.
-    let failed = |failures: i32| Run {
-        status: 1,
-        stdout: String::new(),
-        stderr: format!("failures = {failures}\n"),
-    };
     // h(t) = 5t + 3 has h(3) = 18 and derivative 5: the observations of the
     // else branch fail (2 + 8 + 32 + 128).
     let main = checked_replace(BRANCH_MAIN, "pullback(t -> 6*t)", "pullback(t -> 5*t + 3)");
@@ -566,27 +569,38 @@ fn a_branch_chooses_the_map_of_a_reverse_pass() {
 }
 
 #[test]
-fn a_tape_bound_by_let_compiles_and_a_tape_passed_to_a_function_keeps_its_routine() {
-    assert_eq!(run(&package(TAPE_MANIFEST, TAPE_MAIN)), exits(42));
-    // g(x, y) = x + y + 6: (g after f)'(3) = 7. The compiled passes of the
-    // let-bound tape and the pass in `through` both read the new map, so
-    // codes 1, 2 and 8 fail, and the comparisons still hold.
+fn a_tape_bound_by_let_compiles_and_a_tape_built_elsewhere_keeps_its_routine() {
+    assert_eq!(
+        run(&package(TAPE_MANIFEST, TAPE_MAIN)),
+        common::shows(&["failures = 0"])
+    );
+    // g(x, y) = x + y + 6: (g after f)'(3) = 7. Every pass along g after f
+    // reads the new map, so codes 1, 2, 8, 128, 256 and 1024 fail. The
+    // comparisons still hold, and h is as before.
     let main = checked_replace(
         TAPE_MAIN,
         "pullback(t -> x^2 + y)",
         "pullback(t -> x + y + 6)",
     );
-    assert_eq!(run(&package(TAPE_MANIFEST, &main)), exits(53));
-    // The four passes in `main` (three on the tape, one pullback) are
-    // compiled; the tape's `let` stays, and `through` runs the Stage 3
-    // routine on the tape it receives.
+    assert_eq!(
+        run(&package(TAPE_MANIFEST, &main)),
+        failed(1 + 2 + 8 + 128 + 256 + 1024)
+    );
+    // h(t) = 5t + 3 has h(3) = 18 and derivative 5: the tapes of the else
+    // branches fail.
+    let main = checked_replace(TAPE_MAIN, "pullback(t -> 6*t)", "pullback(t -> 5*t + 3)");
+    assert_eq!(run(&package(TAPE_MANIFEST, &main)), failed(512 + 2048));
+    // The four passes in `main` on the `let`-bound tape and along g after f
+    // are compiled, and the tape's `let` stays. Four passes keep the Stage 3
+    // routine: on the tape that `through` receives, on the tape that
+    // `recorded` returns, on the tape that a branch chooses, and on the tape
+    // along the map that a call returns.
     let request = wire(&root().join("tests/emit_corpus/reverse-tape/Vastitas.toml"));
-    let source = emitted(&request);
+    let source = library(&emitted(&request));
     let generated = generated_reverse_functions(&source, functions(&request).len());
-    assert_eq!(sites(&request), 5);
+    assert_eq!(sites(&request), 8);
     assert_eq!(generated.len(), 4, "{source}");
     let main = definition(&source, &request, "main");
-    let through = definition(&source, &request, "through");
     for (name, _) in &generated {
         assert_eq!(main.matches(&format!("({name} ")).count(), 1, "{main}");
     }
@@ -598,31 +612,115 @@ fn a_tape_bound_by_let_compiles_and_a_tape_passed_to_a_function_keeps_its_routin
         "{source}"
     );
     assert_eq!(jacobian_tables(&source).len(), 2, "{source}");
-    assert_eq!(source.matches("SmoothRuntime.linearize ").count(), 1);
-    assert_eq!(
-        main.matches("SmoothRuntime.linearize ").count(),
-        1,
-        "{main}"
-    );
-    assert_eq!(source.matches("SmoothRuntime.backward ").count(), 1);
-    assert_eq!(
-        through.matches("SmoothRuntime.backward ").count(),
-        1,
-        "{through}"
-    );
+    // Each function records and reads the tapes that its source names.
+    for (name, recorded, read) in [
+        ("main", 1, 1),
+        ("recorded", 1, 0),
+        ("through", 0, 1),
+        ("chosen", 2, 1),
+        ("along_call", 1, 1),
+    ] {
+        let body = definition(&source, &request, name);
+        assert_eq!(
+            [
+                body.matches("SmoothRuntime.linearize ").count(),
+                body.matches("SmoothRuntime.backward ").count(),
+            ],
+            [recorded, read],
+            "{name}: {body}"
+        );
+    }
+    assert_eq!(source.matches("SmoothRuntime.linearize ").count(), 5);
+    assert_eq!(source.matches("SmoothRuntime.backward ").count(), 4);
     assert!(!source.contains("SmoothRuntime.pullback "), "{source}");
+}
+
+#[test]
+fn a_site_with_several_opaque_steps_passes_each_map_to_its_generated_function() {
+    assert_eq!(
+        run(&package(OPAQUE_MANIFEST, OPAQUE_MAIN)),
+        common::shows(&["failures = 0"])
+    );
+    // k(t) = 2t + 2 has k(3) = 8 and derivative 2. Every pass along k at 3
+    // fails (1 + 256 + 512). k(9) = 20 and k(18) = 38 are other points, so the
+    // passes after k fail as well (2 + 64 + 128).
+    let main = checked_replace(
+        OPAQUE_MAIN,
+        "pullback(t -> t + 5)",
+        "pullback(t -> 2*t + 2)",
+    );
+    assert_eq!(
+        run(&package(OPAQUE_MANIFEST, &main)),
+        failed(1 + 2 + 64 + 128 + 256 + 512)
+    );
+    // Two maps exchanged at a call: k after sq is not sq after k.
+    let main = checked_replace(
+        OPAQUE_MAIN,
+        "pullback(compose(p, q), x, seed)",
+        "pullback(compose(q, p), x, seed)",
+    );
+    assert_eq!(run(&package(OPAQUE_MANIFEST, &main)), failed(1 + 2));
+    let request = wire(&root().join("tests/emit_corpus/reverse-opaque/Vastitas.toml"));
+    let source = library(&emitted(&request));
+    let generated = generated_reverse_functions(&source, functions(&request).len());
+    assert_eq!(sites(&request), 9);
+    assert_eq!(generated.len(), 9, "{source}");
+    // For each function, the runtime passes and the Jacobian steps of the
+    // generated functions that it calls, in the order of their sites. A site
+    // in the seed comes before the site that it seeds.
+    for (name, expected) in [
+        ("two_maps", vec![(2, 0)]),
+        ("iterated", vec![(2, 0)]),
+        ("called", vec![(1, 0)]),
+        ("repeated", vec![(2, 0)]),
+        ("compounds", vec![(2, 1)]),
+        ("nested", vec![(0, 1), (1, 0)]),
+        ("nested_tape", vec![(0, 1), (1, 0)]),
+    ] {
+        let caller = definition(&source, &request, name);
+        let called: Vec<_> = generated
+            .iter()
+            .filter(|(generated, _)| caller.contains(&format!("({generated} ")))
+            .map(|(_, body)| {
+                (
+                    body.matches("SmoothRuntime.pullback ").count(),
+                    body.matches("SmoothRuntime.jacobianStep ").count(),
+                )
+            })
+            .collect();
+        assert_eq!(called, expected, "{name}: {caller}\n{source}");
+    }
+    // The two branches of `repeated` are one term. The site binds the value of
+    // each, and both steps name the first.
+    let repeated = definition(&source, &request, "repeated");
+    let call = generated
+        .iter()
+        .find_map(|(name, _)| repeated.split_once(&format!("({name} ")))
+        .unwrap()
+        .1;
+    let maps: Vec<_> = call.split(' ').take(2).collect();
+    assert_eq!(repeated.matches("(if ").count(), 2, "{repeated}");
+    assert_eq!(maps[0], maps[1], "{repeated}");
+    let compounds = definition(&source, &request, "compounds");
+    let call = generated
+        .iter()
+        .find_map(|(name, _)| compounds.split_once(&format!("({name} ")))
+        .unwrap()
+        .1;
+    let maps: Vec<_> = call.split(' ').take(2).collect();
+    assert_ne!(maps[0], maps[1], "{compounds}");
 }
 
 #[test]
 fn a_reverse_pass_through_an_object_outside_the_cotangent_domain_keeps_the_runtime_pass() {
     // psi after phi passes through `Out`, which the cotangent family does not
-    // cover; the two sites through it keep the runtime reverse pass, and the
-    // site along `twice` is compiled.
+    // cover; the three sites through it keep the runtime reverse pass in the
+    // policy of their site, and the site along `twice` is compiled.
     assert_eq!(run(&package(DOMAIN_MANIFEST, DOMAIN_MAIN)), exits(42));
-    // phi(t) = t^3 makes psi after phi 3t^3, which is 24 at 2, so both
-    // observations through `Out` fail (2 + 4).
+    // phi(t) = t^3 makes psi after phi 3t^3, which is 24 at 2, so the three
+    // observations through `Out` fail (2 + 4 + 16).
     let main = checked_replace(DOMAIN_MAIN, "pullback(u -> t^2)", "pullback(u -> t^3)");
-    assert_eq!(run(&package(DOMAIN_MANIFEST, &main)), exits(48));
+    assert_eq!(run(&package(DOMAIN_MANIFEST, &main)), exits(64));
     let request = wire(&root().join("tests/emit_corpus/reverse-domain/Vastitas.toml"));
     let source = emitted(&request);
     let generated = generated_reverse_functions(&source, functions(&request).len());
@@ -633,6 +731,7 @@ fn a_reverse_pass_through_an_object_outside_the_cotangent_domain_keeps_the_runti
         "{source}"
     );
     assert_eq!(source.matches(REFERENCE).count(), 1, "{source}");
+    assert_eq!(source.matches(RECOMPUTED_REFERENCE).count(), 1, "{source}");
     assert_eq!(
         source
             .matches("(VastitasKernel.SmoothRuntime.differential ")

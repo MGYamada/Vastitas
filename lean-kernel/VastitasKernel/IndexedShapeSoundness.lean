@@ -41,11 +41,11 @@ def RoleRequirement.holds (env : Environment) : RoleRequirement → Bool
 The requirements of a shape, for the actual operand types, in the diagnostic
 precedence: the operands' families first, in operand order, then the fixed
 indices in operand and slot order, then the requirements of each relation in
-the order the shape lists them. The table applies once the operands have the
-shape's index pattern (`Shape.shaped`); before that a rejected call is a shape
-mismatch, which the generic endpoint message lists, except that a shape with
-`families := .early` reports the families as soon as each operand is of the
-expected kind. A binding or operand list without a requirement has none. -/
+the order the shape lists them. The families apply as soon as each operand is
+of the expected kind (`Shape.kindsMatch`), and the other requirements once the
+operands have the shape's index pattern (`Shape.shaped`); before that a rejected
+call is a shape mismatch, which the generic endpoint message lists. A binding or
+operand list without a requirement has none. -/
 end VastitasKernel.Indexed.Source.Diagnostics
 
 namespace VastitasKernel.Indexed.Shape
@@ -92,15 +92,22 @@ def fixedRequirements : List Operand → List ValueType → List RoleRequirement
   | _ :: operands, _ :: arguments => fixedRequirements operands arguments
   | _, _ => []
 
-/-- The object references of an index list whose indices are all objects. -/
-def objectIndices : List Index → Option (List ObjectRef)
-  | [] => some []
-  | .object ref :: indices => (objectIndices indices).map (ref :: ·)
-  | _ => none
+/-- The indices of an indexed argument. -/
+def indicesAt (arguments : List ValueType) (operand : Nat) : Option (List Index) :=
+  (applicationAt arguments operand).map (·.indices)
 
-/-- The object references of an indexed argument whose indices are all objects. -/
-def indicesAt (arguments : List ValueType) (operand : Nat) : Option (List ObjectRef) :=
-  (applicationAt arguments operand).bind (objectIndices ·.indices)
+/-- The names of the indices of equal applications. The frames of an array or a
+map have names of their own. -/
+def indexFields : List String → List Index → List String
+  | [], [.frame _] => ["frame"]
+  | [], [.frame _, .frame _] => ["source frame", "target frame"]
+  | fields, _ => fields
+
+/-- The requirement that two indices of one kind are equal. -/
+def indexRequirement (role reason field : String) : Index → Index → Option RoleRequirement
+  | .object expected, .object actual => some (.object role field expected actual s!"{reason} {field}")
+  | .frame expected, .frame actual => some (.frame role field expected actual s!"{reason} {field}")
+  | _, _ => none
 
 /-- The requirement that explains a failed relation, when the operands have
 the parts it compares. -/
@@ -115,9 +122,10 @@ def _root_.VastitasKernel.Indexed.Relation.requirement (env : Environment) (shap
     match (shape.operands[first]?).bind operandRole, (shape.operands[second]?).bind operandRole,
         indicesAt arguments first, indicesAt arguments second with
     | some firstRole, some secondRole, some expected, some actual =>
+      let fields := indexFields fields expected
       if expected.length == fields.length && actual.length == fields.length then
-        (fields.zip (expected.zip actual)).map fun (field, expected, actual) =>
-          .object secondRole field expected actual s!"the {firstRole}'s {field}"
+        (fields.zip (expected.zip actual)).filterMap fun (field, expected, actual) =>
+          indexRequirement secondRole s!"the {firstRole}'s" field expected actual
       else []
     | _, _, _, _ => []
   | .fixedFrom position lookup reason =>
@@ -192,14 +200,8 @@ def shaped (shape : Shape) : Nat → List Operand → List ValueType → Bool
   | index, .application _ _ :: operands, .indexed _ :: arguments => shaped shape (index + 1) operands arguments
   | _, _, _ => false
 
-/-- Whether the table reports the families, by the shape's precedence. -/
-def reportsFamilies (shape : Shape) (arguments : List ValueType) : Bool :=
-  match shape.families with
-  | .shaped => shape.shaped 0 shape.operands arguments
-  | .early => kindsMatch shape.tail.isSome shape.operands arguments
-
 def roles (env : Environment) (shape : Shape) (arguments : List ValueType) : List RoleRequirement :=
-  (if shape.reportsFamilies arguments then familyRequirements shape.operands arguments else []) ++
+  (if kindsMatch shape.tail.isSome shape.operands arguments then familyRequirements shape.operands arguments else []) ++
     if shape.shaped 0 shape.operands arguments then
       fixedRequirements shape.operands arguments ++
         shape.relations.flatMap (Relation.requirement env shape arguments)
@@ -314,9 +316,11 @@ theorem relation_sound {env : Environment} {shape : Shape} {allowed : List Objec
     cases same
     simp only [firstRole, secondRole, expected, actual] at member
     split at member
-    · obtain ⟨⟨field, x, y⟩, pairMember, rfl⟩ := List.mem_map.mp member
+    · obtain ⟨⟨field, x, y⟩, pairMember, found⟩ := List.mem_filterMap.mp member
       have equal : x = y := zip_self_mem (List.of_mem_zip pairMember).2
-      simp [RoleRequirement.holds, equal]
+      subst equal
+      cases x <;> simp only [indexRequirement, Option.some.injEq, reduceCtorEq] at found <;> subst found <;>
+        simp [RoleRequirement.holds]
     · simp at member
   | fixedFrom position lookup reason =>
     simp only [Relation.requirement] at member

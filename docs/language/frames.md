@@ -596,10 +596,9 @@ Rules:
   or a result of another type is an error (`E_TYPE`), as for every value.
 
 > **Implementation note.** The message of an `E_ENDPOINT` names the first
-> failed check in most cases: the operand, the frame, object or bound that
-> the binding expects, and the one supplied. In other cases, such as a fiber
-> in the place of an array or two operands of `frame_equal` in different
-> frames, it lists the types of the operands.
+> failed check in most cases: the operand, the family, frame, object or bound
+> that the binding expects, and the one supplied. In other cases, such as a
+> point whose source has another dimension, it lists the types of the operands.
 
 In this program `same_coords` compares an array in `b` with an array in
 `b2`, two frames of one object:

@@ -90,7 +90,8 @@ storage checker accepts the plan of the storage with constant extents and fixes
 the operands of its calls. The entry of the module has the calls of the
 schedule, with both arms of each branch, in the order of the schedule. Without
 run-time extents they are the calls of the plan. A call on storage with run-time
-extents reads each of them from a value of the entry.
+extents reads each of them from a value of the entry. An `expect` also has its
+place in the source, which changes no call.
 
 `runs` holds for each run of the source that the compilation checked, and for
 every storage runtime. The entry performs a prefix of the calls of the run. If
@@ -105,10 +106,12 @@ structure Scheduled {json : Lean.Json} {main : Bool} {header : TargetHeader}
     .ok (s.physical.ownership.finalState, s.physical.instructions)
   resolved : MidIR.StorageEffects.resolveArms s.physical.instructions = some s.physical.calls
   placed : MidIR.StorageEffects.sites (req.checked.execution s.entry s.selected).checked.context.flow.toList
-    s.physical = some s.places
+    s.physical = some s.scheduled
   static : Storage.Shapes.Flow.contains
       (req.checked.execution s.entry s.selected).checked.context.flow.toList = false →
-    s.places = s.physical.calls.map MidIR.StorageEffects.Call.site
+    s.scheduled = s.physical.calls.map MidIR.StorageEffects.Call.site
+  located : MidIR.StoragePlaces.locate s.reports s.scheduled = some s.places
+  unchanged : ∀ read, s.places.map (·.call read) = s.scheduled.map (·.call read)
   schedule : ∃ f, a.model.entry = some a.linked.exe.functions.size ∧
     a.model.functions[a.linked.exe.functions.size]? = some f ∧
     f.storageCalls.mapM (fun call => (call.site a.model.diagonals).map (·.shape)) = some (s.places.map (·.shape)) ∧
@@ -131,13 +134,13 @@ theorem scheduled {json : Lean.Json} {main : Bool} {header : TargetHeader}
     {req : ResourceSource.Wire.CheckedInput json main} (a : LLVM.ExactFlow.Artifact req header)
     {s : Checked a.linked} (resource : a.assembled = .entry s) (bytes : List UInt8)
     (read : LLVM.ExactFlow.parse bytes = some a.model) : Scheduled a s bytes := by
-  obtain ⟨-, -, -, lowered, resolved, placed, static, f, entry, found, calls⟩ :=
+  obtain ⟨-, -, -, lowered, resolved, placed, static, located, unchanged, f, entry, found, calls⟩ :=
     ResourceProgram.correspondence a s resource bytes read
   have translated := a.lowered
   rw [resource] at translated
   obtain ⟨f', found', process⟩ := ResourceProgram.entry_process s translated
   cases Option.some.inj (found'.symm.trans found)
-  refine ⟨lowered, resolved, placed, static, ⟨f, entry, found, calls, fun r σ host => ⟨(process r host).1, fun effects => ?_⟩⟩,
+  refine ⟨lowered, resolved, placed, static, located, unchanged, ⟨f, entry, found, calls, fun r σ host => ⟨(process r host).1, fun effects => ?_⟩⟩,
     fun r => ⟨StageValidation.published_source r, fun stored σ state host => ?_⟩⟩
   · exact ⟨((process r host).2 effects).1, ResourceProgram.selected_cleanup s translated r found effects host⟩
   · exact ((StageValidation.published_validated resource r bytes read stored).2.2.2.2 state host).2.2.2.2.1

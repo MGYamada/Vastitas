@@ -59,6 +59,8 @@ def compileInstance (input : Input) (id : Nat) (targets : List Target) (span : S
     | none => do
       let context ← initialContext definition targets
       let hint := Signature.dataHint definition.resultType
+      -- The body of the entry point is its last block, so the blocks at its end can write lines too.
+      let input := if input.entry == some id then { input with tail := true, prints := true } else input
       let v ← block Limits.bodyChecking input definition.definition.bodyScope context definition.definition.function.body hint
       let v ← coerceAnnotation input definition.resultType v span
       if definition.resultType.isFunction then recordTarget (← target v span) definition.resultType
@@ -163,6 +165,10 @@ structure PreparedProgram where
   /-- Extra bindings, derived from the demanded keys of both passes. -/
   projections : List Core.NamedPrimitive := []
 
+def entryDefinition (program : Program) : Option Nat :=
+  ((program.functions.zipIdx).find? fun ((owner, _), _) => owner.name == "main" &&
+    owner.scope.path.isEmpty && owner.scope.package.source == program.root).map Prod.snd
+
 private def prepareOrdinary (program : Program) (declarations : Core.Declarations) (lifted : Lifted)
     (dispatch : DispatchInput := {}) (excluded : Std.HashSet Nat := {}) : Namespace.Result PreparedProgram := do
   WorkBudget.check (lifted.definitions.toList.map (·.function))
@@ -172,11 +178,8 @@ private def prepareOrdinary (program : Program) (declarations : Core.Declaration
   let sourceCount := program.functions.length
   let named := (prepared.toList.filter (fun entry => !entry.definition.isLambda && entry.definition.id < sourceCount)).foldl (fun table entry =>
     table.insert entry.definition.owner entry.definition.id) ({} : Std.HashMap DeclId Nat)
-  return {input := {source := program, body := input, prepared, named, sourceCount, dispatch, excluded}, initial}
-
-def entryDefinition (program : Program) : Option Nat :=
-  ((program.functions.zipIdx).find? fun ((owner, _), _) => owner.name == "main" &&
-    owner.scope.path.isEmpty && owner.scope.package.source == program.root).map Prod.snd
+  let entry := entryDefinition program
+  return {input := {source := program, body := input, prepared, named, sourceCount, entry, dispatch, excluded}, initial}
 
 def sourceEntryValid (program : Program) : Bool :=
   match entryDefinition program with
@@ -205,6 +208,8 @@ structure Pass where
   /-- The Core symbols of the `let` bindings of Fn values, with their
   signatures (`State.functionLets`). -/
   functionLets : List (Nat × String) := []
+  /-- The Core symbols of the bindings of `println!` (`State.printed`). -/
+  printed : List Nat := []
   familyRefs : List FamilyRef := []
   finiteCalls : Array FiniteInstanceKey := #[]
   forwardUses : List ForwardUse := []
@@ -232,7 +237,7 @@ def lowerPass (prepared : PreparedProgram) (audit : Bool) : Namespace.Result Pas
     (state.origins.toList.zipIdx.find? (fun (key, _) => key.definition == main)).map Prod.snd
   return ⟨⟨prepared.input.body.declarations, state.functions.toList, main⟩, state.origins,
     state.emittedCalls, state.calls, state.staticUses, state.body.references, state.dispatchCalls,
-    state.probeReuses, state.elaborationWork, (state.body.queries.map (·.units)).getD 0, state.functionLets, state.familyRefs, state.finiteCalls, state.forwardUses⟩
+    state.probeReuses, state.elaborationWork, (state.body.queries.map (·.units)).getD 0, state.functionLets, state.printed, state.familyRefs, state.finiteCalls, state.forwardUses⟩
 
 /-- Static projections extend only the primitive list. Source declarations,
 in order, remain a prefix and no generated name enters the resolver. -/

@@ -1263,7 +1263,7 @@ theorem site_call {α β : Type} {slot : α → Option β} {read : α → Option
     {site : VastitasKernel.MidIR.StorageEffects.Site α} {site' : VastitasKernel.MidIR.StorageEffects.Site β}
     (h : site.mapM slot = some site') (same : ∀ r ∈ site.reads, ∀ k, slot r = some k → read r = read' k) :
     site.call read = site'.call read' := by
-  obtain ⟨target, arguments, diagonals⟩ := site
+  obtain ⟨target, arguments, diagonals, places⟩ := site
   simp only [VastitasKernel.MidIR.StorageEffects.Site.mapM, Option.pure_def, Option.bind_eq_bind,
     Option.bind_eq_some_iff, Option.some.injEq] at h
   obtain ⟨arguments', mapped, rfl⟩ := h
@@ -1777,7 +1777,7 @@ private theorem calls_of_blocks {α β γ δ : Type} (f : α → Option γ) (g :
 
 private theorem shape_of_mapM {α β : Type} {slot : α → Option β} {site : VastitasKernel.MidIR.StorageEffects.Site α}
     {site' : VastitasKernel.MidIR.StorageEffects.Site β} (h : site.mapM slot = some site') : site'.shape = site.shape := by
-  obtain ⟨target, arguments, diagonals⟩ := site
+  obtain ⟨target, arguments, diagonals, places⟩ := site
   simp only [VastitasKernel.MidIR.StorageEffects.Site.mapM, Option.pure_def, Option.bind_eq_bind,
     Option.bind_eq_some_iff, Option.some.injEq] at h
   obtain ⟨arguments', mapped, rfl⟩ := h

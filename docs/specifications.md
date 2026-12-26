@@ -433,5 +433,6 @@ to use one file format for properties and for the symbol records of the
 standard-library admission manifest. In that design a symbol record cites the
 properties that state its meaning, and its proof, test and executability
 states follow from their claims, so the six claim statuses stay the only
-status words. [#649](https://github.com/MGYamada/Vastitas/issues/649) tracks
-the seed linearity of the pullback, which no theorem states.
+status words. [#649](https://github.com/MGYamada/Vastitas/issues/649) asked
+for a proof that the pullback is linear in the seed.
+`VastitasOracle.SmoothCalculus.pullback_linear` states and proves it.

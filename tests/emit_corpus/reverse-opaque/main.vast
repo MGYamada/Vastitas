@@ -1,0 +1,103 @@
+// Reverse sites with several steps that the compilation does not open (#623).
+// A map parameter, a call and a branch are each one opaque step, pulled back
+// by the runtime reverse pass over the program that the step holds
+// (tests/reverse_core.rs). sq is t^2, h is 6t and k is t + 5: at 3 they have
+// the values 9, 18 and 8 and the derivatives 6, 6 and 1. Each observation adds
+// its own power of two to `failures`, which `main` shows; it exits with
+// status 0 only when all hold, and with 1 otherwise.
+indexed marker CInfReal;
+indexed implementation SmoothR(CInfReal, smooth_affine) capabilities();
+indexed classification CInfAffine { parents(); domain(SmoothR); };
+indexed family Smooth(object(CInfAffine), object(CInfAffine))
+    = smooth constraints(canonical(0), canonical(1));
+indexed family Cotangent(object(CInfAffine)) = cotangent constraints(canonical(0));
+indexed family Tape(object(CInfAffine), object(CInfAffine))
+    = tape constraints(canonical(0), canonical(1));
+indexed affine Pt(SmoothR) = Affine(0)[];
+indexed affine Line(SmoothR) = Affine(1)[t];
+indexed primitive compose = smooth_compose(Smooth);
+indexed primitive line_at = smooth_int_point(Smooth, Line, Pt);
+indexed primitive pullback = cotangent_pullback(Smooth, Cotangent, saved);
+indexed primitive pullback_recomputed = cotangent_pullback(Smooth, Cotangent, recomputed);
+indexed primitive linearize = linearize(Smooth, Tape);
+indexed primitive backward = cotangent_backward(Tape, Cotangent);
+indexed primitive lies_over = fiber_at(Cotangent, Smooth);
+indexed primitive dline = fiber_vector(Cotangent, Smooth, Line);
+indexed primitive dt = fiber_component(Cotangent, Line, t);
+
+indexed morphism sq: Smooth<Line, Line> = pullback(t -> t^2);
+indexed morphism h: Smooth<Line, Line> = pullback(t -> 6*t);
+indexed morphism k: Smooth<Line, Line> = pullback(t -> t + 5);
+
+// Two opaque steps: the parameters p and q.
+fn two_maps(p: Smooth<Line, Line>, q: Smooth<Line, Line>, x: Smooth<Pt, Line>, seed: Cotangent<Line>) -> Cotangent<Line> {
+    pullback(compose(p, q), x, seed)
+}
+
+// Two opaque steps with one symbol: the parameter p twice.
+fn iterated(p: Smooth<Line, Line>, x: Smooth<Pt, Line>, seed: Cotangent<Line>) -> Cotangent<Line> {
+    pullback(compose(p, p), x, seed)
+}
+
+fn picked(c: Bool) -> Smooth<Line, Line> { if c { sq() } else { h() } }
+
+// The map is the result of a call.
+fn called(c: Bool, x: Smooth<Pt, Line>, seed: Cotangent<Line>) -> Cotangent<Line> {
+    pullback(picked(c), x, seed)
+}
+
+// Two compound opaque steps that are the same term.
+fn repeated(c: Bool, x: Smooth<Pt, Line>, seed: Cotangent<Line>) -> Cotangent<Line> {
+    pullback(compose(if c { sq() } else { h() }, if c { sq() } else { h() }), x, seed)
+}
+
+// Two compound opaque steps with a declared step between them.
+fn compounds(c: Bool, d: Bool, x: Smooth<Pt, Line>, seed: Cotangent<Line>) -> Cotangent<Line> {
+    pullback(compose(if c { sq() } else { h() }, compose(k(), picked(d))), x, seed)
+}
+
+// The seed of a recomputing pullback holds a site of its own.
+fn nested(p: Smooth<Line, Line>, x: Smooth<Pt, Line>, seed: Cotangent<Line>) -> Cotangent<Line> {
+    pullback_recomputed(p, x, pullback(sq(), compose(p, x), seed))
+}
+
+// The seed of the reverse pass of a tape holds one too.
+fn nested_tape(p: Smooth<Line, Line>, x: Smooth<Pt, Line>, seed: Cotangent<Line>) -> Cotangent<Line> {
+    backward(linearize(p, x), pullback(sq(), compose(p, x), seed))
+}
+
+fn verdict(ok: Bool, code: Int) -> Int { if ok { 0 } else { code } }
+
+// A covector on the line reads n / 1 at the point x.
+fn reads(value: Cotangent<Line>, x: Smooth<Pt, Line>, n: Int) -> Bool {
+    lies_over(value, x) && pair_first(dt(value)) == n && pair_second(dt(value)) == 1
+}
+
+fn main() -> Int {
+    let x: Smooth<Pt, Line> = line_at(3);
+    // sq after k is (t + 5)^2: 64 at 3, with derivative 16. k after sq is
+    // t^2 + 5: 14 at 3, with derivative 6.
+    let failures = verdict(reads(two_maps(sq(), k(), x, dline(line_at(64), 1)), x, 16), 1)
+       + verdict(reads(two_maps(k(), sq(), x, dline(line_at(14), 1)), x, 6), 2)
+       // sq after sq is t^4: 81 at 3, with derivative 108.
+       + verdict(reads(iterated(sq(), x, dline(line_at(81), 1)), x, 108), 4)
+       + verdict(reads(iterated(h(), x, dline(line_at(108), 1)), x, 36), 8)
+       + verdict(reads(called(true, x, dline(line_at(9), 2)), x, 12), 16)
+       + verdict(reads(called(false, x, dline(line_at(18), 1)), x, 6), 32)
+       // sq after k after h is (6t + 5)^2: 529 at 3, with derivative 276.
+       // h after k after sq is 6(t^2 + 5): 84 at 3, with derivative 36.
+       + verdict(reads(compounds(true, false, x, dline(line_at(529), 1)), x, 276), 64)
+       + verdict(reads(compounds(false, true, x, dline(line_at(84), 1)), x, 36), 128)
+       // sq after k once more, in two passes.
+       + verdict(reads(nested(k(), x, dline(line_at(64), 1)), x, 16), 256)
+       + verdict(reads(nested_tape(k(), x, dline(line_at(64), 1)), x, 16), 512)
+       // A seed at another point fails.
+       + verdict(!lies_over(two_maps(sq(), k(), x, dline(line_at(63), 1)), x), 1024)
+       + verdict(!lies_over(nested(k(), x, dline(line_at(63), 1)), x), 2048)
+       + verdict(!lies_over(nested_tape(k(), x, dline(line_at(63), 1)), x), 4096)
+       // sq after sq and h after h, chosen by branches.
+       + verdict(reads(repeated(true, x, dline(line_at(81), 1)), x, 108), 8192)
+       + verdict(reads(repeated(false, x, dline(line_at(108), 1)), x, 36), 16384);
+    let shown = show!(failures);
+    if failures == 0 { 0 } else { 1 }
+}

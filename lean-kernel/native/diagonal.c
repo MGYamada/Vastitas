@@ -63,8 +63,7 @@ double vdiagonal_entry(VDiagonal diagonal, uint64_t index) {
 }
 
 int vdiagonal_overlaps(const VStorageDense *a, const VStorageDense *b) {
-    return a->allocation == b->allocation && a->start < a->end && b->start < b->end &&
-        a->start < b->end && b->start < a->end;
+    return vstorage_overlaps(a, b);
 }
 
 static uint64_t coordinate(const VStorageDense *view, uint64_t row, uint64_t column) {
@@ -113,7 +112,7 @@ static VStorageStatus operands(VStorageArena *arena, uint32_t input, VStorageLay
     status = vstorage_prepare_dense(arena, output, output_view, b);
     if (status != VS_OK) return status;
     if (a->scalar != b->scalar) return VS_SCALAR;
-    if (vdiagonal_overlaps(a, b)) return VS_ALIAS;
+    if (vstorage_overlaps(a, b)) return VS_ALIAS;
     return VS_OK;
 }
 

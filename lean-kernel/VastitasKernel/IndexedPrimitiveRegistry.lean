@@ -36,9 +36,7 @@ Index fields carry the names that the role table reports in diagnostics;
 family declarations name no indices. A point is `[target, source]`, a
 morphism, smooth map or tape `[source, target]`, a relative morphism
 `[source, target, base]`, a fiber `[object]`. The role table reports a shape's
-families once the operands have its index pattern; `families := .early` keeps
-the precedence of the two primitives that report them as soon as the operands
-are applications.
+families as soon as the operands are applications, before their indices.
 
 The evaluators of an entry match the operand pattern of its shape and return
 `none` on any other pattern; a variadic entry accepts any number of integer
@@ -283,7 +281,7 @@ def PrimitiveBinding.contract : PrimitiveBinding → PrimitiveDescriptor
         { operands := [.indexed "map" family
             [.fixed (.global source) "source" "the primitive's declared source",
              .fixed (.global target) "target" "the primitive's declared target", .any]],
-          result := .integerPair, families := .early }
+          result := .integerPair }
       validProp env := isRelativeFamily env family = true ∧ (affineData? env source).isSome = true ∧
         coordinate < affineArity env target ∧ (affineData? env target).isSome = true ∧
         monomial.length = affineArity env source
@@ -333,8 +331,7 @@ def PrimitiveBinding.contract : PrimitiveBinding → PrimitiveDescriptor
               "the fiber's first factor",
             .fixedFrom ⟨1, 1⟩ (fun env => (plainFiber? env fiber).map fun (_, right, _) => .global right)
               "the fiber's second factor"],
-          result := .indexed family [.index ⟨0, 0⟩, .fixed (.global fiber), .index ⟨0, 2⟩],
-          families := .early }
+          result := .indexed family [.index ⟨0, 0⟩, .fixed (.global fiber), .index ⟨0, 2⟩] }
       validProp env := isRelativeFamily env family = true ∧ (plainFiber? env fiber).isSome = true
       validBool env := isRelativeFamily env family && (plainFiber? env fiber).isSome
       valid_iff env := by simp [Bool.and_eq_true]

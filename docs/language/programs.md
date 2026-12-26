@@ -157,9 +157,12 @@ trailing whitespace. Both macros are built into the compiler.
 
 Rules:
 
-- `println!` may stand only as a statement at the top level of the body of
-  the entry point `fn main`. Using it as an expression, in another function
-  or in a nested block is an error (`E_UNSUPPORTED`).
+- `println!` may stand only as a statement of the entry point `fn main`: at
+  the top level of its body, in the body of a loop there, or in a block of an
+  `if` there. The loop or the `if` must be a statement or the result of its
+  block, and it can stand in another such loop or `if`. Using `println!` as an
+  expression, in another function, in a block of a larger expression or in the
+  value of a `let` other than a `loop` is an error (`E_UNSUPPORTED`).
 - `show!` may stand only as the whole initializer of a `let` statement without
   `mut` at the top level of the body of the entry point `fn main`. `show!` anywhere else,
   such as in another function, in a nested block, in a function expression, in
@@ -174,8 +177,8 @@ Rules:
   (`E_TYPE`), and the message names the type.
 - `Int` and `Nat` values are written in decimal, `Bool` values as `true` or
   `false`, the `Unit` value as `()`, and a `Pair<T>` as `(a, b)`.
-- The executable evaluates each expression once and writes the lines in
-  statement order. A `show!` binding has the same value and type as an
+- The executable evaluates each expression once each time that its statement
+  runs, and writes the lines in the order of execution. A `show!` binding has the same value and type as an
   ordinary `let`. The text of its label is presentation data.
 - `vastitas check` checks both forms without running the program.
 - `vastitas build` supports both forms in every program with a pure `main`,
@@ -196,6 +199,15 @@ Rules:
 
 The executable writes `add_twice(2, 20) = 42` and exits with status 0.
 
+The `println!` in the loop of this program writes one line for each prime:
+
+```vast
+{{#include ../../examples/book/programs/lines-in-loops.vast}}
+```
+
+The executable writes the eight primes from `2` to `19` to standard output and
+`count = 8` to standard error, and it exits with status 0.
+
 > **Implementation note.** A program that uses either macro is sent to the kernel
 > with an `observations` field on `main`
 > ([The wire protocol](../protocol.md#observations-of-show)). A flat program
@@ -203,3 +215,9 @@ The executable writes `add_twice(2, 20) = 42` and exits with status 0.
 > entry point has observations, that each names a top-level statement in
 > order and that each value has a displayable type. Observations are metadata
 > of the entry point. Core stays pure and code generation sequences the writes.
+> The value of an output enters a block of its own, so the program writes it
+> each time that control reaches this block.
+>
+> Standard output has a buffer of 64 KiB. The executable writes the buffer when
+> it is full, before it writes to standard error, and when it ends. On a
+> terminal it writes each line at once.

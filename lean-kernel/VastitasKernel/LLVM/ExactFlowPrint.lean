@@ -238,7 +238,27 @@ def extentLines (i : Nat) (call : StorageCall) : List Line :=
   call.reads.eraseDups.map fun slot =>
     "  " :: extentReg i slot ++ " = call i64 " :: runtime "extent" ++ "(ptr " :: reg i slot ++ [")"]
 
-/-- The call of the storage runtime at the end of block `i`. -/
+/-- A place of the source in the report of a failed `expect`. -/
+def placeText (place : StorageEffects.SourcePlace) : Line :=
+  [toString place.line, ":", toString place.column, " in "] ++ separated "::" (place.function.map fun part => [part])
+
+/-- The report of the source of an `expect`: its statement, and then the calls
+that lead to it. -/
+def reportText (places : List StorageEffects.SourcePlace) : Line :=
+  separated ", called at " (places.map placeText)
+
+/-- The constant with the report of block `i`. -/
+def reportName (i : Nat) : Line := ["@vq_at", toString i]
+
+/-- The report that the storage call of a block prints when it fails. -/
+def reportLine (i : Nat) (call : StorageCall) : Option Line :=
+  if call.places.isEmpty then none else
+    let text := reportText call.places
+    some (reportName i ++ [" = private constant [", toString ((text.map String.utf8ByteSize).sum + 1), " x i8] c\""] ++
+      text ++ ["\\00\""])
+
+/-- The call of the storage runtime at the end of block `i`. An `expect` also
+takes the report of its source. -/
 def storageLine (diagonals : Array (List UInt64)) (i : Nat) (call : StorageCall) : Line :=
   let tables := call.diagonals.flatMap fun (table,uniform) =>
     DiagonalConstant.operands table ((diagonals[table]?.getD []).length) uniform
@@ -246,7 +266,9 @@ def storageLine (diagonals : Array (List UInt64)) (i : Nat) (call : StorageCall)
     | .constant n => [", i64 ", toString n]
     | .extent slot => ", i64 " :: extentReg i slot
   ["  %status", toString i, " = call i32 "] ++ storageSymbol call.target ++ "(ptr %arena" ::
-    call.arguments.flatMap argument ++ tables.flatMap (fun s => [", ", s]) ++ [")"]
+    call.arguments.flatMap argument ++ tables.flatMap (fun s => [", ", s]) ++
+    (if call.target != .expect then [] else if call.places.isEmpty then [", ptr null"] else ", ptr " :: reportName i) ++
+    [")"]
 
 /-- The number of a refusal at the C boundary. -/
 def refusalCode : Refusal → Nat
@@ -299,6 +321,7 @@ def functionLines (narrow : Bool) (fs : Array Signature) (tables : Array FiniteT
       let .exact step := op | none
       let value ← step.literal
       return constantName fn i dst ++ [" = private constant [", toString (value.length + 1), " x i8] c\"", value, "\\00\""]
+  let reports := f.blocks.toList.zipIdx.filterMap fun (b,i) => b.exit.call?.bind (reportLine i)
   let incoming := predecessors f
   let body := f.blocks.toList.zipIdx.flatMap fun (b,i) => blockLines narrow fs tables diagonals fn i f.result b
     (incoming[i]?.getD []) (outputs[i]?.join)
@@ -307,7 +330,7 @@ def functionLines (narrow : Bool) (fs : Array Signature) (tables : Array FiniteT
   let (note, linkage) : List Line × String := match f.exported with
     | some name => ([["; public ", name]], "define ")
     | none => ([], "define internal ")
-  return [["; flow -> ", f.result.name]] ++ note ++ globals ++
+  return [["; flow -> ", f.result.name]] ++ note ++ globals ++ reports ++
     [[linkage, f.result.abi, " "] ++ fnName fn ++ "(" :: separated ", " params ++ [") {"]] ++
     body ++ [["}"]]
 
@@ -397,7 +420,7 @@ def Code.storageCalls (c : Code) : List StorageCall := c.functions.toList.flatMa
 
 def storagePrototype (callee : StorageEffects.Callee) : Line :=
   "declare i32 " :: storageSymbol callee ++ "(ptr" :: List.replicate callee.arity ", i64" ++
-    List.replicate callee.diagonalCount ", ptr, i64, i64" ++ [")"]
+    List.replicate callee.diagonalCount ", ptr, i64, i64" ++ (if callee == .expect then [", ptr"] else []) ++ [")"]
 
 /-- A function of the module takes the arena. -/
 def Code.effects (c : Code) : Bool := c.functions.toList.any Func.effects

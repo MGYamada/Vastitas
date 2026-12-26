@@ -3,20 +3,20 @@ import VastitasKernel.IndexedSemantics
 set_option autoImplicit false
 
 /-! **Declaration extensions.** The common layer of the weakening theorems of
-`SmoothMetricWeakening` (C12), `FrameWeakening` (C13) and `NatureWeakening`
-(C17).
+`SmoothMetricWeakening` (C12), `FrameWeakening` (C13), `NatureWeakening`
+(C17) and `GluingWeakening` (#883).
 
 An `Extension Hidden small big` says that each lookup in `big` is the lookup
 in `small`, or a declaration satisfying `Hidden` where `small` has nothing.
-`MetricExtension`, `FrameExtension` and `NatureExtension` each contain one,
-for the metric, frame and nature declarations; the nature declarations are
-those of `nature::dimension` and, since Stage 6, those of `nature::model` and
-`nature::errorbar`. A *profile declaration* (`ProfileDeclaration`) is a
-declaration of any of the three kinds. This
+`MetricExtension`, `FrameExtension`, `NatureExtension` and `GluingExtension`
+each contain one, for the metric, frame, nature and gluing declarations; the
+nature declarations are those of `nature::dimension` and, since Stage 6, those
+of `nature::model` and `nature::errorbar`. A *profile declaration*
+(`ProfileDeclaration`) is a declaration of any of the four kinds. This
 module proves once that the lookup-derived views that the binding contracts,
 the evaluator and the non-profile declaration checks read, apart from the
 views of frame declarations, treat a profile declaration exactly like a
-missing one, and so do not change in any of the three extensions.
+missing one, and so do not change in any of the four extensions.
 `SmoothMetricWeakening` adds the views that also see frames, for an extension
 by metric or nature declarations (`MetricOrNatureDeclaration`).
 `familyRepresentation` can see a profile family, and is only stated here for

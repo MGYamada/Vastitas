@@ -263,6 +263,7 @@ instance {α : Type} [FromJson α] : FromJson (StorageEffects.Argument α) := �
   | .num _ => return .constant (← fromJson? json)
   | _ => return .extent (← json.getObjValAs? α "extent")⟩
 
+deriving instance ToJson, FromJson for VastitasKernel.MidIR.StorageEffects.SourcePlace
 deriving instance ToJson, FromJson for VastitasKernel.MidIR.StorageEffects.Site
 deriving instance ToJson, FromJson for VastitasKernel.MidIR.Refusal
 deriving instance ToJson, FromJson for VastitasKernel.MidIR.Edge

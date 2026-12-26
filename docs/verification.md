@@ -2223,14 +2223,20 @@ a typed callee environment and the required reference correspondence. The
 declared return scope transports the result back to the caller; object results
 receive the caller's fresh audited slot.
 
-A loop of the Core carries an optional rank: a counter, its direction and a
-bound. The type audit follows every path of the body to the next iteration
-and accepts the loop only if each path passes the comparison of the counter
-with the bound and then moves the counter by one towards it.
-`IndexedEvaluationSafety.safe_loop` proves by induction on the distance to the
-bound that an audited loop has a typed, finite evaluation for every initial
-state. The elaborator proposes the rank, and no theorem assumes that the
-proposal is right.
+A loop of the Core carries a list of measures, which are linear forms of the
+variables at its header. The type audit follows every path of the body to the
+next iteration. It writes each number of the path as a linear form of the
+values at the header and collects the linear inequalities that the conditions
+and the integer operations give. It accepts the loop only if each path makes
+the measures smaller in lexicographic order and the measure that shrinks was
+not negative, or if the inequalities of the path contradict each other. An
+inequality follows from the others only by a sum with natural weights that the
+audit computes, so the search for the weights is not trusted.
+`Termination.repeat_decreases` proves the decrease for the evaluator of the
+Core, and `IndexedEvaluationSafety.safe_loop` proves by well-founded induction
+that an audited loop has a typed, finite evaluation for every initial state.
+The elaborator proposes the measures, and no theorem assumes that the proposal
+is right.
 
 `IndexedProgramSafety.checked_functions_total_and_typed` discharges every
 `CallReturns` premise by induction over the actual `Dependency.OrderedFrom`
@@ -2853,7 +2859,7 @@ All of these are Proved (oracle). Names are relative to `VastitasOracle`.
 | `SmoothCanonical` | `add_canonical`, `mul_canonical`, `subst_canonical`, `compose_wellFormed`, `composite_wellTyped` | Canonical sparse polynomials are closed under the runtime operations, so the composite of a well-typed program is well typed |
 | `SmoothFibers` | `fiberVector_total`, `fiberAt_total`, `fiberEqual_total`, `fiberComponent_total`, `fiberPairing_total`, `cotangentPullback_total`, `differential_total`, `linearize_total`, `cotangentBackward_total`, `fiberVector_erasure`, `fiberVector_sound`, `fiberAt_sound`, `fiberEqual_sound`, `fiberComponent_sound`, `fiberPairing_sound`, `cotangentPullback_sound`, `differential_sound`, `linearize_sound`, `cotangentBackward_sound` | Each fiber and tape primitive returns a value of its checked type and has its `Sound` instance; a tape satisfies its residual relation |
 | `SmoothRuntime` | `pullback_spec`, `pullback_saved_eq_recomputed`, `backward_forward`, `forward_residual`, `backward_linearize`, `backward_foreign_seed`, `pullback_wrong_point`, `pullback_none`, `pullback_mem_of_wellTyped`, `pullback_stepwise`, `pullback_identity`, `fiberEqual_none_left`, `component_ne_failure` | Structural facts that unfold the implementation: the two modes and the tape agree, a seed over another point gives the failure value, the failure value is absorbing and observably distinct, a result lies over the input point, a composite pulls back stepwise, the identity pulls back to itself |
-| `SmoothCalculus` | `evalIn_subst`, `dual_tangent`, `evalAt_partial_subst`, `cot_compose`, `eval_denote`, `backward_eq_cot`, `backward_eq_cot_saved`, `pullback_composite`, `pullback_eq_composite`, `Cov.pullback_comp`, `Cov.pullback_id`, `Cov.pullback_runtime`, `Regression.shear_correct_order`, `Regression.shear_reversed_order` | The chain rule without mathlib: evaluation in any commutative ring that receives `ℚ`, the directional derivative in the dual numbers, and the reverse pass of a well-typed program as the cotangent pullback `cot` along its denoted map, in both modes; the typed covector fragment ported from the polynomial cotangent proof, with the noncommuting shears |
+| `SmoothCalculus` | `evalIn_subst`, `dual_tangent`, `evalAt_partial_subst`, `cot_compose`, `eval_denote`, `backward_eq_cot`, `backward_eq_cot_saved`, `pullback_composite`, `pullback_eq_composite`, `reverse_add`, `reverse_scale`, `pullback_add`, `pullback_scale`, `pullback_linear`, `Cov.pullback_comp`, `Cov.pullback_id`, `Cov.pullback_runtime`, `Regression.shear_correct_order`, `Regression.shear_reversed_order` | The chain rule without mathlib: evaluation in any commutative ring that receives `ℚ`, the directional derivative in the dual numbers, and the reverse pass of a well-typed program as the cotangent pullback `cot` along its denoted map, in both modes; the linearity of the pullback in the seed, in both modes; the typed covector fragment ported from the polynomial cotangent proof, with the noncommuting shears |
 | `SmoothReverse` | `core_cotangent_pullback`, `core_differential`, `core_linearize`, `core_cotangent_backward`, `core_backward_linearize`, `core_pullback_compose`, `smooth_differential_metric_free` | An accepted Core node of each reverse-pass binding evaluates to the runtime operation on its operand values, with its checked type; a pullback along a Core `compose` node runs on the program node; `differential` and `cotangent_pullback` take no environment |
 | `SmoothJacobian` | `coordinates_ratPoint`, `coordinates_applyPoint`, `transposeApply_jacobian`, `jacobianStep_eq_of_output`, `jacobianStep_eq`, `pullback_congr_point`, `pullback_stepwise_applyPoint`, `smoothApply_sound`, `cotangentJacobian_sound`, `registry_reverse_sound` | The steps of compiled reverse Core: an evaluated point has the coordinates it was built from; a step by a Jacobian table is the pullback along its declared map when the saved output is the image of the input, in either mode; the two step bindings have their `Sound` instances; every registry entry keeps the promise of its derivative rule (`ReverseSound`) |
 | `SmoothReverseCore` | `forwardLets_evaluates`, `forwardLets_primal`, `saved_function_evaluates`, `saved_function_pullback`, `saved_function_foreign_seed`, `recomputed_function_evaluates`, `recomputed_function_pullback`, `saved_eq_recomputed`, `pullback_chain_cot`, `saved_function_cot`, `site_saved_core`, `site_recomputed_core`, `site_differential_core`, `site_saved_rewrite`, `site_recomputed_rewrite`, `site_differential_rewrite`, `site_tape_rewrite` | The Core of one reverse site, under premises about its module and its operands: the forward Core binds the evaluated images, which satisfy the residual relation, the last with the coordinates of the primal value; the generated function pulls the seed back along the steps, last map first, at any points; with saved points that are the images, this is the pullback along the chain of the step programs in the site's mode; a seed over another point gives the failure value; for a map operand whose value is a composition tree of the step programs, the source call and its compiled Core evaluate to the same covector, for a pullback, a differential and a tape. Only `pullback_chain_cot` and `saved_function_cot` use the chain rule |
@@ -2862,6 +2868,7 @@ All of these are Proved (oracle). Names are relative to `VastitasOracle`.
 | `SmoothMetrics` | `checkNondegenerate_spec`, `checkGram_sound`, `certifyNondegenerate_sound`, `checkRiemannian_spec`, `certifyRiemannian_sound`, `zero_row_not_nondegenerate`, `diag_one_zero_rejected` | An accepted certificate is an exact two-sided inverse, or an exact `L D Lᵀ` factorization with positive pivots and an inverse of `L`, whatever search produced it; diag(1, 0) has no nondegenerate evidence |
 | `SmoothMetricForms` | `metric_sound`, `metric_bounded`, `nondegenerate_evidence_sound`, `riemannian_evidence_sound`, `flat_uses_declared_gram`, `sharp_requires_nondegenerate`, `sharp_rejects_riemannian`, `sharp_inverse_certified`, `flat_fiberAt`, `sharp_fiberAt`, `metricFlat_total`, `metricSharp_total`, `flat_sharp_erasure`, `metricFlat_sound`, `metricSharp_sound` | In a valid environment, metrics and evidence satisfy their checks, and the Gram matrix of a metric is within the entry bound and the matrix bound; `flat` embeds its metric's Gram matrix and `sharp` the certified inverse of nondegenerate evidence for its metric; both keep the basepoint and have their `Sound` instance |
 | `SmoothMetricWeakening` | `validPrimitiveBinding_metric_insertion_of_valid`, `evalPrimitive_metric_insertion_of_valid`, `validPrimitiveBinding_metric_weakening`, `evalPrimitive_metric_weakening`, `differential_metric_free`, `cotangentPullback_metric_free` | Metric declarations at any position of a valid environment change neither the validity nor the value of any binding other than `flat` and `sharp` |
+| `MetricWeakening` | `entryValid_metric_insertion`, `validEntry_metric_insertion`, `entryValid_metric_mono`, `entryValid_metric_weakening` | Metric declarations at any position of an environment with unique ids, valid or not, change the validity of no declaration other than a metric, metric evidence or a physical metric, for every table of class ranks; and every valid declaration, these included, stays valid. `EnvironmentWeakening`, under [Oracle theorems of frames and dimensions](#oracle-theorems-of-frames-and-dimensions), states the whole environment |
 
 The compiled declaration audit checks equal evidence declarations once. The
 kernel theorem `Indexed.validEnvironment_eq_once` proves that it computes
@@ -2885,7 +2892,7 @@ All of these are Proved (bridge), in `VastitasBridge.Differential`.
 | --- | --- | --- |
 | `Derivative.lean` | `npow_eq_pow`, `evalAt_eq_eval`, `evalAt_eq_eval_evalPoint`, `toMv_partial`, `canonical_partial`, `wellFormed_iff`, `toMv_compose`, `cot_getD` | The runtime's evaluation, partial derivative and composition are `MvPolynomial.eval`, `pderiv` and `aeval`; component `j` of `cot map x η` is `Σᵢ ηᵢ (∂ⱼ fᵢ)(x)` |
 | `ChainRule.lean` | `cot_compose`, `eval_denote`, `backward_eq_cot`, `backward_eq_cot_saved`, `pullback_composite`, `pullback_eq_composite`, `smoothEqual_iff`, `pullback_comp`, `Cov.reverse_eq_pullback` | The chain rule through `pderiv_aeval`; `same` is equality of the denoted polynomial maps |
-| `Frechet.lean` | `hasFDerivAt_realProgram`, `realProgram_realPoint`, `reverse_covector_eq_comp_fderiv`, `pullback_eq_fderiv_adjoint`, `pullback_covector_eq_comp_fderiv`, `pullback_getD_eq_fderiv_adjoint` | The runtime pullback, in both modes, is `η ∘ Df(x)` for mathlib's `fderiv ℝ` of the program's real map, built node by node with `HasFDerivAt.comp`; the file does not use `ChainRule.lean` |
+| `Frechet.lean` | `hasFDerivAt_realProgram`, `realProgram_realPoint`, `reverse_covector_eq_comp_fderiv`, `pullback_eq_fderiv_adjoint`, `pullback_covector_eq_comp_fderiv`, `pullback_getD_eq_fderiv_adjoint`, `reverse_covector_linear` | The runtime pullback, in both modes, is `η ∘ Df(x)` for mathlib's `fderiv ℝ` of the program's real map, built node by node with `HasFDerivAt.comp`; the reverse pass is therefore linear in the seed; the file does not use `ChainRule.lean` |
 | `Kaehler.lean` | `kaehler_D_subst`, `kaehler_pullback_const`, `pullback_eq_kaehler_fiber`, `pullback_eq_pullbackForm_fiber`, `pullbackForm_compose`, `cot_compose_kaehler` | The runtime pullback is the fiber at `x` of the Kähler pullback Ω_{ℚ[Y]/ℚ} → Ω_{ℚ[X]/ℚ} in the `mvPolynomialBasis` bases, for one map; a second chain rule for two maps by functoriality, independent of `ChainRule.lean` and `Frechet.lean` |
 | `Metric.lean` | `isUnit_gram_of_nondegenerate`, `inverse_eq_of_nondegenerate`, `sharp_flat`, `flat_sharp`, `gradient_riesz`, `posDef_of_riemannian`, `not_isUnit_diag_one_zero`, `not_posDef_lorentz`, `checkNondegenerate_lorentz` | Nondegenerate evidence makes the Gram matrix invertible; `flat` and `sharp` are inverse; `sharp` is the Riesz representation for g(v, w) = vᵀGw; Riemannian evidence makes G positive definite over ℝ |
 | `Accepted.lean` | `checked_pullback_frechet`, `checked_pullback_kaehler`, `checked_differential_frechet`, `checked_gradient_riesz`, `checked_riemannian_posDef`, `checked_flat_sharp` | The comparisons above for an accepted Core node or an accepted declaration |
@@ -3061,7 +3068,9 @@ All of these are Proved (oracle). Names are relative to `VastitasOracle`.
 | `FrameWeakening` | `frame_weakening_binding`, `frame_weakening_entry`, `frame_weakening_binding_of_valid`, `frame_weakening_entry_of_valid`, `stage3_bindings_frame_free`, `metric_bindings_frame_free`, `frame_bindings_metric_free` | Frame declarations at any position of an environment with unique ids change the validity of no binding that names none of them, the value of no binding, and the validity of no declaration, for every table of class ranks. No frame binding reads a metric declaration, so the metric-free statements of `SmoothMetricWeakening` hold with the frame bindings |
 | `NatureDimension` | `sameDimension_iff`, `checkBaseDimension_iff`, `checkQuantity_iff`, `checkReading_iff`, `checkScale_iff`, `valid_quantity`, `valid_reading`, `valid_scale`, `scaleMonomialValue_sound`, `entryValues_euclidean`, `entryValues_gram`, `entryValues_normalized`, `physicalMetric_sound`, `valid_physicalMetric`, `euclidean_sound`, `euclidean_rejected`, `normalized_rejected_of_kind`, `consistentValue_bounded`, and the `Roadmap` instances `euclidean_check_rejected`, `euclidean_invalid`, `scaled_accepted`, `interpreted_valid`, `mismatch_rejected`, `wrong_dimension_rejected`, `minkowski_accepted`, `normalized_accepted`, `wavelength_rejected`, `wavelength_rows_accepted` | A dimension is an element of the free abelian group on the base dimensions. Each declaration check means what ADR 0002 §3 states. An accepted physical metric evaluates, with the magnitudes of its scales, to the Gram matrix of its metric, and every term with a nonzero entry has one dimension. The Euclidean metric under a coordinate of dimension L and one of dimension T is rejected, whatever its declared value. `normalized` needs scales of exactly the kinds of the coordinates. The common dimension of an accepted metric has every exponent within `dimensionExponent`. The kernel evaluates the roadmap example (`decide +kernel`) |
 | `NatureWeakening` | `entryValid_nature_insertion`, `validEntry_nature_insertion`, `validPrimitiveBinding_nature_insertion`, `evalPrimitive_nature_insertion`, their `_of_valid` forms, `entryValid_nature_weakening`, `validPrimitiveBinding_nature_weakening`, `evalPrimitive_nature_weakening`, `metric_nature_free`, `metric_valid_with_reading`, `flat_sharp_nature_free` | Nature declarations at any position of an environment with unique ids, and at its end without that premise, valid or not, change the validity of no non-nature declaration, for every table of class ranks, and the validity and the value of no binding, `flat` and `sharp` included. A non-nature declaration is one that `NatureCheck` leaves out: every declaration but a base dimension, a quantity, a reading, a scale, a physical metric and the conventions, models, calibrations, datasets and comparisons of physical models, whose checks read readings, fields and averages. Nature declarations can change each other's validity: a 17th base dimension makes every base dimension invalid, because a program declares at most 16 (`dimensionBases`). A std metric with its evidence is valid with and without any reading of its object and any interpretation of it |
-| `FrameAcceptance` | `declared_invertible`, `c4_adequacy`, `c5_transitions`, `c6_pairing`, `c7_two_frame_pairs`, `c8_same_accepted_core`, `c9_point_dependent`, `c10_contraction`, `c11_degenerate`, `c12_gram`, `c13_weakening`, `c16_nature_declarations`, `c17_dx2_dt2_rejected`, `c18_scaled_metric`, `c19_kinds` | One theorem per acceptance condition that the oracle states, about accepted programs: each composes a theorem of `FrameCore`, which names the value that an accepted node computes, with a theorem of `FrameRuntime`, which says what that value is. A valid environment makes every embedded frame invertible at the dimension of its object (`declared_invertible`). The rows of dimensions are about the declarations of a valid environment and about the roadmap environment |
+| `ClassRanks` | `classRanks_insert_nonclassification`, `classRanks_append_nonclassification`, `classRanks_eq`, `rankLoop_stable` | Entries that are no classifications, at any position of an environment, leave its table of class ranks unchanged, as a list, with no hypothesis on ids. A rank pass skips them, and a loop with more fuel ends in the same table |
+| `EnvironmentWeakening` | `environment_frame_insertion`, `environment_nature_insertion`, `environment_metric_insertion`, `environment_spectral_insertion`, `environment_gluing_insertion`, `environment_nature_mono`, `environment_metric_mono`, `entryValid_frame_ranks`, `entryValid_nature_ranks`, `entryValid_metric_ranks`, `entryValid_spectral_ranks`, `entryValid_gluing_ranks` | A whole environment with added declarations of one profile, at any position, is valid exactly when the environment without them is valid, each added declaration is valid, the ids are unique and there are at most 4096 entries. For frames this has no premise; for nature, metric, spectral and gluing declarations the premise is that no other declaration reads the profile. Without that premise, valid nature declarations and valid metric declarations keep a valid environment valid. An entry that does not read the profile is as valid with the class ranks of the one environment in that environment as with those of the other in the other |
+| `FrameAcceptance` | `declared_invertible`, `c4_adequacy`, `c5_transitions`, `c6_pairing`, `c7_two_frame_pairs`, `c8_same_accepted_core`, `c9_point_dependent`, `c10_contraction`, `c11_degenerate`, `c12_gram`, `c13_weakening`, `c16_nature_declarations`, `c17_dx2_dt2_rejected`, `c18_scaled_metric`, `c19_kinds` | One theorem per acceptance condition that the oracle states, about accepted programs: each composes a theorem of `FrameCore`, which names the value that an accepted node computes, with a theorem of `FrameRuntime`, which says what that value is. A valid environment makes every embedded frame invertible at the dimension of its object (`declared_invertible`), and C7 and C9 name that dimension of the source object. The rows of dimensions are about the declarations of a valid environment and about the roadmap environment |
 
 `SmoothMetricWeakening` excludes no frame binding from `MetricFree`: each
 reads its embedded frames, never a metric declaration.
@@ -3078,7 +3087,7 @@ All of these are Proved (bridge), in `VastitasBridge.Differential`.
 | --- | --- | --- |
 | `FramePrerequisites.lean` | `frameBasis`, `frameBasis_apply`, `frameBasis_repr`, `frameBasis_dualBasis_repr`, `toMatrix_frameBasis`, `frameBasis_toMatrix_frameBasis`, `transition_self`, `transition_trans`, `transition_mul_transition`, `transition_mulVec`, `frameMatrix_change`, `pairing_frame`, `bilinToMatrix_frameBasis`, `bilinToMatrix_frameBasis_transport`, `gram_transport`, `posDef_frameGram`, `isUnit_frame`, `matrix_map_mul_eq_one`, `polyFrame_eval`, `polyFrame_realEval` | Pure Mathlib over a commutative ring: a pair of mutually inverse matrices is a basis whose coordinate map is v ↦ Q·v and whose dual coordinates are Pᵀ·α; `LinearMap.toMatrix` in two frames is Q′·J·P; the transition laws and the change of frames; pairing invariance; the Gram matrix in a frame is Pᵀ·G·P, with its transport and positive definiteness; a polynomial frame with a polynomial inverse is a basis at every rational and real point |
 | `Frame.lean` | `frameAt_of_inverse`, `frameAt_apply`, `frameAt_repr`, `frame_basis`, `polyMatrix_mul_eq_one`, `frameAt_eq_realFrame`, `frame_realBasis`, `encodeTangent_repr`, `decodeTangent_sum`, `encodeCotangent_repr`, `decodeCotangent_sum`, `frameMatrix_eq_toMatrix_fderiv`, `frame_arrays_same_map`, `frameMatrix_comp_toMatrix`, `transition_eq_basis_toMatrix`, `pairing_in_frame`, `flat_in_frame_bilin`, `gram_transport_frame`, `posDef_gram_in_frame` | The kernel's lists read as real matrices: an accepted frame declaration is a basis of ℝⁿ at every real point; encoding is `Basis.repr` and its dual; decoding is the linear combination of the frame vectors; a frame matrix is `LinearMap.toMatrix` of `fderiv ℝ` of the program's real map, from the source frame at p to the target frame at F(p); two frame pairs decode to the same map; the frame matrix of a composite program is the product of the matrices of its nodes; a transition is `Basis.toMatrix`; the pairing in a frame is α ⬝ᵥ v; lowering in a frame is `LinearMap.BilinForm.toMatrix`, and Riemannian evidence stays positive definite in every frame |
-| `AcceptedFrames.lean` | `declared_frame_inverse`, `accepted_frame_matrix_operands`, `checked_frame_matrix_fderiv`, `checked_frame_arrays_same_map`, `checked_frame_chain_rule`, `checked_frame_encode_repr`, `checked_frame_encode_dual_repr`, `checked_gram_in_frame` | The comparisons above for an accepted Core node: its map is a program checked as ℝⁿ → ℝᵐ, its point has n coordinates, its frames are the declared ones and are invertible at every point, and its value is the Mathlib matrix of the Fréchet derivative of the program that checked Core builds. For `frame_matrix(compose(g, f), p)` the matrix is that of DG(F(p)) ∘ DF(p). `declared_frame_inverse` and `checked_gram_in_frame` are stated for valid environments and name no Core node: a declared frame is invertible at every point, and Riemannian evidence is positive definite in every frame of its object and lowers an array in the frame by its Gram matrix there. Transitions and pairing have the runtime-level theorems of `Frame.lean` only |
+| `AcceptedFrames.lean` | `declared_frame_inverse`, `declared_frame_columns`, `accepted_frame_matrix_operands`, `checked_frame_matrix_fderiv`, `checked_frame_arrays_same_map`, `checked_frame_chain_rule`, `checked_frame_encode_repr`, `checked_frame_encode_dual_repr`, `checked_gram_in_frame` | The comparisons above for an accepted Core node: its map is a program checked as ℝⁿ → ℝᵐ, its point has n coordinates, its frames are the declared ones and are invertible at every point, and its value is the Mathlib matrix of the Fréchet derivative of the program that checked Core builds. For `frame_matrix(compose(g, f), p)` the matrix is that of DG(F(p)) ∘ DF(p). Each `checked_` theorem also states that vector j of each frame basis in it is column j of the declared matrix at the point, so the basis is the declared frame and not the standard basis that `frameAt` gives for matrices that are not inverse. `declared_frame_inverse`, `declared_frame_columns` and `checked_gram_in_frame` are stated for valid environments and name no Core node: a declared frame is invertible at every point, and Riemannian evidence is positive definite in every frame of its object and lowers an array in the frame by its Gram matrix there. Transitions and pairing have the runtime-level theorems of `Frame.lean` only |
 
 The node theorems of `AcceptedFrames.lean` derive the hypotheses of `Frame.lean`
 from a valid environment, the checker's typing of one node
@@ -3129,11 +3138,11 @@ the proofs use, not the imports.
   frame, the statement says which: `frame_encode(frame_decode(a))` in C4 and
   the Gram composites of C12 encode in the frame they decoded from, and the
   two terms of C8 name the same outer frames.
-- **Class ranks.** `frame_weakening_entry` and the declaration theorems of
-  `NatureWeakening` hold for every table of class ranks. That `classRanks`
-  computes the same table with and without the added declarations is not
-  proved: its passes are private to the kernel's `Indexed` module. So the
-  validity of a whole environment under weakening is not stated.
+- **Whole environments.** `environment_nature_insertion` and
+  `environment_metric_insertion` state both directions for an environment
+  whose other declarations read none of the added ones. In general only one
+  direction holds (`environment_nature_mono`, `environment_metric_mono`): a
+  declaration that names a removed one is invalid without it.
 - **Not stated for evaluated terms.** C13 and the rows of dimensions are
   about declarations and bindings; C12's transport law is stated for the
   value of a transition node, not between two evaluated composites.
@@ -3338,9 +3347,10 @@ of constants, which fails if one reaches a chain-rule theorem of
   fields, spectra and branches, not the four families of
   `std::linalg::spectral`, while the weakening theorems of the metric and
   physical-dimension profiles include their own families.
-- **Class ranks.** `spectral_weakening_entry` holds for every table of class
-  ranks; that `classRanks` computes the same table with and without the
-  added declarations is not proved, as for frames.
+- **Whole environments.** `environment_spectral_insertion` needs that every
+  other declaration names no spectral declaration (`NamesNoSpectral`). No
+  theorem states that valid spectral declarations keep an environment valid
+  that has others.
 - **Daleckii–Krein steps 3 to 5.** The C∞ comparison, the general
   correspondence of accepted Core and pass preservation stay open; see
   [Daleckii–Krein mathematical bridge](daleckii-krein.md).
@@ -3455,11 +3465,9 @@ name.
 - That the generated code is byte identical without the model and its data
   is Tested; the weakening theorems state validity and values.
 - The weakening theorems state the validity of each entry for every fixed
-  table of class ranks. That the kernel computes the same table with and
-  without the added declarations is not proved, so they are not stated for
-  the validity of a whole program, as for the earlier profiles. That a whole
-  program without its `nature` declarations is accepted is Tested
-  (`tests/two_level.rs`).
+  table of class ranks, and `EnvironmentWeakening` states the validity of the
+  whole environment. That the kernel accepts a whole program without its
+  `nature` declarations is Tested (`tests/two_level.rs`).
 - No theorem composes `accepted_average_at`, whose value is a rational, with
   the real sum of the bridge. `accepted_average_at` gives the declared pair
   and the spectral, gap and closed-form certificates that the bridge takes;
@@ -3561,6 +3569,7 @@ All of these are Proved (oracle). Names are relative to `VastitasOracle`.
 | `Gluing` | `openData_zariski`, `openData_smooth`, `chartData_zariski`, `chartData_smooth`, `open_some`, `open_zariski`, `open_smooth`, `glued_site` | An open of the Zariski site is a declared principal open of a presented object, both of the implementation of the gluing, and an open of the smooth site is a declared smooth open of a smooth object of that implementation, whose presentation is the free presentation of its coordinates. The opens of an accepted gluing are opens of the site of its implementation. No check reads an open of the other site |
 | `Gluing` | `glued_sound`, `cover_sound`, `separated_sound`, `manifold_sound`, `projective_sound` | An accepted glued object has two opens of different charts in the site of its implementation and a chart transition that satisfies `TransitionValid`. An accepted cover has distinct opens of its object in the site of the object and the identity of `checkCover_sound`. An accepted separation claim names a glued object of the Zariski site, and an accepted manifold claim one of the smooth site whose charts have the stated dimension; both satisfy the identity of the witness. An accepted projective claim has two distinct homogeneous coordinates, names a glued object of the Zariski site, gives one entry for each chart in the order of the opens, each satisfying `ChartValid`, and dehomogenizes at different coordinates |
 | `GluingWeakening` | `evalPrimitive_gluing_free`, `views_gluing_free`, `checkSmoothOpen_append`, `checkGlued_append`, `checkCover_append`, `checkSeparated_append`, `checkManifold_append`, `checkProjective_append` | Gluing declarations added to an environment change the value of no primitive, and they leave the presented objects, the smooth objects and the markers of the implementations that every other check reads unchanged. Declarations that no gluing check reads, such as metrics, frames, physical dimensions, spectral and physical-model declarations, change no check of a gluing declaration; the weakening theorems of the frames, the physical models and the spectral observations cover the gluing declarations with them |
+| `GluingWeakening` | `entryValid_gluing_insertion`, `validEntry_gluing_insertion`, `validPrimitiveBinding_gluing_insertion`, `primitiveBindingValid_gluing_insertion`, `entryValid_gluing_insertion_of_valid`, `validPrimitiveBinding_gluing_insertion_of_valid`, `flat_sharp_gluing_free`, `entryValid_gluing_weakening`, `validEntry_gluing_weakening`, `validPrimitiveBinding_gluing_weakening` | Gluing declarations, valid or not, at any position of an environment with unique ids change the validity of no declaration that is not a gluing declaration, for every table of class ranks, and the validity of no binding, `flat` and `sharp` included; at the end of an environment the same holds with no hypothesis on ids |
 
 ### Bridge theorems of gluing
 
@@ -3576,13 +3585,13 @@ These are Proved (bridge). `lean-bridge/Audit.lean` requires each name.
 - The premises of each theorem are an accepted check, or an accepted action
   with its budget. The theorems state identities of kernel polynomials, and
   the bridge reads them in Mathlib.
-- That gluing declarations change the validity of no declaration of another
-  kind is not proved; the proof is Planned. It is Tested: the program of
-  `tests/gluing.rs` without its gluing declarations is accepted and
-  generates the same code, byte for byte.
-- The weakening theorems state the checks of each entry for every fixed
-  table of class ranks, as for the earlier profiles, not the validity of a
-  whole program.
+- The weakening theorems do not say that gluing declarations leave one
+  another unchanged: a cover names its opens, and a claim names its glued
+  object. That the program of `tests/gluing.rs` without its gluing
+  declarations is accepted and generates the same code, byte for byte, is
+  Tested.
+- `environment_gluing_insertion` states the validity of a whole environment
+  whose other declarations are no gluing declarations.
 - No theorem constructs the scheme glued from the charts in Mathlib, states
   that an accepted separation claim makes it separated, that an accepted
   projective claim makes it isomorphic to $\operatorname{Proj} \mathbb{Q}[s, t]$,
@@ -3672,7 +3681,9 @@ each comes from.
   Gram transport of [#264](https://github.com/MGYamada/Vastitas/issues/264)
   and the minimal `nature::dimension` of
   [#300](https://github.com/MGYamada/Vastitas/issues/300) are the parts of
-  those issues that the section's theorems cover.
+  those issues that the section's theorems cover. The weakening of whole
+  environments, with the class ranks, is
+  [#770](https://github.com/MGYamada/Vastitas/issues/770).
 - **Spectral observations.** The tracker of Stage 5's finite profile of
   exact spectral observations is
   [#806](https://github.com/MGYamada/Vastitas/issues/806). Its bridge
@@ -3698,8 +3709,8 @@ each comes from.
   the closed graph and the Hausdorff property of a manifold claim and the
   real projective line as a smooth manifold are
   [#879](https://github.com/MGYamada/Vastitas/issues/879). The proof that
-  gluing declarations change the validity of no other declaration is
-  [#883](https://github.com/MGYamada/Vastitas/issues/883), and a standard
+  gluing declarations change the validity of no other declaration was
+  [#883](https://github.com/MGYamada/Vastitas/issues/883). A standard
   library module of the projective line and the real projective line is
   [#882](https://github.com/MGYamada/Vastitas/issues/882). Three or more
   charts with their cocycles are

@@ -321,10 +321,14 @@ evidence = [
   "VastitasOracle.NatureWeakening.model_errorbar_free_of_valid",
   "VastitasOracle.NatureWeakening.model_errorbar_weakening",
   "VastitasOracle.NatureWeakening.average_model_free",
+  "VastitasOracle.EnvironmentWeakening.environment_nature_insertion",
+  "VastitasOracle.EnvironmentWeakening.environment_nature_mono",
 ]
 premises = [
   "for `model_errorbar_free` and `average_model_free`: the environment with the added declarations has unique ids",
   "for `model_errorbar_free_of_valid`: the environment with the added declarations is valid",
+  "for `environment_nature_insertion`: the other declarations have no nature check",
+  "for `environment_nature_mono`: the environment without the added declarations is valid, each added declaration is valid, the ids are unique and there are at most 4096 entries",
 ]
 assumes = ["rust-frontend"]
 note = """
@@ -337,12 +341,12 @@ validity of no binding, `average_at` included, and the value of no binding.
 with no hypothesis on ids, and `average_model_free` that a transition
 average and `average_at` are as valid, with the same values, with and
 without them: a changed calibration, a stale comparison or a removed model
-leaves the derivation as it was. The theorems state the validity of each
-entry for every fixed table of class ranks; that the kernel computes the same
-table with and without the added declarations is not proved, so they are not
-stated for the validity of a whole program. That a whole program without the
-declarations is accepted, and that its generated code is byte identical, is
-tested, not proved.
+leaves the derivation as it was. These theorems state the validity of each
+entry for every fixed table of class ranks. `environment_nature_insertion`
+states the validity of a whole environment, and `environment_nature_mono`
+that valid nature declarations keep a valid environment valid. That the
+kernel accepts a whole program without the declarations, and that its
+generated code is byte identical, is tested, not proved.
 """
 
 [property."physical-model.regime"]

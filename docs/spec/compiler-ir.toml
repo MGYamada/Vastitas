@@ -566,7 +566,7 @@ evidence = [
   "tests/midir_coverage.rs::no_row_is_refused_or_pending",
 ]
 note = """
-The ledger at config/midir-coverage.json gives every one of the 684 constructors
+The ledger at config/midir-coverage.json gives every one of the 681 constructors
 a disposition and has no pending row; CI runs the coverage check with
 `--require-complete`, which also compares every row with the compiled Lean
 export. An admitted row names its fixtures, its opcode, whose registry entry

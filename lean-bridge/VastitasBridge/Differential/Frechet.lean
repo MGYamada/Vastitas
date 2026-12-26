@@ -20,6 +20,7 @@ and the runtime's result is compared with Mathlib's Fréchet derivative `fderiv 
 * `pullback_covector_eq_comp_fderiv` states this for the checked `pullback` in both the saved
   and the recomputed mode. `Accepted.lean` applies it to an accepted Core node
   (`checked_pullback_frechet`, `checked_differential_frechet`).
+* `reverse_covector_linear`: the reverse pass is linear in the seed.
 
 This file imports `Derivative` but not `ChainRule`: it does not use the kernel chain rule
 `cot_compose` or `backward_eq_cot`. The composite case is Mathlib's chain rule for Fréchet
@@ -207,5 +208,35 @@ theorem pullback_getD_eq_fderiv_adjoint (mode : PullbackMode) {F : Program}
     pullback_covector_eq_comp_fderiv mode hF point hp seed hpoint hlength
   refine ⟨r, hr, hpt, hlen, fun j => ?_⟩
   rw [← covector_single n r.components j, hcov, ContinuousLinearMap.comp_apply, covector_apply]
+
+/-! ## Linearity in the seed -/
+
+lemma covector_linear (k : ℕ) (a b : ℚ) {c c' : List ℚ} (h : c.length = c'.length) :
+    covector k (List.zipWith (· + ·) (c.map (a * ·)) (c'.map (b * ·))) =
+      (a : ℝ) • covector k c + (b : ℝ) • covector k c' := by
+  refine ContinuousLinearMap.ext fun v => ?_
+  simp only [covector_apply, add_apply, smul_apply,
+    smul_eq_mul, Finset.mul_sum, ← Finset.sum_add_distrib]
+  refine Finset.sum_congr rfl fun i _ => ?_
+  simp only [List.getD_eq_getElem?_getD, List.getElem?_zipWith, List.getElem?_map]
+  by_cases hi : (i : ℕ) < c.length
+  · rw [List.getElem?_eq_getElem hi, List.getElem?_eq_getElem (h ▸ hi)]
+    simp only [Option.map_some, Option.getD_some]
+    push_cast
+    ring
+  · rw [List.getElem?_eq_none (not_lt.1 hi), List.getElem?_eq_none (h ▸ not_lt.1 hi)]
+    simp
+
+/-- **The reverse pass is linear in the seed**, read off the Fréchet derivative. For a well-typed
+program and a rational point with `n` coordinates, the covector of the seed `aη + bη'` is `a`
+times the covector of `η` plus `b` times that of `η'`. The seeds have equally many components.
+The oracle proves the same law for the component lists, without mathlib
+(`VastitasOracle.SmoothCalculus.pullback_linear`). -/
+theorem reverse_covector_linear {F : Program} (hF : F.wellTyped n m = true) {x : List ℚ}
+    (hx : x.length = n) (a b : ℚ) {η η' : List ℚ} (h : η.length = η'.length) :
+    covector n (F.reverse x (List.zipWith (· + ·) (η.map (a * ·)) (η'.map (b * ·)))) =
+      (a : ℝ) • covector n (F.reverse x η) + (b : ℝ) • covector n (F.reverse x η') := by
+  simp only [reverse_covector_eq_comp_fderiv hF hx, covector_linear _ a b h,
+    ContinuousLinearMap.add_comp, ContinuousLinearMap.smul_comp]
 
 end VastitasBridge.Differential

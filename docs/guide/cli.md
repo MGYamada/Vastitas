@@ -16,6 +16,7 @@ TARGET = --target-triple TRIPLE --data-layout LAYOUT
 MODE   = --mode=fast | --mode=official
 
 vastitas check SOURCE [--print-function-revision | --expect-function-revision FILE]
+vastitas check SOURCE --native [--expect-function-revision FILE]
 vastitas check SOURCE --llvm-preview TARGET [--expect-function-revision FILE]
 vastitas check SOURCE --llvm-proof-input TARGET
 vastitas check SOURCE MODE TARGET
@@ -29,7 +30,7 @@ vastitas --version
 
 | Command | What it does | What it writes on success |
 | --- | --- | --- |
-| `check` | Checks a program. The program need not have an entry point | The line `checked INPUT`, the JSON receipt with `--print-function-revision`, the complete LLVM assembly with `--llvm-preview`, proof input JSON with `--llvm-proof-input`, or the [verification receipt](#verification-modes) with `--mode`, on standard output |
+| `check` | Checks a program. The program need not have an entry point | The line `checked INPUT`, the line `checked INPUT for TRIPLE` with `--native`, the JSON receipt with `--print-function-revision`, the complete LLVM assembly with `--llvm-preview`, proof input JSON with `--llvm-proof-input`, or the [verification receipt](#verification-modes) with `--mode`, on standard output |
 | `build` | Checks a program in the same way and then builds an executable from its entry point | The file `OUTPUT`, and the line `built OUTPUT` on standard output |
 | `audit-lean` | Rechecks an exported Lean proof with a second checker. It checks no program. [`audit-lean`](#audit-lean) describes it | A report of four lines on standard output |
 | `--help`, `-h` | Prints the usage. `vastitas` without arguments does the same, and so do `check`, `build` and `audit-lean` with `--help` or `-h` as their only argument | The usage on standard output |
@@ -59,6 +60,7 @@ Rules:
 | `--openblas-prefix PREFIX` | `build` | The directory of the OpenBLAS library for a [numerical build](#numerical-builds) |
 | `--print-function-revision` | `check` | Print the independently checked function revision as one JSON object on standard output |
 | `--expect-function-revision FILE` | `check`, `build` | Require the current kernel to reconstruct the revision in this file |
+| `--native` | `check` | Also check the LLVM module that `build` makes for this computer. [Checking the native module](#checking-the-native-module) describes it |
 | `--llvm-preview` | `check`, `build` | Print the checked LLVM module on `check`. Accepted for compatibility on `build` |
 | `--llvm-proof-input` | `check` | Write the LLVM report and full function revision for one emission as JSON |
 | `--mode=fast`, `--mode=official` | `check`, `build` | Prove the LLVM module of the program and replay the proof with the checker of the mode. [Verification modes](#verification-modes) describes them. `--mode fast` and `--mode official` are the same options |
@@ -103,6 +105,26 @@ Rules:
   numerical option for a program that needs none.
 - [Building a numerical program](../linalg/maps-and-gemm.md#building-a-numerical-program)
   says which programs need `--openblas-prefix` and which must not have it.
+
+## Checking the native module
+
+`check` reads a program without the [limits of LLVM
+builds](../language/limits.md#limits-of-llvm-builds). `check --native` also
+translates it for this computer, with the target that `build` selects, and
+checks the LLVM module. It refuses a program with the diagnostics of `build`:
+
+```sh
+vastitas check main.vast --native
+```
+
+```text
+checked main.vast for arm64-apple-macosx14.0.0
+```
+
+The command prints no module, starts no linker and writes no file. Success
+therefore says nothing about the linker, about OpenBLAS or about a run of the
+program. A library without `main` is accepted too. Like `build`, the option
+needs a compiler built with LLVM (`E_BUILD`).
 
 ## LLVM preview
 

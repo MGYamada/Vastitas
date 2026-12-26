@@ -210,7 +210,7 @@ and false categorical laws retain their own diagnostics.
 For an ordinary singleton `fn`, the same inventory includes each unused
 function. Lean checks its name, visibility, parameters, return type and body
 against the declaring file. The statement indices in `observations` select
-the initializers wrapped in `show!` and the standalone `println!` statements. A mismatch in the physical singleton
+the initializers wrapped in `show!` and the statements with a `println!`. A mismatch in the physical singleton
 or its body has diagnostic `E_FUNCTION_SOURCE`. In a protected flat input,
 `main` belongs to the entry file. A definition of `main` in a `--lib` file
 has diagnostic `E_LIBRARY` at its declaration span.
@@ -547,14 +547,18 @@ request is `E_FUNCTION_SOURCE`. The statement in another block is `E_NAME`.
 **Observations of `show!` and `println!`.** A pure function may carry a
 nonempty `observations` array. Every record has exactly two fields.
 `statement` is the zero-based index among all top-level statements, a
-natural number below 2^64. `label` selects the statement form.
+natural number below 2^64. The number of the statements stands for the result
+of the body. `label` selects the statement form.
 
 - A string represents `let x = show!(e);`. The request keeps the ordinary
   `let` with initializer `e`. The string supplies the label for standard error.
-- JSON `null` represents `println!(e);`. The request uses an unannotated
-  `let` with initializer `e` and internal name `$println_N`, where `N` is
-  the global start byte offset of the statement in decimal. This name is
-  absent from the lexical context. Its value goes to standard output.
+- JSON `null` represents a statement that is a `println!(e);` or a loop, an
+  `if` or the result of the body with at least one `println!(e);` in it. It
+  has one record for all of them. For each `println!(e);`, the request uses an
+  unannotated `let` with initializer `e` and internal name `$println_N`, where
+  `N` is the global start byte offset of the statement in decimal. This name is
+  absent from the lexical context. Its value goes to standard output each time
+  that the program binds it.
 
 Lean replays the corresponding tokens in the physical file. It checks that
 the form matches the binding (`E_PROTOCOL` on a mismatch). The following
@@ -563,10 +567,14 @@ checks also run in `check` mode.
 - only the entry point `main` of the root module of the root package may have
   observations. An observation on another function is an error
   (`E_UNSUPPORTED`).
-- the statements must increase strictly, and each must exist. Another list,
-  an empty list or another field is an error (`E_PROTOCOL`). A statement that
-  is an `unpack` is an error (`E_UNSUPPORTED`);
-- the value of each observed `let`, in the compiled Core of the checked
+- the statements must increase strictly, and each must exist. The records
+  without a label must name exactly the statements with a `println!`. Another
+  list, an empty list or another field is an error (`E_PROTOCOL`). A label on
+  a statement other than a `let` is an error (`E_UNSUPPORTED`);
+- a `println!` must stand in the body of `main`, or in a block of a loop or an
+  `if` that is a statement there or that ends such a block. In another place
+  or in another function it is an error (`E_UNSUPPORTED`);
+- the value of each output, in the compiled Core of the checked
   program, must have type `Int`, `Nat`, `Bool`, `Unit` or `Pair`. Another type,
   including a function value, which Core erases to `Unit`, is an error
   (`E_TYPE`).
@@ -1398,7 +1406,7 @@ Statements use a `kind` tag and always include `span`:
 A `Block` of a statement has the result `unit` when its source text ends in
 a statement. The checker reads each statement again from the bytes of its
 file and reports a difference as `E_FUNCTION_SOURCE`. The request holds no
-counter and no bound of a loop. Lean finds them and checks them.
+measure of a loop. Lean finds the measures and checks them.
 
 Builtins are `Affine(K, n)`, `Base(K)`, `origin(X)`, `id(X)`,
 `compose(g, f)`, `apply(f, p)`, `dim(X)`, `int(n)` (Nat to Int),
@@ -1544,6 +1552,7 @@ observations, the entry point binds the top-level statements of the body of
 `main` in order, up to the last observed one. It writes `label = value` to
 standard error for `show!` and `value` to standard output for `println!`, each
 followed by a line feed. It returns the exit status of the rest of the body.
+This renderer has no text for a line inside a loop or an `if`, and refuses it.
 
 
 ## Package namespaces

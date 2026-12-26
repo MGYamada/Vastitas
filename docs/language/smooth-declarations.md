@@ -852,8 +852,6 @@ Rules:
 > - the only failed check is the one on the source of a point;
 > - the source of a point operand is a local object, such as an object that
 >   `let X = Affine(CInfReal, 1);` binds;
-> - a covector stands as the point of a `cotangent_pullback` or
->   `fiber_vector` primitive;
 > - a value that is not a value of a family stands as the point of a
 >   `fiber_vector` primitive.
 >

@@ -11,324 +11,324 @@
   "orbit": {
    "elapsed_ns": [
     {
-     "exact_c": 15979209,
-     "machine_c": 4934416,
-     "vastitas": 353163250
+     "exact_c": 25355208,
+     "machine_c": 11063708,
+     "vastitas": 309877500
     },
     {
-     "exact_c": 16076583,
-     "machine_c": 4729625,
-     "vastitas": 359719458
+     "exact_c": 21101792,
+     "machine_c": 8216166,
+     "vastitas": 338974875
     },
     {
-     "exact_c": 21608083,
-     "machine_c": 7143875,
-     "vastitas": 320636584
+     "exact_c": 19724208,
+     "machine_c": 6359250,
+     "vastitas": 311778750
     },
     {
-     "exact_c": 16260167,
-     "machine_c": 6875250,
-     "vastitas": 308117583
+     "exact_c": 23059917,
+     "machine_c": 12065291,
+     "vastitas": 361892417
     },
     {
-     "exact_c": 18089417,
-     "machine_c": 5916625,
-     "vastitas": 315232458
+     "exact_c": 26088083,
+     "machine_c": 13554167,
+     "vastitas": 425807875
     },
     {
-     "exact_c": 15770958,
-     "machine_c": 4998500,
-     "vastitas": 355393958
+     "exact_c": 28734209,
+     "machine_c": 8927583,
+     "vastitas": 452960916
     },
     {
-     "exact_c": 15734250,
-     "machine_c": 4968375,
-     "vastitas": 314499709
+     "exact_c": 33250750,
+     "machine_c": 13982792,
+     "vastitas": 408321375
     },
     {
-     "exact_c": 15499375,
-     "machine_c": 4812708,
-     "vastitas": 308830459
+     "exact_c": 23682292,
+     "machine_c": 6443625,
+     "vastitas": 367997000
     },
     {
-     "exact_c": 22139125,
-     "machine_c": 4582000,
-     "vastitas": 305330291
+     "exact_c": 25287542,
+     "machine_c": 6642208,
+     "vastitas": 310941125
     },
     {
-     "exact_c": 15818917,
-     "machine_c": 4563459,
-     "vastitas": 334637333
+     "exact_c": 16697250,
+     "machine_c": 5369000,
+     "vastitas": 290759875
     },
     {
-     "exact_c": 15671875,
-     "machine_c": 4737333,
-     "vastitas": 305895417
+     "exact_c": 16619583,
+     "machine_c": 6578583,
+     "vastitas": 313069542
     },
     {
-     "exact_c": 20215750,
-     "machine_c": 7352375,
-     "vastitas": 334142750
+     "exact_c": 20328167,
+     "machine_c": 7200375,
+     "vastitas": 303763917
     },
     {
-     "exact_c": 20911625,
-     "machine_c": 7877750,
-     "vastitas": 331663834
+     "exact_c": 17302917,
+     "machine_c": 5509166,
+     "vastitas": 301930417
     },
     {
-     "exact_c": 18739416,
-     "machine_c": 7517875,
-     "vastitas": 356212625
+     "exact_c": 18616084,
+     "machine_c": 6191000,
+     "vastitas": 286367416
     },
     {
-     "exact_c": 18701416,
-     "machine_c": 7513042,
-     "vastitas": 323274333
+     "exact_c": 17843292,
+     "machine_c": 8491583,
+     "vastitas": 277542750
     },
     {
-     "exact_c": 19990667,
-     "machine_c": 7801209,
-     "vastitas": 327996959
+     "exact_c": 16696167,
+     "machine_c": 5310667,
+     "vastitas": 271969375
     },
     {
-     "exact_c": 19769459,
-     "machine_c": 7253917,
-     "vastitas": 314389959
+     "exact_c": 16187708,
+     "machine_c": 5405375,
+     "vastitas": 290047209
     },
     {
-     "exact_c": 18038542,
-     "machine_c": 7839083,
-     "vastitas": 334216500
+     "exact_c": 18145875,
+     "machine_c": 5300459,
+     "vastitas": 273933209
     },
     {
-     "exact_c": 20224542,
-     "machine_c": 4996834,
-     "vastitas": 353548916
+     "exact_c": 20366917,
+     "machine_c": 5499041,
+     "vastitas": 295857208
     },
     {
-     "exact_c": 16265833,
-     "machine_c": 4935583,
-     "vastitas": 318826333
+     "exact_c": 16651875,
+     "machine_c": 11374333,
+     "vastitas": 276520083
     },
     {
-     "exact_c": 15833959,
-     "machine_c": 7264542,
-     "vastitas": 316819042
+     "exact_c": 20325709,
+     "machine_c": 5862916,
+     "vastitas": 286121334
     },
     {
-     "exact_c": 19857542,
-     "machine_c": 5885834,
-     "vastitas": 365032125
+     "exact_c": 21607833,
+     "machine_c": 9855833,
+     "vastitas": 305376292
     },
     {
-     "exact_c": 17593000,
-     "machine_c": 5186584,
-     "vastitas": 327980333
+     "exact_c": 23274666,
+     "machine_c": 8057542,
+     "vastitas": 369780250
     },
     {
-     "exact_c": 22182083,
-     "machine_c": 7959083,
-     "vastitas": 390450500
+     "exact_c": 22288958,
+     "machine_c": 7186416,
+     "vastitas": 355534166
     },
     {
-     "exact_c": 26398833,
-     "machine_c": 10835167,
-     "vastitas": 356783083
+     "exact_c": 24026125,
+     "machine_c": 6259583,
+     "vastitas": 330292542
     },
     {
-     "exact_c": 27044333,
-     "machine_c": 9130667,
-     "vastitas": 375643375
+     "exact_c": 20549541,
+     "machine_c": 7060209,
+     "vastitas": 318237000
     },
     {
-     "exact_c": 17398250,
-     "machine_c": 8369167,
-     "vastitas": 354494834
+     "exact_c": 23264792,
+     "machine_c": 6153333,
+     "vastitas": 287289708
     },
     {
-     "exact_c": 20969208,
-     "machine_c": 7713583,
-     "vastitas": 345935291
+     "exact_c": 26874459,
+     "machine_c": 7023666,
+     "vastitas": 395989583
     },
     {
-     "exact_c": 22763958,
-     "machine_c": 8542833,
-     "vastitas": 340990917
+     "exact_c": 19397583,
+     "machine_c": 6725500,
+     "vastitas": 357465625
     },
     {
-     "exact_c": 21269000,
-     "machine_c": 8322666,
-     "vastitas": 333021666
+     "exact_c": 24018916,
+     "machine_c": 7818250,
+     "vastitas": 360107292
     },
     {
-     "exact_c": 22053667,
-     "machine_c": 8690417,
-     "vastitas": 369049917
+     "exact_c": 27922958,
+     "machine_c": 7591250,
+     "vastitas": 357695166
     },
     {
-     "exact_c": 21358875,
-     "machine_c": 7971875,
-     "vastitas": 334909125
+     "exact_c": 28383334,
+     "machine_c": 9517458,
+     "vastitas": 385496459
     },
     {
-     "exact_c": 18675083,
-     "machine_c": 5752541,
-     "vastitas": 310034708
+     "exact_c": 22309208,
+     "machine_c": 6258250,
+     "vastitas": 360623375
     },
     {
-     "exact_c": 18296875,
-     "machine_c": 7299083,
-     "vastitas": 308611708
+     "exact_c": 32647417,
+     "machine_c": 9378792,
+     "vastitas": 320339125
     },
     {
-     "exact_c": 18304334,
-     "machine_c": 5872917,
-     "vastitas": 342315834
+     "exact_c": 24326375,
+     "machine_c": 7350750,
+     "vastitas": 294965334
     },
     {
-     "exact_c": 17284875,
-     "machine_c": 5765250,
-     "vastitas": 340146125
+     "exact_c": 17105833,
+     "machine_c": 5339250,
+     "vastitas": 269101500
     },
     {
-     "exact_c": 17823666,
-     "machine_c": 6427666,
-     "vastitas": 341720750
+     "exact_c": 24390791,
+     "machine_c": 7736917,
+     "vastitas": 294572042
     },
     {
-     "exact_c": 18411542,
-     "machine_c": 5822167,
-     "vastitas": 314424833
+     "exact_c": 28832667,
+     "machine_c": 10900875,
+     "vastitas": 434297292
     },
     {
-     "exact_c": 19869958,
-     "machine_c": 5984083,
-     "vastitas": 320473125
+     "exact_c": 25196416,
+     "machine_c": 10368708,
+     "vastitas": 381965042
     },
     {
-     "exact_c": 20154625,
-     "machine_c": 5814833,
-     "vastitas": 321621041
+     "exact_c": 22097375,
+     "machine_c": 8692791,
+     "vastitas": 359972708
     },
     {
-     "exact_c": 18236542,
-     "machine_c": 6349333,
-     "vastitas": 307121417
+     "exact_c": 26979000,
+     "machine_c": 10050667,
+     "vastitas": 345542125
     },
     {
-     "exact_c": 27004083,
-     "machine_c": 9011583,
-     "vastitas": 325957041
+     "exact_c": 18213125,
+     "machine_c": 9948375,
+     "vastitas": 341280000
     },
     {
-     "exact_c": 20335792,
-     "machine_c": 6273541,
-     "vastitas": 328693875
+     "exact_c": 19808125,
+     "machine_c": 7602500,
+     "vastitas": 316698250
     },
     {
-     "exact_c": 19092625,
-     "machine_c": 7860000,
-     "vastitas": 369600041
+     "exact_c": 21176250,
+     "machine_c": 7020875,
+     "vastitas": 309367500
     },
     {
-     "exact_c": 19837041,
-     "machine_c": 6607833,
-     "vastitas": 344888125
+     "exact_c": 21231792,
+     "machine_c": 11360625,
+     "vastitas": 313993417
     },
     {
-     "exact_c": 18726041,
-     "machine_c": 6649542,
-     "vastitas": 345123125
+     "exact_c": 42713250,
+     "machine_c": 13045250,
+     "vastitas": 371452833
     },
     {
-     "exact_c": 19629167,
-     "machine_c": 6271583,
-     "vastitas": 327297458
+     "exact_c": 535672334,
+     "machine_c": 24662500,
+     "vastitas": 440388958
     },
     {
-     "exact_c": 20894334,
-     "machine_c": 6414375,
-     "vastitas": 375793416
+     "exact_c": 38339916,
+     "machine_c": 6337709,
+     "vastitas": 442631958
     },
     {
-     "exact_c": 15973541,
-     "machine_c": 5058792,
-     "vastitas": 306497500
+     "exact_c": 27784625,
+     "machine_c": 8486667,
+     "vastitas": 543613875
     },
     {
-     "exact_c": 15763958,
-     "machine_c": 4930916,
-     "vastitas": 330273750
+     "exact_c": 24189083,
+     "machine_c": 12271125,
+     "vastitas": 365106417
     },
     {
-     "exact_c": 18429167,
-     "machine_c": 10422333,
-     "vastitas": 327069708
+     "exact_c": 45373500,
+     "machine_c": 5679500,
+     "vastitas": 376206042
     },
     {
-     "exact_c": 18073625,
-     "machine_c": 6116583,
-     "vastitas": 347528833
+     "exact_c": 21758500,
+     "machine_c": 8446959,
+     "vastitas": 487119500
     },
     {
-     "exact_c": 19122959,
-     "machine_c": 6738708,
-     "vastitas": 322847166
+     "exact_c": 18759958,
+     "machine_c": 6265125,
+     "vastitas": 407022541
     },
     {
-     "exact_c": 16761625,
-     "machine_c": 5277291,
-     "vastitas": 317156833
+     "exact_c": 21920666,
+     "machine_c": 9608166,
+     "vastitas": 459292125
     },
     {
-     "exact_c": 16995500,
-     "machine_c": 5512917,
-     "vastitas": 335628959
+     "exact_c": 25880916,
+     "machine_c": 11340875,
+     "vastitas": 411150875
     },
     {
-     "exact_c": 17846709,
-     "machine_c": 7258583,
-     "vastitas": 344007750
+     "exact_c": 28135375,
+     "machine_c": 6628917,
+     "vastitas": 410967416
     },
     {
-     "exact_c": 20332166,
-     "machine_c": 5197750,
-     "vastitas": 338652167
+     "exact_c": 28803708,
+     "machine_c": 8566625,
+     "vastitas": 382113250
     },
     {
-     "exact_c": 16200709,
-     "machine_c": 5335541,
-     "vastitas": 318492250
+     "exact_c": 23350916,
+     "machine_c": 8391000,
+     "vastitas": 402981125
     },
     {
-     "exact_c": 17479583,
-     "machine_c": 5047625,
-     "vastitas": 309235167
+     "exact_c": 30491958,
+     "machine_c": 8631250,
+     "vastitas": 458290125
     },
     {
-     "exact_c": 18028584,
-     "machine_c": 5661125,
-     "vastitas": 338888791
+     "exact_c": 24174500,
+     "machine_c": 8241084,
+     "vastitas": 394587875
     }
    ],
    "expected": "2181",
    "iterations": 1000000,
    "judged": {
     "budget": 1.1,
-    "c_median_pass_seconds": 0.018552125,
-    "c_median_seconds": 0.018552125,
+    "c_median_pass_seconds": 0.023269729,
+    "c_median_seconds": 0.023269729,
     "interval": [
-     16.9722508506877,
-     18.79730493531827
+     14.799720149951533,
+     15.806908444688881
     ],
-    "median_ratio": 17.719308080094873,
+    "median_ratio": 15.271147302733645,
     "reference": {
      "arm": "machine_c",
      "interval": [
-      47.39323777106358,
-      57.70180571292292
+      41.65711936862874,
+      48.52649841566697
      ],
-     "median_ratio": 52.77886252374714
+     "median_ratio": 46.47195433928713
     },
     "verdict": "fail"
    },
@@ -352,8 +352,8 @@
     "vastitas_nat_add_v1": 1,
     "vastitas_nat_decimal_v1": 3,
     "vastitas_nat_lt_v1": 1,
-    "vastitas_release_v1": 48,
-    "vastitas_retain_v1": 19,
+    "vastitas_release_v1": 30,
+    "vastitas_retain_v1": 1,
     "vq_f0": 2,
     "vq_f1": 1,
     "vq_f2": 1
@@ -362,336 +362,334 @@
   "primes": {
    "elapsed_ns": [
     {
-     "exact_c": 16404208,
-     "machine_c": 9278625,
-     "vastitas": 218291208
+     "exact_c": 37801750,
+     "machine_c": 30226125,
+     "vastitas": 392286000
     },
     {
-     "exact_c": 16802500,
-     "machine_c": 9469916,
-     "vastitas": 217838208
+     "exact_c": 58195125,
+     "machine_c": 9662750,
+     "vastitas": 258928750
     },
     {
-     "exact_c": 15882292,
-     "machine_c": 7854084,
-     "vastitas": 222508583
+     "exact_c": 31221125,
+     "machine_c": 12874750,
+     "vastitas": 212753416
     },
     {
-     "exact_c": 13867333,
-     "machine_c": 6150541,
-     "vastitas": 227414125
+     "exact_c": 20311834,
+     "machine_c": 9300458,
+     "vastitas": 213054583
     },
     {
-     "exact_c": 14691250,
-     "machine_c": 6117625,
-     "vastitas": 236532542
+     "exact_c": 18696792,
+     "machine_c": 13715292,
+     "vastitas": 230238500
     },
     {
-     "exact_c": 13717750,
-     "machine_c": 7684417,
-     "vastitas": 229685375
+     "exact_c": 21067000,
+     "machine_c": 12183542,
+     "vastitas": 267965959
     },
     {
-     "exact_c": 13394250,
-     "machine_c": 5884708,
-     "vastitas": 225304458
+     "exact_c": 28936708,
+     "machine_c": 14319500,
+     "vastitas": 237624375
     },
     {
-     "exact_c": 15418792,
-     "machine_c": 5610333,
-     "vastitas": 249805792
+     "exact_c": 28030084,
+     "machine_c": 10277459,
+     "vastitas": 226751875
     },
     {
-     "exact_c": 13830416,
-     "machine_c": 7142958,
-     "vastitas": 211944667
+     "exact_c": 27063833,
+     "machine_c": 8636792,
+     "vastitas": 264542083
     },
     {
-     "exact_c": 17639875,
-     "machine_c": 7681167,
-     "vastitas": 219170583
+     "exact_c": 23263709,
+     "machine_c": 10547542,
+     "vastitas": 288754375
     },
     {
-     "exact_c": 16598708,
-     "machine_c": 9229084,
-     "vastitas": 234274375
+     "exact_c": 22433208,
+     "machine_c": 10317792,
+     "vastitas": 259000250
     },
     {
-     "exact_c": 15665375,
-     "machine_c": 5624167,
-     "vastitas": 232426541
+     "exact_c": 20358667,
+     "machine_c": 6796542,
+     "vastitas": 249398459
     },
     {
-     "exact_c": 16889583,
-     "machine_c": 9339250,
-     "vastitas": 243609833
+     "exact_c": 23671583,
+     "machine_c": 12765708,
+     "vastitas": 252119000
     },
     {
-     "exact_c": 17520292,
-     "machine_c": 8560083,
-     "vastitas": 237340834
+     "exact_c": 21955458,
+     "machine_c": 8581958,
+     "vastitas": 196497125
     },
     {
-     "exact_c": 16431791,
-     "machine_c": 8346792,
-     "vastitas": 247928083
+     "exact_c": 16433292,
+     "machine_c": 7927083,
+     "vastitas": 314551375
     },
     {
-     "exact_c": 17887083,
-     "machine_c": 9431791,
-     "vastitas": 246768667
+     "exact_c": 22398458,
+     "machine_c": 7477750,
+     "vastitas": 261745250
     },
     {
-     "exact_c": 19917541,
-     "machine_c": 10719792,
-     "vastitas": 219227167
+     "exact_c": 17154500,
+     "machine_c": 9117750,
+     "vastitas": 226643166
     },
     {
-     "exact_c": 13738583,
-     "machine_c": 6057667,
-     "vastitas": 208121292
+     "exact_c": 25300208,
+     "machine_c": 8553917,
+     "vastitas": 206419208
     },
     {
-     "exact_c": 15672750,
-     "machine_c": 7749958,
-     "vastitas": 217608333
+     "exact_c": 16200333,
+     "machine_c": 14933458,
+     "vastitas": 194506709
     },
     {
-     "exact_c": 14043458,
-     "machine_c": 5958500,
-     "vastitas": 211437833
+     "exact_c": 15178750,
+     "machine_c": 6118167,
+     "vastitas": 199825583
     },
     {
-     "exact_c": 19330208,
-     "machine_c": 8042167,
-     "vastitas": 224477500
+     "exact_c": 14048666,
+     "machine_c": 6128791,
+     "vastitas": 191146875
     },
     {
-     "exact_c": 16288458,
-     "machine_c": 7841083,
-     "vastitas": 229636959
+     "exact_c": 19821083,
+     "machine_c": 6139417,
+     "vastitas": 169355333
     },
     {
-     "exact_c": 16142834,
-     "machine_c": 8132709,
-     "vastitas": 218549833
+     "exact_c": 13893500,
+     "machine_c": 6383583,
+     "vastitas": 163731083
     },
     {
-     "exact_c": 14004375,
-     "machine_c": 5843792,
-     "vastitas": 216594208
+     "exact_c": 14012000,
+     "machine_c": 6245834,
+     "vastitas": 162903292
     },
     {
-     "exact_c": 17344416,
-     "machine_c": 8389417,
-     "vastitas": 216877625
+     "exact_c": 14631042,
+     "machine_c": 7201125,
+     "vastitas": 161697542
     },
     {
-     "exact_c": 15941583,
-     "machine_c": 9547916,
-     "vastitas": 216463667
+     "exact_c": 18187125,
+     "machine_c": 12697166,
+     "vastitas": 196616125
     },
     {
-     "exact_c": 13644042,
-     "machine_c": 8617750,
-     "vastitas": 220024125
+     "exact_c": 17845125,
+     "machine_c": 8156792,
+     "vastitas": 185868292
     },
     {
-     "exact_c": 16698625,
-     "machine_c": 8753500,
-     "vastitas": 215676125
+     "exact_c": 20049833,
+     "machine_c": 7616833,
+     "vastitas": 182904833
     },
     {
-     "exact_c": 16962291,
-     "machine_c": 8234583,
-     "vastitas": 246348458
+     "exact_c": 16072166,
+     "machine_c": 9479916,
+     "vastitas": 168926208
     },
     {
-     "exact_c": 20484042,
-     "machine_c": 9990792,
-     "vastitas": 253362250
+     "exact_c": 17942458,
+     "machine_c": 11436834,
+     "vastitas": 219120125
     },
     {
-     "exact_c": 14257333,
-     "machine_c": 7246333,
-     "vastitas": 230751166
+     "exact_c": 16615459,
+     "machine_c": 7928375,
+     "vastitas": 179036833
     },
     {
-     "exact_c": 15836291,
-     "machine_c": 8624958,
-     "vastitas": 233549166
+     "exact_c": 18709709,
+     "machine_c": 8631750,
+     "vastitas": 179221709
     },
     {
-     "exact_c": 16027000,
-     "machine_c": 16796166,
-     "vastitas": 219504916
+     "exact_c": 16802666,
+     "machine_c": 7253084,
+     "vastitas": 163999959
     },
     {
-     "exact_c": 16596542,
-     "machine_c": 8204084,
-     "vastitas": 216057667
+     "exact_c": 15880667,
+     "machine_c": 6113583,
+     "vastitas": 190309750
     },
     {
-     "exact_c": 16112833,
-     "machine_c": 9937000,
-     "vastitas": 235088916
+     "exact_c": 21017375,
+     "machine_c": 7218541,
+     "vastitas": 189818417
     },
     {
-     "exact_c": 16112417,
-     "machine_c": 8549167,
-     "vastitas": 231760792
+     "exact_c": 18230958,
+     "machine_c": 8080292,
+     "vastitas": 182396750
     },
     {
-     "exact_c": 18049250,
-     "machine_c": 8193583,
-     "vastitas": 216508542
+     "exact_c": 14271583,
+     "machine_c": 6350041,
+     "vastitas": 194219334
     },
     {
-     "exact_c": 16047250,
-     "machine_c": 8273458,
-     "vastitas": 217330833
+     "exact_c": 14463791,
+     "machine_c": 7212042,
+     "vastitas": 177262166
     },
     {
-     "exact_c": 13848250,
-     "machine_c": 9296875,
-     "vastitas": 222074292
+     "exact_c": 17798458,
+     "machine_c": 8525333,
+     "vastitas": 172239458
     },
     {
-     "exact_c": 16164791,
-     "machine_c": 8137167,
-     "vastitas": 215777125
+     "exact_c": 19655417,
+     "machine_c": 9702292,
+     "vastitas": 182389125
     },
     {
-     "exact_c": 16094291,
-     "machine_c": 12152292,
-     "vastitas": 218705500
+     "exact_c": 16161875,
+     "machine_c": 9001208,
+     "vastitas": 192747334
     },
     {
-     "exact_c": 17439917,
-     "machine_c": 12518084,
-     "vastitas": 228832916
+     "exact_c": 17740250,
+     "machine_c": 15472000,
+     "vastitas": 177406375
     },
     {
-     "exact_c": 14443708,
-     "machine_c": 6021542,
-     "vastitas": 215308125
+     "exact_c": 15423625,
+     "machine_c": 8739375,
+     "vastitas": 164032417
     },
     {
-     "exact_c": 13509625,
-     "machine_c": 6028208,
-     "vastitas": 212437500
+     "exact_c": 17203250,
+     "machine_c": 11833333,
+     "vastitas": 253854583
     },
     {
-     "exact_c": 17345875,
-     "machine_c": 8300542,
-     "vastitas": 216507833
+     "exact_c": 17517125,
+     "machine_c": 7937750,
+     "vastitas": 207338666
     },
     {
-     "exact_c": 16065583,
-     "machine_c": 8330083,
-     "vastitas": 213399083
+     "exact_c": 25711875,
+     "machine_c": 11703125,
+     "vastitas": 228641125
     },
     {
-     "exact_c": 16007833,
-     "machine_c": 8336458,
-     "vastitas": 260796125
+     "exact_c": 19698709,
+     "machine_c": 11117458,
+     "vastitas": 281915000
     },
     {
-     "exact_c": 14685541,
-     "machine_c": 8665708,
-     "vastitas": 226338167
+     "exact_c": 20355792,
+     "machine_c": 19962250,
+     "vastitas": 250800708
     },
     {
-     "exact_c": 21572583,
-     "machine_c": 9826708,
-     "vastitas": 241861250
+     "exact_c": 29537333,
+     "machine_c": 7560542,
+     "vastitas": 266362666
     },
     {
-     "exact_c": 25438583,
-     "machine_c": 11864208,
-     "vastitas": 534192000
+     "exact_c": 27715458,
+     "machine_c": 9156833,
+     "vastitas": 242980500
     },
     {
-     "exact_c": 50284333,
-     "machine_c": 13385625,
-     "vastitas": 835536542
+     "exact_c": 16401875,
+     "machine_c": 13632833,
+     "vastitas": 216601250
     },
     {
-     "exact_c": 17394792,
-     "machine_c": 9717916,
-     "vastitas": 826296791
+     "exact_c": 14078792,
+     "machine_c": 6739541,
+     "vastitas": 188218458
     },
     {
-     "exact_c": 19694708,
-     "machine_c": 9184667,
-     "vastitas": 271310125
+     "exact_c": 17832458,
+     "machine_c": 6173750,
+     "vastitas": 163322000
     },
     {
-     "exact_c": 22124500,
-     "machine_c": 9521750,
-     "vastitas": 260865833
+     "exact_c": 15515416,
+     "machine_c": 6191250,
+     "vastitas": 163402292
     },
     {
-     "exact_c": 22504458,
-     "machine_c": 8864916,
-     "vastitas": 268095541
+     "exact_c": 13747292,
+     "machine_c": 6039584,
+     "vastitas": 168326375
     },
     {
-     "exact_c": 25625458,
-     "machine_c": 8751209,
-     "vastitas": 252621083
+     "exact_c": 16184292,
+     "machine_c": 6133292,
+     "vastitas": 162152916
     },
     {
-     "exact_c": 23677042,
-     "machine_c": 12349583,
-     "vastitas": 231621792
+     "exact_c": 19797542,
+     "machine_c": 6321125,
+     "vastitas": 172134375
     },
     {
-     "exact_c": 15839791,
-     "machine_c": 9200666,
-     "vastitas": 239246834
+     "exact_c": 23398875,
+     "machine_c": 8331417,
+     "vastitas": 208728000
     },
     {
-     "exact_c": 17586250,
-     "machine_c": 8679084,
-     "vastitas": 224931833
+     "exact_c": 18862916,
+     "machine_c": 8162833,
+     "vastitas": 231937750
     },
     {
-     "exact_c": 15631750,
-     "machine_c": 6841583,
-     "vastitas": 212528000
+     "exact_c": 20794292,
+     "machine_c": 22235250,
+     "vastitas": 205926917
     }
    ],
    "expected": "1007",
    "iterations": 8000,
    "judged": {
     "budget": 1.1,
-    "c_median_pass_seconds": 0.0161538125,
-    "c_median_seconds": 0.0161538125,
+    "c_median_pass_seconds": 0.018463874999999998,
+    "c_median_seconds": 0.018463874999999998,
     "interval": [
-     13.560868846914353,
-     14.713563201818388
+     10.011967777624928,
+     11.784725447151546
     ],
-    "median_ratio": 13.947177849875201,
+    "median_ratio": 10.64292168705181,
     "reference": {
      "arm": "machine_c",
      "interval": [
-      26.193635620544356,
-      29.286382888690248
+      22.51376143553605,
+      26.020615319191354
      ],
-     "median_ratio": 27.253001786599278
+     "median_ratio": 24.072390652733613
     },
     "verdict": "fail"
    },
    "peak_rss_bytes": {
     "exact_c": 1916928,
     "machine_c": 1310720,
-    "vastitas": 1966080
+    "vastitas": 1949696
    },
    "runtime_call_sites": {
-    "vastitas_exit_status_v1": 1,
     "vastitas_initialize_v1": 1,
-    "vastitas_int_decimal_v1": 2,
     "vastitas_nat_add_v1": 3,
     "vastitas_nat_decimal_v1": 8,
     "vastitas_nat_div_v1": 1,
@@ -699,8 +697,8 @@
     "vastitas_nat_ge_v1": 1,
     "vastitas_nat_lt_v1": 1,
     "vastitas_nat_mul_v1": 1,
-    "vastitas_release_v1": 63,
-    "vastitas_retain_v1": 43,
+    "vastitas_release_v1": 22,
+    "vastitas_retain_v1": 2,
     "vq_f0": 1,
     "vq_f1": 1,
     "vq_f2": 1
@@ -709,330 +707,330 @@
   "sum-of-squares": {
    "elapsed_ns": [
     {
-     "exact_c": 68462750,
-     "machine_c": 4171917,
-     "vastitas": 87706583
+     "exact_c": 91738833,
+     "machine_c": 5337750,
+     "vastitas": 99230416
     },
     {
-     "exact_c": 62464417,
-     "machine_c": 3590292,
-     "vastitas": 93507750
+     "exact_c": 93821833,
+     "machine_c": 6066958,
+     "vastitas": 123665541
     },
     {
-     "exact_c": 69966417,
-     "machine_c": 4930917,
-     "vastitas": 88607250
+     "exact_c": 127559000,
+     "machine_c": 4559875,
+     "vastitas": 162924833
     },
     {
-     "exact_c": 65790542,
-     "machine_c": 3359500,
-     "vastitas": 99869833
+     "exact_c": 72951958,
+     "machine_c": 6180667,
+     "vastitas": 180069792
     },
     {
-     "exact_c": 58768417,
-     "machine_c": 2900959,
-     "vastitas": 90222750
+     "exact_c": 85623375,
+     "machine_c": 5290667,
+     "vastitas": 85632208
     },
     {
-     "exact_c": 67004917,
-     "machine_c": 3530916,
-     "vastitas": 86099042
+     "exact_c": 76387250,
+     "machine_c": 8643333,
+     "vastitas": 119337959
     },
     {
-     "exact_c": 58058250,
-     "machine_c": 2914500,
-     "vastitas": 91651292
+     "exact_c": 72003708,
+     "machine_c": 4044875,
+     "vastitas": 89416500
     },
     {
-     "exact_c": 59042417,
-     "machine_c": 10821500,
-     "vastitas": 89710417
+     "exact_c": 109430500,
+     "machine_c": 3308958,
+     "vastitas": 74456833
     },
     {
-     "exact_c": 58315375,
-     "machine_c": 3068833,
-     "vastitas": 82230083
+     "exact_c": 58815459,
+     "machine_c": 3008833,
+     "vastitas": 76857208
     },
     {
-     "exact_c": 66130833,
-     "machine_c": 3407000,
-     "vastitas": 100726834
+     "exact_c": 73755292,
+     "machine_c": 2934083,
+     "vastitas": 79602959
     },
     {
-     "exact_c": 63426250,
-     "machine_c": 3263083,
-     "vastitas": 82370208
+     "exact_c": 59438084,
+     "machine_c": 2949791,
+     "vastitas": 81575958
     },
     {
-     "exact_c": 58595667,
-     "machine_c": 2828375,
-     "vastitas": 95479208
+     "exact_c": 69731500,
+     "machine_c": 4549458,
+     "vastitas": 85447792
     },
     {
-     "exact_c": 59285292,
-     "machine_c": 3866250,
-     "vastitas": 80623042
+     "exact_c": 107830375,
+     "machine_c": 8131250,
+     "vastitas": 83876000
     },
     {
-     "exact_c": 74847916,
-     "machine_c": 5806250,
-     "vastitas": 86663834
+     "exact_c": 71167625,
+     "machine_c": 5889542,
+     "vastitas": 89017792
     },
     {
-     "exact_c": 62315375,
-     "machine_c": 3636083,
-     "vastitas": 83983458
+     "exact_c": 71864000,
+     "machine_c": 6700375,
+     "vastitas": 110892041
     },
     {
-     "exact_c": 61752459,
-     "machine_c": 3470584,
-     "vastitas": 88642834
+     "exact_c": 94716334,
+     "machine_c": 10823083,
+     "vastitas": 85841084
     },
     {
-     "exact_c": 67030416,
-     "machine_c": 3241500,
-     "vastitas": 82029500
+     "exact_c": 89123833,
+     "machine_c": 5783500,
+     "vastitas": 108525916
     },
     {
-     "exact_c": 58717959,
-     "machine_c": 3296208,
-     "vastitas": 81982584
+     "exact_c": 75499042,
+     "machine_c": 7868292,
+     "vastitas": 84665667
     },
     {
-     "exact_c": 65264750,
-     "machine_c": 5747708,
-     "vastitas": 80898042
+     "exact_c": 83466709,
+     "machine_c": 6410666,
+     "vastitas": 99209541
     },
     {
-     "exact_c": 66557917,
-     "machine_c": 7154625,
-     "vastitas": 87596208
+     "exact_c": 117484792,
+     "machine_c": 12688583,
+     "vastitas": 125333625
     },
     {
-     "exact_c": 66804416,
-     "machine_c": 5631166,
-     "vastitas": 95488791
+     "exact_c": 129385041,
+     "machine_c": 7294542,
+     "vastitas": 107064500
     },
     {
-     "exact_c": 58539458,
-     "machine_c": 4795875,
-     "vastitas": 80780958
+     "exact_c": 99826375,
+     "machine_c": 9338041,
+     "vastitas": 145528083
     },
     {
-     "exact_c": 66443833,
-     "machine_c": 3745250,
-     "vastitas": 81484625
+     "exact_c": 93621667,
+     "machine_c": 13284334,
+     "vastitas": 136140583
     },
     {
-     "exact_c": 63561959,
-     "machine_c": 8330833,
-     "vastitas": 87101625
+     "exact_c": 117065209,
+     "machine_c": 10858042,
+     "vastitas": 129520708
     },
     {
-     "exact_c": 75817500,
-     "machine_c": 9213959,
-     "vastitas": 93611875
+     "exact_c": 105418542,
+     "machine_c": 10412417,
+     "vastitas": 125041917
     },
     {
-     "exact_c": 63677500,
-     "machine_c": 6839500,
-     "vastitas": 103732333
+     "exact_c": 158556834,
+     "machine_c": 9042292,
+     "vastitas": 127077375
     },
     {
-     "exact_c": 69874125,
-     "machine_c": 5076375,
-     "vastitas": 85843542
+     "exact_c": 94129000,
+     "machine_c": 9895625,
+     "vastitas": 113466125
     },
     {
-     "exact_c": 80864750,
-     "machine_c": 6026458,
-     "vastitas": 86212042
+     "exact_c": 114246167,
+     "machine_c": 8292792,
+     "vastitas": 148331584
     },
     {
-     "exact_c": 84040084,
-     "machine_c": 13494458,
-     "vastitas": 99633791
+     "exact_c": 100837541,
+     "machine_c": 12807917,
+     "vastitas": 123379042
     },
     {
-     "exact_c": 73183167,
-     "machine_c": 5504458,
-     "vastitas": 91256041
+     "exact_c": 97997875,
+     "machine_c": 8639667,
+     "vastitas": 138642500
     },
     {
-     "exact_c": 80242334,
-     "machine_c": 6695500,
-     "vastitas": 111035917
+     "exact_c": 97652667,
+     "machine_c": 10388667,
+     "vastitas": 131063083
     },
     {
-     "exact_c": 71399500,
-     "machine_c": 5966041,
-     "vastitas": 95484000
+     "exact_c": 91398292,
+     "machine_c": 11239292,
+     "vastitas": 105520459
     },
     {
-     "exact_c": 69130791,
-     "machine_c": 6781792,
-     "vastitas": 90585583
+     "exact_c": 102518209,
+     "machine_c": 9510709,
+     "vastitas": 125244125
     },
     {
-     "exact_c": 65226459,
-     "machine_c": 14585000,
-     "vastitas": 95532750
+     "exact_c": 92851334,
+     "machine_c": 8114208,
+     "vastitas": 131954167
     },
     {
-     "exact_c": 75256583,
-     "machine_c": 5507417,
-     "vastitas": 99956708
+     "exact_c": 82848833,
+     "machine_c": 5212333,
+     "vastitas": 77232375
     },
     {
-     "exact_c": 78225667,
-     "machine_c": 5447625,
-     "vastitas": 113164958
+     "exact_c": 59514500,
+     "machine_c": 4545500,
+     "vastitas": 78747959
     },
     {
-     "exact_c": 79976042,
-     "machine_c": 6270000,
-     "vastitas": 119832416
+     "exact_c": 76127375,
+     "machine_c": 6747750,
+     "vastitas": 96620334
     },
     {
-     "exact_c": 66747459,
-     "machine_c": 6446875,
-     "vastitas": 91048708
+     "exact_c": 100174084,
+     "machine_c": 8020125,
+     "vastitas": 123408750
     },
     {
-     "exact_c": 74458375,
-     "machine_c": 8098959,
-     "vastitas": 101541500
+     "exact_c": 79692542,
+     "machine_c": 10483500,
+     "vastitas": 116962083
     },
     {
-     "exact_c": 80033166,
-     "machine_c": 4095625,
-     "vastitas": 94494625
+     "exact_c": 81405417,
+     "machine_c": 5199625,
+     "vastitas": 91886792
     },
     {
-     "exact_c": 59337000,
-     "machine_c": 3728042,
-     "vastitas": 82559125
+     "exact_c": 103033208,
+     "machine_c": 9166792,
+     "vastitas": 180753375
     },
     {
-     "exact_c": 60671667,
-     "machine_c": 3437167,
-     "vastitas": 84234375
+     "exact_c": 76065375,
+     "machine_c": 12492125,
+     "vastitas": 94983333
     },
     {
-     "exact_c": 63215917,
-     "machine_c": 10124709,
-     "vastitas": 87369709
+     "exact_c": 85485334,
+     "machine_c": 10053584,
+     "vastitas": 111181375
     },
     {
-     "exact_c": 76747750,
-     "machine_c": 3711709,
-     "vastitas": 84191334
+     "exact_c": 71736250,
+     "machine_c": 8021792,
+     "vastitas": 127194125
     },
     {
-     "exact_c": 62484750,
-     "machine_c": 6106625,
-     "vastitas": 89639417
+     "exact_c": 93900208,
+     "machine_c": 6699458,
+     "vastitas": 109596833
     },
     {
-     "exact_c": 65927834,
-     "machine_c": 4143083,
-     "vastitas": 91130375
+     "exact_c": 98454000,
+     "machine_c": 4947458,
+     "vastitas": 93032958
     },
     {
-     "exact_c": 64204709,
-     "machine_c": 4303875,
-     "vastitas": 85180667
+     "exact_c": 75108542,
+     "machine_c": 5530709,
+     "vastitas": 85011459
     },
     {
-     "exact_c": 66394417,
-     "machine_c": 3697208,
-     "vastitas": 85751334
+     "exact_c": 98389083,
+     "machine_c": 6651583,
+     "vastitas": 84964917
     },
     {
-     "exact_c": 67989291,
-     "machine_c": 5909209,
-     "vastitas": 88758250
+     "exact_c": 77554041,
+     "machine_c": 8128625,
+     "vastitas": 89644958
     },
     {
-     "exact_c": 66707500,
-     "machine_c": 8048709,
-     "vastitas": 89949833
+     "exact_c": 97073625,
+     "machine_c": 9609334,
+     "vastitas": 109454458
     },
     {
-     "exact_c": 64180375,
-     "machine_c": 6731167,
-     "vastitas": 87150083
+     "exact_c": 77749250,
+     "machine_c": 8956125,
+     "vastitas": 106635167
     },
     {
-     "exact_c": 66053125,
-     "machine_c": 6186708,
-     "vastitas": 87993416
+     "exact_c": 88255708,
+     "machine_c": 7505584,
+     "vastitas": 100051375
     },
     {
-     "exact_c": 69711375,
-     "machine_c": 6647667,
-     "vastitas": 88766542
+     "exact_c": 73471084,
+     "machine_c": 8961041,
+     "vastitas": 108522250
     },
     {
-     "exact_c": 65117833,
-     "machine_c": 3811875,
-     "vastitas": 88069459
+     "exact_c": 100625709,
+     "machine_c": 7843791,
+     "vastitas": 106799000
     },
     {
-     "exact_c": 71064667,
-     "machine_c": 6808500,
-     "vastitas": 92561750
+     "exact_c": 91742167,
+     "machine_c": 8267792,
+     "vastitas": 98671500
     },
     {
-     "exact_c": 75020917,
-     "machine_c": 6401000,
-     "vastitas": 99471208
+     "exact_c": 90742000,
+     "machine_c": 8971416,
+     "vastitas": 145145125
     },
     {
-     "exact_c": 62595667,
-     "machine_c": 6284000,
-     "vastitas": 94502125
+     "exact_c": 93171833,
+     "machine_c": 12378500,
+     "vastitas": 131371166
     },
     {
-     "exact_c": 66800541,
-     "machine_c": 6021542,
-     "vastitas": 87589458
+     "exact_c": 71475792,
+     "machine_c": 8128333,
+     "vastitas": 104558375
     },
     {
-     "exact_c": 63670500,
-     "machine_c": 5919791,
-     "vastitas": 88345958
+     "exact_c": 109697250,
+     "machine_c": 6593750,
+     "vastitas": 112785167
     },
     {
-     "exact_c": 67813917,
-     "machine_c": 6132250,
-     "vastitas": 89149875
+     "exact_c": 70613500,
+     "machine_c": 7877417,
+     "vastitas": 101914209
     }
    ],
    "expected": "9000045000050000",
    "iterations": 300000,
    "judged": {
     "budget": 1.1,
-    "c_median_pass_seconds": 0.066419125,
-    "c_median_seconds": 0.066419125,
+    "c_median_pass_seconds": 0.0915685625,
+    "c_median_seconds": 0.0915685625,
     "interval": [
-     1.3202690246959772,
-     1.3820840248192556
+     1.160837604207519,
+     1.2878007127716167
     ],
-    "median_ratio": 1.35044228745612,
+    "median_ratio": 1.2244628548117544,
     "reference": {
      "arm": "machine_c",
      "interval": [
-      15.02032674762392,
-      20.853033818299387
+      13.053131763955859,
+      16.020797923012793
      ],
-     "median_ratio": 16.87712171776674
+     "median_ratio": 14.74729050035766
     },
     "verdict": "fail"
    },
    "peak_rss_bytes": {
     "exact_c": 1966080,
-    "machine_c": 1310720,
+    "machine_c": 1294336,
     "vastitas": 1966080
    },
    "runtime_call_sites": {
@@ -1043,8 +1041,8 @@
     "vastitas_int_eq_v1": 1,
     "vastitas_int_le_v1": 1,
     "vastitas_int_mul_v1": 1,
-    "vastitas_release_v1": 29,
-    "vastitas_retain_v1": 18,
+    "vastitas_release_v1": 12,
+    "vastitas_retain_v1": 1,
     "vq_f0": 1,
     "vq_f1": 1
    }
@@ -1055,6 +1053,7 @@
  "sources": {
   "config/performance-budgets.toml": "d9f05001aad0ce345b6498b6accf148d670bfe93dee6c3b55a3dc22a6c2bed71",
   "experiments/compiler_validation/performance/LoopControls.c": "6952a22f499661f44dbaac2079fe2345b8a1a3dc61051ac5d01ea5a3152930a1",
-  "experiments/compiler_validation/performance/loops.py": "3736790ff3652477eef926a073274815367d745035ebe7d155d511a3bbb31eec"
+  "experiments/compiler_validation/performance/PeakMemory.c": "41083e60ed3a183db4b6e37e459706d6d33116219a237b655bb51631f776dd19",
+  "experiments/compiler_validation/performance/loops.py": "ffd144e98be58eeccd5686d171e0d0156ce30c33bd8c84d189ea1adb7f82aa00"
  }
 }

@@ -200,8 +200,9 @@ storage checker accepts the plan of the storage with constant extents and fixes
 the allocation and the view of every operand, for both arms of each branch. The
 entry of the module has the calls of the schedule in the same order. Without
 run-time extents they are the calls of that plan. A call on storage with run-time
-extents reads each of them from a value of the entry. The execution of each call
-in the C runtime is external. -/
+extents reads each of them from a value of the entry. An `expect` also has its
+place in the source and those of the calls that lead to it, which change no call.
+The execution of each call in the C runtime is external. -/
 theorem correspondence {header : TargetHeader} (a : LLVM.ExactFlow.Artifact req header) (s : Checked a.linked)
     (resource : a.assembled = .entry s) (bytes : List UInt8) (parsed : LLVM.ExactFlow.parse bytes = some a.model) :
     let checked := (req.checked.execution s.entry s.selected).checked
@@ -210,9 +211,11 @@ theorem correspondence {header : TargetHeader} (a : LLVM.ExactFlow.Artifact req 
     Storage.Native.lower 4096 {} checked.statements =
       .ok (s.physical.ownership.finalState, s.physical.instructions) ∧
     MidIR.StorageEffects.resolveArms s.physical.instructions = some s.physical.calls ∧
-    MidIR.StorageEffects.sites checked.context.flow.toList s.physical = some s.places ∧
+    MidIR.StorageEffects.sites checked.context.flow.toList s.physical = some s.scheduled ∧
     (Storage.Shapes.Flow.contains checked.context.flow.toList = false →
-      s.places = s.physical.calls.map Call.site) ∧
+      s.scheduled = s.physical.calls.map Call.site) ∧
+    MidIR.StoragePlaces.locate s.reports s.scheduled = some s.places ∧
+    (∀ read, s.places.map (·.call read) = s.scheduled.map (·.call read)) ∧
     ∃ f, a.model.entry = some a.linked.exe.functions.size ∧
       a.model.functions[a.linked.exe.functions.size]? = some f ∧
       f.storageCalls.mapM (fun call => (call.site a.model.diagonals).map Site.shape) =
@@ -221,9 +224,10 @@ theorem correspondence {header : TargetHeader} (a : LLVM.ExactFlow.Artifact req 
   rw [resource] at lowered
   obtain ⟨f, entry, found, calls, _⟩ := entry_run s lowered
   refine ⟨(LLVM.ExactFlow.parse_sound parsed).2, a.target, (req.checked.execution s.entry s.selected).checked.projected,
-    s.physical.lowered, s.physical.resolved, s.resolved, fun static => ?_, f, entry, found, calls⟩
+    s.physical.lowered, s.physical.resolved, s.resolved, fun static => ?_, s.located,
+    (MidIR.StoragePlaces.locate_call · s.located), f, entry, found, calls⟩
   have resolved : MidIR.StorageEffects.sites
-    (req.checked.execution s.entry s.selected).checked.context.flow.toList s.physical = some s.places := s.resolved
+    (req.checked.execution s.entry s.selected).checked.context.flow.toList s.physical = some s.scheduled := s.resolved
   rw [MidIR.StorageEffects.sites, static] at resolved
   exact (Option.some.inj resolved).symm
 

@@ -3,6 +3,7 @@
 /* leanc ships a freestanding include tree. Both supported hosts use the
    LP64 POSIX write ABI. Keep stdout and stderr ordered even when redirected. */
 extern ptrdiff_t write(int, const void *, size_t);
+extern int isatty(int);
 extern LEAN_NORETURN void _Exit(int);
 extern void *malloc(size_t);
 extern void free(void *);
@@ -14,6 +15,36 @@ static void write_bytes(int fd, const char *bytes, size_t length) {
         bytes += sent;
         length -= (size_t)sent;
     }
+}
+
+/* A loop can write many short lines, so standard output waits in a buffer, as
+   in C. A terminal gets each line at once. The buffer is written before a line
+   of standard error, and when the process exits. */
+static char pending[1 << 16];
+static size_t used;
+
+static __attribute__((destructor)) void flush_output(void) {
+    size_t length = used;
+    used = 0;
+    write_bytes(1, pending, length);
+}
+
+static LEAN_NORETURN void stop(void) {
+    flush_output();
+    _Exit(1);
+}
+
+static void write_output(const char *bytes, size_t length) {
+    static int terminal = -1;
+    if (terminal < 0) terminal = isatty(1) == 1;
+    if (length > sizeof pending - used) flush_output();
+    if (length > sizeof pending) {
+        write_bytes(1, bytes, length);
+        return;
+    }
+    __builtin_memcpy(pending + used, bytes, length);
+    used += length;
+    if (terminal) flush_output();
 }
 
 /* An upper bound on the characters of the integer, its sign included. A
@@ -67,15 +98,17 @@ static char *digits(char *end, char *begin, b_lean_obj_arg value, bool natural) 
    sequences, including any embedded NUL. Neither pair field is consumed. */
 void vastitas_print_v1(const char *label, uint64_t length, uint32_t tag,
                        b_lean_obj_arg value, uint32_t scalar) {
-    int fd = label ? 2 : 1;
-    if (label) write_bytes(fd, label, length);
+    if (label) {
+        flush_output();
+        write_bytes(2, label, length);
+    }
     size_t needed = 8; /* pair punctuation, " = ", LF */
     if (tag <= 1) needed += width(value, tag == 1);
     if (tag == 4 || tag == 5)
         needed += width(lean_ctor_get(value, 0), tag == 5) + width(lean_ctor_get(value, 1), tag == 5);
     char small[2 * (1234 + 1) + 8];
     char *buffer = needed <= sizeof small ? small : malloc(needed);
-    if (!buffer) _Exit(1);
+    if (!buffer) stop();
     char *end = buffer + (buffer == small ? sizeof small : needed);
     char *p = end;
     *--p = '\n';
@@ -103,6 +136,7 @@ void vastitas_print_v1(const char *label, uint64_t length, uint32_t tag,
         *--p = '=';
         *--p = ' ';
     }
-    write_bytes(fd, p, (size_t)(end - p));
+    if (label) write_bytes(2, p, (size_t)(end - p));
+    else write_output(p, (size_t)(end - p));
     if (buffer != small) free(buffer);
 }

@@ -457,6 +457,13 @@ const LLVM_PREVIEW: &[&str] = &[
     "e-p:64:64",
 ];
 
+/// The constant tables of diagonals in a module.
+fn tables(ir: &str) -> usize {
+    ir.lines()
+        .filter(|line| line.starts_with("@vq_diag"))
+        .count()
+}
+
 #[test]
 fn diagonal_llvm_tables_follow_the_source_revision() {
     let real = single_adjoint(false, "5");
@@ -480,7 +487,7 @@ fn diagonal_llvm_tables_follow_the_source_revision() {
     let original = preview(true);
     success(&original);
     let ir = std::str::from_utf8(&original.stdout).unwrap();
-    assert_eq!(ir.matches(" = private constant [").count(), 1);
+    assert_eq!(tables(ir), 1);
     for tag in [2, 3] {
         let prefix = format!("call i32 @vq_storage_diagonal_adjoint(ptr %arena, i64 {tag},");
         let line = ir.lines().find(|line| line.contains(&prefix)).unwrap();
@@ -493,7 +500,7 @@ fn diagonal_llvm_tables_follow_the_source_revision() {
     let edited = preview(false);
     success(&edited);
     let ir = std::str::from_utf8(&edited.stdout).unwrap();
-    assert_eq!(ir.matches(" = private constant [").count(), 2);
+    assert_eq!(tables(ir), 2);
     assert_ne!(edited.stdout, original.stdout);
 }
 

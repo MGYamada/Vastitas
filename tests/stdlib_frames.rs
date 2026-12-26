@@ -264,7 +264,20 @@ fn arrays_in_different_frames_of_one_object_are_rejected_statically() {
         "E_ENDPOINT",
     );
     assert!(
-        stderr.contains("Coords<b>") && stderr.contains("Coords<b2>"),
+        stderr.contains(
+            "same_coords requires a second operand with frame b (the first operand's frame), but the supplied second operand has frame b2"
+        ),
+        "{stderr}"
+    );
+    // Two maps report the first frame that differs.
+    let stderr = rejects(
+        &with("fn bad(p: Smooth<Pt, Plane>) -> Bool { same_map(move_rb(p), move_br(p)) }"),
+        "E_ENDPOINT",
+    );
+    assert!(
+        stderr.contains(
+            "same_map requires a second operand with source frame r (the first operand's source frame), but the supplied second operand has source frame b"
+        ),
         "{stderr}"
     );
 }

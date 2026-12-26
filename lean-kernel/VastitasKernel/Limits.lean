@@ -29,8 +29,8 @@ def generatedLets : Nat := compiler_limit% "generatedLets"
 /-- The maps of one compiled reverse pass that the compilation reads through
 `let`s and compositions (#623); beyond it, a map value is one step. -/
 def reverseLeaves : Nat := compiler_limit% "reverseLeaves"
-/-- The combinations of a loop variable, a fixed bound and a direction that the
-elaborator tries as the evidence that a `while` or `loop` ends. -/
+/-- The measures from the conditions of a loop that the elaborator tries as the
+evidence that a `while` or `loop` ends. -/
 def loopProposals : Nat := compiler_limit% "loopProposals"
 def specializations : Nat := compiler_limit% "specializations"
 def dispatchKeys : Nat := compiler_limit% "dispatchKeys"

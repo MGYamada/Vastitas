@@ -302,7 +302,8 @@ private def flowBlock (b : ExactFlow.Block) := Json.mkObj [
     | .branch r y n => Json.arr #[toJson "branch",toJson r,edge y,edge n]
     | .invoke call y n => Json.arr #[toJson "invoke",toJson call.target.name,
         Json.arr (call.arguments.map argument).toArray,
-        toJson call.diagonals,edge y,edge n]
+        toJson call.diagonals,
+        toJson (call.places.map fun p => Json.arr #[toJson p.line,toJson p.column,toJson p.function]),edge y,edge n]
     | .fail none => Json.arr #[toJson "fail"]
     | .fail (some .extent) => Json.arr #[toJson "fail",toJson "extent"]
     | .fail (some .guard) => Json.arr #[toJson "fail",toJson "guard"])]

@@ -147,11 +147,36 @@ inductive Argument (α : Type) where
   | extent (value : α)
   deriving DecidableEq, BEq, Repr
 
-/-- The place of a call in a program. `α` names the values of a run. -/
+/-- A position of the source and the function that has it. The function is the
+path of its name, which a name of another package starts with that package. -/
+structure SourcePlace where
+  line : Nat
+  column : Nat
+  function : List String
+  deriving DecidableEq, BEq, Repr, Inhabited
+
+/-- The most octets of the path of a function, with two octets for each separator. -/
+def SourcePlace.nameLimit : Nat := 128
+
+/-- The most places of one report: a statement and its innermost calls. -/
+def SourcePlace.reported : Nat := 9
+
+/-- A report prints a place inside a string constant, so a name has only the
+characters of the names of functions, modules and packages, and the ellipsis of
+a name that is cut. -/
+def SourcePlace.valid (p : SourcePlace) : Bool :=
+  p.line < 2^32 && p.column < 2^32 && !p.function.isEmpty &&
+    p.function.all (fun part => !part.isEmpty && part.toList.all fun c => c.isAlphanum || c == '_' || c == '-' || c == '.') &&
+    p.function.foldl (fun n part => n + part.utf8ByteSize + 2) 0 ≤ nameLimit + 2
+
+/-- The place of a call in a program. `α` names the values of a run. `places`
+has the source of an `expect` for the report of its failure: the statement, and
+then the calls that lead to it, the innermost first. -/
 structure Site (α : Type) where
   target : Callee
   arguments : List (Argument α)
   diagonals : List Diagonal := []
+  places : List SourcePlace := []
   deriving DecidableEq, BEq, Repr
 
 namespace Argument
@@ -177,7 +202,7 @@ def value? : Argument α → Option α
 end Argument
 
 /-- A call whose words are constants. -/
-def Call.site {α : Type} (c : Call) : Site α := ⟨c.target, c.arguments.map .constant, c.diagonals⟩
+def Call.site {α : Type} (c : Call) : Site α := ⟨c.target, c.arguments.map .constant, c.diagonals, []⟩
 
 namespace Site
 variable {α β : Type}
@@ -187,14 +212,14 @@ def call (s : Site α) (read : α → Option Nat) : Option Call := do
   return ⟨s.target, ← s.arguments.mapM (·.word read), s.diagonals⟩
 
 def mapM (f : α → Option β) (s : Site α) : Option (Site β) := do
-  return ⟨s.target, ← s.arguments.mapM (·.mapM f), s.diagonals⟩
+  return ⟨s.target, ← s.arguments.mapM (·.mapM f), s.diagonals, s.places⟩
 
 /-- The values that a site reads, in the order of its words. -/
 def reads (s : Site α) : List α := s.arguments.filterMap (·.value?)
 
 /-- The site without the names of its extents. -/
 def shape (s : Site α) : Site Unit :=
-  ⟨s.target, s.arguments.map fun | .constant n => .constant n | .extent _ => .extent (), s.diagonals⟩
+  ⟨s.target, s.arguments.map fun | .constant n => .constant n | .extent _ => .extent (), s.diagonals, s.places⟩
 
 /-- The calls that can read an extent of the run. The other calls check a
 relation between their extents, so they need constants. -/
@@ -204,9 +229,10 @@ def flexible : Callee → Bool
 
 /-- A site is valid when it is a valid call at the extents zero, and it reads a
 value only at the place of an extent. The accepted range of an extent does not
-depend on the other words of these calls. -/
+depend on the other words of these calls. Only an `expect` reports its source. -/
 def valid (s : Site α) : Bool :=
   (s.call fun _ => some 0).any (·.valid) &&
+    (s.places.isEmpty || s.target == .expect) && s.places.length ≤ SourcePlace.reported && s.places.all (·.valid) &&
     (s.target.signature.zip s.arguments).all fun
       | (_, .constant _) => true
       | (kind, .extent _) => flexible s.target && (kind matches .extent)

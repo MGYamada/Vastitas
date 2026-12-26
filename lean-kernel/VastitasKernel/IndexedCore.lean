@@ -223,22 +223,13 @@ structure Parameter where
   result : Result
   deriving Repr, Inhabited, DecidableEq, BEq, ReflBEq, LawfulBEq
 
-/-- The fixed limit that a loop counter approaches. A symbol is bound outside
-the loop, so no iteration changes it. -/
-inductive Bound where
-  | symbol (id : Nat)
-  | natural (value : Nat)
-  | integer (value : Int)
-  deriving Repr, Inhabited, DecidableEq
-
-/-- An untrusted proposal for the ranking function of a loop: the parameter
-`counter` moves by one towards `bound` on every path back to the header.
-`Termination.repeats` checks it against the loop body. -/
-structure Rank where
-  counter : Nat
-  increasing : Bool
-  inclusive : Bool
-  bound : Bound
+/-- An untrusted proposal for a number that a loop makes smaller: a linear form
+of the parameters of the loop and of variables that it does not change. The
+measures of a loop shrink in lexicographic order until one of them is negative
+(`Termination.repeats`). -/
+structure Measure where
+  constant : Int
+  terms : List (Nat × Int)
   deriving Repr, Inhabited, DecidableEq
 
 mutual
@@ -275,7 +266,7 @@ mutual
 
   /-- Structured control flow with local state passed as arguments. Every path
   ends in a jump to an enclosing label. The only cycle is a jump to the header
-  of an enclosing `loop`, whose rank is checked (`Termination.repeats`). -/
+  of an enclosing `loop`, whose measures are checked (`Termination.repeats`). -/
   inductive Flow where
     | jump (label : Nat) (arguments : List Term)
     | branch (condition : Term) (yes no : Flow)
@@ -283,7 +274,7 @@ mutual
     /-- `rest` runs first. A jump to `label` continues with `body` once. -/
     | join (label : Nat) (parameters : List Parameter) (body rest : Flow)
     /-- `body` runs with `initial`. A jump to `label` runs it again. -/
-    | loop (label : Nat) (parameters : List Parameter) (initial : List Term) (rank : Option Rank)
+    | loop (label : Nat) (parameters : List Parameter) (initial : List Term) (rank : List Measure)
         (body : Flow)
     deriving Repr, Inhabited
 end

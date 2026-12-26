@@ -707,7 +707,8 @@ theorem c6_pairing (envValid : module.declarations.indexed.Valid)
 valid environment, two accepted lowerings `frame_matrix(f, p)` of one map at
 one point, in the frame pairs `(b, c)` and `(b′, c′)`, run on the program
 value `F` and the point `x` that checked Core builds, between the same
-objects, and evaluate to frame matrices `M` and `M′` such that
+objects, and evaluate to frame matrices `M` and `M′` such that, for the
+dimension `n` of the source object,
 
 - `M′ = T_{c→c′} · M · T_{b′→b}`, with the transitions the values of accepted
   `frame_transition` nodes from `c` to `c′` at `compose(f, p)` and from `b′`
@@ -734,7 +735,8 @@ theorem c7_two_frame_pairs (mode : SmoothRuntime.PullbackMode) (envValid : modul
     (mapEval : eval module fuel values map = some mapValue)
     (pointEval : eval module fuel values point = some pointValue)
     (typed : PrimitiveValuesHaveTypes module.declarations.indexed world [mapValue, pointValue] operands) :
-    ∃ n F x M M', mapValue = .indexed (.smooth F) ∧ pointValue = .indexed (.smooth x) ∧
+    ∃ n F x M M', smoothDimension? module.declarations.indexed source.object = some n ∧
+      mapValue = .indexed (.smooth F) ∧ pointValue = .indexed (.smooth x) ∧
       source.object = source'.object ∧ target.object = target'.object ∧
       eval module (fuel + 1) values (.primitive first [map, point] firstResult) =
         some (.indexed (.frameMatrix (some M))) ∧
@@ -779,8 +781,8 @@ theorem c7_two_frame_pairs (mode : SmoothRuntime.PullbackMode) (envValid : modul
     invSource.inverse_length invSource'.matrix_length invTarget.inverse_length invTarget'.inverse_length
     (invSource _).1 (invTarget _).1
   rw [hM, hM'] at natural
-  refine ⟨n, F, x, M, M', rfl, rfl, sameSource, sameTarget, by rw [firstEval, hM], by rw [secondEval, hM'], natural,
-    decode, decode', fun seed => ?_, fun seed => ?_⟩
+  refine ⟨n, F, x, M, M', dimSource, rfl, rfl, sameSource, sameTarget, by rw [firstEval, hM],
+    by rw [secondEval, hM'], natural, decode, decode', fun seed => ?_, fun seed => ?_⟩
   · rw [← hM]
     exact VastitasOracle.FrameRuntime.coapply_eq_pullback mode wellF hp invSource.inverse_length
       invTarget.inverse_length (invSource _).1 (invTarget _).1 seed
@@ -890,9 +892,10 @@ theorem c8_same_accepted_core (envValid : module.declarations.indexed.Valid)
 /-- **C9, point-dependent frames, on accepted programs.** In a module with a
 valid environment, an accepted `frame_matrix(f, p)` evaluates to a matrix `M`
 that keeps its basepoints, `p` and `F(p)`, with the entries
-`Q_c(F(p)) · J(p) · P_b(p)`: the source frame is read at `p` and the target
-frame at `F(p)`, so a target inverse that agrees with `Q_c` at `F(p)` gives
-the same matrix whatever it is elsewhere. Apply and coapply of `M` to an
+`Q_c(F(p)) · J(p) · P_b(p)`, products over the dimension `n` of the source
+object: the source frame is read at `p` and the target frame at `F(p)`, so a
+target inverse that agrees with `Q_c` at `F(p)` gives the same matrix
+whatever it is elsewhere. Apply and coapply of `M` to an
 array over another point give the failure value; on accepted Core they are
 the values of `frame_apply` and `frame_coapply` (`c10_contraction`). That
 the matrices at two points differ is the computed instance
@@ -906,7 +909,8 @@ theorem c9_point_dependent (envValid : module.declarations.indexed.Valid) {id : 
     (mapEval : eval module fuel values map = some mapValue)
     (pointEval : eval module fuel values point = some pointValue)
     (typed : PrimitiveValuesHaveTypes module.declarations.indexed world [mapValue, pointValue] operands) :
-    ∃ n F x M, mapValue = .indexed (.smooth F) ∧ pointValue = .indexed (.smooth x) ∧
+    ∃ n F x M, smoothDimension? module.declarations.indexed source.object = some n ∧
+      mapValue = .indexed (.smooth F) ∧ pointValue = .indexed (.smooth x) ∧
       eval module (fuel + 1) values (.primitive id [map, point] result) = some (.indexed (.frameMatrix (some M))) ∧
       M.source = SmoothRuntime.coordinates x ∧ M.target = F.eval (SmoothRuntime.coordinates x) ∧
       M.entries = FrameRuntime.matrixProduct n
@@ -922,12 +926,12 @@ theorem c9_point_dependent (envValid : module.declarations.indexed.Valid) {id : 
           FrameRuntime.matrixAt target.inverse (F.eval (SmoothRuntime.coordinates x)) →
         FrameRuntime.frameMatrix F x source.matrix inverse = some M) := by
   obtain ⟨-, output, -, outputType⟩ := accepted_types accepted
-  obtain ⟨n, m, F, x, -, -, -, -, invSource, invTarget, rfl, rfl, wellF, wellX, -, evaluated, -⟩ :=
+  obtain ⟨n, m, F, x, dimSource, -, -, -, invSource, invTarget, rfl, rfl, wellF, wellX, -, evaluated, -⟩ :=
     accepted_frame_matrix envValid found input outputType accepted mapEval pointEval typed
   obtain ⟨⟨M, hM, hsource, htarget, hentries⟩, applyFails, coapplyFails, congruent⟩ :=
     VastitasOracle.FrameRuntime.point_dependent_frames wellF (SmoothFibers.coordinates_length wellX)
       invSource.matrix_length invTarget.inverse_length
-  refine ⟨n, F, x, M, rfl, rfl, by rw [evaluated, hM], hsource, htarget, hentries, fun v hv => ?_,
+  refine ⟨n, F, x, M, dimSource, rfl, rfl, by rw [evaluated, hM], hsource, htarget, hentries, fun v hv => ?_,
     fun α hα => ?_, fun inverse hl hv => (congruent inverse hl hv).trans hM⟩
   · rw [← hM]
     exact applyFails v hv

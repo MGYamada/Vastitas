@@ -31,6 +31,12 @@ private def rejects (args : Array String) : Bool :=
   { mode := "llvm-build", output := some 2, input := some 3, verification := some "fast" }
 #guard accepts #["build", "a", "-o", "x"]
   { mode := "llvm-build", input := some 1, output := some 3 }
+#guard accepts #["check", "--native", "a", "--expect-function-revision", "r"]
+  { mode := "native-check", input := some 2, expectedRevision := some 4 }
+#guard rejects #["check", "a", "--native", "--print-function-revision"]
+#guard rejects #["check", "a", "--native", "--llvm-preview", "--data-layout", "l", "--target-triple", "t"]
+#guard rejects #["check", "a", "--native", "--target-triple", "t", "--data-layout", "l"]
+#guard rejects #["build", "a", "--native", "-o", "x"]
 #guard rejects #["build", "a", "--llvm-preview", "--llvm-preview", "-o", "x"]
 #guard rejects #["check", "--lib", "a", "--manifest-path", "m"]
 #guard rejects #["check", "a", "--mode=official", "--llvm-proof-input",

@@ -1,1 +1,1 @@
-uncaught exception: E_NATIVE_EXPECT: stored bit pattern differs at cell (1, 0): holds f64(0x1.8p1) = 3 [bits 4613937818241073152]; expected f64(0x1p2) = 4 [bits 4616189618054758400]
+uncaught exception: E_NATIVE_EXPECT: stored bit pattern differs at cell (1, 0): holds f64(0x1.8p1) = 3 [bits 4613937818241073152]; expected f64(0x1p2) = 4 [bits 4616189618054758400]; at 8:5 in main

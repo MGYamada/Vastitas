@@ -39,46 +39,48 @@ every element with its definition, also in the gaps between the columns.
 The table gives the time of one call in C and the median ratios to it. One
 Clang 23.1.4 compiles all candidates with `-O3`. Each ratio comes from 24
 rounds with a rotating order, on the CI runners of the pull request. The
-[records](results) hold all samples and the 95% bootstrap intervals.
+[records](results) hold all samples, the 95% bootstrap intervals and the
+processor of each runner. The processor of the Linux runner can change between
+runs, and the ratios change with it.
 
 | Case | Linux x86-64: C (ns) | direct | ordinary | blocks | macOS arm64: C (ns) | direct | ordinary | blocks |
 | --- | --- | --- | --- | --- | --- | --- | --- | --- |
-| `copy-contiguous` 8 | 5.2 | 1.00 | 12.64 | 1.70 | 10.5 | 0.97 | 5.85 | 1.51 |
-| `copy-contiguous` 64 | 626.4 | 1.00 | 5.10 | 1.01 | 580.8 | 1.03 | 5.64 | 1.11 |
-| `copy-contiguous` 512 | 141275.1 | 1.00 | 1.48 | 1.00 | 52937.5 | 1.06 | 4.29 | 1.04 |
-| `copy-padded` 8 | 14.1 | 1.00 | 6.00 | 5.54 | 20.5 | 1.00 | 3.58 | 4.99 |
-| `copy-padded` 64 | 839.5 | 1.00 | 4.63 | 1.37 | 535.4 | 1.01 | 6.04 | 2.19 |
-| `copy-padded` 512 | 143019.7 | 1.00 | 1.50 | 1.00 | 101062.5 | 1.02 | 2.90 | 1.03 |
-| `copy-transposed` 8 | 26.2 | 0.85 | 5.24 | – | 34.0 | 1.00 | 4.30 | – |
-| `copy-transposed` 64 | 968.8 | 1.00 | 9.16 | – | 1528.8 | 1.03 | 6.23 | – |
-| `copy-transposed` 512 | 142462.2 | 1.00 | 5.82 | – | 112500.0 | 0.96 | 6.50 | – |
-| `product` 4 | 74.8 | 1.00 | 1.47 | – | 76.5 | 0.95 | 1.73 | – |
-| `product` 32 | 1821.5 | 1.00 | 2.22 | – | 3180.7 | 1.00 | 1.72 | – |
-| `product` 256 | 707698.8 | 1.00 | 1.10 | – | 1180250.0 | 0.98 | 1.10 | – |
-| `view` | 4.2 | 1.01 | 1.00 | – | 3.4 | 0.95 | 1.05 | – |
-| `nat-add-small` | 1.6 | 1.20 | 1.13 | – | 2.0 | 1.20 | 1.18 | – |
-| `nat-add-large` | 53.5 | 1.01 | 1.01 | – | 133.6 | 0.97 | 1.03 | – |
+| `copy-contiguous` 8 | 4.5 | 1.04 | 11.69 | 1.65 | 13.4 | 0.89 | 4.92 | 1.54 |
+| `copy-contiguous` 64 | 202.9 | 1.00 | 15.07 | 1.00 | 800.0 | 1.00 | 5.09 | 1.18 |
+| `copy-contiguous` 512 | 36377.4 | 1.00 | 5.36 | 1.10 | 71437.5 | 0.88 | 3.48 | 0.99 |
+| `copy-padded` 8 | 13.0 | 0.99 | 4.74 | 4.56 | 22.5 | 1.00 | 3.52 | 5.56 |
+| `copy-padded` 64 | 507.4 | 1.00 | 6.18 | 1.24 | 630.9 | 0.93 | 5.79 | 2.14 |
+| `copy-padded` 512 | 38251.2 | 0.99 | 5.15 | 1.03 | 103312.5 | 0.96 | 3.26 | 1.09 |
+| `copy-transposed` 8 | 14.9 | 0.99 | 6.87 | – | 45.0 | 0.99 | 4.77 | – |
+| `copy-transposed` 64 | 691.4 | 1.00 | 9.32 | – | 2017.6 | 1.02 | 5.94 | – |
+| `copy-transposed` 512 | 58133.0 | 1.00 | 7.21 | – | 129000.0 | 0.88 | 5.08 | – |
+| `product` 4 | 69.5 | 0.99 | 1.37 | – | 83.1 | 1.04 | 1.65 | – |
+| `product` 32 | 1688.0 | 1.00 | 1.88 | – | 2814.5 | 1.03 | 1.95 | – |
+| `product` 256 | 675998.5 | 1.00 | 1.05 | – | 1074500.0 | 0.98 | 1.15 | – |
+| `view` | 4.4 | 0.99 | 1.02 | – | 3.1 | 1.00 | 1.00 | – |
+| `nat-add-small` | 1.2 | 1.20 | 1.59 | – | 2.2 | 1.15 | 1.25 | – |
+| `nat-add-large` | 44.0 | 1.00 | 1.03 | – | 140.1 | 1.00 | 1.06 | – |
 
-**Copies, products and the view check.** On Linux, the direct form takes 0.85 to
-1.01 times the time of C, and every interval lies below the budget of 1.10. On
-macOS its medians lie between 0.95 and 1.06. The macOS runner is noisy, so four
-of these intervals reach above 1.10, up to 1.18.
+**Copies, products and the view check.** On Linux, the direct form takes 0.99 to
+1.04 times the time of C, and every interval lies below the budget of 1.10. On
+macOS its medians lie between 0.88 and 1.04. The macOS runner is noisy, so six
+of these intervals reach above 1.10, up to 1.22.
 
-The ordinary form copies in 1.5 to 12.6 times the time of C. Every write first
+The ordinary form copies in 3.3 to 15.1 times the time of C. Every write first
 tests that the array has one reference, and this test keeps Clang from using
 vector instructions or a block copy. `blocks` avoids it for large columns. Small
 columns pay for a call and for natural numbers as offsets, and a transposed view
 has no block to copy. The ordinary view check needs no object. Its median is
-1.00 on Linux and 1.05 on macOS.
+1.02 on Linux and 1.00 on macOS.
 
 **Additions.** The direct addition of small numbers takes 1.20 times the time of
-C on both hosts, and the ordinary one 1.13 times on Linux and 1.18 times on
-macOS. The direct form misses the budget on Linux and the ordinary form on
-macOS. The other two intervals contain 1.10, so these records decide nothing
-for them. The cause is open. Part of the gap can come from the driver, which
-selects the candidate inside the timed loop.
+C on Linux and 1.15 times on macOS, and the ordinary one 1.59 times on Linux and
+1.25 times on macOS. The ordinary form misses the budget on both hosts and the
+direct form on Linux. The interval of the direct form on macOS contains 1.10, so
+the record decides nothing for it. The cause is open. Part of the gap can come
+from the driver, which selects the candidate inside the timed loop.
 [#1209](https://github.com/MGYamada/Vastitas/issues/1209) tracks the gap. At
-2^100 all forms call the Lean runtime and take 0.97 to 1.03 times the time of C.
+2^100 all forms call the Lean runtime and take 1.00 to 1.06 times the time of C.
 
 ## Memory operations and calling conventions
 

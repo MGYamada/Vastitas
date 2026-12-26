@@ -51,9 +51,11 @@ int32_t vq_storage_store(VStorageArena *arena, uint64_t id, uint64_t offset,
                                   row, column, (uint8_t)scalar, real, imaginary));
 }
 
+/* `place` names the source of the statement, or is null. Only a failure reads it. */
 int32_t vq_storage_expect(VStorageArena *arena, uint64_t id, uint64_t offset,
                           uint64_t rows, uint64_t columns, uint64_t leading, uint64_t transposed,
-                          uint64_t row, uint64_t column, uint64_t scalar, uint64_t real, uint64_t imaginary) {
+                          uint64_t row, uint64_t column, uint64_t scalar, uint64_t real, uint64_t imaginary,
+                          const char *place) {
     VStorageStatus status = operands(id, transposed, scalar);
     if (status != VS_OK) return checked(status);
     uint64_t observed[2];
@@ -64,7 +66,7 @@ int32_t vq_storage_expect(VStorageArena *arena, uint64_t id, uint64_t offset,
         char message[VSTORAGE_EXPECT_MESSAGE_BYTES];
         if (vstorage_expect_message(message, sizeof(message), row, column, (uint8_t)scalar,
                                     observed, expected)) {
-            fprintf(stderr, "uncaught exception: %s\n", message);
+            fprintf(stderr, "uncaught exception: %s%s%s\n", message, place ? "; at " : "", place ? place : "");
             return 1;
         }
     }

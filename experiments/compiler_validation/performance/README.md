@@ -146,19 +146,19 @@ is one whole process. The start of the process takes most of the time of the
 machine program of `sum-of-squares`, so that ratio understates the difference
 of the loops.
 
-CI measured these median ratios to the exact program on 22 December 2026, in 60
+CI measured these median ratios to the exact program on 26 December 2026, in 60
 pairs for each loop. The brackets hold the 95% interval.
 
 | Loop | Linux x86-64 | macOS arm64 |
 | --- | --- | --- |
-| `sum-of-squares` | 1.49 [1.48, 1.50] | 1.35 [1.32, 1.38] |
-| `primes` | 13.59 [13.43, 13.82] | 13.95 [13.56, 14.71] |
-| `orbit` | 12.43 [12.33, 12.56] | 17.72 [16.97, 18.80] |
+| `sum-of-squares` | 1.31 [1.30, 1.31] | 1.22 [1.16, 1.29] |
+| `primes` | 9.71 [8.52, 9.85] | 10.64 [10.01, 11.78] |
+| `orbit` | 12.35 [11.76, 12.43] | 15.27 [14.80, 15.81] |
 
 No loop meets the budget of 1.10. In `primes` and `orbit`, most of the time goes
 to the integer literals of a loop, which the runtime parses in every iteration.
-In `sum-of-squares`, the exact C program takes 67% of the time of the Vastitas
-program on Linux and 75% on macOS. The speed belongs to v0.2.0, and #1202 owns
+In `sum-of-squares`, the exact C program takes 77% of the time of the Vastitas
+program on Linux and 82% on macOS. The speed belongs to v0.2.0, and #1202 owns
 the gap.
 
 The LLVM workflow builds the C programs with the pinned Clang 23.1.4 of its LLVM

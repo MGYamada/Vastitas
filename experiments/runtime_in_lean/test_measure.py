@@ -7,7 +7,7 @@ import measure
 import verdict
 
 RECORDS = [Path(__file__).resolve().parent / "results" / f"{host}.json" for host in verdict.HOSTS]
-STORAGE_HEADER = "454b91e919f3134fb7788486dde284b74533208741b1e6f43e10927b291520f6"
+STORAGE_HEADER = "d251d912170970322ee6068d408e48c0e15f57607699cb8f60ec7337101ae944"
 MODULE = """
 define i32 @probe(i64 noundef %0) {
   call void @llvm.lifetime.start.p0(ptr %1)

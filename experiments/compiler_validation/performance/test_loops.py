@@ -63,8 +63,6 @@ class LoopTests(unittest.TestCase):
     def test_every_committed_record_follows_from_its_times(self):
         budgets = verdict.load()
         sources = {source: harness.digest(harness.ROOT / source) for source in loops.SOURCES}
-        # The runner that took the records expected another name of the module kind.
-        sources[loops.SOURCES[0]] = "3736790ff3652477eef926a073274815367d745035ebe7d155d511a3bbb31eec"
         self.assertEqual({path.stem for path in RECORDS.iterdir()}, set(HOSTS))
         for path in sorted(RECORDS.glob("*.json")):
             record = json.loads(path.read_text())

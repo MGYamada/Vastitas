@@ -162,8 +162,10 @@ private def linkNative (pkg : Package) (root : Lean.Name) (name : String) : Fetc
         #[s!"-fuse-ld={llvm.root / "bin" / "ld64.lld"}"] ++ archives llvm.libraries ++ llvm.system ++
         base ++ #["-lc++", "-Wl,-dead_strip", s!"-Wl,-cache_path_lto,{nativeDir pkg / "lto"}"]
       else
-        -- LLVM uses the C++ library of the system, and the runtime of Lean its own.
-        #["-fuse-ld=lld", s!"-B{llvm.root / "bin"}"] ++ archives llvm.libraries ++ #["-lstdc++"] ++
+        -- LLVM uses the C++ library of the system, and the runtime of Lean its own. Both take the
+        -- unwinder of the system, which comes before that of Lean.
+        #["-fuse-ld=lld", s!"-B{llvm.root / "bin"}"] ++ archives llvm.libraries ++
+        #["-lstdc++", "-lgcc_s"] ++
         llvm.system ++ #["-Wl,--start-group"] ++ base ++
         runtime #["libc++.a", "libc++abi.a", "libunwind.a"] ++
         #["-Wl,--end-group", "-lm", "-Wl,--gc-sections"]

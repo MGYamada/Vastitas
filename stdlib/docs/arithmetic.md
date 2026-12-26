@@ -98,14 +98,14 @@ that their tests name:
   with all three files.
 
 ```sh
-cargo run -- build examples/book/stdlib/stdlib-arithmetic.vast \
+target/lake/release/vastitas build examples/book/stdlib/stdlib-arithmetic.vast \
   --lib stdlib/src/arithmetic/int.vast \
   --lib stdlib/src/arithmetic/nat.vast \
   -o target/stdlib-arithmetic
 ./target/stdlib-arithmetic
 # int_abs(int_neg(answer)) = 42
 # nat_sub(nat_add(2, 3), 8) = 0
-cargo run -- build examples/book/dispatch/dispatch-arithmetic.vast \
+target/lake/release/vastitas build examples/book/dispatch/dispatch-arithmetic.vast \
   --lib stdlib/src/arithmetic/int.vast \
   --lib stdlib/src/arithmetic/nat.vast \
   --lib stdlib/src/arithmetic/generic.vast \

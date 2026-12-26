@@ -25,6 +25,7 @@ def compilerInput (g : Option (GeometryProfile DeclId)) (refs : List Source.Refe
     source := pureInput.source, body := ⟨idx,accumulated,g⟩,
     prepared := #[oneFunction],
     named := ({} : Std.HashMap DeclId Nat).insert ExitFixture.owner 0, sourceCount := 1,
+    entry := some 0,
     dispatch := {}, excluded := preparedPure.excluded },
   initial := {references := refs} }
 

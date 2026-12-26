@@ -1276,6 +1276,8 @@ def checkObservations (program : Program) {requireMain : Bool}
         Namespace.problem function.span "E_PROTOCOL" "an observation names no top-level statement of main"
   unless (printing.zipIdx.filter (·.1)).map (·.2) == printed do
     Namespace.problem function.span "E_PROTOCOL" "the observations without a label must name the statements with `println!`"
+  -- Without an output the compiled Core has nothing to show.
+  if observations.isEmpty then return []
   let core := checked.compiled.core.module
   let some id := core.main | unbound function.span
   let some compiled := core.functions.find? (·.id == id) | unbound function.span
@@ -1302,10 +1304,15 @@ def checkObservations (program : Program) {requireMain : Bool}
   return outputs.reverse ++ checked.executable.lowered.printed.reverse.map ({ symbol := ·, label := none })
 
 /-- The value of an accepted result with the equation that accepts it. -/
-private def withAcceptance (result : Namespace.Result α) : Namespace.Result {value // result = .ok value} :=
+def withAcceptance (result : Namespace.Result α) : Namespace.Result {value // result = .ok value} :=
   match result with
   | .ok value => .ok ⟨value, rfl⟩
   | .error diagnostic => .error diagnostic
+
+theorem withAcceptance_ok {result : Namespace.Result α} {value : α} (accepted : result = .ok value) :
+    withAcceptance result = .ok ⟨value, accepted⟩ := by
+  subst accepted
+  rfl
 
 structure Checked (program : Program) (requireMain : Bool) where
   envelope : envelope program = .ok ()

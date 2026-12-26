@@ -200,6 +200,11 @@ void vstorage_record_write(VStorageArena *arena, uint64_t bytes) {
     arena->stats.written_bytes += bytes;
 }
 
+/* Whether two nonempty views of one allocation share a byte of their ranges. */
+static int ranges_meet(const Prepared *a, const Prepared *b) {
+    return !(a->end <= b->start || b->end <= a->start);
+}
+
 static uint64_t cell(const Prepared *view, uint64_t row, uint64_t column) {
     return view->start + row * view->row_step + column * view->column_step;
 }
@@ -490,7 +495,7 @@ VStorageStatus vstorage_copy(VStorageArena *arena, uint32_t source, VStorageLayo
     if (!a.bytes) return VS_OK;
     if (source == target) {
         if (a.start == b.start && a.row_step == b.row_step && a.column_step == b.column_step) return VS_OK;
-        if (!(a.end <= b.start || b.end <= a.start)) return VS_ALIAS;
+        if (ranges_meet(&a, &b)) return VS_ALIAS;
     }
     if (!counter_fits(arena->stats.written_bytes, b.bytes) || !counter_fits(arena->stats.copied_bytes, b.bytes))
         return VS_OVERFLOW;
@@ -534,7 +539,7 @@ VStorageStatus vstorage_pack3(VStorageArena *arena, uint32_t source, VStorageLay
     /* Even empty views passed all metadata and shape checks above. No data
      * pointer is formed and no counter is changed for any zero axis. */
     if (!a.bytes) return VS_OK;
-    if (source == target && !(a.end <= b.start || b.end <= a.start)) return VS_ALIAS;
+    if (source == target && ranges_meet(&a, &b)) return VS_ALIAS;
     if (!counter_fits(arena->stats.written_bytes, b.bytes) ||
         !counter_fits(arena->stats.copied_bytes, b.bytes)) return VS_OVERFLOW;
     const unsigned char *source_data = a.buffer->data + a.start;
@@ -636,7 +641,7 @@ VStorageStatus vstorage_regroup3(VStorageArena *arena, uint32_t source, VStorage
     /* Empty descriptors still pass handles, grouping, scalar, shape and bounds
      * checks. No data pointer, write or counter change occurs for any zero axis. */
     if (!bytes) return VS_OK;
-    if (source == target && !(a.end <= b.start || b.end <= a.start)) return VS_ALIAS;
+    if (source == target && ranges_meet(&a, &b)) return VS_ALIAS;
     if (!counter_fits(arena->stats.written_bytes, bytes) ||
         !counter_fits(arena->stats.copied_bytes, bytes)) return VS_OVERFLOW;
     uint64_t source_stride[3], target_stride[3];

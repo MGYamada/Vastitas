@@ -51,6 +51,12 @@ typedef struct {
     uint8_t scalar, transposed;
 } VStorageDense;
 
+/* Whether two nonempty byte ranges of one allocation meet. */
+static inline int vstorage_overlaps(const VStorageDense *a, const VStorageDense *b) {
+    return a->allocation == b->allocation && a->start < a->end && b->start < b->end &&
+        a->start < b->end && b->start < a->end;
+}
+
 VStorageStatus vstorage_prepare_dense(VStorageArena *arena, uint32_t id,
                                      VStorageLayout view, VStorageDense *out);
 VStorageStatus vstorage_prepare_write(VStorageArena *arena, uint64_t bytes);

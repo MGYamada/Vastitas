@@ -2,8 +2,8 @@
   "schema_version": 3,
   "scope": "constructor coverage only; no compiler admission",
   "snapshot": {
-    "base_commit": "ca0a8a5d056e73b840f53c13a7a9456fbf056340",
-    "schema_sha256": "8a772fb902e2a0dc55a04ec7d19eed6e2e758a6c41eeeae2ebaa526ae2fb6596"
+    "base_commit": "6c62fdc950a6a8d6d29ea9ecabc8a155e7e9f5e4",
+    "schema_sha256": "18825d7e8285080dc660767c3bb67c40fa9dee1b595a67ebe8d0289f7bd4ead6"
   },
   "schema": {
     "sources": [
@@ -5147,7 +5147,7 @@
         },
         {
           "source": "lean-kernel/native/diagonal.c",
-          "sha256": "5b94171791942ca37000d887b7ecfd84d989782a44d4f5d3dd2890de78e4de5b"
+          "sha256": "279843f4c88ee94059c2cef27b552324414044d3fcfe2ff0bcfd85921b89f05f"
         },
         {
           "source": "lean-kernel/native/diagonal.h",
@@ -5159,11 +5159,11 @@
         },
         {
           "source": "lean-kernel/native/ffi.c",
-          "sha256": "400b32636f3a8307e8a9f68c59bd24b457dd65ab79bb907dcde8dc37d4506f29"
+          "sha256": "507fc0a5374d4c8b8bbfdb17dd8a52f6e920df706083a93466ad370d871d6878"
         },
         {
           "source": "lean-kernel/native/ffi_result.h",
-          "sha256": "a9f9e62860a0625fe6897024e22ab7f13dc32280bb0f4b3b1314867865e34733"
+          "sha256": "bc00cba6ba123cc3a8a81a4522e22264d39046338013ac9e27b920ede3597b18"
         },
         {
           "source": "lean-kernel/native/lake-manifest.json",
@@ -5179,19 +5179,19 @@
         },
         {
           "source": "lean-kernel/native/storage.c",
-          "sha256": "3795b513017b466df8091d24cb168c4d83c7591f56e80ab938e1691b73686f7a"
+          "sha256": "a9e885687ca42856495fb544a72c9eebe1f55b75b7d6590318363cd152f0d7e0"
         },
         {
           "source": "lean-kernel/native/storage.h",
-          "sha256": "454b91e919f3134fb7788486dde284b74533208741b1e6f43e10927b291520f6"
+          "sha256": "d251d912170970322ee6068d408e48c0e15f57607699cb8f60ec7337101ae944"
         },
         {
           "source": "lean-kernel/numerical/ffi.c",
-          "sha256": "411a27e85b8d5570b455842c41d7eca5cf5a002ba44d0f10c9d8814bf73c08d2"
+          "sha256": "92e7a41552521d6ae5e0a3752edb02ba9829c5de5bf36ef93b05ee53ccd3e899"
         },
         {
           "source": "lean-kernel/numerical/gemm.c",
-          "sha256": "1865d154953e636e8c76798eeaa2fd6d8a1481fb53e83c5697d97421c67ec457"
+          "sha256": "333a75841a057dfc7ae36c278cca83b403dcbb3fdffe3bf32d82ad44a47c1607"
         },
         {
           "source": "lean-kernel/numerical/gemm.h",
@@ -5199,7 +5199,7 @@
         },
         {
           "source": "lean-kernel/numerical/gemm_kernels.inc",
-          "sha256": "cc9bfebc344a8c1ae18df4df71a159f3abc27a29c3fe55bd652f7af8bf08a916"
+          "sha256": "2eaa540c8785388aa7410105d551e0a7c01208573a9174c16ee5847df0fbc36e"
         },
         {
           "source": "lean-kernel/numerical/lake-manifest.json",

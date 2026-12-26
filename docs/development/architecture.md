@@ -28,7 +28,7 @@ checked entry needs one, and closes it at its end.
 | Component | Directory | Receives | Produces |
 | --- | --- | --- | --- |
 | Package loader, parser and resolver | `cli/Frontend.lean`, `cli/Frontend/` | An entry file with ordered libraries, or a manifest | One wire 10 request or positioned diagnostics |
-| Driver of the frontend | [Lean CLI](../internals/driver.md#the-command-line), `cli/Files.lean`, `cli/Kernel.lean`, `cli/Process.lean`, `src/driver.rs`, `src/sources.rs`, `src/process.rs`, `src/runtime_inputs.rs`, `build.rs` | The command line, the manifests and the source files | The request, the diagnostic lines, the LLVM object and the output file |
+| Driver of the frontend | [Lean CLI](../internals/driver.md#the-command-line), `cli/Driver.lean`, `cli/Checker.lean`, `cli/Files.lean`, `cli/Kernel.lean`, `cli/Process.lean`, `cli/LLVM.lean`, `cli/Build.lean`, `cli/Build/`, `cli/Identity.lean` | The command line, the manifests and the source files | The request, the diagnostic lines, the LLVM object and the output file |
 | Kernel | `lean-kernel/Main.lean`, `lean-kernel/VastitasKernel/` | One request on standard input and a check or LLVM action | One response on standard output: acceptance or one diagnostic |
 | LLVM generator | `lean-kernel/VastitasKernel/LLVM/Emission.lean` | The checked program and target header | Checked LLVM assembly or an explicit rejection |
 | Verification modes | `cli/Verification.lean`, `cli/Verification/` | The proof input of a checked program, the oracle and the pinned proof tools | A receipt, or an error before any output |
@@ -142,8 +142,9 @@ for OpenBLAS.
 
 | Package | Depends on |
 | --- | --- |
-| Root Lake package `vastitas` | The pinned Lean toolchain and the local build of the kernel and host |
-| Internal Rust crate `vastitas` | The CLI compiled with Lean and the crates of `Cargo.lock`. `build.rs` reads `lean-kernel/compiler-limits.json`, `lean-kernel/lean-toolchain`, the sources of the kernel executable and the runtime inputs of the kernel package, of `native/` and of `numerical/` |
+| Root Lake package `vastitas` | The pinned Lean toolchain, the local build of the kernel, a C compiler and the [connection to LLVM](../internals/driver.md#the-connection-generated-from-lean). `cli/Identity.lean` reads `lean-kernel/lean-toolchain` and the sources of the kernel executable and of the proof oracle. The executable embeds the runtime inputs of `llvm/runtime/`, `native/` and `numerical/` |
+| Rust package in `llvm/connection` | `llvm-sys` 231.0.1 only |
+| Internal Rust package `vastitas` | The integration tests in `tests/` and the crates of `Cargo.lock`. It has no library and no executable |
 | Lake package `vastitas_kernel`, `lean-kernel/` | The Lean distribution only |
 | Lake package `vastitas_storage_native`, `lean-kernel/native/` | The Lean distribution and a C compiler |
 | Lake package `vastitas_gemm_native`, `lean-kernel/numerical/` | `vastitas_storage_native` and an OpenBLAS prefix that the build names |
@@ -166,8 +167,7 @@ for OpenBLAS.
   instruction, or its runtime-shape events hold a GEMM.
 - The frontend and the kernel read their common bounds from
   `lean-kernel/compiler-limits.json` when Lean elaborates them. `limits` in
-  `cli/Frontend/Syntax.lean` holds those of the frontend, and `build.rs`
-  generates the bound on a request for Rust. The bounds on the forms
+  `cli/Frontend/Syntax.lean` holds those of the frontend. The bounds on the forms
   of resource functions are literals of `cli/Frontend/Resource.lean` and
   `cli/Frontend/Packages.lean`.
   They repeat literals of the kernel's decoder and checker.
@@ -217,8 +217,7 @@ mathematics of schemes and manifolds is Planned under
 ## LLVM compiler path
 
 The [Compiler IR v1 specification](../spec/compiler-ir.md) defines the LLVM
-pipeline. v0.1.0 ships it as `build --llvm-preview`, in a compiler built with
-the `llvm-native` feature, for the scope that the
+pipeline. v0.1.0 ships it as `build --llvm-preview`, for the scope that the
 [admission index](../v0.1.0-admission.md) records as complete, and defers the
 rest to v0.2.0. The pipeline takes the accepted Lean Core as input. One typed
 MidIR has optimization and execution phases, and Lean stage validators relate

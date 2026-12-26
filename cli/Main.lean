@@ -1,7 +1,10 @@
 import cli.Audit
-import cli.Host
+import cli.Driver
 
+/-! The commands of the compiler and their arguments. -/
 namespace Vastitas.CLI
+
+open Vastitas.Host
 
 def usage (version : String) : String :=
   "vastitas " ++ version ++ "
@@ -30,44 +33,17 @@ build --mode=fast|official proves the linked LLVM module the same way before it 
 Build from source: lake build
 "
 
-/-- Paths are indices into the original Unix argv, never decoded paths. -/
-structure Request where
-  mode : String
-  input : Option Nat := none
-  manifest : Option Nat := none
-  libraries : Array Nat := #[]
-  output : Option Nat := none
-  openblas : Option Nat := none
-  nativeCC : Option Nat := none
-  expectedRevision : Option Nat := none
-  verification : Option String := none
-  triple : Option Nat := none
-  layout : Option Nat := none
-  deriving BEq, Repr
-
-/-- This small private JSON record contains only
-    fixed ASCII action names and argv indices. No free-form user text enters it,
-    even for target strings that the parser has already validated as UTF-8. -/
-private def Request.encode (r : Request) : String :=
-  let index := fun (n : Option Nat) => (n.map toString).getD "null"
-  let libs := String.intercalate "," (r.libraries.toList.map toString)
-  let fields := [
-    ("mode", r.mode.quote), ("verification", (r.verification.map String.quote).getD "null"),
-    ("input", index r.input), ("manifest", index r.manifest), ("libraries", "[" ++ libs ++ "]"),
-    ("output", index r.output), ("openblas", index r.openblas), ("nativeCC", index r.nativeCC),
-    ("expectedRevision", index r.expectedRevision), ("triple", index r.triple), ("layout", index r.layout)]
-  "{" ++ String.intercalate "," (fields.map fun (k,v) => k.quote ++ ":" ++ v) ++ "}"
-
 inductive Command where
   | help
   | version
+  | audit (path : Path)
   | run (request : Request)
-  deriving BEq, Repr
+  deriving BEq
 
 inductive UsageError where
   | invalid
   | audit
-  deriving BEq, Repr
+  deriving BEq
 
 def UsageError.render (error : UsageError) (version : String) : String :=
   match error with
@@ -86,11 +62,16 @@ def parse (args : Array ByteArray) : Except UsageError Command := do
   if (args.size == 1 || (args.size == 2 && #["check", "build", "audit-lean"].contains cmd)) &&
       #["--help", "-h"].contains (text args.back!) then return .help
   if cmd == "audit-lean" then
-    if args.size != 2 then throw .audit
-    return .run { mode := cmd, input := some 1 }
+    if h : args.size = 2 then return .audit args[1]
+    throw .audit
   let build := cmd == "build"
   unless build || cmd == "check" do throw .invalid
-  let mut req : Request := { mode := if build then "llvm-build" else "check" }
+  let mut input := none
+  let mut manifest := none
+  let mut libraries := #[]
+  let mut triple := none
+  let mut layout := none
+  let mut req : Request := { mode := if build then "llvm-build" else "check", program := .files .empty #[] }
   let mut printRevision := false
   let mut llvm := none
   let mut skip := false
@@ -100,8 +81,8 @@ def parse (args : Array ByteArray) : Except UsageError Command := do
       continue
     let bytes := args[i]!
     if !isFlag bytes then
-      if req.input.isSome then throw .invalid
-      req := { req with input := some i }
+      if input.isSome then throw .invalid
+      input := some bytes
       continue
     let flag := text bytes
     if flag == "--print-function-revision" then
@@ -113,40 +94,43 @@ def parse (args : Array ByteArray) : Except UsageError Command := do
         "llvm-check" else if flag == "--native" then "native-check" else "llvm-proof-input")
     else if flag == "--mode" || flag.startsWith "--mode=" then
       skip := flag == "--mode"
-      let value := if skip then (args[i + 1]?.map text).getD "" else (flag.drop "--mode=".length).toString
-      if req.verification.isSome || !(#["fast", "official"].contains value) then throw .invalid
-      req := { req with verification := some value }
+      let value := if skip then args[i + 1]?.getD .empty else (flag.drop "--mode=".length).toString.toUTF8
+      let some mode := (Verification.Mode.ofName value).toOption | throw .invalid
+      if req.verification.isSome then throw .invalid
+      req := { req with verification := some mode }
     else
-      let j := i + 1
-      let some value := args[j]? | throw .invalid
+      let some value := args[i + 1]? | throw .invalid
       if isFlag value then throw .invalid
       skip := true
       match flag with
-      | "--lib" => req := { req with libraries := req.libraries.push j }
+      | "--lib" => libraries := libraries.push value
       | "--manifest-path" =>
-        if req.manifest.isSome then throw .invalid
-        req := { req with manifest := some j }
+        if manifest.isSome then throw .invalid
+        manifest := some value
       | "-o" =>
         if !build || req.output.isSome then throw .invalid
-        req := { req with output := some j }
+        req := { req with output := some value }
       | "--openblas-prefix" =>
         if !build || req.openblas.isSome || value.isEmpty then throw .invalid
-        req := { req with openblas := some j }
+        req := { req with openblas := some value }
       | "--native-cc" =>
         if !build || req.nativeCC.isSome || value.isEmpty then throw .invalid
-        req := { req with nativeCC := some j }
+        req := { req with nativeCC := some value }
       | "--expect-function-revision" =>
         if req.expectedRevision.isSome || value.isEmpty then throw .invalid
-        req := { req with expectedRevision := some j }
+        req := { req with expectedRevision := some value }
       | "--target-triple" =>
-        if req.triple.isSome || (text value).isEmpty then throw .invalid
-        req := { req with triple := some j }
+        if triple.isSome || (text value).isEmpty then throw .invalid
+        triple := some (text value)
       | "--data-layout" =>
-        if req.layout.isSome || (text value).isEmpty then throw .invalid
-        req := { req with layout := some j }
+        if layout.isSome || (text value).isEmpty then throw .invalid
+        layout := some (text value)
       | _ => throw .invalid
-  if (build && req.output.isNone) || req.input.isSome == req.manifest.isSome ||
-      (req.manifest.isSome && !req.libraries.isEmpty) then throw .invalid
+  if build && req.output.isNone then throw .invalid
+  let program ← match input, manifest with
+    | some file, none => pure (.files file libraries)
+    | none, some file => if libraries.isEmpty then pure (.package file) else throw .invalid
+    | _, _ => throw .invalid
   if req.expectedRevision.isSome && (printRevision || llvm == some "llvm-proof-input") then
     throw .invalid
   if req.verification.isSome then
@@ -154,44 +138,38 @@ def parse (args : Array ByteArray) : Except UsageError Command := do
       if llvm.isSome || printRevision then throw .invalid
       llvm := some "llvm-proof-input"
     if req.expectedRevision.isSome then throw .invalid
-  let needsTarget := !build && llvm.isSome && llvm != some "native-check"
-  if needsTarget != req.triple.isSome || needsTarget != req.layout.isSome ||
-      (printRevision && llvm.isSome) then throw .invalid
+  if printRevision && llvm.isSome then throw .invalid
+  let target ← match !build && llvm.isSome && llvm != some "native-check", triple, layout with
+    | true, some name, some data => pure (some ⟨name,data⟩)
+    | false, none, none => pure none
+    | _, _, _ => throw .invalid
   let mode := if printRevision then "function-revision" else llvm.getD req.mode
-  return .run { req with mode }
+  return .run { req with mode, program, target }
 
-@[extern "vastitas_args"] opaque arguments : IO (Array ByteArray)
-@[extern "vastitas_protocol"] opaque protocol : IO String
-@[extern "vastitas_version"] opaque version : IO String
-@[extern "vastitas_execute"] opaque execute (request : @& String) : IO UInt32
+@[extern "vastitas_args"] opaque arguments : BaseIO (Array ByteArray)
 
 end Vastitas.CLI
 
-open Vastitas.CLI in
+open Vastitas.CLI Vastitas.Host in
 def main : IO UInt32 := do
+  let act (work : IO Unit) : IO UInt32 := do
+    try
+      context installHandlers fun _ => "E_BACKEND: cannot install signal handlers"
+      work
+      return 0
+    catch e =>
+      IO.eprintln (toString e)
+      let signal ← interrupted
+      return if signal == 0 then 1 else 128 + signal
   try
-    let args ← arguments
-    match parse args with
-    | .ok .help => IO.print (usage (← version))
-    | .ok .version => IO.println s!"vastitas {← version} (wire protocol {← protocol})"
-    | .ok (.run req) =>
-      try
-        Vastitas.Host.context Vastitas.Host.installHandlers fun _ =>
-          "E_BACKEND: cannot install signal handlers"
-        if req.mode == "audit-lean" then
-          let some path := req.input.bind (args[·]?)
-            | throw (IO.userError "E_USAGE: expected vastitas audit-lean LEAN4EXPORT.ndjson")
-          Vastitas.Host.Audit.audit path
-          return 0
-        let status ← execute req.encode
-        let sig ← Vastitas.Host.interrupted
-        return if status != 0 && sig != 0 then 128 + sig else status
-      catch e =>
-        IO.eprintln (toString e)
-        let sig ← Vastitas.Host.interrupted
-        return if sig == 0 then 1 else 128 + sig
+    let version := (← Embedded.identity).version
+    match parse (← arguments) with
+    | .ok .help => IO.print (usage version)
+    | .ok .version => IO.println s!"vastitas {version} (wire protocol {Vastitas.Frontend.Wire.protocol})"
+    | .ok (.audit path) => return ← act (Audit.audit path)
+    | .ok (.run request) => return ← act (run request)
     | .error reason =>
-      IO.eprintln (reason.render (← version))
+      IO.eprintln (reason.render version)
       return 1
     (← IO.getStdout).flush
     return 0

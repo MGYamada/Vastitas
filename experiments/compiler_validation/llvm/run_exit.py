@@ -7,13 +7,12 @@ import json
 import os
 from pathlib import Path
 import re
-import shlex
 import shutil
 import subprocess
 import tempfile
 import time
 
-from run import ROOT, LEAN_COMMIT, capture, digest, emitter_comparison
+from run import ADAPTER, ROOT, LEAN_COMMIT, capture, digest, emitter_comparison, static_libraries
 
 CORPUS_TARGET = ("arm64-apple-darwin27.2.0",
                  "e-m:o-p270:32:32-p271:32:32-p272:64:64-i64:64-i128:128-n32:64-S128-Fn32")
@@ -137,8 +136,7 @@ def checked_dispatch(receipt, case, manifest):
 
 
 def archive_set(config):
-    paths = [Path(p) for p in shlex.split(capture([config, "--link-static", "--libfiles"]))]
-    records = sorted((p.name, digest(p)) for p in paths)
+    records = sorted((p.name, digest(p)) for p in static_libraries(config))
     if not records:
         raise ValueError("missing expected LLVM static archives")
     manifest = json.dumps(records, separators=(",", ":")).encode()
@@ -260,7 +258,7 @@ def run(frontend, adapter, llvm, lean, cc, name="exit-status"):
             "llvm_prefix_static_archives": archive_set(config),
             "installed_dynamic_libraries": dependencies(program, machine["triple"]),
             "compiler_sha256": digest(frontend), "adapter_sha256": digest(adapter),
-            "adapter_source_sha256": digest(ROOT / "src/driver/llvm_backend.rs"),
+            "adapter_sources_sha256": {name: digest(ROOT / name) for name in ADAPTER},
             "cargo_lock_sha256": digest(ROOT / "Cargo.lock"), "kernel_sha256": digest(kernel),
             "link_driver": {"name": cc.name, "sha256": digest(cc),
                             "version": capture([cc, "--version"]).splitlines()[0]},

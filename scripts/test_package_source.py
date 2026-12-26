@@ -12,10 +12,10 @@ import package_source
 
 class SourceDistributionTests(unittest.TestCase):
     def test_source_files_and_exclusions(self):
-        kept = package_source.REQUIRED | {"src/driver.rs", "tests/examples.rs",
+        kept = package_source.REQUIRED | {"cli/Json.lean", "tests/examples.rs",
                  "examples/hello/main.vast", "stdlib/src/lib.vast", "nature/lib.vast",
                  "monad/Vastitas.toml", "monad/src/kleisli/mod.vast"}
-        dropped = {".env", "src/.env", "src/.env.local", "src/driver/.env.example",
+        dropped = {".env", "cli/.env", "cli/.env.local", "cli/Build/.env.example",
                    "tests/.DS_Store", "examples/hello/.env", "lean-kernel/.DS_Store",
                    "lean-kernel/.lake/build/Check.olean", "lean/VastitasOracle/Capture.lean",
                    "stdlib/target/package/lib.vast",
@@ -66,7 +66,7 @@ class SourceDistributionTests(unittest.TestCase):
                         package_source.package(root, root / "unused.tar.gz")
 
     def test_the_archive_names_the_oracle_of_its_sources(self):
-        # `src/host_tests.rs` expects the same digest of the same files.
+        # `tests/verification.lean` expects the same digest of the same files.
         sources = {"lean-kernel/VastitasKernel/A/B.lean": "é", "lean-kernel/VastitasKernel/A.lean": "",
                    "lean/VastitasOracle/Capture.lean": "x\n", "lean-kernel/compiler-limits.json": "{}"}
         ignored = {"lean-kernel/VastitasKernel/A.txt", "lean-kernel/Main.lean", "lean/VastitasOracle.lean"}
@@ -83,10 +83,10 @@ class SourceDistributionTests(unittest.TestCase):
             return re.findall(r'"([^"]*)"', re.search(f"{start}(.*?){end}", text, re.DOTALL)[1])
 
         directories, files = package_source.ORACLE_DIRECTORIES, package_source.ORACLE_FILES
-        rust, lean = "src/runtime_inputs.rs", "lean/VastitasOracle/SourceIdentity.lean"
-        for name, value in (("DIRECTORIES", directories), ("FILES", files)):
-            self.assertEqual(quoted(rust, rf"const ORACLE_{name}: &\[&str\] = &\[", "]"), [*value])
-            self.assertEqual(quoted(lean, f"def {name.lower()} : List String := \\[", "]"), [*value])
+        compiler, oracle = "cli/Identity.lean", "lean/VastitasOracle/SourceIdentity.lean"
+        for name, value in (("Directories", directories), ("Files", files)):
+            self.assertEqual(quoted(compiler, rf"def oracle{name} := \[", "]"), [*value])
+            self.assertEqual(quoted(oracle, rf"def {name.lower()} : List String := \[", "]"), [*value])
 
         # Lake elaborates `Capture` again when a digested byte changes. It takes a
         # module from the last library that has it.

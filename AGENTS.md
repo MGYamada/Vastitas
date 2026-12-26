@@ -26,7 +26,7 @@ decisions in Issues, fixture results/history in Git. Omit release/publication hi
 
 ## Architecture and invariants
 
-- Lean `cli/`, Rust `src/`. Lean checks the [protocol](docs/protocol.md)
+- Lean `cli/`, tests `tests/`. The kernel checks the [protocol](docs/protocol.md)
   independently; update both sides/tests together. Generate LLVM from exact checked IR.
 - `lean-kernel/` is independent of `lean/` and mathlib; executables use the runtime.
   `lean/` is proof-only; it depends only on the local kernel.

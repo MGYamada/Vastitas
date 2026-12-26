@@ -1700,7 +1700,7 @@ if __name__ == "__main__":
                         help="append the 64 KiB comment payload to the entry in a file-count sweep")
     parser.add_argument("--distinct-aggregate-comments", action="store_true",
                         help="fill the aggregate byte sweep with deterministic nonrepeating ASCII comment chunks")
-    parser.add_argument("--frontend", type=Path, default=verify.ROOT / "target/debug/vastitas")
+    parser.add_argument("--frontend", type=Path, default=verify.ROOT / "target/lake/release/vastitas-check")
     parser.add_argument("--timeout", type=int, default=120, metavar="SECONDS", help="wall time limit per worker")
     verify.add_memory_argument(parser)
     parser.add_argument("--require-source-program", action="store_true",

@@ -9,11 +9,11 @@ import tomllib
 from pathlib import Path, PurePosixPath
 
 ROOT = Path(__file__).resolve().parents[1]
-DIRECTORIES = {"cli", "config", "src", "lean-kernel", "examples", "tests",
+DIRECTORIES = {"cli", "config", "lean-kernel", "examples", "tests",
                "stdlib", "monad", "nature", "llvm", "scripts"}
-REQUIRED = {"config/midir-runtime.toml", "Cargo.toml", "Cargo.lock", "build.rs", "LICENSE", "README.md", "rust-toolchain.toml",
+REQUIRED = {"config/midir-runtime.toml", "Cargo.toml", "Cargo.lock", "LICENSE", "README.md", "rust-toolchain.toml",
             "lakefile.lean", "lake-manifest.json", "lean-toolchain", "cli/Main.lean", "cli/argv.c",
-            "cli/Generate.lean", "cli/Kernel.lean", "cli/Host.lean", "cli/bridge.c",
+            "cli/Kernel.lean", "cli/Driver.lean", "cli/Embedded.lean", "cli/embedded.c", "cli/Identity/Main.lean",
             "cli/Frontend.lean", "cli/Frontend/Syntax.lean", "cli/Frontend/Lexer.lean", "cli/Frontend/Wire.lean",
             "cli/Frontend/Tests.lean", "tests/package_frontend.rs", "tests/fixtures/packages-v013/programs.json",
             "tests/flat_frontend.rs", "tests/fixtures/flat-v012/main.vast",
@@ -21,7 +21,8 @@ REQUIRED = {"config/midir-runtime.toml", "Cargo.toml", "Cargo.lock", "build.rs",
             "tests/fixtures/flat-v012/request.json", "tests/fixtures/flat-v012/revision.json",
             "cli/Platform.lean", "cli/platform.h", "cli/platform.c", "cli/Process.lean", "cli/process_io.c",
             "cli/Files.lean", "cli/files_io.c", "cli/Audit.lean", "config/nanoda-internal-audit.json",
-            "cli/Tests.lean", "src/host.rs", "lean-kernel/lakefile.toml", "lean-kernel/lake-manifest.json",
+            "cli/Tests.lean", "cli/LLVM/Generate.lean", "cli/LLVM/Main.lean", "llvm/connection/Cargo.toml",
+            "llvm/connection/Cargo.lock", "tests/Main.lean", "lean-kernel/lakefile.toml", "lean-kernel/lake-manifest.json",
             "lean-kernel/compiler-limits.json",
             "lean-kernel/VastitasKernel/CanonicalTemplate.lean",
             "lean-kernel/VastitasKernel/IndexedStructureImages.lean",
@@ -33,8 +34,8 @@ REQUIRED = {"config/midir-runtime.toml", "Cargo.toml", "Cargo.lock", "build.rs",
             "tests/ReverseResults.lean"}
 CLI_IMPORT = re.compile(r"^import (cli(?:\.\w+)+)$", re.MULTILINE)
 # The archive omits `lean/`. This file in it names the proof oracle of the same
-# sources for `build.rs`, which reads the directory in a checkout. The lists are
-# those of `src/runtime_inputs.rs`.
+# sources for `cli/Identity.lean`, which reads the directory in a checkout and has
+# the same lists.
 ORACLE_DIGEST = "config/oracle-sources.txt"
 ORACLE_DIRECTORIES = ("lean-kernel/VastitasKernel", "lean/VastitasOracle")
 ORACLE_FILES = ("lean-kernel/compiler-limits.json",)

@@ -6,11 +6,8 @@ mod diagnostics;
 mod lean;
 mod packages;
 mod process;
+pub mod runtime_inputs;
 mod wire;
 // A binary that uses no item of a module would otherwise warn of its re-export.
 #[allow(unused_imports)]
 pub use {diagnostics::*, lean::*, packages::*, process::*, wire::*};
-
-/// The kernel identity inputs shared with the host build.
-#[path = "../../src/runtime_inputs.rs"]
-pub mod runtime_inputs;

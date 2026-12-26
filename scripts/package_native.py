@@ -58,7 +58,8 @@ def copy_rust_notices(destination):
     shutil.copytree(docs / "licenses", destination / "toolchain/licenses")
     triple = next(line.split()[1] for line in output("rustc", "-vV").splitlines() if line.startswith("host:"))
     metadata = json.loads(output("cargo", "metadata", "--locked", "--offline", "--format-version", "1",
-                                 "--features", "llvm-native", "--filter-platform", triple))
+                                 "--manifest-path", str(ROOT / "llvm/connection/Cargo.toml"),
+                                 "--filter-platform", triple))
     for package in metadata["packages"]:
         if package["source"] is None:
             continue

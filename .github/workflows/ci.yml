@@ -140,7 +140,7 @@ jobs:
           status=0
           ./target/answer || status=$?
           test "$status" -eq 42
-          lake build cli.Tests
+          lake build cli.Tests vastitas-tests
           CARGO_TARGET_DIR="$RUNNER_TEMP/test-target" cargo test --locked --all-targets --no-run
       - name: Check out the published release for CLI comparison
         uses: actions/checkout@11d5960a326750d5838078e36cf38b85af677262 # v4
@@ -164,13 +164,13 @@ jobs:
           python3 scripts/check_cli_migration.py "$previous" target/lake/release/vastitas \
             --previous-commit "$baseline" --current-commit "$candidate" \
             > "$RUNNER_TEMP/cli-migration.json"
-      - name: Compare the dev and release frontends and test an incremental Lake rebuild
+      - name: Compare the compilers with and without LLVM and test an incremental Lake rebuild
         run: |
           cd "$RUNNER_TEMP/clean source"/vastitas-*/
           export CARGO_TARGET_DIR="$RUNNER_TEMP/test-target"
           export VASTITAS_TEST_CLI="$PWD/target/lake/release/vastitas"
-          cargo build --locked --features llvm-native --bin vastitas
-          python3 scripts/measure_cli_profiles.py "$CARGO_TARGET_DIR/debug/vastitas" "$VASTITAS_TEST_CLI" \
+          lake build vastitas-check
+          python3 scripts/measure_cli_profiles.py target/lake/release/vastitas-check "$VASTITAS_TEST_CLI" \
             > "$RUNNER_TEMP/cli-profiles.json"
           # Change only this job's unpacked copy. A stale host cannot print the marker.
           python3 -c 'from pathlib import Path; p = Path("cli/Main.lean"); p.write_text(p.read_text().replace("Usage:", "Usage (rebuilt):"))'
@@ -200,7 +200,6 @@ jobs:
             /.github/actions/setup-rust/
             /.github/actions/setup-elan/
             /.github/actions/setup-llvm/
-            /src/
             /cli/
             /lakefile.lean
             /lake-manifest.json
@@ -209,6 +208,7 @@ jobs:
             /examples/
             /stdlib/
             /monad/
+            /llvm/connection/
             /llvm/fixtures/
             /llvm/refused/
             /llvm/src/
@@ -224,7 +224,6 @@ jobs:
             /README.md
             /Cargo.toml
             /Cargo.lock
-            /build.rs
             /LICENSE
             /rust-toolchain.toml
             /lean-toolchain
@@ -252,12 +251,14 @@ jobs:
           name: compiler-reduction-ubuntu-latest
           path: ${{ runner.temp }}/compiler-reduction-*.json
           if-no-files-found: warn
-      - name: Build the CLI and matching kernel
-        run: lake build
+      - name: Build the CLI with and without LLVM and the matching kernel
+        run: lake build vastitas vastitas-check
       - name: Check the 20,000-function watchdog in isolation
         env:
           VASTITAS_TEST_CLI: ${{ github.workspace }}/target/lake/release/vastitas
         run: cargo test --locked --target-dir target/host-tests --test compiler kernel_checks_twenty_thousand_functions_within_the_watchdog -- --ignored --exact --test-threads=1
+      - name: Processes, proof workers and audits of the compiler
+        run: lake test
       - name: Compare boxed LLVM libraries and executables with generated Lean controls
         run: python3 llvm/check_exact_native.py --lean-clang
       - name: Check dependency boundary
@@ -352,11 +353,7 @@ jobs:
           VASTITAS_TEST_CLI: ${{ github.workspace }}/target/lake/release/vastitas
         run: |
           python3 scripts/build_stdlib_package.py
-          # A filter that matches no test passes, so list its tests first.
-          for tests in process::tests host_tests; do
-            cargo test --locked --target-dir target/host-tests --lib -- --list "$tests::" | grep ': test$'
-          done
-          cargo test --locked --target-dir target/host-tests --lib -- process::tests:: host_tests::
+          lake test
           cargo test --locked --target-dir target/host-tests --test flat_frontend --test package_frontend --test resolver_scaling --test package_scaling
           cargo test --locked --target-dir target/host-tests --test internal_lean_audit
           cargo test --locked --target-dir target/host-tests --test driver_hardening --test native_build_identity --test native_build_concurrency
@@ -510,6 +507,8 @@ jobs:
     name: Compiler proofs (Linux, assembly)
     runs-on: ubuntu-latest
     timeout-minutes: 120
+    env:
+      VASTITAS_TEST_CLI: ${{ github.workspace }}/target/lake/release/vastitas-check
     steps:
       - uses: actions/checkout@11d5960a326750d5838078e36cf38b85af677262 # v4
         with:
@@ -530,7 +529,7 @@ jobs:
           else
             lake -d lean build VastitasOracle
           fi
-          cargo build --locked --bin vastitas
+          lake build vastitas-check
       - name: Replay the selected and default Boolean methods in both modes
         if: github.event_name == 'pull_request'
         run: python3 experiments/compiler_validation/boxed_certificate/regression.py --suite host --memory 6144 2>&1 | tee "$RUNNER_TEMP/proof-assembly.log"
@@ -573,6 +572,8 @@ jobs:
     name: Compiler proofs (Linux, inputs)
     runs-on: ubuntu-latest
     timeout-minutes: 120
+    env:
+      VASTITAS_TEST_CLI: ${{ github.workspace }}/target/lake/release/vastitas-check
     steps:
       - uses: actions/checkout@11d5960a326750d5838078e36cf38b85af677262 # v4
         with:
@@ -593,7 +594,7 @@ jobs:
           else
             lake -d lean build VastitasOracle
           fi
-          cargo build --locked --bin vastitas
+          lake build vastitas-check
       - name: Check the boxed program and proof substitutions in both modes
         if: ${{ !cancelled() && steps.build_tools.outcome == 'success' }}
         run: python3 experiments/compiler_validation/boxed_certificate/regression.py --suite boxed --memory 6144 2>&1 | tee "$RUNNER_TEMP/proof-boxed.log"
@@ -635,6 +636,8 @@ jobs:
     name: Compiler proofs (Linux, finite)
     runs-on: ubuntu-latest
     timeout-minutes: 120
+    env:
+      VASTITAS_TEST_CLI: ${{ github.workspace }}/target/lake/release/vastitas-check
     steps:
       - uses: actions/checkout@11d5960a326750d5838078e36cf38b85af677262 # v4
         with:
@@ -655,7 +658,7 @@ jobs:
           else
             lake -d lean build VastitasOracle
           fi
-          cargo build --locked --bin vastitas
+          lake build vastitas-check
       - name: Prove the finite S3 and closure Monad programs in both modes
         run: cargo test --locked --test verification_modes finite_category_programs_prove_their_modules_in_both_modes -- --ignored --exact --nocapture
       - name: Prove a large finite table in both modes
@@ -690,6 +693,8 @@ jobs:
     name: Compiler proofs (Linux, storage)
     runs-on: ubuntu-latest
     timeout-minutes: 120
+    env:
+      VASTITAS_TEST_CLI: ${{ github.workspace }}/target/lake/release/vastitas-check
     steps:
       - uses: actions/checkout@11d5960a326750d5838078e36cf38b85af677262 # v4
         with:
@@ -710,7 +715,7 @@ jobs:
           else
             lake -d lean build VastitasOracle
           fi
-          cargo build --locked --bin vastitas
+          lake build vastitas-check
       - name: Prove the storage programs of the resources and tensor rows in both modes
         run: cargo test --locked --test verification_modes storage_programs_prove_their_modules_in_both_modes -- --ignored --exact --nocapture
       - name: Reject forged storage subjects in the kernel
@@ -729,6 +734,8 @@ jobs:
     name: Compiler proofs (Linux, numerical)
     runs-on: ubuntu-latest
     timeout-minutes: 120
+    env:
+      VASTITAS_TEST_CLI: ${{ github.workspace }}/target/lake/release/vastitas-check
     steps:
       - uses: actions/checkout@11d5960a326750d5838078e36cf38b85af677262 # v4
         with:
@@ -748,7 +755,7 @@ jobs:
           else
             lake -d lean build VastitasOracle
           fi
-          cargo build --locked --bin vastitas
+          lake build vastitas-check
       - name: Prove the four identity realizations of the numerical row in both modes
         run: cargo test --locked --test verification_modes numerical_identity_programs_prove_their_modules_in_both_modes -- --ignored --exact --nocapture
       - name: Prove a request that fills the scan budget in both modes

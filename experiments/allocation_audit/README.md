@@ -18,7 +18,7 @@ uses the same physical layouts, arithmetic order and block-copy comparator.
 ## Run
 
 ```sh
-cargo build --locked
+lake build
 lake -d lean-kernel build
 python3 experiments/allocation_audit/run.py \
   --prefix /path/to/pinned-openblas --output /tmp/allocation-audit

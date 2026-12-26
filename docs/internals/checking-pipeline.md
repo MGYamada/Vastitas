@@ -167,9 +167,9 @@ These targets and keys change no public JSON name.
 
 Resource values are defined in
 [`lean-kernel/compiler-limits.json`](https://github.com/MGYamada/Vastitas/blob/main/lean-kernel/compiler-limits.json).
-Cargo generates frontend constants from it; Lean reifies the kernel's values
-as transparent natural-number definitions in `VastitasKernel.Limits`. Both build
-systems track changes to the file. Parsing depth, source traversal, body checking,
+The frontend reads it in `cli/Frontend/Syntax.lean`. The kernel reifies the values
+as transparent natural-number definitions in `VastitasKernel.Limits`. Lake
+tracks changes to the file for both. Parsing depth, source traversal, body checking,
 generated lets, aggregate elaboration work, specialization count, dispatch keys, dispatch-table
 work, authority-trace work and namespace resolution
 retain separate named budgets even when their numeric values coincide.

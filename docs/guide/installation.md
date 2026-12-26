@@ -95,19 +95,10 @@ sudo apt-get install -y --no-install-recommends libz3-dev libzstd-dev libxml2-de
 ```
 
 On macOS arm64, use Homebrew for Zstandard and Z3. GNU tar can extract the
-SDK. Select the SDK linker for the Rust host and put Homebrew's library
-directory on the search path only inside the linker wrapper.
+SDK. The build links with the `ld64.lld` of the SDK.
 
 ```sh
 brew install gnu-tar zstd z3
-mkdir -p target
-cat > target/llvm-linker <<'EOF'
-#!/bin/sh
-export LIBRARY_PATH="$(brew --prefix)/lib"
-exec /usr/bin/clang "-fuse-ld=$LLVM_SYS_231_PREFIX/bin/ld64.lld" "$@"
-EOF
-chmod +x target/llvm-linker
-export CARGO_TARGET_AARCH64_APPLE_DARWIN_LINKER="$PWD/target/llvm-linker"
 ```
 
 Build the command and the matching kernel together.
@@ -117,14 +108,13 @@ lake build
 ```
 
 Lake builds the kernel inside `lean-kernel` and the native command
-`target/lake/release/vastitas`. It uses Cargo's optimized `release` profile and
-locked dependencies. Lake reserves `target/lake` for this build even when
-`CARGO_TARGET_DIR` is set. Keep separate Cargo tests in their own directory.
-A plain `cargo build` or `cargo test` can then run without replacing the compiler.
+`target/lake/release/vastitas`. Cargo builds the pinned `llvm-sys` with locked
+dependencies. Lake reserves `target/lake` for this build even when
+`CARGO_TARGET_DIR` is set.
 
 The [v0.1.1 distribution workflow](https://github.com/MGYamada/Vastitas/blob/v0.1.1/.github/workflows/llvm-linux.yml)
-packaged the `dev` binary. The current workflow packages the same `release`
-binary that Lake builds here.
+packaged an unoptimized binary. The current workflow packages the same binary
+that Lake builds here.
 Run the command directly to see its version.
 
 ```sh

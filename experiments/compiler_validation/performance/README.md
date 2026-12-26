@@ -118,7 +118,7 @@ The LLVM workflow runs the harness on its Linux x86-64 and macOS arm64 hosts
 when the pull request body contains `[measure-performance]`, and retains the
 records with its artifacts. A local run needs `--smoke` without Clang 23.1.4;
 it checks the results and phases, and its record is not evidence. The program
-workloads also need a frontend built with `--features llvm-native`, and the
+workloads also need the compiler of `lake build`, and the
 GEMM and tree programs the pinned OpenBLAS prefix:
 
 ```bash

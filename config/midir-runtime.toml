@@ -1,6 +1,6 @@
 # Reviewed roots of the runtime models and the shared native components.
 # These are coverage inputs only. The LLVM driver never loads this file or a
-# generated Lake project. `build.rs` compiles PrimitiveRuntime and the kernel
+# generated Lake project. `lakefile.lean` compiles PrimitiveRuntime and the kernel
 # runtime modules that it imports into the archive that executables with
 # indexed primitives link.
 toolchain_libraries = ["Init", "Std", "Lean", "Lake"]

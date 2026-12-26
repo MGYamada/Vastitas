@@ -33,7 +33,7 @@ private def probeLimit := 1024 * 1024
 so `changed` reports it like any other unexpected output. -/
 private def capture (label changed : String) (argv : Array ByteArray) (limitMs limit : Nat)
     (updates : Array ByteArray := #[]) (dir : Path := .empty) : IO Process.Output := do
-  match ← (Process.capture argv (.complete limit) updates dir ⟨0,0⟩ (some limitMs)).toBaseIO with
+  match ← (Process.capture argv (.complete limit) updates dir (timeoutMs := some limitMs)).toBaseIO with
   | .ok out => return out
   | .error .interrupted => fail interruptMessage
   | .error (.spawn e) => fail s!"cannot start {label}: {e}"

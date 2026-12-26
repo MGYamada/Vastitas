@@ -522,10 +522,12 @@ private def package (p : Package) : Write := do
   if let some g := p.geometry then field "geometry_compat" (node g)
   raw "}"
 
-/-- The wire schema epoch (#533): the one protocol that the frontend writes.
-`build.rs` compares it with `currentProtocol` of the kernel, so that neither
-changes alone. -/
+/-- The wire schema epoch (#533): the one protocol that the frontend writes. -/
 def protocol : Nat := 10
+
+-- The kernel has the same number. Neither changes alone.
+#guard (include_str "../../lean-kernel/VastitasKernel/Protocol.lean").contains
+  s!"\ndef currentProtocol : Nat := {protocol}\n"
 
 /-- What the kernel reads: every package with its dependencies before it, the
 root last, and every file that they came from. -/
@@ -553,30 +555,5 @@ def request (p : Program) (bound := limits.bytes) : Except Diagnostic ByteArray 
     | throw ⟨"E_LIMIT",
         s!"the request of the program exceeds {bound} bytes, the largest request that the kernel reads", {}⟩
   return bytes
-
-/-- The table of the inputs for the driver, which finds the place of a kernel
-diagnostic in it and protects the files. -/
-def files (inputs : Array File) : ByteArray :=
-  let encode := array inputs fun file => do
-    first "path" (fileName file.location)
-    field "canonical" (fileName file.canonical)
-    field "device" (nat file.id.device.toNat)
-    field "inode" (nat file.id.inode.toNat)
-    field "offset" (nat file.offset)
-    field "label" (string (Host.lossy file.path))
-    field "roles" (array file.roles fun (key, place) => do
-      first "key" (string key)
-      location place
-      raw "}")
-    raw "}"
-  (emit encode UInt64.size).getD .empty
-
-def diagnostics (errors : Array Diagnostic) : ByteArray :=
-  let encode := array errors fun e => do
-    first "code" (string e.code)
-    field "message" (string e.message)
-    location e.span
-    raw "}"
-  (emit encode UInt64.size).getD .empty
 
 end Vastitas.Frontend.Wire

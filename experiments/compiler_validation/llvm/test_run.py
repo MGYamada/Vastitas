@@ -144,14 +144,29 @@ class QualificationTests(unittest.TestCase):
             config.write_text('#!/bin/sh\nprintf "23.1.5\\n"\n')
             config.chmod(0o700)
             args = argparse.Namespace(llvm_prefix=root / "llvm", lean_prefix=root / "lean",
-                openblas_prefix=root / "blas", output=root / "result", target_dir=None,
-                link_mode="static", allow_cargo_downloads=False)
+                openblas_prefix=root / "blas", output=root / "result",
+                allow_cargo_downloads=False)
             self.assertEqual(run.run(args), 1)
             report = json.loads((root / "result/report.json").read_text())
             self.assertEqual(report["status"], "blocked")
             self.assertIn("23.1.5", report["failure"])
-            self.assertFalse((root / "result/target").exists())
             self.assertFalse((root / "result/program.o").exists())
+
+    def test_a_space_in_the_path_of_the_sdk_does_not_split_its_libraries(self):
+        with tempfile.TemporaryDirectory() as temporary:
+            sdk = Path(temporary) / "LLVM 23"
+            (sdk / "bin").mkdir(parents=True)
+            (sdk / "lib").mkdir()
+            for name in ("libLLVMCore.a", "libLLVMSupport.a"):
+                (sdk / "lib" / name).write_text(name)
+            config = sdk / "bin/llvm-config"
+            config.write_text('#!/bin/sh\nlib=$(dirname "$(dirname "$0")")/lib\ncase "$1" in\n'
+                              '--libdir) echo "$lib" ;;\n--libnames) echo "libLLVMCore.a libLLVMSupport.a" ;;\n'
+                              '--libfiles) echo "$lib/libLLVMCore.a $lib/libLLVMSupport.a" ;;\n*) exit 1 ;;\nesac\n')
+            config.chmod(0o700)
+            self.assertEqual(run.static_libraries(config),
+                             [sdk / "lib/libLLVMCore.a", sdk / "lib/libLLVMSupport.a"])
+            self.assertEqual(run_exit.archive_set(config)["count"], 2)
 
     def test_existing_output_is_preserved(self):
         with tempfile.TemporaryDirectory() as temporary:

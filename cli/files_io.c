@@ -32,8 +32,11 @@ lean_obj_res vhost_open_update(b_lean_obj_arg path) {
 #ifdef VASTITAS_TEST_PROBES
 // The account home of one test thread, with a proof slot of its own. An empty
 // path stands for a user without an account entry.
-static _Thread_local const char *test_home;
-void vhost_test_home(const char *path) { test_home = path; }
+static _Thread_local char *test_home;
+lean_obj_res vhost_test_home(b_lean_obj_arg path) {
+    test_home = v_probe(test_home, path);
+    return lean_box(0);
+}
 #endif
 
 static lean_obj_res missing_account(void) {
@@ -67,6 +70,12 @@ lean_obj_res vhost_account_home(void) {
     return v_errno(ERANGE);
 }
 
+lean_obj_res vhost_mkdir(b_lean_obj_arg path) {
+    V_PATH(p, path);
+    if (mkdir(p, 0700) < 0) return v_errno(errno);
+    return v_unit();
+}
+
 lean_obj_res vhost_open_lock_dir(b_lean_obj_arg path) {
     V_PATH(p, path);
     if (mkdir(p, 0700) < 0 && errno != EEXIST) return v_errno(errno);
@@ -88,13 +97,18 @@ lean_obj_res vhost_try_lock(uint32_t fd) {
     return v_errno(errno);
 }
 
-lean_obj_res vhost_write(uint32_t fd, b_lean_obj_arg bytes, size_t start) {
-    size_t size = lean_sarray_size(bytes);
+// One write has at most 64 MiB, so that a signal can stop a long output.
+lean_obj_res vhost_write_memory(uint32_t fd, size_t data, size_t size, size_t start) {
     if (start >= size) return v_errno(EINVAL);
-    ssize_t wrote = write(fd, lean_sarray_cptr(bytes) + start, size - start);
+    size_t n = size - start, most = 64 * 1024 * 1024;
+    ssize_t wrote = write(fd, (const uint8_t *)data + start, n > most ? most : n);
     if (wrote == 0) return v_errno(EIO);
     if (wrote < 0 && errno != EINTR) return v_errno(errno);
     return v_ok(lean_box_usize(wrote > 0 ? start + wrote : start));
+}
+
+lean_obj_res vhost_write(uint32_t fd, b_lean_obj_arg bytes, size_t start) {
+    return vhost_write_memory(fd, (size_t)lean_sarray_cptr(bytes), lean_sarray_size(bytes), start);
 }
 
 lean_obj_res vhost_stage(b_lean_obj_arg path) {

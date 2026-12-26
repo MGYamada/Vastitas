@@ -527,7 +527,7 @@ if __name__ == "__main__":
     parser.add_argument("--authority", type=Path, required=True, help="authority-provisioned directory, trusted separately from candidate")
     parser.add_argument("--candidate", type=Path, required=True, help="untrusted certificate")
     parser.add_argument("--profile", choices=TARGETS, default="public-artifact")
-    parser.add_argument("--frontend", type=Path, default=official.ROOT / "target/debug/vastitas")
+    parser.add_argument("--frontend", type=Path, default=official.ROOT / "target/lake/release/vastitas-check")
     parser.add_argument("--source", type=Path, default=official.DEFAULT_SOURCE)
     parser.add_argument("--module", type=Path, default=official.DEFAULT_LL)
     parser.add_argument("--value", type=int, default=-(2**128 + 1))

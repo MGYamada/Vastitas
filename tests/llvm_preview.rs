@@ -2045,7 +2045,7 @@ fn check_only_driver_preserves_old_output_on_llvm_build() {
     let s = Scratch::empty("LLVM check-only build");
     s.write_package("app", "fn main() -> Int { 42 }", "");
     s.write("program", "old");
-    let out = std::process::Command::new(env!("CARGO_BIN_EXE_vastitas"))
+    let out = common::check_only_compiler()
         .current_dir(&s.0)
         .args([
             "build",

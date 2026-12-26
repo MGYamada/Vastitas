@@ -1,0 +1,24 @@
+# Lake copies this manifest next to the `lib.rs` that cli/LLVM/Generate.lean
+# writes, and builds both there. No Rust source belongs in this directory.
+[package]
+name = "vastitas-llvm-connection"
+version = "0.1.0"
+edition = "2024"
+rust-version = "1.99.1"
+publish = false
+
+[lib]
+name = "vastitas_llvm_connection"
+path = "lib.rs"
+crate-type = ["staticlib"]
+
+[dependencies]
+# Lake links the static libraries that `llvm-config` lists. The archive of the
+# connection holds none of them. With both features `llvm-sys` compiles no C and
+# does not read the SDK.
+llvm-sys = { version = "=231.0.1", default-features = false, features = ["disable-alltargets-init", "no-llvm-linking"] }
+
+[profile.release]
+panic = "abort"
+
+[workspace]

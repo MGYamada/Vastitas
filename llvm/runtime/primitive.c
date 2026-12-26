@@ -75,10 +75,10 @@ lean_obj_res vastitas_primitive_indexed_v1(const char *call, uint32_t count, ...
 
 /* A program that calls primitives also initializes their Lean modules. */
 extern void lean_initialize_runtime_module(void);
-extern lean_obj_res initialize_VastitasKernel_PrimitiveRuntime(uint8_t builtin);
+extern lean_obj_res initialize_vastitas__kernel_VastitasKernel_PrimitiveRuntime(uint8_t builtin);
 void vastitas_initialize_primitives_v1(void) {
     lean_initialize_runtime_module();
-    lean_object *result = initialize_VastitasKernel_PrimitiveRuntime(1);
+    lean_object *result = initialize_vastitas__kernel_VastitasKernel_PrimitiveRuntime(1);
     if (!lean_io_result_is_ok(result)) stop();
     lean_dec_ref(result);
     lean_io_mark_end_initialization();

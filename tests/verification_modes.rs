@@ -108,7 +108,7 @@ fn build_modes_need_the_native_llvm_backend() {
     s.write("lib.vast", "fn helper(x: Int) -> Int { x + 1 }");
     s.write("main.vast", "fn main() -> Int { helper(2) }");
     for mode in ["--mode=fast", "--mode=official"] {
-        let output = std::process::Command::new(env!("CARGO_BIN_EXE_vastitas"))
+        let output = common::check_only_compiler()
             .current_dir(&s.0)
             .args([
                 "build",

@@ -61,8 +61,7 @@ with `E_LIMIT`. The compiler preserves any previous output.
 
 Lake builds both the native CLI and the matching kernel. Lean protects the
 inputs, parses the source files and manifests, runs the kernel and installs the
-executable. Rust handles linking. The build
-uses Cargo internally. If you previously installed v0.1.0, unset
+executable. Cargo builds the pinned `llvm-sys` only. If you previously installed v0.1.0, unset
 `VASTITAS_KERNEL_ROOT` and `VASTITAS_KERNEL` and use the path above.
 [Upgrade instructions](https://github.com/MGYamada/Vastitas/blob/main/docs/guide/installation.md#upgrading-from-v010)
 

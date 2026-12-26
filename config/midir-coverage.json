@@ -3,7 +3,7 @@
   "scope": "constructor coverage only; no compiler admission",
   "snapshot": {
     "base_commit": "6c62fdc950a6a8d6d29ea9ecabc8a155e7e9f5e4",
-    "schema_sha256": "18825d7e8285080dc660767c3bb67c40fa9dee1b595a67ebe8d0289f7bd4ead6"
+    "schema_sha256": "dce28d8b212e7239ae7b71ac09a740622ff20a69009d0cc1f6b84a51e2e6b1fa"
   },
   "schema": {
     "sources": [
@@ -4978,7 +4978,7 @@
     ],
     "runtime": {
       "manifest": "config/midir-runtime.toml",
-      "manifest_sha256": "681c1c64420ec8883d49c9ce0683a53d280b5d47eaf70090ed93faf0f18b8ccd",
+      "manifest_sha256": "6f1fffe4ecf0b7000d847bbee4246aca05ea96ef62cc19f48d3053150d8253f4",
       "packages": [
         {
           "id": "KERNEL",

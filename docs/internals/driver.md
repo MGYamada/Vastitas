@@ -32,22 +32,19 @@ tool handles its arguments.
    An invalid combination produces `E_USAGE` on standard error and status 1.
 3. Lean installs the [signal handlers](#subprocesses-and-signals). It sends
    `audit-lean` directly to [the proof-audit command](#the-proof-audit-command).
-4. For other commands Lean gives `driver::execute` one private configuration
-   record through the [Rust entry point](https://github.com/MGYamada/Vastitas/blob/main/src/host.rs).
-   It holds action names and argument indices. The parser keeps non-UTF-8 names
-   as bytes. The record is local to the executable and separate from the wire protocol.
+4. For other commands `CLI.parse` makes a `Request` for `CLI.run` in
+   `cli/Driver.lean`. It holds the action, the options and the paths. The
+   parser keeps a name that is not UTF-8 as bytes.
 5. For `build` it checks the output path
    ([Output files](#output-files)).
 6. It reads and parses the inputs and writes the request.
 7. It locates and starts the kernel.
 8. For `build` it runs the native build and installs the output.
 
-`cli/Generate.lean` reads the exported types in `cli/Host.lean` at build
-time. It generates the Rust calls and C wrappers for the host operations.
-The compiler builds each Unix adapter with the C declarations that Lean
-generates for it. The build fails on an unknown parameter type or an
-incompatible C definition. A caller borrows the bytes of a reply until
-it releases the Lean value.
+The modules `cli/Platform.lean`, `cli/Process.lean` and `cli/Files.lean`
+declare the operations of the system. A C file beside each of them defines
+its operations. Lake compiles the two in one unit, so the C compiler compares
+each definition with the declaration that Lean generates.
 
 The steps before step 7 need no kernel. The driver therefore reports a wrong
 output path and a syntax error without one.
@@ -109,9 +106,9 @@ name that does not end in `.vast`, and a file that the command names twice,
 which it finds by the canonical path (`E_INPUT`).
 [Flat mode](../language/programs.md#flat-mode) gives both rules.
 
-When the request is complete, Lean gives the driver the table without the
-texts. `src/sources.rs` finds the place of a kernel diagnostic in it and
-protects the files from the output.
+The table stays in memory after the request is complete.
+`Inputs.diagnostic` finds the place of a kernel diagnostic in it, and
+`Files.protect` keeps its files from the output.
 
 Tests:
 
@@ -138,11 +135,9 @@ source text.
   binary operators, which the parser reads in a loop.
 - The parser stops at its first error.
 
-The host calls `vcli_flat` and `vcli_packages` of `cli/Host.lean` receive the
-paths of the command as Unix bytes, and return the request or the diagnostics.
-All texts, tokens, syntax trees and resolution state stay in Lean. No parser
-of another language runs, and a failed input is never parsed a second time by
-other rules.
+`compileFlat` and `compilePackages` in `cli/Frontend.lean` receive the paths of
+the command as Unix bytes, and return the request or the diagnostics. A failed
+input is never parsed a second time by other rules.
 
 A flat unit goes through five steps:
 
@@ -278,7 +273,7 @@ Tests:
 ## Writing the request
 
 The frontend writes one request of the wire protocol, the schema epoch
-`protocol` of `cli/Frontend/Wire.lean`. `build.rs` compares the number with
+`protocol` of `cli/Frontend/Wire.lean`. A `#guard` in that file compares the number with
 `currentProtocol` in `lean-kernel/VastitasKernel/Protocol.lean` and fails the
 build of the compiler when the two differ. Every request is a package request without the field
 `input`.
@@ -292,7 +287,7 @@ gives the requests that carry the field `legacy_geometry`.
   has a record of that list, or a manifest has a `geometry_compat` export.
 
 The driver shows the diagnostics of the kernel for a flat unit without the
-package prefix `legacy_flat::` (`invoke_kernel`), so they name the flat
+package prefix `legacy_flat::` (`cli/Checker.lean`), so they name the flat
 unit's declarations as its source does. A package that uses `show!` has no
 `legacy_geometry`; when the kernel rejects its legacy geometry, the driver
 adds a note that names `show!`.
@@ -301,12 +296,12 @@ adds a note that names `show!`.
 of `lean-kernel/compiler-limits.json`, which also bounds the requests that the
 kernel reads. A request beyond it is `E_LIMIT` at `FILE:1:1`, and the driver
 never holds it. A second pass writes a request within the limit into a buffer
-of its size. The driver borrows the buffer until the last consumer
-finishes. Only `--expect-function-revision` needs a writable copy to
-append the original receipt. The driver sends the same request for
-`check` and for `build`. It requires the version of a successful response to
-be `driver::PROTOCOL` (`E_PROTOCOL`), which `build.rs` generates from the same
-number. It shows the diagnostics of a failure
+of its size. Every consumer reads that buffer. Only
+`--expect-function-revision` makes a copy, to append the original receipt. The
+driver sends the same request for `check` and for `build`. It requires the
+version of a successful response to be `protocol` of
+`cli/Frontend/Wire.lean` (`E_PROTOCOL`). Lean compares that number with the one
+of the kernel when it compiles the module. The driver shows the diagnostics of a failure
 response of another version and adds a note. A kernel of another build
 answers a request of another version with the diagnostic of
 [Other versions](../protocol.md#other-versions).
@@ -346,13 +341,11 @@ A missing default executable gives `E_BACKEND` and build instructions.
 gives the rules.
 
 `Kernel.invoke` passes the mode and, for a targeted request, the triple
-and data layout. The driver lends the request buffer to Lean for this
-call. Lean writes it in blocks to standard input. It keeps up to 256 MiB
-of standard output and rejects a larger response. For small responses the
+and data layout. It writes the request in blocks to standard input. It keeps
+up to 256 MiB of standard output and rejects a larger response. For small responses the
 buffer grows on demand. After 512 KiB it reserves up to 8 MiB. After 8 MiB
 it reserves the full response limit, initializing only the bytes received.
-This bounds the last resize to copying at most 8 MiB. The JSON decoder
-borrows the resulting buffer until it has decoded the envelope.
+This bounds the last resize to copying at most 8 MiB.
 
 ### The build identity
 
@@ -367,18 +360,19 @@ executable to a driver. This section says how each side computes it.
   digest covers `Main.lean`, every module that it imports and whose source
   lies in the kernel package, and `compiler-limits.json`. Every response
   carries the identity in the field `kernel`.
-- `build.rs` computes the same digest from the same files of the sources
-  that the driver is built from (`runtime_inputs::executable_inputs`). It
-  reads the version of Lean from `lean-kernel/lean-toolchain`. Cargo runs
-  `build.rs` again when one of these files changes.
+- `kernelInputs` in `cli/Identity.lean` finds the same files among the sources
+  that the driver is built from. Lake runs the program `vastitas-identity` on
+  every build. It writes the digest with the version of the compiler to a file
+  that `cli/Embedded.lean` embeds. When the text of the file is the same, Lake
+  links nothing again.
 - The digest is FNV-1a with 64 bits over the path, the size and the bytes
   of each file, in the order of the paths.
 - `lean-kernel/lakefile.toml` names each digested file as an input of the
   executable. Lake therefore elaborates `Main` again, with its digest, when
   a file changes that changes no compiled module.
 
-`invoke_kernel` decodes JSON and preserves the original function revision.
-`Kernel.verdict` in Lean checks the status, wire version and identity.
+`Checker.run` in `cli/Checker.lean` decodes the response and preserves the
+spelling of the function revision. `Kernel.verdict` checks the status, wire version and identity.
 The checks run in this order.
 
 1. A kernel that does not start, and a failure of the capture other than
@@ -413,13 +407,12 @@ Tests:
 ## Rendering diagnostics
 
 A diagnostic of the frontend and a diagnostic of the kernel take the same
-form. `Inputs.diagnostic` and, for the kernel, `Sources::diagnostic` find the
-file of the span, and write the path, the line, the column, the code and the
-message.
+form. `Inputs.diagnostic` finds the file of the span, and writes the path, the
+line, the column, the code and the message.
 [Diagnostic lines](../language/diagnostics.md#diagnostic-lines) gives the
 form.
 
-- For a kernel diagnostic `invoke_kernel` reads `code`, `message` and `span`
+- For a kernel diagnostic `cli/Checker.lean` reads `code`, `message` and `span`
   from the response. It renders each entry of `notes` as a line with the
   code `note` and the place of the note.
 - `shownText` in `cli/Platform.lean` writes every path, and the message of every
@@ -456,14 +449,49 @@ library, another target, a malformed report and obsolete Lean source fields.
 With `--mode` it compares the complete LLVM report with that of the proof
 input before replay. An error at any stage prevents installation.
 
-`ABI.emit` stages the assembly in a private directory. The generated
-connection passes the same borrowed buffer to the in-process `llvm-sys`
-adapter in `src/driver/llvm_backend.rs`. The adapter compares every byte
-with the file, checks the target and layout and asks LLVM to verify the
-module before emitting an object.
-The driver records the object and selected runtime inputs, links in the
-private directory and installs only the finished executable.
+`build` in `cli/Build.lean` stages the assembly in a private directory.
+`emitObject` in `cli/LLVM.lean` compares every byte of the file with the
+module that the kernel returned, checks the target and layout and asks LLVM to
+verify the module before it emits an object in the process of the driver.
+The modules under `cli/Build/` copy the selected runtime inputs to the private
+directory and write their digests, with that of the object, to the
+[build record](../guide/cli.md#numerical-builds). The driver links there and
+installs only the finished executable.
 [LLVM builds](../guide/cli.md#llvm-preview) describes the runtime choices.
+
+### The connection generated from Lean
+
+`vastitas build` and the program `vastitas-llvm`, which the checks of the
+native toolchain use, call LLVM through `cli/LLVM.lean`.
+
+- `cli/LLVM/API.lean` declares each function of the LLVM C API with its type.
+  It selects the functions that initialize the LLVM target of the platform
+  that builds the compiler.
+- `cli/LLVM/Generate.lean` reads these declarations and the representation
+  that the Lean compiler recorded for each argument. It writes `lib.rs`, one
+  constant of the exact type for each function of `llvm-sys`, and `llvm.c`,
+  which converts between Lean and C values. An unknown type stops the build.
+- `llvm/connection` holds the Cargo manifest, whose one direct dependency is
+  the pinned `llvm-sys`, and its lock file. Its features leave out the C code
+  of `llvm-sys`, so Cargo does not read the SDK. Lake builds the package with
+  the generated `lib.rs` and links the static LLVM libraries that
+  `llvm-config` lists. The path of the SDK can contain a space.
+
+Rust rejects a declaration whose arguments, result or enumeration values
+differ from `llvm-sys`, and the C compiler compares `llvm.c` with the code
+that Lean generates for the declarations.
+`emitObject` keeps the bytes that it compared at their address until LLVM has
+made the object.
+
+```sh
+lake build vastitas-llvm
+```
+
+Tests:
+
+- `scripts/check_llvm_connection.py` and
+  `scripts/test_check_llvm_connection.py`;
+- `experiments/compiler_validation/llvm/check_handoff.py`.
 
 ## Output files
 
@@ -480,8 +508,8 @@ as it is until that step.
   driver reads an input, so a directory that admits no file fails before
   the kernel runs.
 - The driver rejects an output that is an input (`E_OUTPUT`).
-  `OutputIdentity` holds the canonical path and the device and inode numbers
-  of an existing output, and the driver compares each entry of `Sources`
+  `Files.Identity` holds the canonical path and the device and inode numbers
+  of an existing output, and the driver compares each entry of `Inputs`
   with both. Manifest mode compares each file when the loader reads it.
   Flat mode compares the files after it reads them and before it parses
   them.
@@ -558,7 +586,7 @@ At that limit the driver kills the group of the command.
 
 Tests:
 
-- the unit tests of `src/process.rs`;
+- `tests/process.lean`;
 - `tests/driver_issues.rs::interrupted_build_reaps_children_and_removes_temporary_files`,
   `exited_compilers_cannot_leave_pipe_holders_or_silent_descendants` and
   `interrupted_backend_has_no_spawn_failure_or_rebuild_hint`.
@@ -585,8 +613,8 @@ the lock and the error of the operating system.
 describes what `--mode=fast` and `--mode=official` prove. The Lean modules in
 `cli/Verification` generate the proof modules, run every worker, check the
 pinned tools, and audit and replay the certificate. `cli/Verification.lean`
-calls these stages in order and prints the receipt. The Rust driver makes one
-call with the request and the publication that the kernel returned.
+calls these stages in order and prints the receipt. `cli/Driver.lean` calls it
+with the request and the publication that the kernel returned.
 
 - `cli/Verification.lean` writes the publication to a private directory and
   refuses a program outside the certified fragment. It then compiles the files
@@ -606,7 +634,7 @@ call with the request and the publication that the kernel returned.
 - `lean/VastitasOracle/SourceIdentity.lean` computes the digest that the
   capture worker embeds. It covers every Lean file of
   `lean-kernel/VastitasKernel` and `lean/VastitasOracle`, and the compiler
-  limits. `build.rs` computes the same digest. The source archive has no
+  limits. `cli/Identity.lean` computes the same digest. The source archive has no
   directory `lean/`, so `scripts/package_source.py` adds a file with the digest
   to it. A compiler that is built with neither refuses every oracle.
 
@@ -669,7 +697,7 @@ Tests:
 - `cli/Verification/Tests.lean`, imported by `cli.Tests`, for the digest, the
   JSON reader and writer, the ledger, the certified fragment, the groups of
   traced files, the identities and the audit of altered exports;
-- the unit tests of `src/host_tests.rs`, for the files of the private
+- `tests/verification.lean`, for the files of the private
   directory, time limits, signals, memory limits, the lock, the oracle and an
   audit with substitute tools;
 - `tests/verification_modes.rs`, for both modes with the pinned tools.

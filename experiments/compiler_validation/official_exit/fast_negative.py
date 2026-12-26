@@ -172,7 +172,7 @@ def qualify(args):
 if __name__ == "__main__":
     parser = argparse.ArgumentParser(description=__doc__)
     parser.add_argument("--authority", required=True, type=Path)
-    parser.add_argument("--frontend", type=Path, default=official.ROOT / "target/debug/vastitas")
+    parser.add_argument("--frontend", type=Path, default=official.ROOT / "target/lake/release/vastitas-check")
     parser.add_argument("--output", type=Path)
     args = parser.parse_args()
     result = json.dumps(qualify(args), indent=2) + "\n"

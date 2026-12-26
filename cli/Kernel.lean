@@ -1,7 +1,6 @@
 import cli.Process
 
-/-! Kernel selection, launch and response envelope. The transitional parser
-decodes JSON and the original bytes of the revision. Only an accepted envelope
+/-! Kernel selection, launch and response envelope. Only an accepted envelope
 can reach the result-specific decoders or the object emitter. -/
 namespace Vastitas.Host.Kernel
 
@@ -38,7 +37,7 @@ def subprocessError (program : String) (backend : Bool) (e : Process.Failure) : 
   | .limit n => s!"{code}: {program} wrote more than {outputLimit n} to standard output"
   | .timeout => s!"{code}: {program} timed out"
 
-def invoke (exe mode : Path) (target : Array ByteArray) (request : Process.Input) :
+def invoke (exe mode : Path) (target : Array ByteArray) (request : ByteArray) :
     IO Process.Output := do
   unless target.isEmpty || target.size == 2 do fail "E_BACKEND: invalid target"
   let args := #[exe,mode] ++ target
@@ -74,7 +73,7 @@ inductive Verdict where
 returned it. A failure never authorizes a build. A missing ok field, bad
 status or unknown identity must not turn into successful acceptance. -/
 def verdict (exe dir : Path) (expected : Identity) (actual : Option Identity)
-    (protocol version : UInt64) (ok : Option Bool) (status : UInt64) (stderr : ByteArray) : Verdict := Id.run do
+    (protocol version : Nat) (ok : Option Bool) (status : UInt32) (stderr : ByteArray) : Verdict := Id.run do
   let problem := identityProblem expected actual
   if ok == some false then
     let note := if version != protocol then
@@ -86,7 +85,7 @@ def verdict (exe dir : Path) (expected : Identity) (actual : Option Identity)
   if version != protocol then return .rejected "E_PROTOCOL: incompatible backend protocol version"
   if ok != some true || status != 0 then
     let note := (problem.map (fun why => s!"\nnote: {why}\n{advice dir}")).getD ""
-    let failure := Process.status status.toUInt32
+    let failure := Process.status status
     return .rejected s!"E_BACKEND: backend failed ({failure})\n{lossy stderr}{note}"
   if let some why := problem then
     return .rejected s!"E_BACKEND: incompatible kernel {shown exe}: {why}\n{advice dir}"

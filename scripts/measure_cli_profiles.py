@@ -1,5 +1,5 @@
 #!/usr/bin/env python3
-"""Compare frontend work in two LLVM-enabled hosts built from the same tree."""
+"""Compare frontend work in the compilers without and with LLVM, built from the same tree."""
 
 import argparse
 import json
@@ -21,19 +21,19 @@ def source(size):
     return line * rows + b" " * padding + suffix
 
 
-def compare(dev, release):
-    if dev.samefile(release):
-        raise ValueError("two different host builds are required")
+def compare(check, full):
+    if check.samefile(full):
+        raise ValueError("two different compilers are required")
     records = []
     with tempfile.TemporaryDirectory(prefix="vastitas-profiles-") as directory:
         path = Path(directory) / "incomplete.vast"
         env = dict(os.environ, VASTITAS_KERNEL=str(path.parent / "must-not-start"))
         for size in (250_000, 1_000_000, 4_000_000):
             path.write_bytes(source(size))
-            samples = {"dev": [], "release": []}
+            samples = {"check": [], "full": []}
             expected = None
             for trial in range(4):
-                order = [("dev", dev), ("release", release)]
+                order = [("check", check), ("full", full)]
                 for label, cli in order if trial % 2 == 0 else reversed(order):
                     start = time.monotonic_ns()
                     run = subprocess.run([cli, "check", path], env=env, capture_output=True, timeout=30)
@@ -52,7 +52,7 @@ def compare(dev, release):
 
 if __name__ == "__main__":
     parser = argparse.ArgumentParser(description=__doc__)
-    parser.add_argument("dev", type=Path)
-    parser.add_argument("release", type=Path)
+    parser.add_argument("check", type=Path, help="target/lake/release/vastitas-check")
+    parser.add_argument("full", type=Path, help="target/lake/release/vastitas")
     options = parser.parse_args()
-    print(json.dumps(compare(options.dev.resolve(), options.release.resolve()), indent=2))
+    print(json.dumps(compare(options.check.resolve(), options.full.resolve()), indent=2))

@@ -58,16 +58,6 @@ structure Child where
 @[export vhost_child] def child (pid input out err : UInt32) : Child :=
   ⟨pid,input,out,err⟩
 
--- The borrowed request lives throughout a synchronous invocation. A file
--- descriptor of zero denotes a closed pipe. The CLI reserves fds 0..2.
-structure Input where
-  address : USize
-  size : USize
-
-@[extern "vhost_holds"] private opaque holds (address size : USize) (b : @& ByteArray) : Bool
-/-- Whether the input has the bytes `b`. -/
-def Input.holds (input : Input) (b : ByteArray) : Bool := Process.holds input.address input.size b
-
 /-- What a reaped child used: its wait status, CPU microseconds and the bytes
 of its largest resident set. -/
 structure Usage where
@@ -89,19 +79,12 @@ its own session and inherits the open slot. The strings end in NUL. -/
 @[extern "vhost_ready"] private opaque ready (input out err timeoutMs : UInt32) : IO Unit
 @[extern "vhost_read"] opaque read (fd : UInt32) (count : USize) : IO (Option ByteArray)
 @[extern "vhost_write_request"] private opaque writeRequest
-    (fd : UInt32) (ptr size start : USize) : IO USize
+    (fd : UInt32) (b : @& ByteArray) (start : USize) : IO USize
 @[extern "vhost_close"] opaque close (fd : UInt32) : BaseIO Unit
 @[extern "vhost_poll"] opaque exited (pid : UInt32) : IO Bool
 @[extern "vhost_others"] private opaque others (pid : UInt32) : IO Bool
 @[extern "vhost_kill"] private opaque send (pid signal : UInt32) : BaseIO Unit
 @[extern "vhost_wait"] private opaque wait (pid : UInt32) : IO (Option UInt32)
-
-/-- Stream a borrowed input to a newly opened regular file. -/
-def writeFile (fd : UInt32) (b : Input) : IO Unit := do
-  let mut offset := 0
-  while offset < b.size do
-    checkInterrupt
-    offset ← writeRequest fd b.address b.size offset
 
 -- WNOWAIT keeps the group number reserved even after the leader exits.
 -- ECHILD means a signal could hit a different process, so never send one.
@@ -164,7 +147,8 @@ private def forced : Failure := .io
 def idleTimeoutMs (wasReading exited : Bool) (input out err : UInt32) : UInt32 :=
   if wasReading && !exited && input == 0 && out == 0 && err == 0 then 1 else 10
 
-private def pump (c : Child) (input : Input) (how : Retention) (timeoutMs : Option Nat)
+-- A file descriptor of zero denotes a closed pipe. The CLI reserves fds 0..2.
+private def pump (c : Child) (input : ByteArray) (how : Retention) (timeoutMs : Option Nat)
     (stdin : IO.Ref UInt32) : Run (ByteArray × ByteArray) := do
   let started ← IO.monoMsNow
   let mut out : Pipe := {}
@@ -188,8 +172,8 @@ private def pump (c : Child) (input : Input) (how : Retention) (timeoutMs : Opti
     err ← drain c.stderr err (.tail tailLimit)
     let fd ← stdin.get
     if fd != 0 then
-      if pos < input.size then pos ← op (writeRequest fd input.address input.size pos)
-      if pos == input.size then
+      if pos < input.usize then pos ← op (writeRequest fd input pos)
+      if pos == input.usize then
         close fd
         stdin.set 0
     let mut unknown := false
@@ -230,7 +214,7 @@ private def reap (pid : UInt32) : BaseIO Unit := do
 
 def capture (argv : Array ByteArray) (how : Retention)
     (updates : Array ByteArray := #[]) (dir : Path := .empty)
-    (input : Input := ⟨0,0⟩) (timeoutMs : Option Nat := none) : Run Output := do
+    (input : ByteArray := .empty) (timeoutMs : Option Nat := none) : Run Output := do
   if (← interrupted) != 0 then throw .interrupted
   let c ← op (spawnImpl (argv.map (·.push 0)) (updates.map (·.push 0))
     (dir.push 0) (input.size > 0)) .spawn

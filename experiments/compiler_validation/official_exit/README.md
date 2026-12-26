@@ -34,7 +34,7 @@ To reproduce from the repository root, use the pinned Lean toolchain and run
 
 ```sh
 lake -d lean-kernel build vastitas-kernel
-cargo build --locked --bin vastitas
+lake build vastitas-check
 lake -d lean build VastitasOracle.ExactFlow VastitasKernel.LLVM.Emission
 python3 experiments/compiler_validation/official_exit/run.py --timeout 75
 ```

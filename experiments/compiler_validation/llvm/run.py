@@ -19,6 +19,11 @@ LLVM_VERSION = "23.1.4"
 LEAN_VERSION = "4.35.0"
 LEAN_COMMIT = "eb6cafb7290e8bd5f2937522d8d804f58f02bafc"
 BLAS_VERSION = "0.3.34"
+BACKEND = ROOT / "target/lake/release/vastitas-llvm"
+NATIVE_BUILD = ROOT / "target/lake/native"
+# The sources of the backend: its calls and decisions, and the pinned `llvm-sys`.
+ADAPTER = ("cli/LLVM.lean", "cli/LLVM/API.lean", "cli/LLVM/Generate.lean", "cli/LLVM/Main.lean",
+           "llvm/connection/Cargo.toml", "llvm/connection/Cargo.lock")
 
 
 def ir_target(description):
@@ -37,17 +42,23 @@ def capture(command, *, env=None, cwd=None):
     return result.stdout.strip()
 
 
+def static_libraries(config, *, env=None):
+    """The archives of LLVM in link order. `--libfiles` does not quote a space in the path of the SDK."""
+    directory = Path(capture([str(config), "--libdir"], env=env))
+    return [directory / name for name in
+            capture([str(config), "--libnames", "--link-static"], env=env).split()]
+
+
 def validate_version(value, expected, name):
     if value.strip() != expected:
         raise ValueError(f"expected {name} {expected}, found {value.strip()!r}")
 
 
-def environment(llvm, target):
-    allowed = ("PATH", "HOME", "CARGO_HOME", "RUSTUP_HOME", "TMPDIR", "LANG", "LC_ALL",
-               "SDKROOT", "DEVELOPER_DIR", "MACOSX_DEPLOYMENT_TARGET", "LIBRARY_PATH",
-               "CARGO_TARGET_AARCH64_APPLE_DARWIN_LINKER")
+def environment(llvm, downloads=False):
+    allowed = ("PATH", "HOME", "CARGO_HOME", "RUSTUP_HOME", "ELAN_HOME", "TMPDIR", "LANG", "LC_ALL",
+               "SDKROOT", "DEVELOPER_DIR", "MACOSX_DEPLOYMENT_TARGET")
     env = {key: os.environ[key] for key in allowed if key in os.environ}
-    env.update(LLVM_SYS_231_PREFIX=str(llvm), CARGO_TARGET_DIR=str(target))
+    env.update(LLVM_SYS_231_PREFIX=str(llvm), CARGO_NET_OFFLINE=str(not downloads).lower())
     return env
 
 
@@ -107,12 +118,11 @@ def run(args):
         "schema": 1, "status": "blocked", "scope": "foreign LLVM/native feasibility spike",
         "proof_status": "Not claimed", "public_source_admission": False,
         "host": {"system": platform.system(), "release": platform.release(), "machine": platform.machine()},
-        "llvm_sys": "231.0.1", "llvm_link_mode": args.link_mode,
+        "llvm_sys": "231.0.1", "llvm_link_mode": "static",
         "phases": {}, "negative_cases": {},
     }
-    target = args.target_dir.resolve() if args.target_dir else output / "target"
-    report["cargo_target_preexisting"] = target.exists()
-    env = environment(llvm, target)
+    report["native_build_preexisting"] = NATIVE_BUILD.exists()
+    env = environment(llvm, args.allow_cargo_downloads)
 
     def measured(label, command, cwd=None, expect_success=True):
         result_file = output / f"{label}.measure.json"
@@ -130,23 +140,21 @@ def run(args):
         version = capture([str(llvm_config), "--version"], env=env)
         validate_version(version, LLVM_VERSION, "LLVM")
         report["llvm"] = {"version": version, "llvm_config_sha256": digest(llvm_config)}
-        library_paths = shlex.split(capture([str(llvm_config), "--libfiles", f"--link-{args.link_mode}"], env=env))
-        report["llvm"]["libraries"] = [{"name": Path(path).name, "sha256": digest(path),
-                                         "bytes": Path(path).stat().st_size} for path in library_paths]
-        system_libraries = shlex.split(capture([str(llvm_config), "--system-libs", f"--link-{args.link_mode}"], env=env))
+        report["llvm"]["libraries"] = [{"name": path.name, "sha256": digest(path), "bytes": path.stat().st_size}
+                                       for path in static_libraries(llvm_config, env=env)]
+        system_libraries = shlex.split(capture([str(llvm_config), "--system-libs", "--link-static"], env=env))
         report["llvm"]["system_libraries"] = [
             {"name": Path(value).name, "sha256": digest(value)} if Path(value).is_absolute()
             else {"flag": value} for value in system_libraries]
         report["inputs"] = {name: digest(HERE / name) for name in (
-            "Cargo.toml", "Cargo.lock", "src/main.rs", "shim.c", "RuntimeProbe.lean", "program.ll.in",
+            "shim.c", "RuntimeProbe.lean", "program.ll.in",
             "Comparison.lean", "FamilyComparison.lean", "OppositeComparison.lean", "StructuredLookupComparison.lean",
             "GemmComparison.lean", "run.py", "measure.py")}
         predicate_source = Path("llvm/fixtures/ComparisonMethodControl.lean")
         report["inputs"][str(predicate_source)] = digest(ROOT / predicate_source)
         family_source = Path("tests/fixtures/FamilyComparison.vast")
         report["inputs"][str(family_source)] = digest(ROOT / family_source)
-        adapter = Path("src/driver/llvm_backend.rs")
-        report["inputs"][str(adapter)] = digest(ROOT / adapter)
+        report["inputs"].update({name: digest(ROOT / name) for name in ADAPTER})
         report["rust"] = capture(["rustc", "--version"], env=env)
         report["c_compiler"] = capture(["cc", "--version"], env=env).splitlines()[0]
         lean_bin = lean / "bin/lean"
@@ -215,12 +223,8 @@ def run(args):
                     suite["execution_gap"] = "upstream bitcode disassembly failed"
                     continue
                 suite.update(disassembled=True, output_sha256=digest(ir))
-        cargo = ["cargo", "build", "--locked", "--manifest-path", str(HERE / "Cargo.toml"),
-                 "--jobs", "1", "--no-default-features", "--features", f"llvm-{args.link_mode}"]
-        if not args.allow_cargo_downloads:
-            cargo.append("--offline")
-        measured("backend_build", cargo, cwd=ROOT)
-        backend = target / "debug/vastitas-llvm-qualification"
+        measured("backend_build", ["lake", "build", "vastitas-llvm"], cwd=ROOT)
+        backend = BACKEND
         described = capture([str(backend), "describe"], env=env)
         description = dict(line.split("=", 1) for line in described.splitlines())
         validate_version(description["llvm"], LLVM_VERSION, "linked LLVM")
@@ -302,7 +306,7 @@ def run(args):
         report["artifacts"] = {name: {"bytes": (output / name).stat().st_size, "sha256": digest(output / name)}
                                for name in ("program.o", "libqualification_runtime.a", "program")}
         report["backend_binary_bytes"] = backend.stat().st_size
-        report["build_tree_bytes"] = sum(path.stat().st_size for path in target.rglob("*") if path.is_file() and not path.is_symlink())
+        report["build_tree_bytes"] = sum(path.stat().st_size for path in NATIVE_BUILD.rglob("*") if path.is_file() and not path.is_symlink())
         report["checks"] = ["big_nat_square", "int_euclidean_division", "division_by_zero", "nat_monus",
                             "indexed_runtime", "sgemm", "dgemm", "cgemm", "zgemm", "branch_phi",
                             "family_llvm_vs_lean_c_both_branches_small_and_big",
@@ -333,8 +337,6 @@ def main():
     parser.add_argument("--lean-prefix", type=Path, required=True)
     parser.add_argument("--openblas-prefix", type=Path, required=True)
     parser.add_argument("--output", type=Path, required=True)
-    parser.add_argument("--target-dir", type=Path)
-    parser.add_argument("--link-mode", choices=("static", "dynamic"), default="static")
     parser.add_argument("--allow-cargo-downloads", action="store_true")
     args = parser.parse_args()
     if platform.system() not in ("Darwin", "Linux"):

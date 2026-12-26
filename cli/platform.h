@@ -35,6 +35,21 @@ static inline lean_obj_res v_bytes(const void *data, size_t length) {
 
 static inline lean_obj_res v_path(const char *s) { return v_bytes(s, strlen(s)); }
 
+#ifdef VASTITAS_TEST_PROBES
+// A copy of the bytes that a test sets, or NULL to withdraw them. Only the
+// test program (`tests/`) contains the probes.
+static inline char *v_probe(char *old, b_lean_obj_arg value) {
+    free(old);
+    if (lean_is_scalar(value)) return NULL;
+    lean_object *bytes = lean_ctor_get(value, 0);
+    size_t n = lean_sarray_size(bytes);
+    char *copy = calloc(n + 1, 1);
+    if (!copy) abort();
+    memcpy(copy, lean_sarray_cptr(bytes), n);
+    return copy;
+}
+#endif
+
 // The Lean wrappers append exactly one sentinel. Check it before every use.
 static inline const char *v_cstr(b_lean_obj_arg path) {
     size_t n = lean_sarray_size(path);

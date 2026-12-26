@@ -38,8 +38,11 @@ class QualificationRecords(unittest.TestCase):
             self.assertEqual(record["target"]["codegen"], record["llvm_codegen"])
             self.assertEqual(record["sources"][runner],
                              "af1e7e30cd29d162932ad4ad8d1e0d000d7f12383406b6272437bb30fb16f1bf")
-            for source in ("src/driver/llvm_backend.rs", "experiments/compiler_validation/llvm/src/main.rs"):
-                self.assertEqual(record["sources"][source], run.digest(run.ROOT / source))
+            # The adapter in Rust, which the one in Lean replaced after this report.
+            self.assertEqual({name: value for name, value in record["sources"].items() if name.endswith(".rs")}, {
+                "src/driver/llvm_backend.rs": "ea83f7a8807eab7a5c10077edb5738d3501b14219b76a491a9ef5ec4927db739",
+                "experiments/compiler_validation/llvm/src/main.rs":
+                    "6819bbfebadb033da24e6d7a69f603a52cb99411c8d95e8de1c7229dc28b95e8"})
         else:
             # The two earlier reports used the level-None runner from b38eb313.
             self.assertEqual(record["llvm_codegen"], "none, generic CPU, PIC, no passes")

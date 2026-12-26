@@ -162,7 +162,7 @@ def main():
     sources.add_argument("--manifest-path", type=Path)
     sources.add_argument("--source", type=Path)
     p.add_argument("--lib", action="append", type=Path, default=[], help="flat source library, in load order")
-    p.add_argument("--frontend", type=Path, default=verify.ROOT / "target/debug/vastitas")
+    p.add_argument("--frontend", type=Path, default=verify.ROOT / "target/lake/release/vastitas-check")
     p.add_argument("--target-triple")
     p.add_argument("--data-layout")
     p.add_argument("--require-source-program", action="store_true")

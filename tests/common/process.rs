@@ -182,12 +182,26 @@ pub fn prepare_stdlib_package() {
         );
     });
 }
-/// Reuse the Lake-built binary when testing the host-independent Rust
-/// library. This avoids linking a static LLVM SDK into each integration test.
+/// The compiler that `lake build` makes, or the one that `VASTITAS_TEST_CLI`
+/// names. `lake build vastitas-check` makes one without LLVM, which is enough
+/// for the tests that only check programs and proofs.
 pub fn compiler_path() -> PathBuf {
-    std::env::var_os("VASTITAS_TEST_CLI")
-        .map(PathBuf::from)
-        .unwrap_or_else(|| PathBuf::from(env!("CARGO_BIN_EXE_vastitas")))
+    if let Some(path) = std::env::var_os("VASTITAS_TEST_CLI") {
+        return PathBuf::from(path);
+    }
+    let path = root().join("target/lake/release/vastitas");
+    assert!(path.is_file(), "run `lake build` before the tests");
+    path
+}
+
+/// The compiler without LLVM.
+pub fn check_only_compiler() -> Command {
+    let path = root().join("target/lake/release/vastitas-check");
+    assert!(
+        path.is_file(),
+        "run `lake build vastitas-check` before the tests"
+    );
+    Command::new(path)
 }
 
 /// The compiler, without the kernel selection of the environment that runs the

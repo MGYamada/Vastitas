@@ -39,8 +39,7 @@ private def nativeTriple : IO Text := do
   let ⟨(), major, minor, patch⟩ ← LLVMGetVersion
   let linked := s!"{major}.{minor}.{patch}"
   unless linked == version do fail s!"expected LLVM {version}, linked {linked}"
-  if ← LLVM_InitializeNativeTarget then fail "cannot initialize LLVM native target"
-  if ← LLVM_InitializeNativeAsmPrinter then fail "cannot initialize LLVM native target"
+  initializeNative
   let triple ← LLVMGetDefaultTargetTriple
   if triple.address == 0 then fail "missing LLVM native target triple"
   let bytes ← string triple.address

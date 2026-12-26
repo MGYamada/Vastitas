@@ -42,6 +42,13 @@ def capture(command, *, env=None, cwd=None):
     return result.stdout.strip()
 
 
+def static_libraries(config, *, env=None):
+    """The archives of LLVM in link order. `--libfiles` does not quote a space in the path of the SDK."""
+    directory = Path(capture([str(config), "--libdir"], env=env))
+    return [directory / name for name in
+            capture([str(config), "--libnames", "--link-static"], env=env).split()]
+
+
 def validate_version(value, expected, name):
     if value.strip() != expected:
         raise ValueError(f"expected {name} {expected}, found {value.strip()!r}")
@@ -133,9 +140,8 @@ def run(args):
         version = capture([str(llvm_config), "--version"], env=env)
         validate_version(version, LLVM_VERSION, "LLVM")
         report["llvm"] = {"version": version, "llvm_config_sha256": digest(llvm_config)}
-        library_paths = shlex.split(capture([str(llvm_config), "--libfiles", "--link-static"], env=env))
-        report["llvm"]["libraries"] = [{"name": Path(path).name, "sha256": digest(path),
-                                         "bytes": Path(path).stat().st_size} for path in library_paths]
+        report["llvm"]["libraries"] = [{"name": path.name, "sha256": digest(path), "bytes": path.stat().st_size}
+                                       for path in static_libraries(llvm_config, env=env)]
         system_libraries = shlex.split(capture([str(llvm_config), "--system-libs", "--link-static"], env=env))
         report["llvm"]["system_libraries"] = [
             {"name": Path(value).name, "sha256": digest(value)} if Path(value).is_absolute()

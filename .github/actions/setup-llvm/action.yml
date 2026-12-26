@@ -35,7 +35,8 @@ runs:
         archive="LLVM-23.1.4-${LLVM_SDK}.tar.zst"
         curl --fail --location --retry 3 --output "$archive" "https://github.com/llvm/llvm-project/releases/download/llvmorg-23.1.4/$archive"
         echo "$LLVM_SDK_SHA256  $archive" | shasum -a 256 -c -
-        mkdir llvm-sdk
+        # A build must accept a space in the path of the SDK.
+        mkdir "llvm sdk"
         # Keep the LLVM libraries and headers used by llvm-sys. Excluding
         # unrelated tools and Clang libraries leaves room for the Lean kernel.
         # Only the jobs that measure LLVM code against C also take Clang.
@@ -48,9 +49,9 @@ runs:
           members+='|bin/(clang|clang-23)$|lib(64)?/([^/]+/)?libclang-cpp[.]|lib/clang/23/(include/|lib/[^/]+/libclang_rt[.](builtins[^/]*|osx)[.]a$)'
         fi
         read_sdk | "$tar_tool" -tf - | grep -E "(^|/)($members)" > llvm-sdk-members.txt
-        read_sdk | "$tar_tool" --no-recursion -xf - -C llvm-sdk -T llvm-sdk-members.txt
+        read_sdk | "$tar_tool" --no-recursion -xf - -C "llvm sdk" -T llvm-sdk-members.txt
         rm -- "$archive"
-        prefix=$(python3 -c 'from pathlib import Path; (config,) = Path("llvm-sdk").rglob("bin/llvm-config"); print(config.parent.parent.resolve())')
+        prefix=$(python3 -c 'from pathlib import Path; (config,) = Path("llvm sdk").rglob("bin/llvm-config"); print(config.parent.parent.resolve())')
         test "$("$prefix/bin/llvm-config" --version)" = 23.1.4
         test -x "$prefix/bin/llvm-objcopy"
         if [[ "$CLANG" == true ]]; then "$prefix/bin/clang" --version | grep -F 'clang version 23.1.4'; fi

@@ -101,17 +101,18 @@ private def findLLVM : JobM LLVMFiles := do
   let some root ← IO.getEnv "LLVM_SYS_231_PREFIX"
     | error s!"LLVM_SYS_231_PREFIX must name the LLVM {llvmVersion} SDK"
   let root : FilePath := root
-  let query := fun args => do
-    let out ← captureProc { cmd := (root / "bin" / "llvm-config").toString, args }
-    return (out.split Char.isWhitespace).toStringArray.filter (!·.isEmpty)
+  let query := fun args => captureProc { cmd := (root / "bin" / "llvm-config").toString, args }
+  let words := fun (text : String) => (text.split Char.isWhitespace).toStringArray.filter (!·.isEmpty)
   let found ← query #["--version"]
-  unless found == #[llvmVersion] do error s!"expected LLVM {llvmVersion}, found {found}"
-  let libraries := (← query #["--libfiles", "--link-static"]).map FilePath.mk
+  unless found == llvmVersion do error s!"expected LLVM {llvmVersion}, found {found}"
+  -- `--libfiles` writes a space between two paths, and does not quote one in the path of the SDK.
+  let directory : FilePath := ← query #["--libdir"]
+  let libraries := (words (← query #["--libnames", "--link-static"])).map (directory / FilePath.mk ·)
   -- The archives hold about 500 MB. Their dates and sizes stand for them.
   for library in libraries do
     let data ← library.metadata
     addPureTrace s!"{library} {data.byteSize} {data.modified.sec} {data.modified.nsec}" "library"
-  return { root, libraries, system := ← query #["--system-libs", "--link-static"] }
+  return { root, libraries, system := words (← query #["--system-libs", "--link-static"]) }
 
 /-- The object of `cli.LLVM.API` with the C half of the connection to LLVM, and
 the Rust half as an archive. Without LLVM there is no Rust half, and each
@@ -145,8 +146,7 @@ private def buildConnection (pkg : Package) (linked : Bool) : FetchM (Job (Array
         for name in ["Cargo.toml", "Cargo.lock"] do
           IO.FS.writeFile (directory / name) (← IO.FS.readFile (sources / name))
         proc { cmd := "cargo", cwd := directory, args := #["build", "--quiet", "--locked", "--release"]
-               env := env ++ #[("LLVM_SYS_231_PREFIX", some llvm.root.toString),
-                               ("CARGO_TARGET_DIR", some (directory / "target").toString)] }
+               env := env.push ("CARGO_TARGET_DIR", some (directory / "target").toString) }
         copyFile (directory / "target" / "release" / "libvastitas_llvm_connection.a") archive
     else discard <| buildArtifactUnlessUpToDate half (ext := "c") (text := true) (generate "")
   let source := directory / "api.c"

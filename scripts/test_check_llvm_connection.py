@@ -45,7 +45,7 @@ class ConnectionTests(unittest.TestCase):
             ("build script", lambda d: self.edit(d, 'publish = false', 'publish = false\nbuild = "build.rs"')),
             ("range", lambda d: self.edit(d, '"=231.0.1"', '"231.0.1"')),
             ("dependency", lambda d: self.edit(d, "[dependencies]", '[dependencies]\nlibc = "0.2"')),
-            ("linking", lambda d: self.edit(d, '["no-llvm-linking"]', '["force-dynamic"]')),
+            ("linking", lambda d: self.edit(d, '"no-llvm-linking"]', '"force-dynamic"]')),
             ("build dependency", lambda d: self.edit(d, "[workspace]", '[build-dependencies]\ncc = "1"\n\n[workspace]')),
         ]:
             with self.subTest(name), tempfile.TemporaryDirectory() as temporary:

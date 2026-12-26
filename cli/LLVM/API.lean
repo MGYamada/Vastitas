@@ -83,9 +83,26 @@ without it, in which no other function here may be called. -/
 
 @[extern "vllvm_LLVMGetVersion"] opaque LLVMGetVersion :
   BaseIO (Result Unit (UInt32 × UInt32 × UInt32))
-@[extern "vllvm_LLVM_InitializeNativeTarget"] opaque LLVM_InitializeNativeTarget : BaseIO Bool
-@[extern "vllvm_LLVM_InitializeNativeAsmPrinter"] opaque LLVM_InitializeNativeAsmPrinter : BaseIO Bool
 @[extern "vllvm_LLVMDisposeMessage"] opaque LLVMDisposeMessage (message : Message) : BaseIO Unit
+
+open Lean in
+/-- Declare the functions that initialize the LLVM target of this platform, and
+`initializeNative`, which calls them. LLVM names them after the processor. The
+names without one are C functions of `llvm-sys`, whose build script cannot
+compile them if the path of the SDK contains a space. -/
+local macro "native_target" : command => do
+  let processor ← match (System.Platform.target.splitOn "-").head? with
+    | some "arm64" | some "aarch64" => pure "AArch64"
+    | some "x86_64" => pure "X86"
+    | _ => Macro.throwError s!"no LLVM target for {System.Platform.target}"
+  let names := #["TargetInfo", "Target", "TargetMC", "AsmPrinter"].map (s!"LLVMInitialize{processor}" ++ ·)
+  let functions := names.map (mkIdent <| .mkSimple ·)
+  let declarations ← (names.zip functions).mapM fun (name, function) =>
+    `(@[extern $(Syntax.mkStrLit s!"vllvm_{name}"):str] opaque $function : BaseIO Unit)
+  let all ← `(def $(mkIdent `initializeNative) : BaseIO Unit := do $[$functions:term]*)
+  return ⟨mkNullNode (declarations.push all)⟩
+
+native_target
 
 @[extern "vllvm_LLVMGetDefaultTargetTriple"] opaque LLVMGetDefaultTargetTriple : BaseIO Message
 @[extern "vllvm_LLVMGetTargetFromTriple"] opaque LLVMGetTargetFromTriple (triple : @& Text) :

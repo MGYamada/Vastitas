@@ -30,10 +30,11 @@ structure Staging where
 @[extern "vhost_sync"] private opaque sync (fd : UInt32) : IO Unit
 @[extern "vhost_rename"] private opaque rename (src dst : @& Path) : IO Unit
 
-def writeAll (fd : UInt32) (data : ByteArray) : IO Unit := do
+/-- Write all bytes. A signal stops the write unless `cancel` is false. -/
+def writeAll (fd : UInt32) (data : ByteArray) (cancel := true) : IO Unit := do
   let mut i := 0
   while i < data.size.toUSize do
-    checkInterrupt
+    if cancel then checkInterrupt
     i ← write fd data i
 
 /-- Write the bytes at an address that the caller keeps valid. -/

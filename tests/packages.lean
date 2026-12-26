@@ -13,19 +13,15 @@ def GEOMETRIC_OPERATIONS : Array String :=
 version of its own: two manifests with one name and version are one
 package identity, `E_DUPLICATE` (#1046). -/
 def version (path : String) : IO String := do
-  let fixed ← match path with
-    | "app" => pure "0.1.0"
-    | "lib" => pure "0.2.0"
-    | "dep" => pure "0.3.0"
-    | "leaf" => pure "0.4.0"
-    | "left" => pure "0.5.0"
-    | "right" => pure "0.6.0"
+  match path with
+    | "app" => return "0.1.0"
+    | "lib" => return "0.2.0"
+    | "dep" => return "0.3.0"
+    | "leaf" => return "0.4.0"
+    | "left" => return "0.5.0"
+    | "right" => return "0.6.0"
     -- The chains `p1`, `p2`, … of the nesting test.
-    | _ =>
-      let index ← ((path.after? "p").bind (·.toNat?)).must
-      return s!"1.{index}.0"
-      pure ()
-  return fixed
+    | _ => return s!"1.{← ((path.after? "p").bind (·.toNat?)).must}.0"
 
 def package (s : Scratch) (path : String) (source : String) (deps : String) : IO Unit := do
   let version ← version path

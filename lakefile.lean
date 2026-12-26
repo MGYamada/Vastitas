@@ -304,7 +304,8 @@ target «vastitas-tests» pkg : FilePath := do
     let env ← nativeEnv
     addEnvTrace env
     let lean ← getLeanInstall
-    let options := lean.sharedDynlibs.map (·.path.toString) ++ #[s!"-Wl,-rpath,{lean.leanLibDir}"]
+    -- On Linux the functions of `Float` are in a library of their own.
+    let options := lean.sharedDynlibs.map (·.path.toString) ++ #[s!"-Wl,-rpath,{lean.leanLibDir}", "-lm"]
     addPureTrace options "options"
     let art ← buildArtifactUnlessUpToDate file (restore := true) (exe := true) do
       createParentDirs file

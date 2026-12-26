@@ -1458,7 +1458,7 @@ def main():
     sources.add_argument("--manifest-path", type=Path)
     sources.add_argument("--source", type=Path)
     p.add_argument("--lib", action="append", type=Path, default=[], help="flat source library, in load order")
-    p.add_argument("--frontend", type=Path, default=ROOT / "target/debug/vastitas")
+    p.add_argument("--frontend", type=Path, default=ROOT / "target/lake/release/vastitas-check")
     p.add_argument("--target-triple", required=True)
     p.add_argument("--data-layout", required=True)
     p.add_argument("--mode", choices=["official", "fast"], required=True)

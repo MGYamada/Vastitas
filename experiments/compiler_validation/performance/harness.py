@@ -4,8 +4,7 @@
 A library workload is a checked library. The public `vastitas check
 --llvm-proof-input` prints its complete LLVM module, and `vastitas-llvm` passes
 those bytes to the same libLLVM object generation as `build --llvm-preview`
-(`cli/LLVM.lean` and `src/driver/llvm_backend.rs` select the same target and
-code generation level). One C probe calls the LLVM object and the matched C
+(`cli/LLVM.lean` selects the target and the code generation level of both). One C probe calls the LLVM object and the matched C
 control through the same foreign signature.
 
 A program workload is a closed storage executable, which exports no other

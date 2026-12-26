@@ -1,6 +1,7 @@
 import Lean.Elab.ParseImportsFast
 import cli.Json
 import cli.Sha256
+import cli.SourceDigest
 
 /-! The identity of the sources and of the static LLVM archives that a compiler
 is built from. Lake computes it with `cli/Identity/Main.lean`, and
@@ -8,18 +9,11 @@ is built from. Lake computes it with `cli/Identity/Main.lean`, and
 contain this module. -/
 namespace Vastitas.Host.Identity
 
-/-- FNV-1a, 64-bit, as in `VastitasKernel/BuildIdentity.lean`. It detects stale
-and mixed source trees. It is not collision resistant. -/
-def fnv1a (hash : UInt64) (bytes : ByteArray) : UInt64 :=
-  bytes.foldl (fun hash byte => (hash ^^^ byte.toUInt64) * 1099511628211) hash
-
-/-- The digest of files in the order of their names, each as
-`name NUL size NUL bytes`. The kernel and the proof oracle embed the same. -/
+/-- The digest of files in the order of their names. The kernel and the proof
+oracle embed the same. -/
 def digest (files : Array (String × ByteArray)) : String :=
-  let hash := (files.qsort (·.1 < ·.1)).foldl (init := 14695981039346656037) fun hash (name,bytes) =>
-    fnv1a (fnv1a hash (name.toUTF8.push 0 ++ (toString bytes.size).toUTF8.push 0)) bytes
-  let digits := Nat.toDigits 16 hash.toNat
-  String.ofList (List.replicate (16 - digits.length) '0' ++ digits)
+  SourceDigest.finish <| (files.qsort (·.1 < ·.1)).foldl (init := SourceDigest.start)
+    fun hash (name,bytes) => SourceDigest.file hash name.toUTF8 bytes
 
 /-- The files of the kernel's directory, other than Lean sources, that a module
 of the kernel executable reads while it is elaborated. The list in

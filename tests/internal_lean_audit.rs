@@ -2,6 +2,7 @@
 //! Positive and export-rejection cases run the real toolchain checker (located
 //! through `ELAN_HOME` as in CI, or `~/.elan`). Resolution failures use fake
 //! elan homes so they never depend on, or modify, the real installation.
+mod common;
 use std::ffi::OsStr;
 use std::fs;
 use std::os::unix::fs::PermissionsExt;
@@ -23,7 +24,7 @@ fn header() -> &'static str {
 }
 
 fn audit_command(path: &Path) -> Command {
-    let mut command = Command::new(env!("CARGO_BIN_EXE_vastitas"));
+    let mut command = Command::new(common::compiler_path());
     command.arg("audit-lean").arg(path);
     command
 }
@@ -670,7 +671,7 @@ fn checker_uses_upstream_configuration_and_its_report_is_validated() {
 
 #[test]
 fn ordinary_compiler_help_is_unchanged() {
-    let output = Command::new(env!("CARGO_BIN_EXE_vastitas"))
+    let output = Command::new(common::compiler_path())
         .args([OsStr::new("check"), OsStr::new("--help")])
         .output()
         .expect("run Vastitas check help");

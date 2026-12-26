@@ -1,5 +1,5 @@
-//! Kernel executable identity, shared by the host build and regression tests.
-//! Only the transitive imports of Main and its elaboration inputs contribute.
+//! Kernel executable identity, independently of `cli/Identity.lean`. Only the
+//! transitive imports of Main and its elaboration inputs contribute.
 use std::collections::BTreeMap;
 use std::path::Path;
 use std::{fs, io};
@@ -39,8 +39,6 @@ pub const ELABORATION_INPUTS: &[&str] = &["compiler-limits.json"];
 /// by relative path: `Main.lean`, each module of its import closure that has a
 /// source in the root, and `ELABORATION_INPUTS`. An imported module without a
 /// source there belongs to the toolchain.
-// `build.rs` and the tests call this; the compiler embeds the result.
-#[allow(dead_code)]
 pub fn executable_inputs(kernel_root: &Path) -> io::Result<BTreeMap<String, Vec<u8>>> {
     let mut files = BTreeMap::new();
     let mut pending = vec!["Main.lean".to_string()];
@@ -70,46 +68,12 @@ pub fn executable_inputs(kernel_root: &Path) -> io::Result<BTreeMap<String, Vec<
 /// The `sources` digest of the kernel's build identity for the files that
 /// `executable_inputs` returns. The kernel computes it from the same files
 /// while `Main` is elaborated (`kernel_source_digest%`).
-#[allow(dead_code)]
 pub fn executable_digest(inputs: &BTreeMap<String, Vec<u8>>) -> String {
     digest(
         inputs
             .iter()
             .map(|(relative, bytes)| (relative.as_str(), bytes.as_slice())),
     )
-}
-
-/// The directories and files, relative to the checkout, whose sources identify
-/// the proof oracle. `lean/VastitasOracle/SourceIdentity.lean` and
-/// `scripts/package_source.py` hold the same lists.
-pub const ORACLE_DIRECTORIES: &[&str] = &["lean-kernel/VastitasKernel", "lean/VastitasOracle"];
-pub const ORACLE_FILES: &[&str] = &["lean-kernel/compiler-limits.json"];
-
-/// `ORACLE_FILES` and every Lean file of `ORACLE_DIRECTORIES`, by relative path.
-/// The compiled oracle embeds the `executable_digest` of the same files
-/// (`oracle_source_digest%`).
-#[allow(dead_code)]
-pub fn oracle_inputs(root: &Path) -> io::Result<BTreeMap<String, Vec<u8>>> {
-    let mut files = BTreeMap::new();
-    let mut pending: Vec<String> = ORACLE_DIRECTORIES.iter().map(|d| d.to_string()).collect();
-    while let Some(directory) = pending.pop() {
-        for entry in fs::read_dir(root.join(&directory))? {
-            let entry = entry?;
-            let name = entry.file_name().into_string().map_err(|name| {
-                io::Error::new(io::ErrorKind::InvalidData, format!("{name:?} is not UTF-8"))
-            })?;
-            let relative = format!("{directory}/{name}");
-            if entry.file_type()?.is_dir() {
-                pending.push(relative);
-            } else if name.ends_with(".lean") {
-                files.insert(relative, fs::read(entry.path())?);
-            }
-        }
-    }
-    for name in ORACLE_FILES {
-        files.insert(name.to_string(), fs::read(root.join(name))?);
-    }
-    Ok(files)
 }
 
 /// Modules named by a Lean file header (`import`, optionally `public`/`meta`

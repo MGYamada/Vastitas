@@ -29,10 +29,8 @@ structure Response where
   revision : Option Json.Raw
 
 private def decode (answer : ByteArray) : Except String Response := do
-  let fields ← Json.Raw.document answer
-  let (revision,fields) := fields.partition (·.1 == "function_revision")
-  let fields ← fields.mapM fun (name,value) => return (name, ← value.value)
-  return ⟨.obj fields, revision[0]?.map (·.2)⟩
+  let (fields,revision) ← Json.Raw.document answer "function_revision"
+  return ⟨fields,revision⟩
 
 private def number (j : Json) (default : Nat) : Nat :=
   match j with

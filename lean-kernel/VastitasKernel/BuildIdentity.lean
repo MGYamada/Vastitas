@@ -1,8 +1,8 @@
 import Lean.Elab.Term
 
 /-! Build identity of the kernel executable. Protocol numbers stay fixed across
-releases, so the driver compares this digest with the one it computed (in its
-`build.rs`) from the same files, and rejects a checker built from other ones.
+releases, so the driver compares this digest with the one it computed (in
+`cli/Identity.lean`) from the same files, and rejects a checker built from other ones.
 
 The digest covers the files that the executable is elaborated from: `Main.lean`,
 the kernel modules that it imports, and `elaborationInputs`. Lake elaborates
@@ -17,7 +17,7 @@ namespace VastitasKernel.BuildIdentity
 
 open Lean Elab Term
 
-/-- FNV-1a, 64-bit. The driver's `build.rs` implements the same function. -/
+/-- FNV-1a, 64-bit. The driver implements the same function in `cli/SourceDigest.lean`. -/
 def fnv1a (hash : UInt64) (bytes : ByteArray) : UInt64 :=
   bytes.foldl (fun hash byte => (hash ^^^ byte.toUInt64) * 1099511628211) hash
 
@@ -27,8 +27,8 @@ def hex16 (value : UInt64) : String :=
 
 /-- Files beside `Main.lean`, other than Lean sources, that a module of the
 executable reads while it is elaborated: `Limits.lean` reads the compiler
-limits (`compiler_limit%`). The driver holds the same list (`ELABORATION_INPUTS`
-in `src/runtime_inputs.rs`). -/
+limits (`compiler_limit%`). The driver holds the same list (`elaborationInputs`
+in `cli/Identity.lean`). -/
 def elaborationInputs : List String := ["compiler-limits.json"]
 
 /-- Digest of the file being elaborated, of every module it imports, directly

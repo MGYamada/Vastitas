@@ -47,10 +47,10 @@ def proofInput (llvm : Json) (receipt : Option Json.Raw) : IO (ByteArray × Byte
   let names := fields.map (·.1)
   if names.contains "input" || !names.contains "schema" then
     fail "E_PROTOCOL: invalid factored LLVM revision"
-  let head := "{\"llvm\":" ++ llvm.render ++ ",\"revision\":{\"input\":"
+  let head := "{\"llvm\":".toUTF8 ++ llvm.bytes ++ ",\"revision\":{\"input\":".toUTF8
   let mut tail := ByteArray.empty
   for (name,value) in fields.qsort (·.1 < ·.1) do
     tail := tail ++ s!",{Json.quote name}:".toUTF8 ++ value.bytes
-  return (head.toUTF8, tail ++ "}}\n".toUTF8)
+  return (head, tail ++ "}}\n".toUTF8)
 
 end Vastitas.Host.Revision

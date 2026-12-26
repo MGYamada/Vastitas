@@ -55,12 +55,12 @@ def record (s : Stage) (a : Artifact) (arguments : Array ByteArray) (toolchain :
       ("triple", .str a.target.triple), ("layout", .str a.target.layout),
       ("cpu", .str LLVM.cpu), ("features", .str LLVM.features),
       ("codegen", constant LLVM.optimization), ("relocation", constant LLVM.relocation),
-      ("code_model", constant LLVM.codeModel), ("passes", .arr #[]), ("ir", .str a.ir)]),
+      ("code_model", constant LLVM.codeModel), ("passes", .arr #[]), ("ir", .str (String.fromUTF8! a.ir))]),
     ("driver", .str (if toolchain.isSome then "leanc" else "host-cc")),
     ("link_arguments", .arr shown),
     ("link_inputs", .obj #[
       ("sha256", .obj (s.digests.map fun (name,digest) => (name, .str digest))),
-      ("lean_toolchain", (toolchain.map Json.str).getD .null)])]).render.toUTF8
+      ("lean_toolchain", (toolchain.map Json.str).getD .null)])]).bytes
   if System.Platform.isOSX then
     let path := s.path "native-build.json"
     Files.writeNew path text

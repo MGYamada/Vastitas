@@ -19,8 +19,8 @@ scan trigger in file order, and `program_modules`, the modules of the public
 source-program proof. A program with exact declarations or realizations
 records `request_trace`, the capture trace of the package walk with its
 request, in place of `scan_traces`. The tests give each trace to
-`programModules` in blocks of 1,000 bytes and compare its modules. The unit
-tests of `src/host_tests.rs` run two of the programs with files
+`programModules` in blocks of 1,000 bytes and compare its modules. The
+tests of `tests/verification.lean` run two of the programs with files
 in a private directory.
 
 With `L='e-m:o-p270:32:32-p271:32:32-p272:64:64-i64:64-i128:128-n32:64-S128-Fn32'`

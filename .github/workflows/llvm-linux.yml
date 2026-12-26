@@ -42,8 +42,10 @@ jobs:
       - uses: ./.github/actions/setup-elan
       - uses: ./.github/actions/setup-openblas
       - uses: ./.github/actions/setup-llvm
-      - name: Build the public kernel
-        run: lake -d lean-kernel build vastitas-kernel VastitasKernel.ResourceCodegen
+      - name: Build the public kernel and the compiler
+        run: |
+          lake -d lean-kernel build vastitas-kernel VastitasKernel.ResourceCodegen
+          lake build
       - name: Exercise all public native compiler suites
         env:
           VASTITAS_TEST_OPENBLAS_PREFIX: ${{ runner.temp }}/vastitas-openblas
@@ -107,7 +109,6 @@ jobs:
       - uses: ./.github/actions/setup-openblas
       - uses: ./.github/actions/setup-llvm
         with:
-          distribution: ${{ inputs.distribution || false }}
           clang: ${{ !inputs.distribution }}
       - name: Qualify static LLVM, the Lean runtime and all four BLAS calls
         if: ${{ !inputs.distribution }}
@@ -116,8 +117,10 @@ jobs:
             --llvm-prefix "$LLVM_SYS_231_PREFIX" --lean-prefix "$(lean --print-prefix)" \
             --openblas-prefix "$RUNNER_TEMP/vastitas-openblas" --allow-cargo-downloads \
             --output "$RUNNER_TEMP/llvm-qualification"
-      - name: Build the public kernel
-        run: lake -d lean-kernel build vastitas-kernel VastitasKernel.ResourceCodegen
+      - name: Build the public kernel and the compiler
+        run: |
+          lake -d lean-kernel build vastitas-kernel VastitasKernel.ResourceCodegen
+          lake build
       - name: Check the generated connection to LLVM and the immutable object handoff
         if: ${{ !inputs.distribution }}
         run: |
@@ -151,17 +154,16 @@ jobs:
       - name: Compare native objects with their Lean controls
         if: ${{ !inputs.distribution }}
         run: |
-          export CARGO_TARGET_DIR="$RUNNER_TEMP/llvm-target"
-          python3 llvm/check_exact_native.py --frontend "$CARGO_TARGET_DIR/debug/vastitas" \
+          python3 llvm/check_exact_native.py --frontend target/lake/release/vastitas \
             --backend target/lake/release/vastitas-llvm | tee "$RUNNER_TEMP/llvm-qualification/checked-integers.log"
-          python3 experiments/compiler_validation/llvm/run_library.py --frontend "$CARGO_TARGET_DIR/debug/vastitas" \
+          python3 experiments/compiler_validation/llvm/run_library.py --frontend target/lake/release/vastitas \
             --backend target/lake/release/vastitas-llvm --llvm-prefix "$LLVM_SYS_231_PREFIX" \
             --lean-prefix "$(lean --print-prefix)" > "$RUNNER_TEMP/llvm-qualification/libraries.json"
       - name: Measure public S3 composition against C
         if: env.MEASURE_S3 == 'true'
         run: |
           python3 experiments/compiler_validation/llvm/measure_s3.py \
-            --frontend "$RUNNER_TEMP/llvm-target/debug/vastitas" \
+            --frontend target/lake/release/vastitas \
             --backend target/lake/release/vastitas-llvm \
             --clang "$LLVM_SYS_231_PREFIX/bin/clang" > "$RUNNER_TEMP/llvm-qualification/s3-timing.json"
       - name: Time the v0.1.0 performance workloads against C
@@ -170,7 +172,7 @@ jobs:
           # Edition verification times both proof modes, which import the built oracle.
           lake -d lean build VastitasOracle.Capture
           python3 experiments/compiler_validation/performance/harness.py \
-            --frontend "$RUNNER_TEMP/llvm-target/debug/vastitas" \
+            --frontend target/lake/release/vastitas \
             --backend target/lake/release/vastitas-llvm \
             --clang "$LLVM_SYS_231_PREFIX/bin/clang" --lean-prefix "$(lean --print-prefix)" \
             --openblas-prefix "$RUNNER_TEMP/vastitas-openblas" \
@@ -182,7 +184,7 @@ jobs:
           mode=(--smoke)
           if [[ "$MEASURE_LOOPS" == true ]]; then mode=(); fi
           python3 experiments/compiler_validation/performance/loops.py ${mode[@]+"${mode[@]}"} \
-            --frontend "$RUNNER_TEMP/llvm-target/debug/vastitas" \
+            --frontend target/lake/release/vastitas \
             --backend target/lake/release/vastitas-llvm \
             --clang "$LLVM_SYS_231_PREFIX/bin/clang" --lean-prefix "$(lean --print-prefix)" \
             --output "$RUNNER_TEMP/llvm-qualification/loops.json"
@@ -198,7 +200,6 @@ jobs:
       - name: Build the relocatable distribution
         if: inputs.distribution
         run: |
-          lake build
           curl --fail --location --retry 2 --output "$RUNNER_TEMP/llvm-license.txt" \
             https://raw.githubusercontent.com/llvm/llvm-project/llvmorg-23.1.4/llvm/LICENSE.TXT
           extra=()

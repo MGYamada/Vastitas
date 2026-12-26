@@ -65,21 +65,24 @@ lean_obj_res vhost_realpath(b_lean_obj_arg path) {
 
 #ifdef VASTITAS_TEST_PROBES
 // The variables of a test thread that locate its toolchain and its oracle.
-static _Thread_local const char *test_elan_home, *test_user_home, *test_oracle_root;
-void vhost_test_variables(const char *elan_home, const char *home) {
-    test_elan_home = elan_home;
-    test_user_home = home;
+static const char *const test_names[] = { "ELAN_HOME", "HOME", "VASTITAS_ORACLE_ROOT" };
+static _Thread_local char *test_values[3];
+lean_obj_res vhost_test_variable(b_lean_obj_arg name, b_lean_obj_arg value) {
+    for (int i = 0; i < 3; i++) {
+        if (strcmp(lean_string_cstr(name), test_names[i])) continue;
+        test_values[i] = v_probe(test_values[i], value);
+        return lean_box(0);
+    }
+    abort();
 }
-void vhost_test_oracle(const char *root) { test_oracle_root = root; }
 #endif
 
 lean_obj_res vhost_getenv(b_lean_obj_arg name) {
     const char *key = lean_string_cstr(name);
 #ifdef VASTITAS_TEST_PROBES
-    if (test_elan_home && !strcmp(key, "ELAN_HOME")) return v_some(v_path(test_elan_home));
-    if (test_user_home && !strcmp(key, "HOME")) return v_some(v_path(test_user_home));
-    if (test_oracle_root && !strcmp(key, "VASTITAS_ORACLE_ROOT"))
-        return v_some(v_path(test_oracle_root));
+    for (int i = 0; i < 3; i++) {
+        if (test_values[i] && !strcmp(key, test_names[i])) return v_some(v_path(test_values[i]));
+    }
 #endif
     const char *value = getenv(key);
     return value ? v_some(v_path(value)) : lean_box(0);
@@ -142,15 +145,18 @@ static volatile sig_atomic_t received;
 static void on_signal(int n) { received = n; }
 
 #ifdef VASTITAS_TEST_PROBES
-// A simulated signal for one test thread, `delay` milliseconds from now. A
-// negative delay withdraws it.
+// A simulated signal for one test thread, `delay` milliseconds from now, or
+// none.
 static _Thread_local int64_t simulated = -1;
 static int64_t clock_ms(void) {
     struct timespec t;
     clock_gettime(CLOCK_MONOTONIC, &t);
     return (int64_t)t.tv_sec * 1000 + t.tv_nsec / 1000000;
 }
-void vhost_test_interrupt(int64_t delay) { simulated = delay < 0 ? -1 : clock_ms() + delay; }
+lean_obj_res vhost_test_interrupt(uint8_t set, uint32_t delay) {
+    simulated = set ? clock_ms() + delay : -1;
+    return lean_box(0);
+}
 #endif
 
 uint32_t vhost_signal(void) {

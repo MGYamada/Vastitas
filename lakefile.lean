@@ -22,7 +22,7 @@ target embedded pkg : Array FilePath := do
 lean_lib cli where
   -- cli.LLVM.Generate runs only for the connection below.
   roots := #[`cli.Platform, `cli.Process, `cli.Files, `cli.Kernel, `cli.Frontend, `cli.Json,
-    `cli.Sha256, `cli.Toolchain, `cli.Verification, `cli.Audit, `cli.LLVM, `cli.LLVM.Main,
+    `cli.Sha256, `cli.SourceDigest, `cli.Toolchain, `cli.Verification, `cli.Audit, `cli.LLVM, `cli.LLVM.Main,
     `cli.Artifact, `cli.Build, `cli.Checker, `cli.Embedded, `cli.Revision, `cli.Driver, `cli.Main,
     `cli.Identity]
   needs := #[embedded]
@@ -40,6 +40,11 @@ input_dir proofFixtures where
 lean_lib cliTests where
   roots := #[`cli.Tests]
   needs := #[proofFixtures]
+
+/-- The program of `lake test`. Each file of `tests/` holds the tests of one
+part, and `tests.Main` imports them. -/
+lean_lib tests where
+  globs := #[.submodules `tests]
 
 /-! ## The native executables
 
@@ -197,8 +202,9 @@ private def writeIdentity (pkg : Package) : FetchM (Job FilePath) := do
 
 /-- The object of the code that Lean generated for a module. The C file that
 defines its external functions joins it in one unit, so that the C compiler
-compares the definitions with the declarations. -/
-module_facet nativeObject mod : FilePath := do
+compares the definitions with the declarations. With `probes`, a test can
+simulate a signal or another account in them. -/
+private def buildNative (mod : Module) (probes : Bool) : FetchM (Job FilePath) := do
   let pkg := mod.pkg
   let (prologue, companion) := match mod.name with
     | `cli.Platform => ("", some "platform.c")
@@ -211,14 +217,18 @@ module_facet nativeObject mod : FilePath := do
   let mut inputs ← (companion.toArray.push (pkg.dir / "cli" / "platform.h")).mapM (inputTextFile ·)
   if mod.name == `cli.Embedded then
     inputs := inputs ++ #[← writeIdentity pkg, ← buildStorage pkg, ← buildPrimitives pkg]
-  let source := nativeDir pkg / s!"{mod.name}.c"
+  let stem := if probes then s!"{mod.name}.probes" else s!"{mod.name}"
+  let source := nativeDir pkg / s!"{stem}.c"
   (← mod.c.fetch).bindM fun code => do
     let units ← (#[code] ++ companion.toArray).mapM (IO.FS.realPath ·)
     writeText source (prologue ++ String.join (units.toList.map (s!"#include \"{·}\"\n")))
-    buildC (nativeDir pkg / s!"{mod.name}.o") source
-      #["-D_GNU_SOURCE", "-D_DARWIN_C_SOURCE", "-I", (pkg.dir / "cli").toString,
-        "-I", (nativeDir pkg).toString]
+    buildC (nativeDir pkg / s!"{stem}.o") source
+      (#["-D_GNU_SOURCE", "-D_DARWIN_C_SOURCE", "-I", (pkg.dir / "cli").toString,
+        "-I", (nativeDir pkg).toString] ++ if probes then #["-DVASTITAS_TEST_PROBES"] else #[])
       (inputs.push (← inputTextFile code))
+
+module_facet nativeObject mod : FilePath := buildNative mod false
+module_facet probedObject mod : FilePath := buildNative mod true
 
 /-- Link the module `root`, the modules that it imports from this package, the
 runtime of Lean and, if `linked`, LLVM. -/
@@ -271,3 +281,39 @@ target «vastitas-check» pkg : FilePath := linkNative pkg `cli.Main "vastitas-c
 
 /-- The pinned LLVM without the compiler, for the checks of the native toolchain. -/
 target «vastitas-llvm» pkg : FilePath := linkNative pkg `cli.LLVM.Main "vastitas-llvm"
+
+/-! ### The tests -/
+
+/-- The modules of `tests/` with those of the compiler that they call. The
+attribute of a test is code of Lean's own library, which is shared here. -/
+target «vastitas-tests» pkg : FilePath := do
+  let some root ← findModule? `tests.Main | error "missing module tests.Main"
+  let connection ← «no-connection».fetch
+  let imports ← (← root.transImports.fetch).await
+  let probed := #[`cli.Platform, `cli.Process, `cli.Files]
+  let objects ← ((imports.push root).filter (·.name != `cli.LLVM.API)).mapM fun mod =>
+    if probed.contains mod.name then fetch (mod.facet `probedObject) else fetch (mod.facet `nativeObject)
+  let file := pkg.dir / "target" / "lake" / "release" / "vastitas-tests"
+  (Job.collectArray objects).bindM fun objects => connection.mapM fun connection => do
+    addPlatformTrace
+    addLeanTrace
+    let env ← nativeEnv
+    addEnvTrace env
+    let lean ← getLeanInstall
+    let options := lean.sharedDynlibs.map (·.path.toString) ++ #[s!"-Wl,-rpath,{lean.leanLibDir}"]
+    addPureTrace options "options"
+    let art ← buildArtifactUnlessUpToDate file (restore := true) (exe := true) do
+      createParentDirs file
+      discard <| captureProc' { cmd := hostCC, env
+                                args := (objects ++ connection).map (·.toString) ++ options ++
+                                  #["-o", file.toString] }
+    return art.path
+
+/-- Build the test program and run it. -/
+@[test_driver]
+script test (arguments) do
+  let build ← IO.Process.spawn { cmd := "lake", args := #["-q", "build", "vastitas-tests"] }
+  let status ← build.wait
+  if status != 0 then return status
+  let tests ← IO.Process.spawn { cmd := "target/lake/release/vastitas-tests", args := arguments.toArray }
+  tests.wait

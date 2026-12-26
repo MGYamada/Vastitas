@@ -1,8 +1,8 @@
 """The wire schema epoch, read from the kernel's one definition (#533).
 
 The kernel holds the epoch in `currentProtocol` of
-`lean-kernel/VastitasKernel/Protocol.lean`. `build.rs` reads the same line for
-the driver: exactly one line `def currentProtocol : Nat := N`
+`lean-kernel/VastitasKernel/Protocol.lean`. `cli/Frontend/Wire.lean` compares
+the same line with its own number: exactly one line `def currentProtocol : Nat := N`
 with a decimal `N`. Scripts and experiment harnesses read the number here, so
 that a change of the epoch reaches them without a second literal.
 """

@@ -227,19 +227,24 @@ lean_obj_res vhost_poll(uint32_t pid) {
     return v_ok(lean_box(info.si_pid == (pid_t)pid));
 }
 
-// Observe real group probes and signal attempts in the Rust regression
-// tests without keeping any history or touching another test thread.
-static _Thread_local uint32_t probes, signals;
-uint64_t vhost_process_observations(void) { return ((uint64_t)probes << 32) | signals; }
-
 #ifdef VASTITAS_TEST_PROBES
-static _Thread_local int deny_listing;
-void vhost_deny_group_listing(int deny) { deny_listing = deny; }
+// The group probes and signal attempts of one test thread, and a system that
+// refuses to list a group.
+static _Thread_local uint32_t probes, signals;
+static _Thread_local uint8_t deny_listing;
+uint64_t vhost_test_observations(void) { return ((uint64_t)probes << 32) | signals; }
+lean_obj_res vhost_test_deny_listing(uint8_t deny) {
+    deny_listing = deny;
+    return lean_box(0);
+}
+#define OBSERVE(counter) counter++
+#else
+#define OBSERVE(counter) ((void)0)
 #endif
 
 // A signal-0 probe would also see the unreaped group leader.
 lean_obj_res vhost_others(uint32_t group) {
-    probes++;
+    OBSERVE(probes);
     int found = 0;
 #ifdef __APPLE__
     pid_t members[2] = {0};
@@ -293,7 +298,7 @@ lean_obj_res vhost_others(uint32_t group) {
 }
 
 lean_obj_res vhost_kill(uint32_t pid, uint32_t sig) {
-    signals++;
+    OBSERVE(signals);
     if ((pid_t)pid > 1) killpg((pid_t)pid, sig);
     return lean_box(0);
 }

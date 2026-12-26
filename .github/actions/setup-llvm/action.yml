@@ -1,9 +1,6 @@
 name: Set up the LLVM backend
 description: Install the pinned static LLVM 23.1.4 SDK and host link dependencies.
 inputs:
-  distribution:
-    description: Include static zstd when packaging on macOS
-    default: 'false'
   clang:
     description: Include the Clang of the SDK, which compiles the C programs that are compared with LLVM code
     default: 'false'
@@ -25,7 +22,6 @@ runs:
     - name: Verify and extract the pinned LLVM SDK
       working-directory: ${{ runner.temp }}
       env:
-        PACKAGE: ${{ inputs.distribution }}
         CLANG: ${{ inputs.clang }}
       shell: bash
       run: |
@@ -60,19 +56,8 @@ runs:
         if [[ "$CLANG" == true ]]; then "$prefix/bin/clang" --version | grep -F 'clang version 23.1.4'; fi
         echo "LLVM_SYS_231_PREFIX=$prefix" >> "$GITHUB_ENV"
         if [[ "$RUNNER_OS" == macOS ]]; then
-          # The upstream static archives contain LLVM 23 bitcode. The Xcode
-          # driver knows the platform SDK, and the matching LLD reads that bitcode.
-          if [[ "$PACKAGE" == true ]]; then
-            cp "$(brew --prefix zstd)/lib/libzstd.a" "$prefix/lib/libzstd.a"
-          fi
+          # The upstream static archives contain LLVM 23 bitcode. Lake links with
+          # the matching LLD of the SDK, which reads it.
           "$prefix/bin/ld64.lld" --version | tee sdk-linker.txt
           grep -Fq 'LLD 23.1.4' sdk-linker.txt
-          # Only the SDK linker needs Homebrew libraries. Allocator calibration
-          # rejects any inherited LIBRARY_PATH to keep its measurements isolated.
-          printf '#!/bin/bash\nexport LIBRARY_PATH=%q\n' "$(brew --prefix)/lib" > llvm-sdk-linker
-          cat >> llvm-sdk-linker <<'SH'
-        exec /usr/bin/clang "-fuse-ld=$LLVM_SYS_231_PREFIX/bin/ld64.lld" "$@"
-        SH
-          chmod +x llvm-sdk-linker
-          echo "CARGO_TARGET_AARCH64_APPLE_DARWIN_LINKER=$RUNNER_TEMP/llvm-sdk-linker" >> "$GITHUB_ENV"
         fi

@@ -32,8 +32,11 @@ lean_obj_res vhost_open_update(b_lean_obj_arg path) {
 #ifdef VASTITAS_TEST_PROBES
 // The account home of one test thread, with a proof slot of its own. An empty
 // path stands for a user without an account entry.
-static _Thread_local const char *test_home;
-void vhost_test_home(const char *path) { test_home = path; }
+static _Thread_local char *test_home;
+lean_obj_res vhost_test_home(b_lean_obj_arg path) {
+    test_home = v_probe(test_home, path);
+    return lean_box(0);
+}
 #endif
 
 static lean_obj_res missing_account(void) {

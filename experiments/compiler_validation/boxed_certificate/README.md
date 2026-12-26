@@ -298,7 +298,7 @@ From the repository root, build the matching frontend, checker and oracle, then 
 ```sh
 lake -d lean-kernel build vastitas-kernel
 lake -d lean build VastitasOracle
-cargo build --locked --bin vastitas
+lake build vastitas-check
 python3 experiments/compiler_validation/boxed_certificate/regression.py
 ```
 

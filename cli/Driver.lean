@@ -86,7 +86,7 @@ def run (r : Request) : IO Unit := do
     let (head,tail) ← Revision.proofInput (answer.fields.get "llvm") answer.revision
     for part in [head, request, tail] do say part "cannot write LLVM proof input"
     return
-  let some output := r.output | say artifact.ir.toUTF8 "cannot write LLVM bytes"
+  let some output := r.output | say artifact.ir "cannot write LLVM bytes"
   -- No executable is installed unless its LLVM bytes are proved. The proof
   -- input of the same request and target carries the module that `llvm-build`
   -- emitted, with the function revision.

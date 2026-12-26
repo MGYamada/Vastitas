@@ -48,7 +48,7 @@ v0.1.9 はそれらがなくても同じソースから配布物を再構築で�
 **実装状況。** [導入と旧版からの更新](../guide/installation.md#upgrading-from-v010)と
 [CLI の処理順](../internals/driver.md#the-command-line)を参照。
 Lean が引数を解析し、移行期間中は C の接続部と Rust のホストを介して未移行の処理を起動する。
-この接続は v0.1.6 までに削除する。両 OS の検査が揃うまでは完了としない。
+この接続は v0.1.6 で削除した。
 
 **LLVM への切り替え。** v0.1.1 から `build` は LLVM 専用とする。`--llvm-preview` は互換用に受け付ける。
 `check` は従来の言語検査を維持する。LLVM に変換できない正しい入力は `build` で
@@ -90,13 +90,12 @@ Lean が公開コマンド、オプションの組み合わせ、ヘルプ、版
 `cli/Kernel.lean` が実行ファイルを選び、応答の版、識別情報と終了状態を照合する。
 `cli/Audit.lean` は `audit-lean` の設定、配布物の識別と成功報告を検査する。
 
-`cli/Generate.lean` は `cli/Host.lean` の公開宣言を読み、移行中の接続を生成する。
 OS のファイル情報は開いた記述子から得る。検査済み LLVM は同じプロセスの `llvm-sys` アダプターに渡す。
 `scripts/check_llvm_host.py` は公開コマンドで検査した LLVM とリンク時のファイルを比較し、生成物を実行する。
 両 OS のソース配布検査と性能実験 4 本でこの検査を行う。
 
 パッケージの解析と共通の入力表は v0.1.4、計測を伴う証明ワーカーの管理は v0.1.5、
-JSON の読み取り、LLVM アダプターとリンクの組み立ては v0.1.6 まで Rust に残す。
+JSON の読み取り、LLVM アダプターとリンクの組み立ては v0.1.6 で Lean に移した。
 OS 呼び出しと実行結果はネイティブテストの対象であり、Lean の数学的証明の対象外とする。
 
 **実装。** 入力と出力が同一ファイルかどうかの検査、ファイル上限、ロック、一時領域、割り込み、子プロセスの終了処理、出力の原子的な置換を Lean に移す。
@@ -269,9 +268,10 @@ v0.1.4 で移した入力再照合を利用し、ファイルの再確認は維�
 
 ### v0.1.6　ビルドと LLVM 接続
 
-**実装状況。** [`llvm-sys` への接続を Lean の宣言から生成する処理](../internals/driver.md#the-connection-generated-from-lean)と、
-LLVM アダプターの Lean 版を実装した。これを使う `vastitas-llvm` が、[実験][experiment]の Rust を置き換えた。
-`vastitas build` は Rust のアダプターを使っている。両 OS の検査が揃うまでは、残りの移行に進まない。
+**実装状況。** コンパイラの処理はすべて Lean にあり、[`llvm-sys` への接続](../internals/driver.md#the-connection-generated-from-lean)は Lean の宣言から生成する。
+ターゲットの選択、検査済みバイト列の引き渡し、リンク、[ビルド記録](../internals/driver.md#the-native-build)を移し、Rust のドライバー、`build.rs`、移行用の接続、[実験][experiment]の Rust を削除した。
+子プロセスと検証モードの単体テストは、`lake test` で動く Lean のテストに置き換えた。仕様はこれらのテストを引用していない。
+Rust で残るのは結合テストと、それだけを含む Cargo パッケージである。[仕様検査][spec-check]が Lean のテストと CI での実行を追えるようにしてから、領域ごとに移す。
 
 **実装。** LLVM ターゲットの選択、検査済みバイト列の引き渡し、リンク、ビルド記録を Lean に移す。
 v0.1.2 で試した方式で、`llvm-sys` の呼び出しに必要な引数・戻り値の変換だけをビルド時に生成する。

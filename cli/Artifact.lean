@@ -36,7 +36,8 @@ structure Target where
 structure Artifact where
   kind : String
   target : Target
-  ir : String
+  /-- The text of the module, in ASCII. -/
+  ir : ByteArray
   runtime : Runtime
   /-- The public functions of a library that have no symbol. -/
   omitted : Array String
@@ -56,14 +57,14 @@ private def Artifact.read (answer : Json) (target : Target) (executable : Bool) 
     ("official_kernel_checked", .bool false), ("native_generated", .bool false)]
   guard <| expected.all fun (key,value) => module.get? key == some value
   guard <| ["lean_source", "storage_runtime", "numerical_runtime"].all (answer.get? · |>.isNone)
-  return { kind, target, ir := (module.get "ir").str?.getD "", runtime, omitted }
+  return { kind, target, ir := ((module.get "ir").str?.getD "").toUTF8, runtime, omitted }
 
 /-- The module of an answer for this target. An executable is made from a
 program only. -/
 def Artifact.checked (answer : Json) (target : Target) (executable : Bool) : IO Artifact := do
   let some artifact := Artifact.read answer target executable
     | fail "E_PROTOCOL: incompatible LLVM checker response"
-  if artifact.ir.isEmpty || artifact.ir.toUTF8.foldl (fun bad b => bad || b == 0 || b ≥ 128) false then
+  if artifact.ir.isEmpty || artifact.ir.foldl (fun bad b => bad || b == 0 || b ≥ 128) false then
     fail "E_PROTOCOL: missing or invalid complete LLVM text"
   return artifact
 

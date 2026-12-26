@@ -127,10 +127,9 @@ private def link (a : Artifact) (output : Path) (cc openblas : Option Path) : St
   Files.checkOutput output (← get).sources
   let path := (← get).path
   let handoff := path "program.ll"
-  let ir := a.ir.toUTF8
-  context (Files.handoff handoff #[ir]) fun _ => "E_BUILD: cannot write LLVM handoff"
+  context (Files.handoff handoff #[a.ir]) fun _ => "E_BUILD: cannot write LLVM handoff"
   checkInterrupt
-  context (LLVM.emitObject ir handoff (path "program.o")) fun _ => "E_BUILD: LLVM object generation failed"
+  context (LLVM.emitObject a.ir handoff (path "program.o")) fun _ => "E_BUILD: LLVM object generation failed"
   checkInterrupt
   set (← context ((← get).identify "program.o") fun _ => "E_BUILD: cannot identify LLVM object")
   linker := linker.addFile (path "program.o")

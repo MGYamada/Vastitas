@@ -2,7 +2,7 @@ import VastitasKernel.BuildIdentity
 
 /-! Build identity of the proof oracle. A certificate states what the definitions
 of the oracle and of its kernel package say. The compiler therefore compares
-this digest with the one that its `build.rs` computed from its own sources, and
+this digest with the one that `cli/Identity.lean` computed from its own sources, and
 starts no proof with an oracle of other sources or with one that is not built
 again after a change.
 
@@ -15,7 +15,7 @@ namespace VastitasOracle.SourceIdentity
 open Lean Elab Term VastitasKernel.BuildIdentity
 
 /-- The digested directories and files, relative to the checkout. The driver
-holds the same lists in `src/runtime_inputs.rs`. -/
+holds the same lists in `cli/Identity.lean`. -/
 def directories : List String := ["lean-kernel/VastitasKernel", "lean/VastitasOracle"]
 def files : List String := ["lean-kernel/compiler-limits.json"]
 

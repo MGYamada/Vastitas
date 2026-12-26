@@ -13,26 +13,33 @@ private def accepts (args : Array String) (req : Request) : Bool :=
 private def rejects (args : Array String) : Bool :=
   (parse (args.map String.toUTF8)).toOption.isNone
 
+private def file (input : String) (libraries : Array String := #[]) : Program :=
+  .files input.toUTF8 (libraries.map String.toUTF8)
+
 #guard accepts #["check", "--lib", "a", "source", "--lib", "b"]
-  { mode := "check", input := some 3, libraries := #[2, 5] }
+  { mode := "check", program := file "source" #["a", "b"] }
 #guard accepts #["build", "-o", "out", "--manifest-path", "m", "--openblas-prefix", "p",
     "--native-cc", "cc", "--expect-function-revision", "r"]
-  { mode := "llvm-build", output := some 2, manifest := some 4, openblas := some 6,
-    nativeCC := some 8, expectedRevision := some 10 }
+  { mode := "llvm-build", program := .package "m".toUTF8, output := some "out".toUTF8,
+    openblas := some "p".toUTF8, nativeCC := some "cc".toUTF8, expectedRevision := some "r".toUTF8 }
 #guard accepts #["check", "a", "--mode", "fast", "--data-layout", "l", "--target-triple", "t"]
-  { mode := "llvm-proof-input", verification := some "fast", input := some 1,
-    layout := some 5, triple := some 7 }
+  { mode := "llvm-proof-input", verification := some .fast, program := file "a", target := some ⟨"t", "l"⟩ }
 #guard accepts #["build", "--mode=official", "a", "--llvm-preview", "-o", "out"]
-  { mode := "llvm-build", input := some 2, verification := some "official", output := some 5 }
+  { mode := "llvm-build", program := file "a", verification := some .official, output := some "out".toUTF8 }
 #guard accepts #["check", "a", "--print-function-revision"]
-  { mode := "function-revision", input := some 1 }
-#guard accepts #["audit-lean", "f"] { mode := "audit-lean", input := some 1 }
+  { mode := "function-revision", program := file "a" }
 #guard accepts #["build", "-o", "x", "a", "--mode=fast"]
-  { mode := "llvm-build", output := some 2, input := some 3, verification := some "fast" }
+  { mode := "llvm-build", output := some "x".toUTF8, program := file "a", verification := some .fast }
 #guard accepts #["build", "a", "-o", "x"]
-  { mode := "llvm-build", input := some 1, output := some 3 }
+  { mode := "llvm-build", program := file "a", output := some "x".toUTF8 }
 #guard accepts #["check", "--native", "a", "--expect-function-revision", "r"]
-  { mode := "native-check", input := some 2, expectedRevision := some 4 }
+  { mode := "native-check", program := file "a", expectedRevision := some "r".toUTF8 }
+#guard (parse #["audit-lean".toUTF8, "f".toUTF8]).toOption == some (.audit "f".toUTF8)
+#guard (parse #["--version".toUTF8]).toOption == some .version
+#guard [#[], #["--help"], #["build", "-h"]].all fun args =>
+  (parse (args.map String.toUTF8)).toOption == some .help
+#guard rejects #["check", "a", "--mode=slow", "--data-layout", "l", "--target-triple", "t"]
+#guard rejects #["audit-lean"]
 #guard rejects #["check", "a", "--native", "--print-function-revision"]
 #guard rejects #["check", "a", "--native", "--llvm-preview", "--data-layout", "l", "--target-triple", "t"]
 #guard rejects #["check", "a", "--native", "--target-triple", "t", "--data-layout", "l"]

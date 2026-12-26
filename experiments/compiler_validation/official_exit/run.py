@@ -415,7 +415,7 @@ if __name__ == "__main__":
     parser.add_argument("--declarations", action="store_true", help="replay the actual compatibility declaration lowering and its validation gates")
     parser.add_argument("--staged", action="store_true", help="check the decomposed signed-literal admission and its remaining pass")
     parser.add_argument("--import-snapshot", type=Path, help="reuse a previously frozen set of local libraries, with the same numbered slots as the Lake environment")
-    parser.add_argument("--frontend", type=Path, default=ROOT / "target/debug/vastitas")
+    parser.add_argument("--frontend", type=Path, default=ROOT / "target/lake/release/vastitas-check")
     parser.add_argument("--source", type=Path, default=DEFAULT_SOURCE)
     parser.add_argument("--module", type=Path, default=DEFAULT_LL)
     parser.add_argument("--value", type=int, default=-(2**128 + 1))

@@ -1,5 +1,6 @@
 import cli.Files
 import cli.Json
+import cli.SourceDigest
 
 /-! The proof oracle: the package `lean/` of a full checkout, with the kernel
 package `lean-kernel/` beside it. The generated proofs import the compiled
@@ -32,22 +33,13 @@ def locateOracle (selected : Option Path) (default : Path) : IO Path := do
         "contain; build it in a full checkout of the same version and set " ++
         "VASTITAS_ORACLE_ROOT to its `lean` directory"
 
-private def fnv (hash : UInt64) (b : ByteArray) : UInt64 :=
-  b.foldl (fun hash c => (hash ^^^ c.toUInt64) * 1099511628211) hash
-
-private def hex16 (n : UInt64) : String :=
-  let digits := Nat.toDigits 16 n.toNat
-  String.ofList (List.replicate (16 - digits.length) '0' ++ digits)
-
-/-- The FNV-1a digest of the named files, in their order, as in
-`src/runtime_inputs.rs`. The kernel executable reports the same one. -/
+/-- The digest of the named files, in their order. The kernel executable
+reports the same one. -/
 def sourceDigest (root : Path) (files : Array Path) : IO String := do
-  let mut hash := 14695981039346656037
+  let mut hash := SourceDigest.start
   for file in files do
-    let bytes ← Files.readHead (join root (lossy file)) Files.maxFileBytes
-    hash := fnv (fnv hash (file.push 0)) ((toString bytes.size).toUTF8.push 0)
-    hash := fnv hash bytes
-  return hex16 hash
+    hash := SourceDigest.file hash file (← Files.readHead (join root (lossy file)) Files.maxFileBytes)
+  return SourceDigest.finish hash
 
 private def library (package : Path) : Path := join package ".lake/build/lib/lean"
 

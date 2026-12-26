@@ -11,9 +11,8 @@ Vastitas Core, a modeled LLVM module, or a proof of either compiler.
 The qualification executable `vastitas-llvm` holds
 [the in-process adapter in Lean](../../../cli/LLVM.lean). Lake generates its
 connection to `llvm-sys = "=231.0.1"` from
-[typed declarations](../../../cli/LLVM/API.lean). The compiler uses an
-[adapter in Rust](../../../src/driver/llvm_backend.rs) with the same checks and
-the same pin. The runner requires
+[typed declarations](../../../cli/LLVM/API.lean). The compiler uses the same
+adapter. The runner requires
 LLVM **23.1.4**, Lean **4.35.0** at its release commit, and sequential locked
 LP64 OpenBLAS **0.3.34**. A different LLVM patch version fails before the build
 starts. The backend also checks the version of the library that it links.
@@ -322,9 +321,8 @@ integers. The runner captures the function revision for the physical entry
 file, verifies its protected operator identities and argument types, and
 requires the same revision when running `check --llvm-preview`, the LLVM
 build and the default Lean/C build. It compares the complete assembly with
-the retained bytes for the corpus target. Supply the frontend built with
-`--features llvm-native` and a qualification executable built against the
-same pinned LLVM. [Literal source](../../../llvm/fixtures/ExitStatus.vast) ·
+the retained bytes for the corpus target. Supply the frontend and the
+qualification executable of one `lake build vastitas vastitas-llvm`. [Literal source](../../../llvm/fixtures/ExitStatus.vast) ·
 [Arithmetic source](../../../llvm/fixtures/FoldedArithmetic.vast)
 
 ```sh
@@ -409,7 +407,7 @@ arrow second.
 
 ```sh
 python3 experiments/compiler_validation/llvm/run_kleisli.py \
-  --frontend /path/to/llvm-native/vastitas \
+  --frontend target/lake/release/vastitas \
   --backend target/lake/release/vastitas-llvm \
   --lean-prefix /path/to/lean-4.35.0 \
   --llvm-prefix /path/to/llvm-23.1.4

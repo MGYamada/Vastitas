@@ -90,8 +90,8 @@ discards before the end of its check appears in no census. A census of more than
 The wire has one **schema epoch**, protocol 10: the one version that the
 driver writes and the kernel accepts. The kernel holds it in
 `currentProtocol` of `lean-kernel/VastitasKernel/Protocol.lean`. The frontend's
-`protocol` in `cli/Frontend/Wire.lean` holds the same number: `build.rs` reads
-both definitions and fails the build of the compiler when the two differ. `vastitas --version` prints that number, as in
+`protocol` in `cli/Frontend/Wire.lean` holds the same number. Lean compares it
+with the definition of the kernel and fails the build of the compiler when the two differ. `vastitas --version` prints that number, as in
 `vastitas 0.1.1 (wire protocol 10)`. The version is a schema epoch, not
 a feature level: an optional record of the envelope never selects a version.
 
@@ -1435,7 +1435,7 @@ span in effect. This field is for presentation only.
 
 Every response also carries `"kernel": { "sources": String, "lean": String }`:
 the digest of the files that the kernel executable is elaborated from
-(`VastitasKernel/BuildIdentity.lean`, mirrored by the driver's `build.rs`) and
+(`VastitasKernel/BuildIdentity.lean`, mirrored by `cli/Identity.lean`) and
 the Lean version it was built with. The digest covers the bytes of the kernel's
 `Main.lean`, of every kernel module it imports and of `compiler-limits.json`,
 which `VastitasKernel/Limits.lean` reads while it is elaborated. The kernel's

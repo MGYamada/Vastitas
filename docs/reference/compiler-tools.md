@@ -171,7 +171,7 @@ facts**, tied to the same input/environment and actual returned diagnostic:
 - The pinned package/input/environment identities, complete conflict set, current
   linear obligation custody and rejected-event position need independent
   reconstruction before verified roles or production exact IDs can be emitted.
-  `Main.process` / `Protocol.failureJson` and `src/driver.rs::invoke_kernel` are
+  `Main.process` / `Protocol.failureJson` and `Checker.run` in `cli/Checker.lean` are
   the wire/display connection points. The current reference only imports the
   existing response; it does not modify those boundaries or close #229–#233.
 
@@ -224,7 +224,7 @@ sends a version-9 failure to a request of the wire protocol, version 10:
 
 The exact payload is retained in
 `tests/fixtures/doctest/mismatched-failure-v9.json`. A regression checks that it
-still occurs in the existing Rust test. `invoke_kernel` intentionally retains
+still occurs in the existing Rust test. `Checker.run` intentionally retains
 `E_SENTINEL: original diagnostic` and adds a protocol-mismatch note. The CLI fails;
 this is **not** erroneous compiler acceptance. A future doctest using only a
 nonzero exit and occurrence of `E_SENTINEL` would wrongly pass this case.
@@ -376,12 +376,12 @@ or fingerprint implementation; it has no dependency on that attribution module.
 | --- | --- |
 | `cli/Frontend.lean` | Retain the positioned diagnostics and typed rejection cause before the frontend renders them for the terminal |
 | `cli/Frontend/Packages.lean` and `cli/Frontend/Inputs.lean` loading/validation | Preserve language rejection versus file/manifest/environment failure while pinning the source/dependency snapshot; never classify every early return as a frontend rejection |
-| `driver::run`, before request serialization/invocation | Carry the same invocation/binding through the ordinary `check` path and record a frontend rejection without a fabricated backend version |
-| `process::capture` / `driver::invoke_kernel` | Carry spawn/wait/I/O/interruption/cleanup state and process exit status alongside the decoded response; retain version mismatch as machine data as well as the current human note |
+| `CLI.run` in `cli/Driver.lean`, before request serialization/invocation | Carry the same invocation/binding through the ordinary `check` path and record a frontend rejection without a fabricated backend version |
+| `Process.capture` / `Checker.run` | Carry spawn/wait/I/O/interruption/cleanup state and process exit status alongside the decoded response; retain version mismatch as machine data as well as the current human note |
 | `Main.process` / `Protocol.failureJson` | Expose structured cause/coverage of failure where needed; `ok: false` also covers decode/internal/unsupported failures and is insufficient alone |
 | Driver error renderer / [CLI host](../internals/driver.md#the-command-line) | Render the original diagnostics from the same result; retain the current human message/note behavior and exit semantics |
 
-`driver::run` and `invoke_kernel` return `Result<..., String>`. There is
+`CLI.run` and `Checker.run` report a failure as text. There is
 no production structured end-to-end result emission in this change. A tap of
 kernel stdout misses frontend failures and cannot establish full driver integrity.
 Do not fill this gap with stderr searching, a second semantic checker, or a JSON

@@ -196,7 +196,7 @@ private def stages (v : Invocation) (work : Path) : Stages Unit := do
     ("physical_inputs", .nat inputs.physical),
     ("bytes", .nat ir.utf8ByteSize),
     ("llvm_sha256", .str (Sha256.digest ir.toUTF8)),
-    ("revision_sha256", .str (Sha256.digest revision.render.toUTF8)),
+    ("revision_sha256", .str (Sha256.digest revision.bytes)),
     ("functions", .nat functions.size),
     ("integer_result", result)]
   -- The declarations, the authority and the public source program, in batches

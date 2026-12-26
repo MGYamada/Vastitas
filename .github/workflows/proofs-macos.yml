@@ -27,6 +27,8 @@ jobs:
     name: Public compiler proof qualification (macos-latest)
     runs-on: macos-latest
     timeout-minutes: 120
+    env:
+      VASTITAS_TEST_CLI: ${{ github.workspace }}/target/lake/release/vastitas-check
     steps:
       - uses: actions/checkout@11d5960a326750d5838078e36cf38b85af677262 # v4
         with:
@@ -42,7 +44,7 @@ jobs:
         run: |
           lake -d lean-kernel build vastitas-kernel
           lake -d lean build VastitasOracle.Capture
-          cargo build --locked --bin vastitas
+          lake build vastitas-check
       - name: Replay the selected and default Boolean methods on macOS in both modes
         run: python3 experiments/compiler_validation/boxed_certificate/regression.py --suite host --memory 6144 2>&1 | tee "$RUNNER_TEMP/proof-assembly.log"
       - name: Prove one boxed program through the public CLI in both modes
@@ -82,6 +84,8 @@ jobs:
     name: Storage compiler proofs (macos-latest)
     runs-on: macos-latest
     timeout-minutes: 120
+    env:
+      VASTITAS_TEST_CLI: ${{ github.workspace }}/target/lake/release/vastitas-check
     steps:
       - uses: actions/checkout@11d5960a326750d5838078e36cf38b85af677262 # v4
         with:
@@ -97,7 +101,7 @@ jobs:
         run: |
           lake -d lean-kernel build vastitas-kernel
           lake -d lean build VastitasOracle.Capture
-          cargo build --locked --bin vastitas
+          lake build vastitas-check
       - name: Prove the storage programs of the resources and tensor rows in both modes
         run: cargo test --locked --test verification_modes storage_programs_prove_their_modules_in_both_modes -- --ignored --exact --nocapture
 
@@ -106,6 +110,8 @@ jobs:
     name: Numerical compiler proofs (macos-latest)
     runs-on: macos-latest
     timeout-minutes: 120
+    env:
+      VASTITAS_TEST_CLI: ${{ github.workspace }}/target/lake/release/vastitas-check
     steps:
       - uses: actions/checkout@11d5960a326750d5838078e36cf38b85af677262 # v4
         with:
@@ -121,7 +127,7 @@ jobs:
         run: |
           lake -d lean-kernel build vastitas-kernel
           lake -d lean build VastitasOracle.Capture
-          cargo build --locked --bin vastitas
+          lake build vastitas-check
       - name: Prove the four identity realizations of the numerical row in both modes
         run: cargo test --locked --test verification_modes numerical_identity_programs_prove_their_modules_in_both_modes -- --ignored --exact --nocapture
       - name: Prove a request that fills the scan budget in both modes

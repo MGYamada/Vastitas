@@ -17,7 +17,7 @@ pub const LLVM_CHECK: [&str; 3] = ["llvm-check", LLVM_TRIPLE, LLVM_LAYOUT];
 
 /// The wire schema epoch (#533): the one protocol that the frontend writes and
 /// the kernel accepts.
-pub const CURRENT_PROTOCOL: u64 = vastitas::driver::PROTOCOL as u64;
+pub const CURRENT_PROTOCOL: u64 = 10;
 
 /// The kernel's one definition of the epoch, read from its source:
 /// `def currentProtocol : Nat := N` in `VastitasKernel/Protocol.lean`.

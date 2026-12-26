@@ -35,63 +35,84 @@ def hasFields (j : Json) (keys : List String) : Bool :=
   | .obj fields => fields.size == keys.length && fields.all fun (key,_) => keys.contains key
   | _ => false
 
+private partial def plainFrom (b : ByteArray) (last : USize) (inside : last.toNat ≤ b.size)
+    (i : USize) : USize :=
+  if h : i < last then
+    let c := b.uget i (Nat.lt_of_lt_of_le (USize.lt_iff_toNat_lt.mp h) inside)
+    if c == 34 || c == 92 || c < 32 then i else plainFrom b last inside (i + 1)
+  else i
+
+/-- The end of the bytes from `i` that stand for themselves in a string literal.
+Only quotes, backslashes and control characters do not. -/
+def plain (b : ByteArray) (stop i : Nat) : Nat :=
+  (plainFrom b (.ofNat (min stop b.size))
+    (Nat.le_trans USize.toNat_ofNat_le (Nat.min_le_right ..)) (.ofNat i)).toNat
+
+/-- Append `b` from `start` to `stop`, with room for more. -/
+@[inline] def appendPart (out b : ByteArray) (start stop : Nat) : ByteArray :=
+  b.copySlice start out out.size (stop - start) (exact := false)
+
+/-- The letter of the short escape of a byte, 0 without one. -/
+private def letter : UInt8 → UInt8
+  | 34 => 34 | 92 => 92 | 8 => 98 | 12 => 102 | 10 => 110 | 13 => 114 | 9 => 116
+  | _ => 0
+
 private def hexDigits := "0123456789abcdef".toUTF8
 
-private def escaped (out : String) : Char → String
-  | '"' => out ++ "\\\""
-  | '\\' => out ++ "\\\\"
-  | '\x08' => out ++ "\\b"
-  | '\x0c' => out ++ "\\f"
-  | '\n' => out ++ "\\n"
-  | '\r' => out ++ "\\r"
-  | '\t' => out ++ "\\t"
-  | c =>
-    if c.toNat < 32 then
-      let digit := fun n => Char.ofNat hexDigits[n]!.toNat
-      ((out ++ "\\u00").push (digit (c.toNat / 16))).push (digit (c.toNat % 16))
-    else out.push c
+/-- Append a string literal. Each escape is the shortest one. -/
+private def appendQuoted (out : ByteArray) (text : String) : ByteArray :=
+  parts text.toUTF8 0 (out.push 34)
+where
+  parts (b : ByteArray) (i : Nat) (out : ByteArray) : ByteArray :=
+    let j := plain b b.size i
+    let out := appendPart out b i j
+    if h : j < b.size ∧ i ≤ j then
+      let c := b[j]
+      let out := out.push 92
+      let out := if letter c != 0 then out.push (letter c) else
+        ((out ++ "u00".toUTF8).push hexDigits[(c >>> 4).toNat]!).push hexDigits[(c &&& 15).toNat]!
+      parts b (j + 1) out
+    else out.push 34
+  termination_by b.size - i
 
-/-- Append a string literal. Only quotes, backslashes and control characters
-have an escape, and it is the shortest one. -/
-private def appendQuoted (out text : String) : String :=
-  let out := out.push '"'
-  let plain := text.all fun c => c.toNat ≥ 32 && c != '"' && c != '\\'
-  (if plain then out ++ text else text.foldl escaped out).push '"'
-
-def quote (text : String) : String := appendQuoted "" text
+def quote (text : String) : String := String.fromUTF8! (appendQuoted .empty text)
 
 /-- Append the items of an array or an object. A `pretty` document has each
 item on a line of its own. -/
-@[specialize] private def appendItems (pretty : Bool) (depth : Nat) (out : String)
-    (first last : Char) (items : Array α) (item : String → α → String) : String := Id.run do
-  let line := fun (out : String) (depth : Nat) =>
-    if pretty then (out.push '\n').pushn ' ' (2 * depth) else out
+@[specialize] private def appendItems (pretty : Bool) (depth : Nat) (out : ByteArray)
+    (first last : UInt8) (items : Array α) (item : ByteArray → α → ByteArray) : ByteArray := Id.run do
+  let line := fun (out : ByteArray) (depth : Nat) =>
+    if pretty then (2 * depth).fold (fun _ _ out => out.push 32) (out.push 10) else out
   let mut out := out.push first
   if items.isEmpty then return out.push last
   for h : i in [:items.size] do
-    if i > 0 then out := out.push ','
+    if i > 0 then out := out.push 44
     out := item (line out (depth + 1)) items[i]
   return (line out depth).push last
 
 /-- Append a document with the fields of each object in the order of their
 names, so that a value has one spelling. -/
-private partial def write (pretty : Bool) (depth : Nat) (out : String) : Json → String
-  | .null => out ++ "null"
-  | .bool b => out ++ if b then "true" else "false"
-  | .nat n => out ++ toString n
-  | .number text => out ++ text
+private partial def write (pretty : Bool) (depth : Nat) (out : ByteArray) : Json → ByteArray
+  | .null => out ++ "null".toUTF8
+  | .bool b => out ++ if b then "true".toUTF8 else "false".toUTF8
+  | .nat n => out ++ (toString n).toUTF8
+  | .number text => out ++ text.toUTF8
   | .str text => appendQuoted out text
-  | .arr items => appendItems pretty depth out '[' ']' items fun out item =>
+  | .arr items => appendItems pretty depth out 91 93 items fun out item =>
     item.write pretty (depth + 1) out
-  | .obj fields => appendItems pretty depth out '{' '}' (fields.qsort (·.1 < ·.1))
+  | .obj fields => appendItems pretty depth out 123 125 (fields.qsort (·.1 < ·.1))
     fun out (key,value) =>
-      value.write pretty (depth + 1) (appendQuoted out key ++ if pretty then ": " else ":")
+      let out := (appendQuoted out key).push 58
+      value.write pretty (depth + 1) (if pretty then out.push 32 else out)
 
-/-- The document without spaces. The digest of a value is that of this text. -/
-def render (j : Json) : String := j.write false 0 ""
+/-- The bytes of the document without spaces. The digest of a value is that of
+this text. -/
+def bytes (j : Json) : ByteArray := j.write false 0 .empty
+
+def render (j : Json) : String := String.fromUTF8! j.bytes
 
 /-- The document as a receipt shows it. -/
-def pretty (j : Json) : String := j.write true 0 ""
+def pretty (j : Json) : String := String.fromUTF8! (j.write true 0 .empty)
 
 /-- Nested arrays and objects that the reader accepts. -/
 def maxDepth := 1024
@@ -103,7 +124,7 @@ def duplicate := "duplicate JSON field"
 end Json
 
 namespace JsonReader
-open Json (maxDepth maxDigits duplicate)
+open Json (maxDepth maxDigits duplicate plain appendPart)
 
 /-- The state is the position in the text. -/
 abbrev Read := EStateM String Nat
@@ -173,54 +194,51 @@ private def hex4 (i : Nat) : Read Nat := do
     n := 16 * n + d.toNat
   return n
 
+/-- The byte that an escape of one letter names, 0 for another escape. -/
+private def short : UInt8 → UInt8
+  | 34 => 34 | 92 => 92 | 47 => 47 | 98 => 8 | 102 => 12 | 110 => 10 | 114 => 13 | 116 => 9
+  | _ => 0
+
 /-- The character of the escape whose backslash is at `i`, and what follows. -/
 private def escape (i : Nat) : Read (Char × Nat) := do
-  match Char.ofNat (at_ b stop (i + 1)).toNat with
-  | '"' => return ('"', i + 2)
-  | '\\' => return ('\\', i + 2)
-  | '/' => return ('/', i + 2)
-  | 'b' => return ('\x08', i + 2)
-  | 'f' => return ('\x0c', i + 2)
-  | 'n' => return ('\n', i + 2)
-  | 'r' => return ('\r', i + 2)
-  | 't' => return ('\t', i + 2)
-  | 'u' =>
-    let n ← hex4 b stop (i + 2)
-    if n < 0xd800 || 0xe000 ≤ n then return (Char.ofNat n, i + 6)
-    -- Only a high surrogate that a low one follows names a character.
-    unless n < 0xdc00 && at_ b stop (i + 6) == 92 && at_ b stop (i + 7) == 117 do
-      bad "unpaired surrogate escape"
-    let low ← hex4 b stop (i + 8)
-    unless 0xdc00 ≤ low && low < 0xe000 do bad "unpaired surrogate escape"
-    return (Char.ofNat (0x10000 + (n - 0xd800) * 0x400 + (low - 0xdc00)), i + 12)
-  | _ => bad "invalid escape"
-
-/-- The end of the bytes from `i` that stand for themselves. -/
-private partial def plain (i : Nat) : Nat :=
-  let c := at_ b stop i
-  if c == 34 || c == 92 || c < 32 then i else plain (i + 1)
+  let c := at_ b stop (i + 1)
+  if short c != 0 then return (Char.ofNat (short c).toNat, i + 2)
+  if c != 117 then bad "invalid escape"
+  let n ← hex4 b stop (i + 2)
+  if n < 0xd800 || 0xe000 ≤ n then return (Char.ofNat n, i + 6)
+  -- Only a high surrogate that a low one follows names a character.
+  unless n < 0xdc00 && at_ b stop (i + 6) == 92 && at_ b stop (i + 7) == 117 do
+    bad "unpaired surrogate escape"
+  let low ← hex4 b stop (i + 8)
+  unless 0xdc00 ≤ low && low < 0xe000 do bad "unpaired surrogate escape"
+  return (Char.ofNat (0x10000 + (n - 0xd800) * 0x400 + (low - 0xdc00)), i + 12)
 
 /-- The string whose opening quote is at the current position. -/
 private partial def string : Read String := do
   unless at_ b stop (← get) == 34 do bad "expected a string"
   let start := (← get) + 1
   let i := plain b stop start
-  if at_ b stop i == 34 then
-    let some s := String.fromUTF8? (b.extract start i) | bad "a string is not UTF-8"
-    set (i + 1)
-    return s
-  pieces start i ""
+  let bytes ← if at_ b stop i == 34 then do
+      set (i + 1)
+      pure (b.extract start i)
+    else pieces i (appendPart .empty b start i)
+  let some s := String.fromUTF8? bytes | bad "a string is not UTF-8"
+  return s
 where
-  pieces (start i : Nat) (out : String) : Read String := do
-    let some s := String.fromUTF8? (b.extract start i) | bad "a string is not UTF-8"
-    let out := out ++ s
+  pieces (i : Nat) (out : ByteArray) : Read ByteArray := do
     match at_ b stop i with
     | 34 =>
       set (i + 1)
       return out
     | 92 =>
-      let (c,next) ← escape b stop i
-      pieces next (plain b stop next) (out.push c)
+      let c := short (at_ b stop (i + 1))
+      if c != 0 then
+        let next := plain b stop (i + 2)
+        pieces next (appendPart (out.push c) b (i + 2) next)
+      else
+        let (c,start) ← escape b stop i
+        let next := plain b stop start
+        pieces next (appendPart (out ++ c.toString.toUTF8) b start next)
     | _ =>
       set i
       bad "a control character or the end inside a string"
@@ -310,19 +328,34 @@ private def whole (item : Read α) : Read α := do
 
 def document : Read Json := whole b stop (value b stop maxDepth)
 
-private partial def passString (i : Nat) : Read Unit := do
+/-- The end of the string literal whose text goes on at `i`, 0 when it has none. -/
+private partial def stringEnd (i : Nat) : Nat :=
   let i := plain b stop i
   match at_ b stop i with
-  | 34 => set (i + 1)
-  | 92 => passString (← escape b stop i).2
-  | _ =>
-    set i
-    bad "a control character or the end inside a string"
+  | 34 => i + 1
+  | 92 =>
+    if short (at_ b stop (i + 1)) != 0 then stringEnd (i + 2) else
+    match (escape b stop i).run i with
+    | .ok (_,next) _ => stringEnd next
+    | .error .. => 0
+  | _ => 0
+
+@[inline] private def passString : Read Unit := do
+  let i ← get
+  let last := if at_ b stop i == 34 then stringEnd b stop (i + 1) else 0
+  -- The reader of strings names the fault.
+  if last == 0 then discard <| string b stop else set last
+
+@[inline] private def passNumber : Read Unit := do
+  let i ← get
+  let last := digitsEnd b stop i
+  let c := at_ b stop last
+  if last > i && (last == i + 1 || at_ b stop i != 48) && c != 46 && c != 101 && c != 69 then set last
+  else discard <| numeral b stop
 
 /-- Move past the name of a field and its colon. -/
-private def passName : Read Unit := do
-  unless at_ b stop (← get) == 34 do bad "expected a string"
-  passString b stop ((← get) + 1)
+@[inline] private def passName : Read Unit := do
+  passString b stop
   space b stop
   unless at_ b stop (← get) == 58 do bad "expected ':'"
   modify (· + 1)
@@ -350,7 +383,7 @@ mutual
         close outer
       else pass (false :: outer)
     | 34 =>
-      passString b stop ((← get) + 1)
+      passString b stop
       close outer
     | 116 =>
       word b stop "true"
@@ -363,7 +396,7 @@ mutual
       close outer
     | c =>
       unless c == 45 || (48 ≤ c && c ≤ 57) do bad "expected a value"
-      discard <| numeral b stop
+      passNumber b stop
       close outer
 
   private partial def close : List Bool → Read Unit
@@ -388,35 +421,46 @@ def place : Read (Nat × Nat) := do
   space b stop
   let start ← get
   pass b stop []
-  return (start, ← get)
+  let last ← get
+  -- Only the strings between the places are checked where they are read.
+  unless (b.extract start last).validateUTF8 do bad "invalid UTF-8"
+  return (start,last)
 
-private partial def moreFields (found : Array (String × Nat × Nat)) :
-    Read (Array (String × Nat × Nat)) := do
+@[specialize] private partial def moreFields (item : String → Read α) (found : Array (String × α)) :
+    Read (Array (String × α)) := do
   space b stop
   let name ← string b stop
   space b stop
   unless at_ b stop (← get) == 58 do bad "expected ':'"
   modify (· + 1)
-  let found := found.push (name, ← place b stop)
+  space b stop
+  let found := found.push (name, ← item name)
   space b stop
   let c := at_ b stop (← get)
   unless c == 44 || c == 125 do bad "expected ',' or '}'"
   modify (· + 1)
   if c == 125 then return found
-  moreFields found
+  moreFields item found
 
-/-- The fields of an object, with the places of their values. -/
-def places : Read (Array (String × Nat × Nat)) := do
+/-- The fields of an object, whose values `item` reads. -/
+@[specialize] def fields (item : String → Read α) : Read (Array (String × α)) := do
   unless at_ b stop (← get) == 123 do bad "expected an object"
   modify (· + 1)
   space b stop
   if at_ b stop (← get) == 125 then
     modify (· + 1)
     return #[]
-  moreFields b stop #[]
+  let found ← moreFields b stop item #[]
+  unless distinct found do throw duplicate
+  return found
 
 def wholePlace : Read (Nat × Nat) := whole b stop (place b stop)
-def wholeFields : Read (Array (String × Nat × Nat)) := whole b stop (places b stop)
+
+/-- The fields of the object that is the whole text. The value of the field
+`kept` is a place. -/
+def wholeFields (kept : String) : Read (Array (String × ((Nat × Nat) ⊕ Json))) :=
+  whole b stop <| fields b stop fun name =>
+    if name == kept then .inl <$> place b stop else .inr <$> value b stop maxDepth
 
 end
 end JsonReader
@@ -437,41 +481,35 @@ def parse (text : String) : Except String Json :=
 revision itself, and one can be nested deeper than `maxDepth`. -/
 structure Raw where
   private mk ::
-  private text : ByteArray
-  private start : Nat
-  private stop : Nat
+  bytes : ByteArray
 
 namespace Raw
 
-private def read (start : Nat) (item : JsonReader.Read α) : Except String α :=
-  match item.run start with
+private def read (item : JsonReader.Read α) : Except String α :=
+  match item.run 0 with
   | .ok found _ => .ok found
   | .error e _ => .error e
 
-private def named (b : ByteArray) (found : Array (String × Nat × Nat)) :
-    Except String (Array (String × Raw)) := do
-  unless JsonReader.distinct found do throw duplicate
-  return found.map fun (name,start,stop) => (name,⟨b,start,stop⟩)
+private def part (b : ByteArray) (start stop : Nat) : Raw := ⟨b.extract start stop⟩
 
 /-- The value that is the whole text. -/
 def of (b : ByteArray) : Except String Raw := do
-  unless b.validateUTF8 do throw "invalid UTF-8"
-  let (start,stop) ← read 0 (JsonReader.wholePlace b b.size)
-  return ⟨b,start,stop⟩
+  let (start,stop) ← read (JsonReader.wholePlace b b.size)
+  return part b start stop
 
-/-- The fields of the object that is the whole text. A repeated name is an
-error. -/
-def document (b : ByteArray) : Except String (Array (String × Raw)) := do
-  unless b.validateUTF8 do throw "invalid UTF-8"
-  named b (← read 0 (JsonReader.wholeFields b b.size))
+/-- The object that is the whole text, without its field `kept`, and that field. -/
+def document (b : ByteArray) (kept : String) : Except String (Json × Option Raw) := do
+  let found ← read (JsonReader.wholeFields b b.size kept)
+  return (.obj (found.filterMap fun (name,value) => value.getRight?.map (name,·)),
+    found.findSome? fun (_,value) => value.getLeft?.map fun (start,stop) => part b start stop)
 
-def bytes (r : Raw) : ByteArray := r.text.extract r.start r.stop
-def isObject (r : Raw) : Bool := r.text[r.start]? == some 123
-def value (r : Raw) : Except String Json := parseRange r.text r.start r.stop
+def isObject (r : Raw) : Bool := r.bytes[0]? == some 123
 
 /-- The fields of an object. A repeated name is an error. -/
 def fields (r : Raw) : Except String (Array (String × Raw)) := do
-  named r.text (← read r.start (JsonReader.places r.text r.stop))
+  let b := r.bytes
+  let found ← read (JsonReader.fields b b.size fun _ => JsonReader.place b b.size)
+  return found.map fun (name,start,stop) => (name, part b start stop)
 
 end Raw
 

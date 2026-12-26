@@ -398,7 +398,7 @@ lake -d lean env python3 scripts/check_spec_lean.py
 
 CI runs the checks in three places:
 
-- "Rust formatting and lint" runs `check_spec.py` and `test_check_spec.py`.
+- "Repository checks" runs `check_spec.py` and `test_check_spec.py`.
 - "Lean proofs and axiom audit" runs the oracle resolver on
   `docs/spec/pins/oracle.json`, after it builds every kernel library and the
   oracle, and runs `check_spec_lean.py`.

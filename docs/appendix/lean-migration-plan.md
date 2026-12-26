@@ -4,7 +4,7 @@ v0.1.1 から v0.1.9 までの9版で、Vastitas のコンパイラと自前の 
 **移行を終えた機能の旧実装は、その版で削除する。**
 v0.1.9 では自前の手書き Rust をゼロにし、Rust の直接依存を `llvm-sys` だけにする。
 
-v0.1.1 の Lake と LLVM 経路、v0.1.2 のホスト操作、v0.1.3 の単一ファイルと `--lib` の処理、v0.1.4 のパッケージの処理、v0.1.5 の純粋関数のループと Fast・Official の検証処理は、実装と検証を終えた。v0.1.6 以降の状態は **Planned**。移行方針は確定している。版ごとの完了条件は各版で求める証拠を示す。
+v0.1.1 の Lake と LLVM 経路、v0.1.2 のホスト操作、v0.1.3 の単一ファイルと `--lib` の処理、v0.1.4 のパッケージの処理、v0.1.5 の純粋関数のループと Fast・Official の検証処理は、実装と検証を終えた。v0.1.6 は実装中で、v0.1.7 以降の状態は **Planned**。移行方針は確定している。版ごとの完了条件は各版で求める証拠を示す。
 [従来のロードマップ](../guide/historical-roadmap.md#release-gates-and-performance)で
 v0.4.0 に置いた [フロントエンドと CLI の Lean 化](https://github.com/MGYamada/Vastitas/issues/152)を前倒しする。
 この期間は `llvm-sys` を維持する。
@@ -268,6 +268,10 @@ v0.1.4 で移した入力再照合を利用し、ファイルの再確認は維�
 命令の意味の定義、検査の証明、対象の拡張は [#1208](https://github.com/MGYamada/Vastitas/issues/1208) で進める。
 
 ### v0.1.6　ビルドと LLVM 接続
+
+**実装状況。** [`llvm-sys` への接続を Lean の宣言から生成する処理](../internals/driver.md#the-connection-generated-from-lean)と、
+LLVM アダプターの Lean 版を実装した。これを使う `vastitas-llvm` が、[実験][experiment]の Rust を置き換えた。
+`vastitas build` は Rust のアダプターを使っている。両 OS の検査が揃うまでは、残りの移行に進まない。
 
 **実装。** LLVM ターゲットの選択、検査済みバイト列の引き渡し、リンク、ビルド記録を Lean に移す。
 v0.1.2 で試した方式で、`llvm-sys` の呼び出しに必要な引数・戻り値の変換だけをビルド時に生成する。

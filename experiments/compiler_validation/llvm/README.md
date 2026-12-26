@@ -8,24 +8,28 @@ of [#749](https://github.com/MGYamada/Vastitas/issues/749) and
 compiler's production path. Its hand-authored LLVM fixture is not accepted
 Vastitas Core, a modeled LLVM module, or a proof of either compiler.
 
-The qualification executable and the compiler's optional `llvm-native` feature
-share [the in-process adapter](../../../src/driver/llvm_backend.rs) and pin
-`llvm-sys = "=231.0.1"`. The runner requires
+The qualification executable `vastitas-llvm` holds
+[the in-process adapter in Lean](../../../cli/LLVM.lean). Lake generates its
+connection to `llvm-sys = "=231.0.1"` from
+[typed declarations](../../../cli/LLVM/API.lean). The compiler uses an
+[adapter in Rust](../../../src/driver/llvm_backend.rs) with the same checks and
+the same pin. The runner requires
 LLVM **23.1.4**, Lean **4.35.0** at its release commit, and sequential locked
-LP64 OpenBLAS **0.3.34**. A different LLVM patch version fails before Cargo
-runs. The backend also checks the version of the library it actually links.
+LP64 OpenBLAS **0.3.34**. A different LLVM patch version fails before the build
+starts. The backend also checks the version of the library that it links.
 It uses the LLVM C API in process, without `llvm-as`, `opt` or `llc`.
 
 ## Run
 
 Supply installed development prefixes explicitly. The script never downloads
-or builds LLVM, Lean or OpenBLAS. Cargo runs offline by default; prepare the
+or builds LLVM, Lean or OpenBLAS. It builds the backend with `lake build
+vastitas-llvm`. Cargo runs offline by default; prepare the
 locked dependencies separately, or opt in with `--allow-cargo-downloads`.
 The LLVM prefix must already be usable, including any platform relocation
 needed by a downloaded archive. A full source LLVM build is not required.
 
 ```sh
-cargo fetch --locked --manifest-path experiments/compiler_validation/llvm/Cargo.toml
+LLVM_SYS_231_PREFIX=/path/to/llvm-23.1.4 lake build vastitas-llvm
 python3 experiments/compiler_validation/llvm/run.py \
   --llvm-prefix /path/to/llvm-23.1.4 \
   --lean-prefix /path/to/lean-4.35.0 \
@@ -33,27 +37,28 @@ python3 experiments/compiler_validation/llvm/run.py \
   --output /path/to/empty-result-directory
 ```
 
-The default `--link-mode static` requires LLVM's static libraries and their
-system dependencies. `--link-mode dynamic` is an explicit separate experiment;
-it does not satisfy the static-link qualification. `--target-dir` permits an
-existing Cargo build cache. The result directory must be empty, so a rerun
-does not overwrite retained evidence. No `CARGO_HOME`, `HOME` or other user
-directory is repurposed.
+The build links LLVM's static libraries and their system dependencies. It
+keeps its products in `target/lake`, and a later build reuses them. The result
+directory must be empty, so a rerun does not overwrite retained evidence. No
+`CARGO_HOME`, `HOME` or other user directory is repurposed.
 
-To build the compiler with the native adapter and run its host-boundary
-regressions against the same development prefix:
+Two checks cover the generated connection and the object handoff.
 
 ```sh
-export LLVM_SYS_231_PREFIX=/path/to/llvm-23.1.4
-cargo build --locked --offline --features llvm-native
-cargo test --locked --offline --manifest-path experiments/compiler_validation/llvm/Cargo.toml --test handoff
+python3 scripts/check_llvm_connection.py target/lake/native/connection/lib.rs
+python3 experiments/compiler_validation/llvm/check_handoff.py --backend target/lake/release/vastitas-llvm
 ```
 
-The compiler feature requires static libraries. Both the source build and the
-loaded library check the LLVM version. The default compiler build and ordinary
-checks require no LLVM installation. The host tests link a fixture with the
-system `cc`, run it, and exercise changed, truncated and extended handoffs,
-an unexpected module target or layout, invalid SSA and an existing object.
+The first check matches the whole generated Rust file with one grammar. The file
+holds the values of the enumerations and one constant for each LLVM function,
+and no code. Rust accepts a constant only with the exact type of the function.
+The second check links a fixture with the system `cc`, runs it, and exercises
+changed, truncated and extended handoffs, an unexpected module target or layout,
+invalid SSA and an existing object. It also rejects a backend that loads LLVM at
+run time.
+
+Both the build and the linked library check the LLVM version. `vastitas check`
+and the ordinary checks require no LLVM installation.
 
 The experiment loads the authorized fixture into memory. The adapter rereads
 the handoff file, bounded by the expected length plus one byte, and compares
@@ -98,8 +103,9 @@ their names and hashes, along with the link driver. Each platform artifact conta
 ABI report, the exact LLVM input to the ABI experiment, any upstream
 disassembly and the public conformance test summary.
 
-On macOS the upstream SDK contains bitcode in its static libraries. Cargo
-links these libraries with Xcode's Clang driver and the SDK's `ld64.lld`.
+On macOS the upstream SDK contains bitcode in its static libraries. Lake
+links these libraries with Xcode's Clang driver and the SDK's `ld64.lld`. On
+Linux it uses the host C compiler and the SDK's `ld.lld`.
 The workflow records the linker's version alongside the macOS ABI report.
 
 ## Measurements and comparison
@@ -108,7 +114,7 @@ The workflow records the linker's version alongside the macOS ABI report.
 artifact sizes, build-tree size, and separate wall time, CPU time and child
 RSS for each phase. RSS means the maximum child-process high-water mark
 reported by `getrusage`, **not** the sum of simultaneously resident processes.
-A reused Cargo target directory yields a warm build measurement. Native run
+Existing products in `target/lake/native` yield a warm build measurement. Native run
 time is one smoke invocation, not a Fast like C benchmark. The record omits
 usernames, local prefixes and environment contents.
 
@@ -138,16 +144,8 @@ a self-contained release, authenticate public compiler evidence, or finish
 ## Dependency-independent tests
 
 ```sh
-python3 -m unittest discover -s experiments/compiler_validation/llvm -p test_run.py
-cargo fmt --check --manifest-path experiments/compiler_validation/llvm/Cargo.toml
-```
-
-With the exact LLVM prefix available, also run Clippy and the qualification:
-
-```sh
-LLVM_SYS_231_PREFIX=/path/to/llvm-23.1.4 \
-  cargo clippy --locked --manifest-path experiments/compiler_validation/llvm/Cargo.toml \
-  --all-targets -- -D warnings
+python3 -m unittest discover -s experiments/compiler_validation/llvm -p 'test_*.py'
+python3 -m unittest discover -s scripts -p test_check_llvm_connection.py
 ```
 
 The experiment uses only the operating system SDK/compiler and explicit
@@ -263,7 +261,7 @@ public kernel, the frontend and the qualification backend, run it alone.
 ```sh
 python3 experiments/compiler_validation/llvm/run_library.py \
   --frontend target/lake/release/vastitas \
-  --backend /path/to/target/debug/vastitas-llvm-qualification \
+  --backend target/lake/release/vastitas-llvm \
   --lean-prefix /path/to/lean-4.35.0 --llvm-prefix /path/to/llvm-23.1.4
 ```
 
@@ -333,7 +331,7 @@ same pinned LLVM. [Literal source](../../../llvm/fixtures/ExitStatus.vast) ·
 python3 experiments/compiler_validation/llvm/run_exit.py \
   --case folded-arithmetic \
   --frontend target/lake/release/vastitas \
-  --backend /path/to/target/debug/vastitas-llvm-qualification \
+  --backend target/lake/release/vastitas-llvm \
   --llvm-prefix /path/to/llvm-23.1.4 --lean-prefix /path/to/lean-4.35.0
 ```
 
@@ -412,7 +410,7 @@ arrow second.
 ```sh
 python3 experiments/compiler_validation/llvm/run_kleisli.py \
   --frontend /path/to/llvm-native/vastitas \
-  --backend /path/to/vastitas-llvm-qualification \
+  --backend target/lake/release/vastitas-llvm \
   --lean-prefix /path/to/lean-4.35.0 \
   --llvm-prefix /path/to/llvm-23.1.4
 ```
@@ -450,7 +448,7 @@ The switch and first guarded-array measurements used code generation level None.
 
 ```sh
 python3 experiments/compiler_validation/llvm/measure_s3.py \
-  --frontend /path/to/vastitas --backend /path/to/vastitas-llvm-qualification \
+  --frontend /path/to/vastitas --backend target/lake/release/vastitas-llvm \
   --clang /path/to/LLVM-23.1.4/bin/clang
 ```
 
@@ -503,7 +501,7 @@ With the native LLVM qualification adapter and compiler built, run
 ```sh
 python3 experiments/compiler_validation/llvm/measure_exact_arithmetic.py \
   --frontend target/lake/release/vastitas \
-  --backend /path/to/vastitas-llvm-qualification \
+  --backend target/lake/release/vastitas-llvm \
   --clang /path/to/clang \
   --lean-prefix /path/to/lean-4.35.0
 ```

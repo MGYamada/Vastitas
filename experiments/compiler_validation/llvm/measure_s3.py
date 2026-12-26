@@ -12,7 +12,7 @@ import subprocess
 import sys
 import tempfile
 
-from run import HERE, ROOT, LLVM_VERSION, capture, digest, ir_target
+from run import ADAPTER, HERE, ROOT, LLVM_VERSION, capture, digest, ir_target
 from run_library import exports
 
 
@@ -110,7 +110,7 @@ def measure(work, frontend, backend, clang):
     samples = [sample_pair(programs, count, scope) for count in (64, 8192, 1 << 22)
                for scope in ("prepared", "full")]
     sources = [fixture, HERE / "S3Lookup.c", HERE / "S3LookupProbe.c", Path(__file__), HERE / "measure.py",
-               ROOT / "src/driver/llvm_backend.rs", HERE / "src/main.rs", HERE / "run.py", HERE / "Cargo.lock"]
+               HERE / "run.py", *(ROOT / name for name in ADAPTER)]
     artifacts = [module, revision, work / "Vastitas.toml", work / "caller.o", work / "llvm.o", work / "plain_c.o",
                  *programs.values()]
     return {"source_function": "composeArrow", "target": machine, "cpu": cpu, "os": platform.system(),

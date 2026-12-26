@@ -465,6 +465,37 @@ The driver records the object and selected runtime inputs, links in the
 private directory and installs only the finished executable.
 [LLVM builds](../guide/cli.md#llvm-preview) describes the runtime choices.
 
+### The connection generated from Lean
+
+`cli/LLVM.lean` holds the same adapter in Lean. The program `vastitas-llvm`
+uses it for the checks of the native toolchain. `vastitas build` uses the
+adapter in Rust.
+
+- `cli/LLVM/API.lean` declares each function of the LLVM C API with its type.
+- `cli/LLVM/Generate.lean` reads these declarations and the representation
+  that the Lean compiler recorded for each argument. It writes `lib.rs`, one
+  constant of the exact type for each function of `llvm-sys`, and `llvm.c`,
+  which converts between Lean and C values. An unknown type stops the build.
+- `llvm/connection` holds the Cargo manifest, whose one direct dependency is
+  the pinned `llvm-sys`, and its lock file. Lake builds them with the generated
+  `lib.rs` and links the static LLVM libraries that `llvm-config` lists.
+
+Rust rejects a declaration whose arguments, result or enumeration values
+differ from `llvm-sys`, and the C compiler compares `llvm.c` with the code
+that Lean generates for the declarations.
+`emitObject` keeps the bytes that it compared at their address until LLVM has
+made the object.
+
+```sh
+lake build vastitas-llvm
+```
+
+Tests:
+
+- `scripts/check_llvm_connection.py` and
+  `scripts/test_check_llvm_connection.py`;
+- `experiments/compiler_validation/llvm/check_handoff.py`.
+
 ## Output files
 
 The driver replaces the output file in one step and leaves an existing file

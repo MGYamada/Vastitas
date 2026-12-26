@@ -13,7 +13,7 @@ import subprocess
 import tempfile
 import time
 
-from run import ROOT, LEAN_COMMIT, capture, digest, emitter_comparison
+from run import ADAPTER, ROOT, LEAN_COMMIT, capture, digest, emitter_comparison
 
 CORPUS_TARGET = ("arm64-apple-darwin27.2.0",
                  "e-m:o-p270:32:32-p271:32:32-p272:64:64-i64:64-i128:128-n32:64-S128-Fn32")
@@ -260,7 +260,7 @@ def run(frontend, adapter, llvm, lean, cc, name="exit-status"):
             "llvm_prefix_static_archives": archive_set(config),
             "installed_dynamic_libraries": dependencies(program, machine["triple"]),
             "compiler_sha256": digest(frontend), "adapter_sha256": digest(adapter),
-            "adapter_source_sha256": digest(ROOT / "src/driver/llvm_backend.rs"),
+            "adapter_sources_sha256": {name: digest(ROOT / name) for name in ADAPTER},
             "cargo_lock_sha256": digest(ROOT / "Cargo.lock"), "kernel_sha256": digest(kernel),
             "link_driver": {"name": cc.name, "sha256": digest(cc),
                             "version": capture([cc, "--version"]).splitlines()[0]},

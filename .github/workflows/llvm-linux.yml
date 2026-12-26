@@ -114,15 +114,15 @@ jobs:
         run: |
           python3 experiments/compiler_validation/llvm/run.py \
             --llvm-prefix "$LLVM_SYS_231_PREFIX" --lean-prefix "$(lean --print-prefix)" \
-            --openblas-prefix "$RUNNER_TEMP/vastitas-openblas" --link-mode static \
-            --allow-cargo-downloads --target-dir "$RUNNER_TEMP/llvm-target" \
+            --openblas-prefix "$RUNNER_TEMP/vastitas-openblas" --allow-cargo-downloads \
             --output "$RUNNER_TEMP/llvm-qualification"
       - name: Build the public kernel
         run: lake -d lean-kernel build vastitas-kernel VastitasKernel.ResourceCodegen
-      - name: Check the immutable object handoff
+      - name: Check the generated connection to LLVM and the immutable object handoff
         if: ${{ !inputs.distribution }}
         run: |
-          CARGO_TARGET_DIR="$RUNNER_TEMP/llvm-target" cargo test --locked --manifest-path experiments/compiler_validation/llvm/Cargo.toml --test handoff
+          python3 scripts/check_llvm_connection.py target/lake/native/connection/lib.rs
+          python3 experiments/compiler_validation/llvm/check_handoff.py --backend target/lake/release/vastitas-llvm
       - name: Retain the Linux Kleisli execution log with the ABI records
         if: runner.os == 'Linux' && !inputs.distribution
         run: |
@@ -153,16 +153,16 @@ jobs:
         run: |
           export CARGO_TARGET_DIR="$RUNNER_TEMP/llvm-target"
           python3 llvm/check_exact_native.py --frontend "$CARGO_TARGET_DIR/debug/vastitas" \
-            --backend "$CARGO_TARGET_DIR/debug/vastitas-llvm-qualification" | tee "$RUNNER_TEMP/llvm-qualification/checked-integers.log"
+            --backend target/lake/release/vastitas-llvm | tee "$RUNNER_TEMP/llvm-qualification/checked-integers.log"
           python3 experiments/compiler_validation/llvm/run_library.py --frontend "$CARGO_TARGET_DIR/debug/vastitas" \
-            --backend "$CARGO_TARGET_DIR/debug/vastitas-llvm-qualification" --llvm-prefix "$LLVM_SYS_231_PREFIX" \
+            --backend target/lake/release/vastitas-llvm --llvm-prefix "$LLVM_SYS_231_PREFIX" \
             --lean-prefix "$(lean --print-prefix)" > "$RUNNER_TEMP/llvm-qualification/libraries.json"
       - name: Measure public S3 composition against C
         if: env.MEASURE_S3 == 'true'
         run: |
           python3 experiments/compiler_validation/llvm/measure_s3.py \
             --frontend "$RUNNER_TEMP/llvm-target/debug/vastitas" \
-            --backend "$RUNNER_TEMP/llvm-target/debug/vastitas-llvm-qualification" \
+            --backend target/lake/release/vastitas-llvm \
             --clang "$LLVM_SYS_231_PREFIX/bin/clang" > "$RUNNER_TEMP/llvm-qualification/s3-timing.json"
       - name: Time the v0.1.0 performance workloads against C
         if: env.MEASURE_PERFORMANCE == 'true'
@@ -171,7 +171,7 @@ jobs:
           lake -d lean build VastitasOracle.Capture
           python3 experiments/compiler_validation/performance/harness.py \
             --frontend "$RUNNER_TEMP/llvm-target/debug/vastitas" \
-            --backend "$RUNNER_TEMP/llvm-target/debug/vastitas-llvm-qualification" \
+            --backend target/lake/release/vastitas-llvm \
             --clang "$LLVM_SYS_231_PREFIX/bin/clang" --lean-prefix "$(lean --print-prefix)" \
             --openblas-prefix "$RUNNER_TEMP/vastitas-openblas" \
             --output "$RUNNER_TEMP/llvm-qualification/performance"
@@ -183,7 +183,7 @@ jobs:
           if [[ "$MEASURE_LOOPS" == true ]]; then mode=(); fi
           python3 experiments/compiler_validation/performance/loops.py ${mode[@]+"${mode[@]}"} \
             --frontend "$RUNNER_TEMP/llvm-target/debug/vastitas" \
-            --backend "$RUNNER_TEMP/llvm-target/debug/vastitas-llvm-qualification" \
+            --backend target/lake/release/vastitas-llvm \
             --clang "$LLVM_SYS_231_PREFIX/bin/clang" --lean-prefix "$(lean --print-prefix)" \
             --output "$RUNNER_TEMP/llvm-qualification/loops.json"
       - name: Compare two ways to write the runtime in Lean with C

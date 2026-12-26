@@ -34,8 +34,11 @@ def writeAll (fd : UInt32) (data : ByteArray) : IO Unit := do
     checkInterrupt
     i ← write fd data i
 
+/-- Create a file for writing. An existing path is an error. -/
+def openNew (p : Path) : IO UInt32 := createNew (p.push 0)
+
 def writeNew (p : Path) (data : ByteArray) : IO Unit := do
-  let fd ← createNew (p.push 0)
+  let fd ← openNew p
   try writeAll fd data finally Process.close fd
 
 /-- Open for reading without waiting for the writer of a pipe. -/
@@ -50,26 +53,27 @@ def openInPlace (p : Path) : IO UInt32 := openUpdate (p.push 0)
 /-- Give a file a second, new name. -/
 def link (p new : Path) : IO Unit := linkImpl (p.push 0) (new.push 0)
 
-/-- Read `count` bytes, or fewer only at the end of the file. -/
-def readUpTo (fd : UInt32) (count : Nat) : IO ByteArray := do
-  let mut data := ByteArray.empty
+/-- Read `count` bytes, or fewer only at the end of the file. The result has
+room for `capacity` bytes, if the caller knows the size. -/
+def readUpTo (fd : UInt32) (count : Nat) (capacity := 0) : IO ByteArray := do
+  let mut data := ByteArray.emptyWithCapacity capacity
   while data.size < count do
     checkInterrupt
     let some chunk ← Process.read fd (min 65536 (count - data.size)).toUSize | continue
     if chunk.isEmpty then break
-    if data.isEmpty then data := chunk
+    if capacity == 0 && data.isEmpty then data := chunk
     else data := chunk.copySlice 0 data data.size chunk.size false
   return data
 
 /-- The first `count` bytes of a file. -/
-def readHead (p : Path) (count : Nat) : IO ByteArray := do
+def readHead (p : Path) (count : Nat) (capacity := 0) : IO ByteArray := do
   let fd ← openInput p
-  try readUpTo fd count finally Process.close fd
+  try readUpTo fd count capacity finally Process.close fd
 
 /-- Write the parts of a text to a new file. Never reopen an existing path in
 the compiler's private directory. -/
 def handoff (p : Path) (parts : Array Process.Input) : IO Unit := do
-  let fd ← createNew (p.push 0)
+  let fd ← openNew p
   try
     for part in parts do Process.writeFile fd part
     unless (← fstat fd).size.toNat == parts.foldl (· + ·.size.toNat) 0 do fail "incomplete handoff"

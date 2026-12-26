@@ -449,7 +449,7 @@ workflow has no name, so the table gives its identifier.
 
 | Workflow | Job | Hosts | Runs |
 | --- | --- | --- | --- |
-| CI, `ci.yml` | Rust formatting and lint | Linux | `check_docs.py`, `check_primitive_table.py`, `check_spec.py`, `lake build cli.Tests`, the Python tests under `scripts/`, `check_boundaries.py`, the [experiment harnesses](#experiment-harnesses), and the generation and `--check` of the standard-library package |
+| CI, `ci.yml` | Repository checks | Linux | `check_docs.py`, `check_primitive_table.py`, `check_spec.py`, `lake build cli.Tests`, the Python tests under `scripts/`, `check_boundaries.py`, the [experiment harnesses](#experiment-harnesses), and the generation and `--check` of the standard-library package |
 | CI, `ci.yml` | Lake source distribution (host) | Linux and macOS | Build the unpacked sources with Lake, compile the integration tests and compare the CLI and generated programs with v0.1.0 |
 | CI, `ci.yml` | Native compiler (ubuntu-latest, no mathlib) | Linux | The root Lake build, `check_boundaries.py` with the directory `lean/` absent, the four isolated 20,000-function watchdog cases, the boxed LLVM integer libraries and hosted executables against Lean-generated controls, the three regression scripts, `lake test`, `audit-lean`, `check_resource_cleanup.py` and the diagnostics model against the built compiler |
 | CI, `ci.yml` | Native compiler (macos-latest, no mathlib) | macOS | The root Lake build, the dependency boundary with `lean/` absent, the same four watchdog cases, flat request replay and scope scaling, and the tests of processes, proof workers, the file system and the build identity. Both native jobs retain the 1,000-operation reduction measurements. |

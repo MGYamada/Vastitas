@@ -22,8 +22,8 @@ env:
   CARGO_TERM_COLOR: always
 
 jobs:
-  rust-quality:
-    name: Rust formatting and lint
+  repository-checks:
+    name: Repository checks
     runs-on: ubuntu-latest
     timeout-minutes: 15
     steps:

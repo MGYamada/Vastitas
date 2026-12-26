@@ -5,7 +5,12 @@ import cli.LLVM.API
 declarations in `cli/LLVM/API.lean`: `lib.rs`, which names each function under
 its declared type, and `llvm.c`, which converts between Lean and C values. The
 representation of each argument is the one that the Lean compiler recorded. An
-unknown type is a build error. Lake runs this file. -/
+unknown type is a build error.
+
+Lake runs this file. `VASTITAS_LLVM_CONNECTION` is the output directory, and
+`VASTITAS_LLVM_ARCHIVES` the record of the linked LLVM archives. Without a
+record the C half calls no Rust, and each function ends the process.
+`LLVM.available` is then false, and the compiler calls none of them. -/
 open Lean Compiler.LCNF
 
 namespace Vastitas.Host.LLVM
@@ -73,7 +78,7 @@ private def commas (items : List String) : String := String.intercalate ", " ite
 
 /-- The C function that Lean calls, and the Rust constant that holds the LLVM
 function for it. Rust accepts only the exact type of the function there. -/
-private def connection (decl : Name) : CoreM (String × String) := do
+private def connection (decl : Name) (linked : Bool) : CoreM (String × String) := do
   let some info := (← getEnv).find? decl | throwError "missing declaration {decl}"
   let some compiled ← getImpureSignature? decl | throwError "{decl} has no compiled signature"
   let .str _ name := decl | throwError "unnamed declaration"
@@ -100,9 +105,12 @@ private def connection (decl : Name) : CoreM (String × String) := do
   let cResult := value.head?.elim "void" (·.c)
   let target := "vllvm_sys_" ++ name
   let prototype := commas <| (arguments.toList.map (·.2.c)) ++ written.map (fun (_, k) => space k.c ++ "*")
-  let mut c := s!"\nextern {space cResult}(*const {target})({if prototype.isEmpty then "void" else prototype});\n"
+  let mut c := "\n"
+  if linked then
+    c := c ++ s!"extern {space cResult}(*const {target})({if prototype.isEmpty then "void" else prototype});\n"
   let formals ← arguments.toList.mapM fun (x, k) => return space (← leanType k.lean) ++ x
   c := c ++ s!"{space (← leanType returned)}vllvm_{name}({if formals.isEmpty then "void" else commas formals}) \{\n"
+  unless linked do return (c ++ "    abort();\n}\n", "")
   for (x, k) in written do c := c ++ s!"    {space k.c}{x} = 0;\n"
   let call := s!"{target}({commas <| arguments.toList.map (fun (x, k) => k.value x) ++ written.map ("&" ++ ·.1)})"
   c := c ++ (value.head?.elim s!"    {call};\n" fun k => s!"    {space k.c}r = {call};\n")
@@ -119,6 +127,7 @@ private def connection (decl : Name) : CoreM (String × String) := do
 
 private def cHeader := "// Generated from cli/LLVM/API.lean.
 #include <lean/lean.h>
+#include <stdlib.h>
 #include <string.h>
 
 static inline lean_object *v_pair(lean_object *first, lean_object *second) {
@@ -168,7 +177,12 @@ run_cmd do
   let some index := env.getModuleIdx? `cli.LLVM.API | throwError "missing module cli.LLVM.API"
   let names := env.header.moduleData[index]!.constNames.filter fun name =>
     name.getPrefix == `Vastitas.Host.LLVM && !name.isInternal
-  let mut c := cHeader
+  let record := (← IO.getEnv "VASTITAS_LLVM_ARCHIVES").getD ""
+  let linked := !record.isEmpty
+  let mut c := cHeader ++ s!"\nuint8_t vllvm_available(void) \{ return {if linked then 1 else 0}; }\n\n" ++
+    s!"lean_object *vllvm_archives(void) \{\n    static const char record[] = {record.quote};\n" ++
+    "    lean_object *copy = lean_alloc_sarray(1, sizeof(record) - 1, sizeof(record) - 1);\n" ++
+    "    memcpy(lean_sarray_cptr(copy), record, sizeof(record) - 1);\n    return copy;\n}\n"
   let mut rust := rustHeader
   let mut functions := ""
   for name in names.qsort Name.lt do
@@ -179,7 +193,7 @@ run_cmd do
           rust := rust ++ s!"const _: () = assert!({type}::{last} as u32 == {value});\n"
     let some symbol := getExternNameFor env `c name | continue
     if symbol == s!"vllvm_{name.getString!}" && name.getString!.startsWith "LLVM" then
-      let (half, other) ← Elab.Command.liftCoreM (connection name)
+      let (half, other) ← Elab.Command.liftCoreM (connection name linked)
       c := c ++ half
       functions := functions ++ other
   IO.FS.writeFile (System.FilePath.mk out / "llvm.c") c

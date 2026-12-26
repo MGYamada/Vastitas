@@ -1,4 +1,5 @@
 import cli.Files
+import cli.Artifact
 import cli.LLVM.API
 
 /-! The use of the pinned LLVM. Only the caller establishes that `verified`
@@ -28,6 +29,11 @@ private def take (message : Message) : BaseIO String := do
   LLVMDisposeMessage message
   return lossy bytes
 
+/-- The digest and the number of the linked static archives. -/
+def archives : IO Json := do
+  let text ← archivesFile
+  IO.ofExcept (Json.parseRange text 0 text.size)
+
 /-- Check the linked library and select the target of this machine. -/
 private def nativeTriple : IO Text := do
   let ⟨(), major, minor, patch⟩ ← LLVMGetVersion
@@ -56,11 +62,11 @@ private def layout (machine : LLVMTargetMachineRef) : IO String :=
 
 /-- The triple and the data layout that the caller sends to the independent
 checker. -/
-def hostTarget : IO (String × String) := do
+def hostTarget : IO Target := do
   let triple ← nativeTriple
   let some name := String.fromUTF8? (triple.bytes.extract 0 (triple.bytes.size - 1))
     | fail "non-UTF-8 LLVM target triple"
-  return (name, ← owning (createMachine triple) LLVMDisposeTargetMachine layout)
+  return ⟨name, ← owning (createMachine triple) LLVMDisposeTargetMachine layout⟩
 
 /-- Read the bytes that LLVM gets, and compare all of them. One byte more than
 `verified` is enough to reject a longer file. The NUL that LLVM's reader needs
@@ -104,10 +110,10 @@ def emitObject (verified : ByteArray) (handoff output : Path) : IO Unit := do
       compile input verified.size.toUSize triple machine
   let object := try object finally input.keep
   owning object LLVMDisposeMemoryBuffer fun object => do
-    let bytes := ⟨(← LLVMGetBufferStart object).address, ← LLVMGetBufferSize object⟩
+    let (data,size) := ((← LLVMGetBufferStart object).address, ← LLVMGetBufferSize object)
     let fd ← context (Files.openNew output) fun _ => "cannot create LLVM object"
     try
-      try context (Process.writeFile fd bytes) fun _ => "cannot write LLVM object"
+      try context (Files.writeMemory fd data size) fun _ => "cannot write LLVM object"
       finally Process.close fd
     catch e =>
       try unlink output catch _ => pure ()

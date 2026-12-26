@@ -8,6 +8,7 @@ byte ranges separated by one unused byte. Never concatenate their source text. -
 namespace Vastitas.Frontend
 
 structure Compiled where
+  /-- The files that the program was made from, without their texts. -/
   inputs : Inputs
   request : ByteArray
   /-- A function of the program has output statements. -/
@@ -18,7 +19,8 @@ private def compile (inputs : Inputs) (program : Wire.Program) : IO Compiled := 
   let request ← inputs.accept (Wire.request program)
   let observed := program.packages.any fun p => p.modules.any fun m =>
     m.functions.any (!·.observations.isEmpty)
-  return { inputs, request, observed }
+  let files := inputs.files.map ({ · with text := "" })
+  return { inputs := { inputs with files }, request, observed }
 
 /-- The identity that the kernel reserves for a flat unit, which it reads as
 the package `legacy_flat`. -/

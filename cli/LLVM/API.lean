@@ -74,6 +74,13 @@ inductive LLVMCodeGenFileType where
 inductive LLVMVerifierFailureAction where
   | LLVMAbortProcessAction | LLVMPrintMessageAction | LLVMReturnStatusAction
 
+/-- Whether the executable contains LLVM. `lake build vastitas-check` makes one
+without it, in which no other function here may be called. -/
+@[extern "vllvm_available"] opaque available : BaseIO Bool
+
+/-- The digest and the number of the static LLVM archives in the executable. -/
+@[extern "vllvm_archives"] opaque archivesFile : BaseIO ByteArray
+
 @[extern "vllvm_LLVMGetVersion"] opaque LLVMGetVersion :
   BaseIO (Result Unit (UInt32 × UInt32 × UInt32))
 @[extern "vllvm_LLVM_InitializeNativeTarget"] opaque LLVM_InitializeNativeTarget : BaseIO Bool

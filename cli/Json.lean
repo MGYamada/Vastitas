@@ -133,7 +133,9 @@ private partial def digitsEnd (i : Nat) : Nat :=
 
 private def text (start end_ : Nat) : String := (String.fromUTF8? (b.extract start end_)).getD ""
 
-private def number : Read Json := do
+/-- Move past a number. The positions are those of its first digit and of the
+end of its integer part. -/
+private def numeral : Read (Nat × Nat) := do
   let start ← get
   let first := if at_ b stop start == 45 then start + 1 else start
   let c := at_ b stop first
@@ -147,8 +149,16 @@ private def number : Read Json := do
     let digit := if sign == 43 || sign == 45 then fraction + 2 else fraction + 1
     last := digitsEnd b stop digit
     if last == digit then bad "expected an exponent"
-  if whole - first > maxDigits then bad s!"an integer of more than {maxDigits} digits"
   set last
+  return (first,whole)
+
+private def number : Read Json := do
+  let start ← get
+  let (first,whole) ← numeral b stop
+  let last ← get
+  if whole - first > maxDigits then
+    set start
+    bad s!"an integer of more than {maxDigits} digits"
   if last == whole && first == start then return .nat (digits b stop first 0).1
   return .number (text b start last)
 
@@ -215,18 +225,21 @@ where
       set i
       bad "a control character or the end inside a string"
 
-private def literal (word : String) (value : Json) : Read Json := do
+private def word (expected : String) : Read Unit := do
   let i ← get
-  unless b.extract i (min stop (i + word.utf8ByteSize)) == word.toUTF8 do bad "expected a value"
-  set (i + word.utf8ByteSize)
+  unless b.extract i (min stop (i + expected.utf8ByteSize)) == expected.toUTF8 do bad "expected a value"
+  set (i + expected.utf8ByteSize)
+
+private def literal (text : String) (value : Json) : Read Json := do
+  word b stop text
   return value
 
 /-- Small objects compare their names directly. -/
-private def distinct (fields : Array (String × Json)) : Bool := Id.run do
+def distinct (fields : Array (String × α)) : Bool := Id.run do
   if fields.size ≤ 16 then
     for h : i in [:fields.size] do
-      for k in [:i] do
-        if fields[i].1 == fields[k]!.1 then return false
+      for g : k in [:i] do
+        if fields[i].1 == (fields[k]'(Nat.lt_trans g.2.1 h.2.1)).1 then return false
     return true
   let names := (fields.map (·.1)).qsort (· < ·)
   for i in [1:names.size] do
@@ -287,12 +300,123 @@ mutual
     elements depth items
 end
 
-def document : Read Json := do
+/-- What `item` reads must be the whole text, apart from space. -/
+private def whole (item : Read α) : Read α := do
   space b stop
-  let j ← value b stop maxDepth
+  let read ← item
   space b stop
   unless (← get) == min stop b.size do bad "trailing data"
-  return j
+  return read
+
+def document : Read Json := whole b stop (value b stop maxDepth)
+
+private partial def passString (i : Nat) : Read Unit := do
+  let i := plain b stop i
+  match at_ b stop i with
+  | 34 => set (i + 1)
+  | 92 => passString (← escape b stop i).2
+  | _ =>
+    set i
+    bad "a control character or the end inside a string"
+
+/-- Move past the name of a field and its colon. -/
+private def passName : Read Unit := do
+  unless at_ b stop (← get) == 34 do bad "expected a string"
+  passString b stop ((← get) + 1)
+  space b stop
+  unless at_ b stop (← get) == 58 do bad "expected ':'"
+  modify (· + 1)
+
+mutual
+  /-- Move past a value without building it. `outer` holds the open arrays, and
+  the open objects as `true`, so that the nesting has no limit. -/
+  private partial def pass (outer : List Bool) : Read Unit := do
+    space b stop
+    match at_ b stop (← get) with
+    | 123 =>
+      modify (· + 1)
+      space b stop
+      if at_ b stop (← get) == 125 then
+        modify (· + 1)
+        close outer
+      else
+        passName b stop
+        pass (true :: outer)
+    | 91 =>
+      modify (· + 1)
+      space b stop
+      if at_ b stop (← get) == 93 then
+        modify (· + 1)
+        close outer
+      else pass (false :: outer)
+    | 34 =>
+      passString b stop ((← get) + 1)
+      close outer
+    | 116 =>
+      word b stop "true"
+      close outer
+    | 102 =>
+      word b stop "false"
+      close outer
+    | 110 =>
+      word b stop "null"
+      close outer
+    | c =>
+      unless c == 45 || (48 ≤ c && c ≤ 57) do bad "expected a value"
+      discard <| numeral b stop
+      close outer
+
+  private partial def close : List Bool → Read Unit
+    | [] => return
+    | object :: outer => do
+      space b stop
+      let c := at_ b stop (← get)
+      if c == 44 then
+        modify (· + 1)
+        if object then
+          space b stop
+          passName b stop
+        pass (object :: outer)
+      else if c == (if object then 125 else 93) then
+        modify (· + 1)
+        close outer
+      else bad (if object then "expected ',' or '}'" else "expected ',' or ']'")
+end
+
+/-- The place of the next value. -/
+def place : Read (Nat × Nat) := do
+  space b stop
+  let start ← get
+  pass b stop []
+  return (start, ← get)
+
+private partial def moreFields (found : Array (String × Nat × Nat)) :
+    Read (Array (String × Nat × Nat)) := do
+  space b stop
+  let name ← string b stop
+  space b stop
+  unless at_ b stop (← get) == 58 do bad "expected ':'"
+  modify (· + 1)
+  let found := found.push (name, ← place b stop)
+  space b stop
+  let c := at_ b stop (← get)
+  unless c == 44 || c == 125 do bad "expected ',' or '}'"
+  modify (· + 1)
+  if c == 125 then return found
+  moreFields found
+
+/-- The fields of an object, with the places of their values. -/
+def places : Read (Array (String × Nat × Nat)) := do
+  unless at_ b stop (← get) == 123 do bad "expected an object"
+  modify (· + 1)
+  space b stop
+  if at_ b stop (← get) == 125 then
+    modify (· + 1)
+    return #[]
+  moreFields b stop #[]
+
+def wholePlace : Read (Nat × Nat) := whole b stop (place b stop)
+def wholeFields : Read (Array (String × Nat × Nat)) := whole b stop (places b stop)
 
 end
 end JsonReader
@@ -308,6 +432,48 @@ def parseRange (b : ByteArray) (start stop : Nat) : Except String Json :=
 def parse (text : String) : Except String Json :=
   let b := text.toUTF8
   parseRange b 0 b.size
+
+/-- A value in its own spelling. The checker reads the bytes of a function
+revision itself, and one can be nested deeper than `maxDepth`. -/
+structure Raw where
+  private mk ::
+  private text : ByteArray
+  private start : Nat
+  private stop : Nat
+
+namespace Raw
+
+private def read (start : Nat) (item : JsonReader.Read α) : Except String α :=
+  match item.run start with
+  | .ok found _ => .ok found
+  | .error e _ => .error e
+
+private def named (b : ByteArray) (found : Array (String × Nat × Nat)) :
+    Except String (Array (String × Raw)) := do
+  unless JsonReader.distinct found do throw duplicate
+  return found.map fun (name,start,stop) => (name,⟨b,start,stop⟩)
+
+/-- The value that is the whole text. -/
+def of (b : ByteArray) : Except String Raw := do
+  unless b.validateUTF8 do throw "invalid UTF-8"
+  let (start,stop) ← read 0 (JsonReader.wholePlace b b.size)
+  return ⟨b,start,stop⟩
+
+/-- The fields of the object that is the whole text. A repeated name is an
+error. -/
+def document (b : ByteArray) : Except String (Array (String × Raw)) := do
+  unless b.validateUTF8 do throw "invalid UTF-8"
+  named b (← read 0 (JsonReader.wholeFields b b.size))
+
+def bytes (r : Raw) : ByteArray := r.text.extract r.start r.stop
+def isObject (r : Raw) : Bool := r.text[r.start]? == some 123
+def value (r : Raw) : Except String Json := parseRange r.text r.start r.stop
+
+/-- The fields of an object. A repeated name is an error. -/
+def fields (r : Raw) : Except String (Array (String × Raw)) := do
+  named r.text (← read r.start (JsonReader.places r.text r.stop))
+
+end Raw
 
 /-- The first line feed from `i` on, or the size without one. Each line of a
 record file is a document. -/

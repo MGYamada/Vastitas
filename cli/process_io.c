@@ -201,20 +201,17 @@ lean_obj_res vhost_read(uint32_t fd, size_t cap) {
 
 // The only borrowed pointer is the caller's live request. Do not duplicate
 // up to 1 GiB to construct a Lean ByteArray.
-lean_obj_res vhost_write_request(uint32_t fd, size_t ptr, size_t size, size_t start) {
-    if (!ptr || start >= size) return v_errno(EINVAL);
+lean_obj_res vhost_write_request(uint32_t fd, b_lean_obj_arg bytes, size_t start) {
+    size_t size = lean_sarray_size(bytes);
+    if (start >= size) return v_errno(EINVAL);
     size_t n = size - start;
-    ssize_t sent = write(fd, (const uint8_t *)ptr + start, n > 65536 ? 65536 : n);
+    ssize_t sent = write(fd, lean_sarray_cptr(bytes) + start, n > 65536 ? 65536 : n);
     if (sent >= 0) start += sent;
     else if (errno == EPIPE) start = size;
     else if (errno != EAGAIN && errno != EWOULDBLOCK && errno != EINTR) return v_errno(errno);
     return v_ok(lean_box_usize(start));
 }
 
-uint8_t vhost_holds(size_t ptr, size_t size, b_lean_obj_arg bytes) {
-    return size == lean_sarray_size(bytes) &&
-           (size == 0 || memcmp((const void *)ptr, lean_sarray_cptr(bytes), size) == 0);
-}
 
 lean_obj_res vhost_close(uint32_t fd) {
     if (fd > 2) close(fd);

@@ -6,7 +6,7 @@ open Vastitas.Host
 
 private def run : List String → IO Unit
   | ["describe"] => do
-    let (triple, layout) ← LLVM.hostTarget
+    let ⟨triple, layout⟩ ← LLVM.hostTarget
     let level := ((repr LLVM.optimization).pretty.splitOn ".").getLast!
     IO.println s!"llvm={LLVM.version}\ntriple={triple}\nlayout={layout}\ncodegen={level}"
   | ["emit", authorized, handoff, output] => do

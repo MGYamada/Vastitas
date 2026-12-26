@@ -17,12 +17,14 @@ structure Staging where
 @[extern "vhost_open_update"] private opaque openUpdate (p : @& Path) : IO UInt32
 @[extern "vhost_truncate"] opaque truncate (fd : UInt32) (size : UInt64) : IO Unit
 @[extern "vhost_link"] private opaque linkImpl (src dst : @& Path) : IO Unit
+@[extern "vhost_mkdir"] private opaque mkdir (p : @& Path) : IO Unit
 @[extern "vhost_account_home"] opaque accountHome : IO Path
 @[extern "vhost_open_lock_dir"] private opaque openLockDir (p : @& Path) : IO UInt32
 @[extern "vhost_open_lock"] private opaque openLock (dir : UInt32) (p : @& Path) : IO UInt32
 @[extern "vhost_getuid"] private opaque uid : BaseIO UInt32
 @[extern "vhost_try_lock"] private opaque tryLock (fd : UInt32) : IO Bool
 @[extern "vhost_write"] private opaque write (fd : UInt32) (b : @& ByteArray) (i : USize) : IO USize
+@[extern "vhost_write_memory"] private opaque writeRaw (fd : UInt32) (data size start : USize) : IO USize
 @[extern "vhost_stage"] private opaque createStage (p : @& Path) : IO Staging
 @[extern "vhost_chmod"] private opaque chmod (fd mode : UInt32) : IO Unit
 @[extern "vhost_sync"] private opaque sync (fd : UInt32) : IO Unit
@@ -33,6 +35,13 @@ def writeAll (fd : UInt32) (data : ByteArray) : IO Unit := do
   while i < data.size.toUSize do
     checkInterrupt
     i ← write fd data i
+
+/-- Write the bytes at an address that the caller keeps valid. -/
+def writeMemory (fd : UInt32) (data size : USize) : IO Unit := do
+  let mut i := 0
+  while i < size do
+    checkInterrupt
+    i ← writeRaw fd data size i
 
 /-- Create a file for writing. An existing path is an error. -/
 def openNew (p : Path) : IO UInt32 := createNew (p.push 0)
@@ -49,6 +58,9 @@ def create (p : Path) : IO UInt32 := createImpl (p.push 0)
 
 /-- Open an existing file for reading and for writing in place. -/
 def openInPlace (p : Path) : IO UInt32 := openUpdate (p.push 0)
+
+/-- Create a directory that only this user can enter. -/
+def makeDirectory (p : Path) : IO Unit := mkdir (p.push 0)
 
 /-- Give a file a second, new name. -/
 def link (p new : Path) : IO Unit := linkImpl (p.push 0) (new.push 0)
@@ -72,11 +84,11 @@ def readHead (p : Path) (count : Nat) (capacity := 0) : IO ByteArray := do
 
 /-- Write the parts of a text to a new file. Never reopen an existing path in
 the compiler's private directory. -/
-def handoff (p : Path) (parts : Array Process.Input) : IO Unit := do
+def handoff (p : Path) (parts : Array ByteArray) : IO Unit := do
   let fd ← openNew p
   try
-    for part in parts do Process.writeFile fd part
-    unless (← fstat fd).size.toNat == parts.foldl (· + ·.size.toNat) 0 do fail "incomplete handoff"
+    for part in parts do writeAll fd part
+    unless (← fstat fd).size.toNat == parts.foldl (· + ·.size) 0 do fail "incomplete handoff"
   finally Process.close fd
 
 def maxFiles := 8192
@@ -128,19 +140,6 @@ def readBounded (path canonical : Path) (kind : Input) : IO (ByteArray × FileId
       data := chunk.copySlice 0 data data.size chunk.size false
     return (data, itemInfo.id)
   finally Process.close fd
-
-/-- The linker hashes the same bytes it copies. Give it a checked descriptor
-and a size bound rather than retaining whole toolchain archives in memory. -/
-def linkInput (canonical : Path) : IO (UInt32 × UInt64) := do
-  checkInterrupt
-  let fd ← openRead (canonical.push 0)
-  try
-    let item ← fstat fd
-    unless item.regular do fail "expected a regular file"
-    return (fd,item.size)
-  catch e =>
-    Process.close fd
-    throw e
 
 structure Identity where
   canonical : Path

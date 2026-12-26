@@ -12,8 +12,7 @@ certified fragment is an error, and no mode falls back to the other. The
 verifier under `experiments/compiler_validation` is the reference. -/
 namespace Vastitas.Host.Verification
 
-/-- One verification, with the paths as the user gave them. The driver holds
-the borrowed inputs until it returns. -/
+/-- One verification, with the paths as the user gave them. -/
 structure Invocation where
   mode : Mode
   /-- The manifest of a package program. -/
@@ -21,10 +20,10 @@ structure Invocation where
   /-- The input file and its libraries, without a manifest. -/
   paths : Array Path
   /-- The request of the program that these files gave. -/
-  request : Process.Input
+  request : ByteArray
   /-- The publication of its LLVM module, before and after that request. -/
-  head : Process.Input
-  tail : Process.Input
+  head : ByteArray
+  tail : ByteArray
   triple : String
   layout : String
   oracle : Expected
@@ -180,7 +179,7 @@ private def stages (v : Invocation) (work : Path) : Stages Unit := do
   let package := v.manifest.isSome
   let inputs ← proofInputs work publication package
   -- The certificate binds the files as they are now.
-  unless v.request.holds (← requestNow v) do
+  unless v.request == (← requestNow v) do
     fail "source bytes changed during certificate preparation"
   let oracle ← locatedOracle v.oracle
   let toolchain ← pinned v.mode

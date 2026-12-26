@@ -112,7 +112,7 @@ private def fileId (name : String) (dev ino : UInt64) : Files.Identity := ⟨nam
 #guard Process.idleTimeoutMs true false 0 4 0 == 10
 #guard Process.idleTimeoutMs true false 0 0 5 == 10
 
-private def envelope (version : UInt64) (ok : Bool) : Bool :=
+private def envelope (version : Nat) (ok : Bool) : Bool :=
   let id : Kernel.Identity := ⟨"0123456789abcdef".toUTF8, "4.35.0".toUTF8⟩
   match Kernel.verdict .empty .empty id (some id) 10 version (some ok) 0 .empty with
   | .accepted => true

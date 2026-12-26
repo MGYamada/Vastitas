@@ -66,12 +66,20 @@ instance (priority := high) : Shown ByteArray :=
 
 def fail (place message : String) : IO α := throw <| IO.userError s!"{place}: {message}"
 
-def equal [BEq α] [Shown α] (place text : String) (actual expected : α) : IO Unit :=
+private def note (message : Option (Unit → String)) : String := (message.map fun text => s!"\n  {text ()}").getD ""
+
+def equal [BEq α] [Shown α] (place text : String) (actual expected : α)
+    (message : Option (Unit → String) := none) : IO Unit :=
   unless actual == expected do
-    fail place s!"{text}\n  left:  {Shown.shown actual}\n  right: {Shown.shown expected}"
+    fail place s!"{text}\n  left:  {Shown.shown actual}\n  right: {Shown.shown expected}{note message}"
+
+def differ [BEq α] [Shown α] (place text : String) (actual other : α)
+    (message : Option (Unit → String) := none) : IO Unit := do
+  if actual == other then fail place s!"{text}\n  both:  {Shown.shown actual}{note message}"
 
 /-- `expect! condition` fails unless the condition holds, and shows both sides
-of an equation. `expect! condition, message` adds a message. -/
+of an equation and the value of an inequation. `expect! condition, message` adds
+a message. -/
 syntax (name := expectTerm) "expect! " term (", " term)? : term
 
 /-- The place of a term, and its text. A nested action is lifted out of the
@@ -79,7 +87,7 @@ term before its elaboration, so the text comes from the file. -/
 private def located (stx : Syntax) : TermElabM (String × String) := do
   let map ← getFileMap
   let start := stx.getPos?.getD 0
-  let file := (((← getFileName).splitOn "/tests/").getLast?).getD ""
+  let file := ((s!"/{← getFileName}".splitOn "/tests/").getLast?).getD ""
   let text := String.Pos.Raw.extract map.source start (stx.getTailPos?.getD start)
   return (s!"tests/{file}:{(map.toPosition start).line}", text.trimAscii.toString)
 
@@ -88,6 +96,12 @@ private def located (stx : Syntax) : TermElabM (String × String) := do
   match stx with
   | `(expect! $left == $right) =>
     Term.elabTerm (← `(equal $(quote place) $(quote text) $left $right)) type
+  | `(expect! $left == $right, $message) =>
+    Term.elabTerm (← `(equal $(quote place) $(quote text) $left $right (some fun () => $message))) type
+  | `(expect! $left != $right) =>
+    Term.elabTerm (← `(differ $(quote place) $(quote text) $left $right)) type
+  | `(expect! $left != $right, $message) =>
+    Term.elabTerm (← `(differ $(quote place) $(quote text) $left $right (some fun () => $message))) type
   | `(expect! $condition) =>
     Term.elabTerm (← `((do unless $condition do fail $(quote place) $(quote text) : IO Unit))) type
   | `(expect! $condition, $message) =>
@@ -100,6 +114,22 @@ def errorOf [Shown α] (action : IO α) : IO String := do
   match ← action.toBaseIO with
   | .ok value => throw <| IO.userError s!"expected an error, got {Shown.shown value}"
   | .error e => return toString e
+
+/-! ## What a test leaves -/
+
+private initialize leftovers : IO.Ref (Array (UInt64 × IO Unit)) ← IO.mkRef #[]
+
+/-- Do `action` when the test that runs on this thread has ended. -/
+def atEnd (action : IO Unit) : IO Unit := do
+  let thread ← IO.getTID
+  leftovers.modify (·.push (thread, action))
+
+private def cleanUp (thread : Option UInt64) : IO Unit := do
+  let actions ← leftovers.modifyGet (·.partition fun (owner, _) => thread.all (· == owner))
+  for (_, action) in actions do action
+
+private def Case.perform (c : Case) : IO Unit := do
+  try c.run finally cleanUp (← IO.getTID)
 
 /-! ## The program -/
 
@@ -164,7 +194,7 @@ private def runFile (o : Options) (file : String) (cases : Array Case) : IO Bool
     while running.size < threads do
       let case :: rest := queue | break
       queue := rest
-      running := running.push ⟨case, ← IO.monoMsNow, ← IO.asTask case.run .dedicated⟩
+      running := running.push ⟨case, ← IO.monoMsNow, ← IO.asTask case.perform .dedicated⟩
     let mut still := #[]
     for test in running do
       let elapsed := (← IO.monoMsNow) - test.start
@@ -182,6 +212,7 @@ private def runFile (o : Options) (file : String) (cases : Array Case) : IO Bool
       else still := still.push test
     running := still
     IO.sleep 2
+  cleanUp none
   for (name,message) in failures do IO.println s!"\n---- {file}::{name}\n{message}"
   let verdict := if failures.isEmpty then "ok" else "FAILED"
   IO.println s!"\ntest result: {verdict}. {selected.size - failures.size} passed; {failures.size} failed; {cases.size - selected.size} ignored; {seconds ((← IO.monoMsNow) - started)}"

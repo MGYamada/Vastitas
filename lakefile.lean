@@ -226,7 +226,9 @@ private def buildNative (mod : Module) (probes : Bool) : FetchM (Job FilePath) :
     writeText source (prologue ++ String.join (units.toList.map (s!"#include \"{·}\"\n")))
     buildC (nativeDir pkg / s!"{stem}.o") source
       (#["-D_GNU_SOURCE", "-D_DARWIN_C_SOURCE", "-I", (pkg.dir / "cli").toString,
-        "-I", (nativeDir pkg).toString] ++ if probes then #["-DVASTITAS_TEST_PROBES"] else #[])
+        "-I", (nativeDir pkg).toString] ++ (if probes then #["-DVASTITAS_TEST_PROBES"] else #[]) ++
+        -- The tests run other programs. Optimizing them costs more time than it saves.
+        if mod.name.getRoot == `tests then #["-O0"] else #[])
       (inputs.push (← inputTextFile code))
 
 module_facet nativeObject mod : FilePath := buildNative mod false

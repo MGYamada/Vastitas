@@ -15,6 +15,7 @@ import tests.edit_borrowing
 import tests.edit_method_bodies
 import tests.edition_families
 import tests.elaboration_budget
+import tests.emit_golden
 import tests.exact_affine_models
 import tests.exact_operators
 import tests.examples
@@ -46,7 +47,11 @@ import tests.input_safety
 import tests.internal_lean_audit
 import tests.kernel_review
 import tests.llvm_migration
+import tests.llvm_package_roots
+import tests.llvm_preview
 import tests.loops
+import tests.midir_coverage
+import tests.midir_dump
 import tests.mixed_values
 import tests.named_causes
 import tests.namespace_scaling
@@ -104,6 +109,7 @@ import tests.two_level
 import tests.usability
 import tests.usability_kernel
 import tests.verification
+import tests.verification_modes
 
 /-! The test program `vastitas-tests`, which `lake test` builds and runs. -/
 

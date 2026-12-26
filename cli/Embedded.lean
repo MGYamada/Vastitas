@@ -23,11 +23,6 @@ structure Identity where
   built without them and without their recorded digest. -/
   oracleSources : String
 
-def Identity.json (id : Identity) : Json := .obj #[
-  ("version", .str id.version), ("directory", .str (lossy id.directory)),
-  ("kernel_files", .arr (id.kernelFiles.map (.str <| lossy ·))),
-  ("kernel_sources", .str id.kernelSources), ("oracle_sources", .str id.oracleSources)]
-
 def identity : IO Identity := do
   let some id := read (← identityFile) | fail "E_BACKEND: invalid build identity"
   return id

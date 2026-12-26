@@ -14,8 +14,9 @@ crate-type = ["staticlib"]
 
 [dependencies]
 # Lake links the static libraries that `llvm-config` lists. The archive of the
-# connection holds none of them.
-llvm-sys = { version = "=231.0.1", default-features = false, features = ["no-llvm-linking"] }
+# connection holds none of them. With both features `llvm-sys` compiles no C and
+# does not read the SDK.
+llvm-sys = { version = "=231.0.1", default-features = false, features = ["disable-alltargets-init", "no-llvm-linking"] }
 
 [profile.release]
 panic = "abort"

@@ -152,6 +152,22 @@ class QualificationTests(unittest.TestCase):
             self.assertIn("23.1.5", report["failure"])
             self.assertFalse((root / "result/program.o").exists())
 
+    def test_a_space_in_the_path_of_the_sdk_does_not_split_its_libraries(self):
+        with tempfile.TemporaryDirectory() as temporary:
+            sdk = Path(temporary) / "LLVM 23"
+            (sdk / "bin").mkdir(parents=True)
+            (sdk / "lib").mkdir()
+            for name in ("libLLVMCore.a", "libLLVMSupport.a"):
+                (sdk / "lib" / name).write_text(name)
+            config = sdk / "bin/llvm-config"
+            config.write_text('#!/bin/sh\nlib=$(dirname "$(dirname "$0")")/lib\ncase "$1" in\n'
+                              '--libdir) echo "$lib" ;;\n--libnames) echo "libLLVMCore.a libLLVMSupport.a" ;;\n'
+                              '--libfiles) echo "$lib/libLLVMCore.a $lib/libLLVMSupport.a" ;;\n*) exit 1 ;;\nesac\n')
+            config.chmod(0o700)
+            self.assertEqual(run.static_libraries(config),
+                             [sdk / "lib/libLLVMCore.a", sdk / "lib/libLLVMSupport.a"])
+            self.assertEqual(run_exit.archive_set(config)["count"], 2)
+
     def test_existing_output_is_preserved(self):
         with tempfile.TemporaryDirectory() as temporary:
             root = Path(temporary)

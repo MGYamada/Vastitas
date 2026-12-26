@@ -55,7 +55,7 @@ def check_package(directory):
     if set(manifest) != {"package", "lib", "dependencies", "profile", "workspace"} or "build" in manifest["package"]:
         raise ValueError("unexpected sections in the manifest of the connection")
     if manifest["dependencies"] != {"llvm-sys": {"version": "=231.0.1", "default-features": False,
-                                                 "features": ["no-llvm-linking"]}}:
+                                                 "features": ["disable-alltargets-init", "no-llvm-linking"]}}:
         raise ValueError("the connection must depend on the pinned llvm-sys only")
     locked = {package["name"]: package["version"]
               for package in tomllib.loads((directory / "Cargo.lock").read_text())["package"]}

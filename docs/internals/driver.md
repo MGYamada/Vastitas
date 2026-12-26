@@ -465,13 +465,17 @@ installs only the finished executable.
 native toolchain use, call LLVM through `cli/LLVM.lean`.
 
 - `cli/LLVM/API.lean` declares each function of the LLVM C API with its type.
+  It selects the functions that initialize the LLVM target of the platform
+  that builds the compiler.
 - `cli/LLVM/Generate.lean` reads these declarations and the representation
   that the Lean compiler recorded for each argument. It writes `lib.rs`, one
   constant of the exact type for each function of `llvm-sys`, and `llvm.c`,
   which converts between Lean and C values. An unknown type stops the build.
 - `llvm/connection` holds the Cargo manifest, whose one direct dependency is
-  the pinned `llvm-sys`, and its lock file. Lake builds them with the generated
-  `lib.rs` and links the static LLVM libraries that `llvm-config` lists.
+  the pinned `llvm-sys`, and its lock file. Its features leave out the C code
+  of `llvm-sys`, so Cargo does not read the SDK. Lake builds the package with
+  the generated `lib.rs` and links the static LLVM libraries that
+  `llvm-config` lists. The path of the SDK can contain a space.
 
 Rust rejects a declaration whose arguments, result or enumeration values
 differ from `llvm-sys`, and the C compiler compares `llvm.c` with the code

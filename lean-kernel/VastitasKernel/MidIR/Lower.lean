@@ -174,7 +174,6 @@ private def writeOutput (links : Links) (symbol : Nat) (result : Core.Result) (r
   let type ← liftM (Ty.ofResult result)
   let origin ← active
   let next := origin + 1
-  guard (next < 4096)
   finishBlock origin (.jump ⟨next, ⟨origin⟩, [ref]⟩)
   modify (·.push {params := #[type], output := some ⟨symbol, label⟩})
   return ⟨next, 0⟩
@@ -782,11 +781,10 @@ private def written (prior : Array Draft) (last : Draft) (ref : Ref) (type : Ty)
 
 private theorem writes_output {links : Links} {symbol label} {result : Core.Result} {type ref}
     {prior : Array Draft} {last : Draft} (found : links.output symbol = some label)
-    (typed : Ty.ofResult result = some type) (live : last.terminator = none) (small : prior.size + 1 < 4096) :
+    (typed : Ty.ofResult result = some type) (live : last.terminator = none) :
     (writeOutput links symbol result ref).run (prior.push last) =
       some (⟨prior.size + 1, 0⟩, written prior last ref type ⟨symbol, label⟩) := by
-  simp only [writeOutput, found, runBind, runLift, typed, Option.map_some, Option.bind_some, active_push, small,
-    guard, ite_true]
+  simp only [writeOutput, found, runBind, runLift, typed, Option.map_some, Option.bind_some, active_push]
   simp [finishBlock, written, live, StateT.run, bind, StateT.bind, get, getThe, MonadStateOf.get, StateT.get,
     set, StateT.set, pure, StateT.pure, liftM, monadLift, MonadLift.monadLift, StateT.lift, modify, modifyGet,
     MonadStateOf.modifyGet, StateT.modifyGet, Array.set!, Array.setIfInBounds, Array.set_push, guard]
@@ -802,18 +800,18 @@ def BindsLet (symbol : Nat) (rhs body : Core.Term) : Prop :=
         (do let (ref, after) ← (lowerTerm resolve ctx rhs).run blocks
             (lowerTerm resolve ((symbol, ref) :: ctx) body).run after)) ∧
     ∀ label type ref (prior : Array Draft) (last : Draft), resolve.output symbol = some label →
-      Ty.ofResult rhs.result = some type → last.terminator = none → prior.size + 1 < 4096 →
+      Ty.ofResult rhs.result = some type → last.terminator = none →
       (lowerTerm resolve ctx rhs).run blocks = some (ref, prior.push last) →
       (lowerTerm resolve ctx (.letE symbol rhs body)).run blocks =
         (lowerTerm resolve ((symbol, ⟨prior.size + 1, 0⟩) :: ctx) body).run (written prior last ref type ⟨symbol, label⟩)
 
 theorem binds_let (symbol : Nat) (rhs body : Core.Term) : BindsLet symbol rhs body := by
   intro resolve ctx blocks
-  refine ⟨fun silent => ?_, fun label type ref prior last found typed live lowered small => ?_⟩
+  refine ⟨fun silent => ?_, fun label type ref prior last found typed live lowered => ?_⟩
   · rw [lowerTerm]
     simp [writeOutput, silent, StateT.run, bind, StateT.bind, pure, StateT.pure]
   · rw [lowerTerm]
-    simp only [runBind, small, Option.bind_some, writes_output found typed live lowered]
+    simp only [runBind, lowered, Option.bind_some, writes_output found typed live]
 
 /-- Each child may end in a different block from the one where it started.
 The branch uses those actual exits as predecessors and forwards their result
@@ -928,18 +926,18 @@ def BindsFlow (symbol : Nat) (rhs : Core.Term) (body : Core.Flow) : Prop :=
         (do let (ref, after) ← (lowerTerm resolve ctx rhs).run blocks
             (lowerFlow resolve ((symbol, ref) :: ctx) body).run after)) ∧
     ∀ label type ref (prior : Array Draft) (last : Draft), resolve.output symbol = some label →
-      Ty.ofResult rhs.result = some type → last.terminator = none → prior.size + 1 < 4096 →
+      Ty.ofResult rhs.result = some type → last.terminator = none →
       (lowerTerm resolve ctx rhs).run blocks = some (ref, prior.push last) →
       (lowerFlow resolve ctx (.letE symbol rhs body)).run blocks =
         (lowerFlow resolve ((symbol, ⟨prior.size + 1, 0⟩) :: ctx) body).run (written prior last ref type ⟨symbol, label⟩)
 
 theorem binds_flow (symbol : Nat) (rhs : Core.Term) (body : Core.Flow) : BindsFlow symbol rhs body := by
   intro resolve ctx blocks
-  refine ⟨fun silent => ?_, fun label type ref prior last found typed live lowered small => ?_⟩
+  refine ⟨fun silent => ?_, fun label type ref prior last found typed live lowered => ?_⟩
   · rw [lowerFlow]
     simp [writeOutput, silent, StateT.run, bind, StateT.bind, pure, StateT.pure]
   · rw [lowerFlow]
-    simp only [runBind, small, Option.bind_some, writes_output found typed live lowered]
+    simp only [runBind, lowered, Option.bind_some, writes_output found typed live]
 
 /-- The open jumps to the label of a join enter one block. The other jumps stay
 open, and the continuation is lowered once. -/
@@ -1007,8 +1005,8 @@ def lowerObservedEntry (env : Environment) (origin : FunctionSource.Compiler.Key
   let (_, drafts) ← (finishBlock last (.ret ⟨last⟩ result)).run drafts
   let blocks ← drafts.mapM fun d => do return (⟨d.params, d.ops, ← d.terminator⟩ : Block .optimization)
   let written := drafts.toList.zipIdx.filterMap fun (d, i) => d.output.map (i, ·)
-  -- Every output is written at one place.
-  guard (written.length == outputs.length && labels.size == outputs.length &&
+  -- Every output is written at one place, and the reader takes 4096 of them.
+  guard (written.all (·.1 < 4096) && written.length == outputs.length && labels.size == outputs.length &&
     (Std.HashSet.ofList (written.map (·.2.symbol))).size == outputs.length)
   let out : Function .optimization := ⟨⟨f.definition⟩, f.id, origin, #[], .int, blocks⟩
   guard (validFunction env out)

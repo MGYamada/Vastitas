@@ -1,0 +1,133 @@
+import VastitasOracle.FlowOriginMarks
+
+set_option autoImplicit false
+namespace VastitasOracle.FlowOriginMarks
+open VastitasKernel LLVM LLVM.ExactFlow Framing FlowData
+
+macro "safeParts" : tactic =>
+  `(tactic| repeat' first
+    | with_reducible assumption
+    | with_reducible apply L.nil
+    | with_reducible apply L.cons
+    | with_reducible apply L.app
+    | with_reducible apply L.sep
+    | with_reducible apply L.rep
+    | with_reducible apply LS.nil
+    | with_reducible apply LS.cons
+    | with_reducible apply LS.app
+    | with_reducible apply LS.rep
+    | with_reducible apply OK.append
+    | with_reducible apply number
+    | with_reducible apply numeric
+    | with_reducible apply integer
+    | with_reducible apply kind
+    | with_reducible apply abi
+    | with_reducible apply fmt
+    | with_reducible apply pred
+    | with_reducible apply callee
+    | with_reducible apply lookup
+    | with_reducible apply primitive
+    | with_reducible apply realOp
+    | with_reducible apply stepAbi
+    | with_reducible apply step_name
+    | with_reducible apply escaped
+    | (with_reducible apply LS.map; intro)
+    | (with_reducible apply LS.flatMap; intro)
+    | (with_reducible apply L.flatMap; intro)
+    | decide +kernel)
+
+theorem step (s : ExactLibrary.Step) (f b dst : Nat) : L (stepLine s f b dst) := by
+  simp only [stepLine,reg,stepSymbol]
+  safeParts
+  split
+  all_goals try simp only [constantName,constantScope]
+  all_goals safeParts
+
+theorem real (fmt : BinaryFloat.Format) (assign : Line) (b d : Nat) (r : Nat → Line)
+    (op : MidIR.RealOp) (args : List Nat) (ha : L assign) (hr : ∀ a, L (r a)) :
+    LS (realLines fmt assign b d r op args) := by
+  unfold realLines
+  split
+  all_goals safeParts
+  all_goals apply hr
+
+theorem lookupLines_ok (narrow : Bool) (assign : Line) (b dst : Nat) (r : Nat → Line)
+    (table : Nat) (dims args : List Nat) (ha : L assign) (hr : ∀ a, L (r a)) :
+    LS (lookupLines narrow assign b dst r table dims args) := by
+  unfold lookupLines
+  extract_lets place register operand binary instr
+  have hr' : ∀ r, L (register r) := by
+    intro reg
+    cases reg <;> dsimp only [register,place] <;> safeParts
+  have ho : ∀ x, L (operand x) := by
+    intro x
+    cases x <;> dsimp only [operand] <;> first | with_reducible apply hr | with_reducible apply hr' | safeParts
+  have hb : ∀ d name x y, OK name → L (binary d name x y) := by
+    intro d name x y hn
+    dsimp only [binary]
+    safeParts
+    all_goals first | with_reducible apply hr' | with_reducible apply ho
+  have hi : ∀ i, L (instr i) := by
+    intro i
+    cases i <;> dsimp only [instr]
+    all_goals try with_reducible apply hb; decide +kernel
+    safeParts
+    all_goals first | with_reducible apply hr' | with_reducible apply ho
+  dsimp only [tableName,place]
+  apply LS.app (LS.map hi)
+  split <;> safeParts
+  all_goals apply ho
+
+theorem ops (narrow : Bool) (fs : Array Signature) (tables : Array FiniteTable)
+    (kinds : Array ExactLibrary.Kind) (f b dst : Nat) (op : Op) :
+    LS (opLines narrow fs tables kinds f b dst op) := by
+  cases op <;> simp only [opLines,cmpReg,fnName,primitiveSymbol,runtime]
+  all_goals try with_reducible apply real <;> first | intro a; unfold reg; safeParts | unfold reg; safeParts
+  all_goals try with_reducible apply lookupLines_ok <;> first | intro a; unfold reg; safeParts | unfold reg; safeParts
+  all_goals try simp only [reg]
+  all_goals safeParts
+  all_goals first | with_reducible apply step | (unfold typedArg reg; safeParts) | (split <;> decide +kernel)
+
+theorem stored (ds : Array (List UInt64)) (i : Nat) (call : StorageCall) :
+    L (storageLine ds i call) := by
+  simp only [storageLine,storageSymbol]
+  apply L.app
+  · apply L.app
+    · apply L.app
+      · safeParts
+        split
+        all_goals try simp only [extentReg]
+        all_goals safeParts
+      · generalize call.diagonals = diags
+        induction diags with
+        | nil => exact L.nil
+        | cons d ds ih =>
+          simp only [List.flatMap_cons,List.cons_append,List.nil_append,DiagonalConstant.operands,DiagonalConstant.name] at ih ⊢
+          safeParts
+    · split
+      · exact L.nil
+      · unfold reportName
+        split <;> safeParts
+  · safeParts
+
+theorem output (i : Nat) (k : ExactLibrary.Kind) (label : Option String) : L (outputCall i k label) := by
+  cases label <;> simp only [outputCall,reg] <;> safeParts
+  all_goals split <;> safeParts
+
+set_option maxHeartbeats 450000 in
+theorem block_tail (narrow : Bool) (fs : Array Signature) (tables : Array FiniteTable)
+    (diagonals : Array (List UInt64)) (fn i : Nat) (result : ExactLibrary.Kind)
+    (b : Block) (incoming : List (Nat × Array Nat)) (output : Option (Option String)) :
+    LS (blockLines narrow fs tables diagonals fn i result b incoming output).tail := by
+  simp only [blockLines,Id.run,pure,List.cons_append,List.tail_cons,reg,edgeLabel]
+  safeParts
+  all_goals first
+    | (with_reducible apply ops)
+    | (split <;> safeParts)
+    | skip
+  all_goals try with_reducible apply FlowOriginMarks.output
+  all_goals try with_reducible apply stored
+  all_goals try simp only [rc,refusalLine,typedArg,extentLines,runtime,extentReg,reg]
+  all_goals safeParts
+  all_goals split <;> safeParts
+end VastitasOracle.FlowOriginMarks

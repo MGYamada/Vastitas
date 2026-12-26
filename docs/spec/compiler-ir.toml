@@ -2179,7 +2179,41 @@ example_test = "VastitasPublicTest.LLVM.Regression"
 status = "proved-oracle"
 evidence = ["VastitasOracle.Emission.publication_binding"]
 premises = ["The public artifact carries its checked request, target header and successful parser witness for the published UTF-8 text."]
-note = "For every kind of public output, the revision identifies the request and the published text equals the complete canonical print of the selected model. A candidate decodes to that same model exactly when it equals the canonical bytes. That the reader returns the model of a printed module is checked for each module when it is published and has no general proof: a build whose text the reader does not return fails, and publishes nothing. Separate executable tests of the host handoff reject changed bytes, target or layout changes and invalid SSA before creating an object. The host parser and machine code have separate qualification. [Linux and macOS qualification](https://github.com/MGYamada/Vastitas/actions/runs/47511629177)."
+note = "For every kind of public output, the revision identifies the request and the published text equals the complete canonical print of the selected model. A candidate decodes to that same model exactly when it equals the canonical bytes. Publication checks each printed module. A module that fails the check has no output. The completeness theorem below characterizes exactly when that check succeeds. Separate executable tests of the host handoff reject changed bytes, target or layout changes and invalid SSA before creating an object. The host parser and machine code have separate qualification. [Linux and macOS qualification](https://github.com/MGYamada/Vastitas/actions/runs/47511629177)."
+
+[property."compiler-ir.llvm-bytes".claim.reader-completeness]
+status = "proved-oracle"
+evidence = [
+  "VastitasOracle.FlowCompleteness.readModule_print",
+  "VastitasOracle.FlowCompleteness.parse_print",
+  "VastitasOracle.FlowCompleteness.parse_iff",
+  "VastitasOracle.FlowCompleteness.artifact",
+  "VastitasOracle.FlowCompleteness.reader_iff",
+  "VastitasOracle.FlowCompleteness.artifact_parse_iff",
+  "VastitasOracle.FlowCompleteness.program_iff",
+  "VastitasOracle.FlowCompleteness.library_iff",
+  "VastitasOracle.FlowCompleteness.published",
+  "VastitasOracle.FlowExamples.length_boundary",
+  "VastitasOracle.FlowCounterexamples.oversize",
+  "VastitasOracle.FlowCounterexamples.flow_collision",
+  "VastitasOracle.FlowCounterexamples.block_collision",
+  "VastitasOracle.FlowCounterexamples.main_collision",
+  "VastitasOracle.FlowCounterexamples.dormant_loss",
+  "VastitasOracle.FlowLimits.vector_counterexample",
+  "VastitasOracle.FlowLimits.outputs_rejected",
+]
+premises = ["The equivalence covers every ExactFlow model and candidate buffer. The publication equivalences assume an accepted wire request, its matching entry decision and a successful program or library compilation."]
+note = """
+ExactFlow.parse returns a model exactly when that model is valid, the input is its canonical print, the print including the header has at most 16777216 bytes, and the following representation conditions hold.
+The model has at most 4096 output descriptors and each diagonal table has at most 4096 words.
+A module without storage effects has no diagonal tables.
+Each public comment occupies one line and excludes the main, flow and block separators.
+The proof obtains these conditions from successful reads and constructs the read of the printed bytes from the conditions alone.
+It covers empty libraries, both table formats, all operations and exits, the reports of `expect` statements, and phi inputs on forward and backward edges.
+For every actual artifact the linked request and translation establish validity and all representation conditions before the readback check.
+The reader returns that artifact's model from its print if and only if the complete print fits the byte limit.
+The executable and library routes keep their existing readback checks.
+"""
 
 [property."compiler-ir.llvm-bytes".claim.lexical]
 status = "tested"

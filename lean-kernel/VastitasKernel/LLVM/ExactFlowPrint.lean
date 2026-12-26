@@ -20,7 +20,7 @@ def separated (separator : String) : List Line → Line
   | [line] => line
   | line :: rest => line ++ separator :: separated separator rest
 
-private def names (kinds : List Kind) : Line := separated ", " (kinds.map fun k => [k.name])
+def names (kinds : List Kind) : Line := separated ", " (kinds.map fun k => [k.name])
 
 def reg (b s : Nat) : Line := ["%b", toString b, "v", toString s]
 def edgeLabel (src dst : Nat) : Line := ["e", toString src, "_", toString dst]
@@ -28,7 +28,7 @@ def constantScope (fn block : Nat) : Line := [toString fn, "_", toString block, 
 def fnName (id : Nat) : Line := ["@vq_f", toString id]
 def runtime (name : String) : Line := ["@vastitas_", name, "_v1"]
 
-private def typedArg (kinds : Array Kind) (b r : Nat) : Line :=
+def typedArg (kinds : Array Kind) (b r : Nat) : Line :=
   (kinds[r]?.getD .int).abi :: " " :: reg b r
 
 def cmpReg (block slot : Nat) : Line := ["%cmp", toString block, "_", toString slot]
@@ -201,11 +201,11 @@ def exitSlots (block arity : Nat) (kinds : Array Kind) (args : List Nat) : List 
   let (retained, left) := passSlots kinds (heldSlots block arity kinds) args
   (retained, ((left.toList.zipIdx.filter (·.1)).map (·.2)).reverse)
 
-private def rc (name : String) (b i : Nat) : Line := "  call void " :: runtime name ++ "(ptr " :: reg b i ++ [")"]
+def rc (name : String) (b i : Nat) : Line := "  call void " :: runtime name ++ "(ptr " :: reg b i ++ [")"]
 
-private abbrev Incoming := Array (List (Nat × Array Nat))
+abbrev Incoming := Array (List (Nat × Array Nat))
 
-private def predecessors (f : Func) : Incoming := Id.run do
+def predecessors (f : Func) : Incoming := Id.run do
   let mut result := Array.replicate f.blocks.size []
   for (b,i) in f.blocks.toList.zipIdx do
     for e in b.exit.edges do
@@ -214,14 +214,14 @@ private def predecessors (f : Func) : Incoming := Id.run do
 
 /-- Every label byte is escaped, including quotes, embedded NULs and UTF-8.
 Use an iterative encoder for labels that span long source comments. -/
-private def outputGlobal (item : Nat × Option String) : Line := Id.run do
+def outputGlobal (item : Nat × Option String) : Line := Id.run do
   let (i, some label) := item | return ["; println ", toString item.1]
   let mut data := ByteArray.empty
   for byte in label.toUTF8 do
     data := ((data.push 92).push (Bytes.hexDigit (byte.toNat / 16))).push (Bytes.hexDigit (byte.toNat % 16))
   return ["@show", toString i, " = private constant [", toString label.utf8ByteSize, " x i8] c\"", String.fromUTF8! data, "\""]
 
-private def outputCall (i : Nat) (k : Kind) (label : Option String) : Line :=
+def outputCall (i : Nat) (k : Kind) (label : Option String) : Line :=
   let name : Line := match label with
     | some s => ["ptr @show", toString i, ", i64 ", toString s.utf8ByteSize]
     | none => ["ptr null, i64 0"]
@@ -278,7 +278,7 @@ def refusalCode : Refusal → Nat
 def refusalLine (refusal : Refusal) : Line :=
   ["  call void @vq_storage_refuse(i32 ", toString (refusalCode refusal), ")"]
 
-private def blockLines (narrow : Bool) (fs : Array Signature) (tables : Array FiniteTable) (diagonals : Array (List UInt64)) (fn i : Nat)
+def blockLines (narrow : Bool) (fs : Array Signature) (tables : Array FiniteTable) (diagonals : Array (List UInt64)) (fn i : Nat)
     (result : Kind) (b : Block) (incoming : List (Nat × Array Nat)) (output : Option (Option String)) : List Line := Id.run do
   let kinds := (b.slotKinds fs).getD #[]
   let phis := if i == 0 then [] else b.params.zipIdx.map fun (k,s) =>
@@ -308,7 +308,7 @@ private def blockLines (narrow : Bool) (fs : Array Signature) (tables : Array Fi
     [edgeLabel i e.dest ++ [":"]] ++ transfer e.args ++ [["  br label %b", toString e.dest]]
   return ["; block (" :: names b.params ++ [")"], ["b", toString i, ":"]] ++ phis ++ writes ++ ops ++ control ++ edges
 
-private def functionLines (narrow : Bool) (fs : Array Signature) (tables : Array FiniteTable) (diagonals : Array (List UInt64))
+def functionLines (narrow : Bool) (fs : Array Signature) (tables : Array FiniteTable) (diagonals : Array (List UInt64))
     (fn : Nat) (f : Func)
     (sites : Array (Nat × Option String)) : List Line := Id.run do
   -- Use the dense block indices so lookup reduces in the proof of the printed bytes.
@@ -356,17 +356,17 @@ theorem functionsLines_append (narrow : Bool) (signatures : Array Signature) (ta
 
 /-- A runtime declaration depends on its operation and scalar sort. Literal
 payloads and SSA operands only occur at the call site. -/
-private def sameDeclaration : Step → Step → Bool
+def sameDeclaration : Step → Step → Bool
   | .nat _, .nat _ | .int _, .int _ => true
   | .apply op _, .apply op' _ => decide (op = op')
   | .compare k op .., .compare k' op' .. => decide (k = k' ∧ op = op')
   | _, _ => false
 
-private def declaration (step : Step) : Line :=
+def declaration (step : Step) : Line :=
   ["declare ", step.abi, " "] ++ stepSymbol step ++
     "(" :: separated ", " (List.replicate step.argCount ["ptr"]) ++ [")"]
 
-private def primitiveLines (c : Code) : List Line :=
+def primitiveLines (c : Code) : List Line :=
   let results := c.functions.toList.flatMap fun f => f.blocks.toList.flatMap fun b =>
     b.ops.filterMap fun op => match op with | .primitive _ _ result _ => some result | _ => none
   c.primitives.toList.zipIdx.map (fun (call,i) =>
@@ -409,16 +409,16 @@ def Code.boxed (c : Code) : Bool :=
     b.params.any (·.abi == "ptr") || b.ops.any fun op => (op.result c.signatures).any (·.abi == "ptr")
 
 /-- A module that calls primitives also initializes their linked runtime. -/
-private def initializer (c : Code) : String :=
+def initializer (c : Code) : String :=
   if c.primitives.isEmpty then "@vastitas_initialize_v1()" else "@vastitas_initialize_primitives_v1()"
 
 /-- The entry returns the process status itself. -/
-private def Code.printsStatus (c : Code) (entry : Nat) : Bool := (c.functions[entry]?).any (·.result == .status)
+def Code.printsStatus (c : Code) (entry : Nat) : Bool := (c.functions[entry]?).any (·.result == .status)
 
 /-- The storage calls of a module. Only its entry has any. -/
 def Code.storageCalls (c : Code) : List StorageCall := c.functions.toList.flatMap Func.storageCalls
 
-private def storagePrototype (callee : StorageEffects.Callee) : Line :=
+def storagePrototype (callee : StorageEffects.Callee) : Line :=
   "declare i32 " :: storageSymbol callee ++ "(ptr" :: List.replicate callee.arity ", i64" ++
     List.replicate callee.diagonalCount ", ptr, i64, i64" ++ (if callee == .expect then [", ptr"] else []) ++ [")"]
 

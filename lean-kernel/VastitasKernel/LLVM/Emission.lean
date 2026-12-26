@@ -223,6 +223,24 @@ theorem check_program {json : Json} {header : TargetHeader} {req : Wire.CheckedI
   simp [checkInput, declared, accepted, app, compiled, checkedText, rendered, parseBytes, supported,
     bind, Except.bind, Option.bind]
 
+/-- A checked request without an entry publishes the compiled library
+when the original UTF-8 check returns its model. -/
+theorem check_library {json : Json} {header : TargetHeader} {req : Wire.CheckedInput json false}
+    (accepted : Wire.check json false = .ok req) (declared : declaresEntry req.input = false)
+    (a : ExactFlow.Library req header) (compiled : ExactFlow.library req header = some a)
+    (text : String) (parsed : ExactFlow.parse text.toUTF8.data.toList = some a.model) :
+    check json header false = .ok (.library a text parsed) := by
+  have rendered : String.fromUTF8? ⟨a.model.print.toArray⟩ = some text := by
+    rw [← (ExactFlow.parse_sound parsed).2]
+    change String.fromUTF8? text.toByteArray = some text
+    simp [String.fromUTF8?, text.isValidUTF8]
+    rfl
+  have parseBytes : ExactFlow.parse text.toByteArray.data.toList = some a.model := parsed
+  rw [Wire.check_of_decoded req.decoded] at accepted
+  rw [check_of_decoded req.decoded]
+  simp [checkInput, declared, accepted, library, compiled, checkedText, rendered, parseBytes, supported,
+    bind, Except.bind, Option.bind]
+
 /-- Both commands apply the executable entry rule before considering any LLVM
 profile. This covers diagnostics as well as a successful source-bound output. -/
 theorem check_build_entry {json : Json} {p : ResourceSource.Program} (decoded : Wire.program json = .ok p)

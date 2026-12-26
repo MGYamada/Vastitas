@@ -55,6 +55,8 @@ def check_package(directory):
     manifest = tomllib.loads((directory / "Cargo.toml").read_text())
     if set(manifest) != {"package", "lib", "dependencies", "profile", "workspace"} or "build" in manifest["package"]:
         raise ValueError("unexpected sections in the manifest of the connection")
+    if manifest["lib"] != {"name": "vastitas_llvm_connection", "path": "lib.rs", "crate-type": ["staticlib"]}:
+        raise ValueError("the connection must be the static library of the generated lib.rs")
     if manifest["dependencies"] != {"llvm-sys": {"version": "=231.0.1", "default-features": False,
                                                  "features": ["disable-alltargets-init", "no-llvm-linking"]}}:
         raise ValueError("the connection must depend on the pinned llvm-sys only")

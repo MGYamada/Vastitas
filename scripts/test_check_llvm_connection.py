@@ -43,6 +43,8 @@ class ConnectionTests(unittest.TestCase):
         for name, change in [
             ("source", lambda d: (d / "lib.rs").write_text("")),
             ("build script", lambda d: self.edit(d, 'publish = false', 'publish = false\nbuild = "build.rs"')),
+            ("another root file", lambda d: self.edit(d, 'path = "lib.rs"', 'path = "../other.rs"')),
+            ("another kind", lambda d: self.edit(d, '["staticlib"]', '["staticlib", "cdylib"]')),
             ("range", lambda d: self.edit(d, '"=231.0.1"', '"231.0.1"')),
             ("dependency", lambda d: self.edit(d, "[dependencies]", '[dependencies]\nlibc = "0.2"')),
             ("linking", lambda d: self.edit(d, '"no-llvm-linking"]', '"force-dynamic"]')),

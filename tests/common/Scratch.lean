@@ -22,8 +22,9 @@ structure Scratch where
 
 def Scratch.empty (name : String) : IO Scratch := do
   let n ← serial.modifyGet fun n => (n, n + 1)
-  let base : FilePath := (← IO.getEnv "TMPDIR").getD "/tmp"
-  let path := base / s!"vastitas {name} {← IO.Process.getPID} {n}"
+  -- macOS ends TMPDIR with a slash. A program prints the path with one slash.
+  let base := (((← IO.getEnv "TMPDIR").getD "/tmp").dropEndWhile '/').toString
+  let path := (base : FilePath) / s!"vastitas {name} {← IO.Process.getPID} {n}"
   IO.FS.createDir path
   Harness.atEnd do if ← path.pathExists then discardTree path
   return ⟨path⟩

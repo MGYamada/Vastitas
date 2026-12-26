@@ -91,7 +91,9 @@ string, any other an object with one key. -/
 def constructor (value : Json) : IO String := do
   match value with
   | .str name => return name
-  | .obj fields => fields.keysArray[0]?.must
+  | .obj fields =>
+    let #[name] := fields.keysArray | throw <| IO.userError s!"not a constructor: {value.compress}"
+    return name
   | other => throw <| IO.userError s!"not a constructor: {other.compress}"
 
 /-- The operations, terminators and nominal storage operations of a module. -/
@@ -113,6 +115,10 @@ partial def shape (module : Json) : IO Shape := do
             shape := { shape with meanings := shape.meanings.insert (← constructor meaning) }
   return shape
 
+private def printer := "import json, sys
+text = json.dumps(json.load(sys.stdin.buffer), sort_keys=True, separators=(',', ':'), ensure_ascii=False)
+sys.stdout.buffer.write(text.encode())"
+
 /-- Both dumps of an accepted program: canonical, versioned, bounded, of the
 right phase, deterministic, and carrying the same module identity. -/
 def dumps (wire : Json) (label : String) : IO (Shape × Shape) := do
@@ -126,8 +132,11 @@ def dumps (wire : Json) (label : String) : IO (Shape × Shape) := do
     let text ← response["midir"][phase].text
     expect! text.utf8ByteSize <= MAX_BYTES && depth text <= MAX_DEPTH, s!"{label}: {phase} bounds"
     let document ← parseJson text
-    -- The canonical print has no whitespace and sorted keys.
-    expect! document.compress == text, s!"{label}: {phase} canonical"
+    -- The canonical print has no whitespace and sorted keys. Python prints it
+    -- again, since the kernel shares the printer of this test.
+    let printed ← (Command.new "python3").args #["-c", printer] |>.stdin text.toUTF8 |>.output
+    success printed
+    expect! printed.stdout == text.toUTF8, s!"{label}: {phase} canonical"
     expect! document["format"] == "vastitas-midir", label
     expect! document["version"] == 2, label
     expect! document["phase"] == phase, label

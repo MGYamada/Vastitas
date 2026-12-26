@@ -19,13 +19,12 @@ def runInstalled (path : FilePath) : IO Nat := do
   -- Exercise both first publication and replacement of the shared target.
   for (shared, statuses) in #[(false, #[37, 42]), (true, #[37, 42]), (true, #[43, 44])] do
     let previous ← if ← sharedTarget.pathExists then some <$> runInstalled sharedTarget else pure none
-    let mut children := #[]
-    for status in statuses do
+    let builds ← statuses.mapM fun status => do
       let input ← s.write s!"case{status}.vast" s!"fn main() -> Int \{ {status} }"
       let target := if shared then "shared" else s!"{long}{status}"
       let command := (← s.cli).args #["build", input.toString, "-o", target] |>.env "TMPDIR" tmp
-      let child ← command.start
-      children := children.push (child, target, status)
+      return (command, target, status)
+    let children := (← startAll (builds.map (·.1))).zip (builds.map (·.2))
     if let some previous := previous then
       -- Readers racing either rename may run the old program or a new
       -- one. Even a transient exec error is a failed publication.

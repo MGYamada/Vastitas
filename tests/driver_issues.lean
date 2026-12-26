@@ -101,12 +101,13 @@ def kernelCli (s : Scratch) : IO Command := do
         |>.env "WORKER" worker
         |>.env "PATH" (← searchPath bin)
         |>.start
+    let deadline := (← IO.monoMsNow) + 15000
     let started ← eventually 15000 do
       expect! !(← child.ended), "build exited before mock readiness"
       return (← ready.pathExists) && (← worker.pathExists)
     expect! started, "linker mock did not start"
     sendSignal child.pid signal
-    let result ← child.finish 15000 "interrupted build did not terminate"
+    let result ← child.finish (deadline - (← IO.monoMsNow)) "interrupted build did not terminate"
     expect! result.code == some code
     let error := result.err
     expect! error.contains "E_INTERRUPTED: compilation interrupted", error
@@ -170,12 +171,13 @@ def kernelCli (s : Scratch) : IO Command := do
         |>.env "VASTITAS_KERNEL" backend
         |>.env "READY" ready
         |>.start
+    let deadline := (← IO.monoMsNow) + 15000
     let started ← eventually 15000 do
       expect! !(← child.ended)
       ready.pathExists
     expect! started, "backend did not start"
     sendSignal child.pid signal
-    let result ← child.finish 15000 "backend interruption did not terminate"
+    let result ← child.finish (deadline - (← IO.monoMsNow)) "backend interruption did not terminate"
     expect! result.code == some code
     let error := result.err
     expect! error.contains "E_INTERRUPTED: compilation interrupted", error

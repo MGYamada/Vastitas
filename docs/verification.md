@@ -2689,7 +2689,7 @@ subsections above.
 
 **Current route and its components.** The theorems whose names begin with
 `public_` are about the current route: they take the `CheckedInput` of the
-entry point or the result of `ResourceSource.Wire.emit`. The other theorems of this section are about the
+entry point or the result of `LLVM.Emission.check`. The other theorems of this section are about the
 smooth runtime, the declaration audit, the primitive registry and the
 compilation of reverse sites, which the routes use. The bridge theorems
 read these kernel and oracle definitions.

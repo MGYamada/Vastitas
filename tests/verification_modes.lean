@@ -118,7 +118,7 @@ def padded (text : String) (size : Nat) : String := s!"{text}{"x".times (size - 
       expect! (← (pure output.stdout.isEmpty) <&&> (return !(← (s.path / "program").pathExists)))
 
 /-- Needs the pinned Lean toolchain, the built proof oracle and LLVM 23.1. -/
-@[test ignore "needs the pinned Lean toolchain and the built proof oracle"]
+@[test ignore "needs the pinned Lean toolchain and the built proof oracle" limit 1800]
 def build_modes_prove_the_linked_llvm_bytes_before_installing : IO Unit := do
   let s ← Scratch.empty "verification mode native build"
   let source ← read "llvm/fixtures/BoxedProgram.vast"
@@ -146,7 +146,7 @@ def build_modes_prove_the_linked_llvm_bytes_before_installing : IO Unit := do
 
 /-- Needs the pinned Lean toolchain, the built proof oracle and LLVM 23.1. The
 S3 opposite program links with the host compiler after the replay. -/
-@[test ignore "needs the pinned Lean toolchain and the built proof oracle"]
+@[test ignore "needs the pinned Lean toolchain and the built proof oracle" limit 1800]
 def build_modes_prove_finite_programs_before_installing : IO Unit := do
   let s ← Scratch.empty "verification mode finite build"
   s.copyStdlib stdlibPackages #[]
@@ -196,11 +196,11 @@ def replayFlow (source : String) : IO Unit := do
 
 /-- Every LLVM publication of the preview is certified; a program the preview
 does not lower fails in both modes before any proof. -/
-@[test ignore "needs the pinned Lean toolchain and the built proof oracle"]
+@[test ignore "needs the pinned Lean toolchain and the built proof oracle" limit 1800]
 def both_modes_replay_the_module_with_output_calls : IO Unit := do
   replayFlow "fn main() -> Int { let x = show!(20 + 22); println!(x); x }"
 
-@[test ignore "needs the pinned Lean toolchain and the built proof oracle"]
+@[test ignore "needs the pinned Lean toolchain and the built proof oracle" limit 1800]
 def both_modes_replay_erased_values_without_output : IO Unit := do
   replayFlow "fn inc(x: Int) -> Int { x + 1 }
 fn invoke(f: Fn<Int, Int>, u: Unit) -> Int { f(41) }
@@ -208,7 +208,7 @@ fn main() -> Int { let callback = inc; invoke(callback, ()) }"
 
 /-- The certificate computes with the bits of represented scalars, division
 and rounding included. One call per block needs no repeated-call rule. -/
-@[test ignore "needs the pinned Lean toolchain and the built proof oracle"]
+@[test ignore "needs the pinned Lean toolchain and the built proof oracle" limit 1800]
 def both_modes_replay_represented_scalars : IO Unit := do
   let s ← Scratch.empty "verification scalars"
   s.copySources ((← root) / "monad") "monad" #[]
@@ -225,7 +225,7 @@ fn main() -> Int {
 /-- Needs the pinned Lean toolchain and the built proof oracle; the compiler
 proof jobs of CI run it. The certificate covers a finite table beside
 unbounded integers in one module. -/
-@[test ignore "needs the pinned Lean toolchain and the built proof oracle"]
+@[test ignore "needs the pinned Lean toolchain and the built proof oracle" limit 1800]
 def both_modes_replay_finite_values_beside_integers : IO Unit := do
   let s ← Scratch.empty "verification mixed values"
   s.writePackage "app" "indexed finite D { a; b; c; }
@@ -273,7 +273,7 @@ fn main() -> Int {
 proof jobs of CI run it. Both modes prove the S3 opposite program and the
 closure Monad of the Kleisli example with the standard library. The kernel
 checks, runs and prints each complete finite module. -/
-@[test ignore "needs the pinned Lean toolchain and the built proof oracle"]
+@[test ignore "needs the pinned Lean toolchain and the built proof oracle" limit 3600]
 def finite_category_programs_prove_their_modules_in_both_modes : IO Unit := do
   let s ← Scratch.empty "verification mode finite"
   s.copyStdlib stdlibPackages #[]
@@ -320,7 +320,7 @@ proof jobs of CI run it. Both modes prove a signed literal exit status
 beyond 64 bits from a flat file, a folded entry and an assembled Bool
 dispatch from packages. The kernel compares each status with the value and
 prints the complete module. -/
-@[test ignore "needs the pinned Lean toolchain and the built proof oracle"]
+@[test ignore "needs the pinned Lean toolchain and the built proof oracle" limit 1800]
 def entry_and_dispatch_programs_prove_their_modules_in_both_modes : IO Unit := do
   let s ← Scratch.empty "verification mode entry"
   discard <| s.write "main.vast" (← read "llvm/fixtures/ExitStatus.vast")
@@ -364,7 +364,7 @@ Int function, boxed Nat and Int arithmetic and an Int predicate from
 packages, a unary table lookup on an empty carrier, the binary composition
 table of S3, and a static call that forwards to a unary table lookup. A
 library has no integer result. -/
-@[test ignore "needs the pinned Lean toolchain and the built proof oracle"]
+@[test ignore "needs the pinned Lean toolchain and the built proof oracle" limit 1800]
 def library_programs_prove_their_modules_in_both_modes : IO Unit := do
   let s ← Scratch.empty "verification mode library"
   discard <| s.write "lib.vast" "fn helper(x: Int) -> Int { x + 1 }\n"
@@ -443,7 +443,7 @@ proof jobs of CI run it. The lines of a library are checked in parts, so
 its size has no bound of its own. Both modes prove 80 additions, about
 16 KB, and the composition table of the cyclic group of order 20. Every
 proof worker stays within its time and memory budget. -/
-@[test ignore "needs the pinned Lean toolchain and the built proof oracle"]
+@[test ignore "needs the pinned Lean toolchain and the built proof oracle" limit 1800]
 def longer_libraries_prove_within_the_worker_limits : IO Unit := do
   let s ← Scratch.empty "verification mode library budget"
   discard <| s.write "lib.vast" (libraryBindings 80)
@@ -469,7 +469,7 @@ proof jobs of CI run it. Both modes prove a program with an addition table on
 22 values, whose declarations have 380 KB of Lean text. Every proof worker
 stays within its time and memory budget. Larger tables come close to the
 memory limit of a worker, so the hosts of CI do not run them. -/
-@[test ignore "needs the pinned Lean toolchain and the built proof oracle"]
+@[test ignore "needs the pinned Lean toolchain and the built proof oracle" limit 1800]
 def a_large_finite_table_proves_within_the_worker_limits : IO Unit := do
   let s ← Scratch.empty "verification mode finite budget"
   s.writePackage "app" (finiteTable 22) ""
@@ -500,7 +500,7 @@ matrix-column contraction and the real rank-three packing and contraction
 of the book's example. The numerical example selects the diagonal
 adjoint without the pairing. The last program reads an extent of its run.
 The kernel checks the step graph and prints every byte of each storage module. -/
-@[test ignore "needs the pinned Lean toolchain and the built proof oracle"]
+@[test ignore "needs the pinned Lean toolchain and the built proof oracle" limit 3600]
 def storage_programs_prove_their_modules_in_both_modes : IO Unit := do
   let s ← Scratch.empty "verification mode storage"
   let root ← root
@@ -601,7 +601,7 @@ usable one the error names what is missing, and no proof worker starts
 /-- An oracle that was compiled from other sources can state another certificate
 than the one of this version. The capture worker of such an oracle reports
 their digest, and the driver starts no proof. -/
-@[test ignore "needs the pinned Lean toolchain and the built proof oracle"]
+@[test ignore "needs the pinned Lean toolchain and the built proof oracle" limit 1800]
 def an_oracle_of_other_sources_is_rejected_after_its_capture : IO Unit := do
   let s ← Scratch.empty "verification mode other oracle"
   discard <| s.write "main.vast" "fn main() -> Int { 2 + 3 }"
@@ -691,7 +691,7 @@ def scanText (program : String) (size : Nat) : String := Id.run do
 
 /-- Needs the pinned Lean toolchain and the built proof oracle; the compiler
 proof job of CI runs it. -/
-@[test ignore "needs the pinned Lean toolchain and the built proof oracle"]
+@[test ignore "needs the pinned Lean toolchain and the built proof oracle" limit 1800]
 def both_modes_prove_the_same_obligations_and_name_their_checker : IO Unit := do
   let s ← Scratch.empty "verification mode replay"
   discard <| s.write "main.vast" (← read "llvm/fixtures/BoxedProgram.vast")
@@ -744,7 +744,7 @@ manifests up to 1 MiB in all, and a larger manifest has a trace process of
 its own (#1029). The app depends on a package that it never calls and
 whose root module is one comment; its proof once failed in Lean, with and
 without the large manifest (#1032). -/
-@[test ignore "needs the pinned Lean toolchain and the built proof oracle"]
+@[test ignore "needs the pinned Lean toolchain and the built proof oracle" limit 1800]
 def package_manifests_are_traced_with_the_capture_or_alone : IO Unit := do
   let s ← Scratch.empty "verification manifest traces"
   s.writePackage "app" (← read "llvm/fixtures/BoxedProgram.vast") "dep = { path = \"../dep\" }"
@@ -814,7 +814,7 @@ in two directories give the same proof input, byte for byte. -/
 /-- Needs the pinned Lean toolchain and the built proof oracle; the compiler
 proof job of CI runs it. The same packages in two directories seal one
 certificate with the same revision and declarations (#1046). -/
-@[test ignore "needs the pinned Lean toolchain and the built proof oracle"]
+@[test ignore "needs the pinned Lean toolchain and the built proof oracle" limit 1800]
 def packages_at_two_locations_seal_one_certificate : IO Unit := do
   let s ← Scratch.empty "verification package certificate"
   let near := "near"
@@ -845,7 +845,7 @@ def packages_at_two_locations_seal_one_certificate : IO Unit := do
 /-- Needs the pinned Lean toolchain and the built proof oracle; the compiler
 proof job of CI runs it. The kernel scans the entry and the library, whose
 texts contain decoder triggers, in both modes. -/
-@[test ignore "needs the pinned Lean toolchain and the built proof oracle"]
+@[test ignore "needs the pinned Lean toolchain and the built proof oracle" limit 1800]
 def both_modes_scan_texts_with_triggers_in_the_kernel : IO Unit := do
   let s ← Scratch.empty "verification mode scan"
   discard <| s.write "lib.vast" "// a resource library\nfn helper(x: Int) -> Int { x + 1 }\n"
@@ -873,7 +873,7 @@ certificate. A comment longer than a segment is one scan step, so both
 modes reject it. A file whose only function is `main` is outside the boxed
 fragment, so the rejected text has a helper. Each mode's workers are
 printed for the CI log. -/
-@[test ignore "needs the pinned Lean toolchain and the built proof oracle"]
+@[test ignore "needs the pinned Lean toolchain and the built proof oracle" limit 1800]
 def scanned_texts_prove_in_segments_up_to_the_scan_budget : IO Unit := do
   let s ← Scratch.empty "verification mode scan budget"
   for size in #[SCANNED_BYTES / 4, SCANNED_BYTES / 2, SCANNED_BYTES] do
@@ -967,7 +967,7 @@ and the statement count of one function grow separately. The 192-binding
 case used to exceed the operator simplifier's budget, and the 256-binding
 case the memory of a whole-function printer. The reference capacity test
 below uses the same assertions for larger modules (#1069). -/
-@[test ignore "needs the pinned Lean toolchain and the built proof oracle"]
+@[test ignore "needs the pinned Lean toolchain and the built proof oracle" limit 5400]
 def flat_programs_prove_within_the_worker_limits_as_code_grows : IO Unit := do
   let mut programs := #[]
   for functions in #[64, 128, 256] do
@@ -979,7 +979,7 @@ def flat_programs_prove_within_the_worker_limits_as_code_grows : IO Unit := do
 
 /-- Reference-host measurements, kept separate from the portable runner
 sizes. The whole sealed export must fit the same time and space budget. -/
-@[test ignore "needs the pinned proof tools and a reference capacity run"]
+@[test ignore "needs the pinned proof tools and a reference capacity run" limit 5400]
 def flat_programs_prove_beyond_the_original_module_capacity : IO Unit := do
   let mut programs := #[]
   for functions in #[520, 780] do
@@ -1016,7 +1016,7 @@ too, and its comments fill the scan budget exactly (#1038); both modes
 reject a byte more before any proof (#1062). Both modes must seal the same
 certificate, and the CLI rejects the program when any proof worker exceeds
 its 120-second limit. Each mode's workers are printed for the CI log. -/
-@[test ignore "needs the pinned Lean toolchain and the built proof oracle"]
+@[test ignore "needs the pinned Lean toolchain and the built proof oracle" limit 1800]
 def std_dependent_packages_scan_texts_with_triggers_in_the_kernel : IO Unit := do
   let s ← Scratch.empty "verification mode stdlib"
   s.copyStdlib stdlibPackages #[]
@@ -1056,7 +1056,7 @@ def std_dependent_packages_scan_texts_with_triggers_in_the_kernel : IO Unit := d
 library. Each has a request of exact declarations or realizations, so the
 kernel scans every text of the package walk with it, and both modes replay
 the same certificate. -/
-@[test ignore "needs the pinned Lean toolchain and the built proof oracle"]
+@[test ignore "needs the pinned Lean toolchain and the built proof oracle" limit 5400]
 def numerical_identity_programs_prove_their_modules_in_both_modes : IO Unit := do
   let s ← Scratch.empty "verification mode numerical"
   s.copyStdlib stdlibPackages #[]
@@ -1126,7 +1126,7 @@ def requestText (program : String) (size : Nat) : String := Id.run do
 standard library and the entry share the scan budget. The complex binary64
 identity, padded with exact declarations to fill the budget, proves in both
 modes; one byte more fails before any proof. -/
-@[test ignore "needs the pinned Lean toolchain and the built proof oracle"]
+@[test ignore "needs the pinned Lean toolchain and the built proof oracle" limit 1800]
 def source_requests_prove_up_to_the_scan_budget : IO Unit := do
   let s ← Scratch.empty "verification mode request budget"
   s.copyStdlib stdlibPackages #[]

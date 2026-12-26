@@ -316,7 +316,7 @@ target «vastitas-tests» pkg : FilePath := do
 /-- Build the test program and run it. -/
 @[test_driver]
 script test (arguments) do
-  let build ← IO.Process.spawn { cmd := "lake", args := #["-q", "build", "vastitas-tests"] }
+  let build ← IO.Process.spawn { cmd := "lake", args := #["-q", "build", "vastitas-tests", "vastitas-check"] }
   let status ← build.wait
   if status != 0 then return status
   let tests ← IO.Process.spawn { cmd := "target/lake/release/vastitas-tests", args := arguments.toArray }

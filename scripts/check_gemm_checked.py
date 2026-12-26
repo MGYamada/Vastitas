@@ -214,7 +214,7 @@ def products(tools, fixture):
     counters = execute(tools, "products", source, 256, dict(gemm=4, fill=0))
     assert counters == [6, 6, 0, 256, 480, 0], counters
     yield f"checked GEMM products: allocations/frees/live/peak/written/copied={counters}"
-    counters = execute(tools, "allocation-failure", source, 128, {}, "E_NATIVE_ALLOCATION")
+    counters = execute(tools, "allocation-failure", source, 128, dict(gemm=4), "E_NATIVE_ALLOCATION")
     assert counters == [4, 4, 0, 128, 256, 0], counters
     yield f"checked GEMM allocation failure: allocations/frees/live/peak/written/copied={counters}"
     first = next(s["action"] for s in source["statements"] if s["action"]["op"] == "expect")

@@ -20,6 +20,12 @@ status = child.wait()
 note('status', -status if status < 0 else status << 8)
 "
 
+/-- A started program whose number is not known yet. -/
+private structure Pending where
+  program : String
+  directory : FilePath
+  launcher : IO.Process.Child { stdin := .null }
+
 structure Child where
   pid : Nat
   directory : FilePath
@@ -33,19 +39,29 @@ def eventually (limit : Nat) (condition : IO Bool) : IO Bool := do
     IO.sleep 10
   condition
 
-/-- Start the program. Its arguments must be UTF-8. -/
-def Command.start (c : Command) : IO Child := do
+private def Command.launch (c : Command) : IO Pending := do
   let directory := (← Scratch.empty "child").path
   let arguments ← c.arguments.mapM fun argument => utf8 argument
-  let child ← IO.Process.spawn {
+  let launcher ← IO.Process.spawn {
     cmd := "python3", args := #["-c", launcher, directory.toString, c.program] ++ arguments
     stdin := .null, cwd := c.directory
     env := c.updates.map fun update => match update.splitOnce? "=" with
       | some (name, value) => (name, some value)
       | none => (update, none) }
-  unless ← eventually 30000 (directory / "pid").pathExists do
-    throw <| IO.userError s!"{c.program} did not start"
-  return ⟨← (← IO.FS.readFile (directory / "pid")).toNat?.must, directory, child⟩
+  return ⟨toString c.program, directory, launcher⟩
+
+private def Pending.child (p : Pending) : IO Child := do
+  unless ← eventually 30000 (p.directory / "pid").pathExists do
+    throw <| IO.userError s!"{p.program} did not start"
+  return ⟨← (← IO.FS.readFile (p.directory / "pid")).toNat?.must, p.directory, p.launcher⟩
+
+/-- Start the programs together: none waits for the start of another. Their
+arguments must be UTF-8. -/
+def startAll (commands : Array Command) : IO (Array Child) := do
+  (← commands.mapM (·.launch)).mapM (·.child)
+
+/-- Start the program. Its arguments must be UTF-8. -/
+def Command.start (c : Command) : IO Child := do (← c.launch).child
 
 /-- Send a signal, by its name without `SIG`. -/
 def sendSignal (pid : Nat) (name : String) : IO Unit :=

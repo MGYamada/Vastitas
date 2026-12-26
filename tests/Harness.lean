@@ -180,6 +180,21 @@ private structure Running where
 
 private def seconds (ms : Nat) : String := s!"{ms / 1000}.{((toString (1000 + ms % 1000)).drop 1).toString} s"
 
+/-- Kill every process that this one started, directly or through another. -/
+private def killDescendants : IO Unit := do
+  let output ← IO.Process.output { cmd := "ps", args := #["-axo", "pid=,ppid="] }
+  let processes := (output.stdout.splitOn "\n").filterMap fun line =>
+    match (line.splitOn " ").filterMap String.toNat? with
+    | [pid, parent] => some (pid, parent)
+    | _ => none
+  let mut found : List Nat := [(← IO.Process.getPID).toNat]
+  let mut killed : List Nat := []
+  while !found.isEmpty do
+    found := (processes.filter fun (_, parent) => found.contains parent).map (·.1)
+    killed := killed ++ found
+  unless killed.isEmpty do
+    discard <| IO.Process.output { cmd := "kill", args := #["-KILL"] ++ (killed.map toString).toArray }
+
 /-- Run the tests of one file. A test beyond its limit ends the program, since
 its thread cannot be stopped. -/
 private def runFile (o : Options) (file : String) (cases : Array Case) : IO Bool := do
@@ -208,6 +223,8 @@ private def runFile (o : Options) (file : String) (cases : Array Case) : IO Bool
         (← IO.getStdout).flush
       else if elapsed > 1000 * test.case.limit then
         IO.println s!"test {test.case.name} ... FAILED: still running after {test.case.limit} s"
+        (← IO.getStdout).flush
+        try killDescendants finally discard (cleanUp none).toBaseIO
         IO.Process.exit 1
       else still := still.push test
     running := still
@@ -229,28 +246,29 @@ private def missing (cases : Array Case) : IO (Array String) := do
     if ((← IO.FS.readFile entry.path).splitOn "\n@[test").length > 1 then files := files.push entry.fileName
   return files
 
-/-- Run the selected tests, each file in a process of its own. A selection
-without a test is an error. -/
+/-- Run the selected tests, each file in a process of its own. Each `--file`, and
+each name with `--exact`, must run a test. A test that the options about ignored
+tests leave out does not count. -/
 def main (cases : Array Case) (arguments : List String) : IO UInt32 := do
   let o ← match Options.read arguments {} with
     | .ok o => pure o
     | .error message => do IO.eprintln message; return 2
   for file in ← missing cases do IO.eprintln s!"tests/Main.lean does not import {file}"; return 2
-  let selected := cases.filter o.selects
+  let selected := cases.filter fun c => o.selects c && (o.list || o.runs c)
   let files := selected.foldl (init := #[]) fun files c =>
     if files.contains c.file then files else files.push c.file
   for name in o.files do
-    unless files.contains name do IO.eprintln s!"no selected test in the file {name}"; return 2
-  if selected.isEmpty then IO.eprintln "no test has such a name"; return 2
+    unless files.contains name do IO.eprintln s!"no test to run in the file {name}"; return 2
+  if selected.isEmpty then IO.eprintln "no test to run has such a name"; return 2
   if o.exact then
     for name in o.filters do
-      unless selected.any (·.name == name) do IO.eprintln s!"no test {name}"; return 2
+      unless selected.any (·.name == name) do IO.eprintln s!"no test {name} to run"; return 2
   if o.list then
     for c in selected do
       IO.println s!"{c.file}::{c.name}{(c.ignored.map (s!" (ignored: {·})")).getD ""}"
     return 0
   if h : files.size = 1 then
-    return if ← runFile o files[0] selected then 0 else 1
+    return if ← runFile o files[0] (cases.filter fun c => c.file == files[0] && o.selects c) then 0 else 1
   let mut failed := #[]
   for file in files do
     let filters := if o.exact then o.filters.filter fun name => selected.any fun c => c.file == file && c.name == name

@@ -1046,12 +1046,14 @@ image. Their product has 130130 terms and is not. -/
   expect! (← program.uses "jacobianStep") > 0, program.ir
   expect! (← program.uses "differential") == 0, program.ir
   expect! (← program.uses "pullback saved") == 3, program.ir
-  -- The program declares one map. Neither a gradient operation nor the
-  -- Riemannian certificate reaches it.
-  let maps := calls.filter (·.name == "smoothMap")
-  let maps := Std.TreeSet.ofArray (maps.map (·.data))
-  expect! maps.size == 1, s!"{repr maps}"
-  expect! !program.ir.contains "gradient", program.ir
+  -- The program declares one map. No other call has data of a metric: the
+  -- Riemannian certificate does not reach the program, and there is no
+  -- operation for a gradient.
+  let others := calls.filter (·.name != "transform")
+  expect! (Std.TreeSet.ofArray (others.map fun call => s!"{call.name}: {call.data}")).toArray ==
+      #["fiberAt: 21", "fiberComponent: 24 0", "fiberComponent: 24 1", "fiberEqual: 22", "fiberPairing: 23",
+        "fiberVector: 20", "jacobianStep: 48 1 2 1 1 2 1 0 2 1 1 1 2 0 0 1 1", "pullback saved: 25",
+        "smoothApply: 19", "smoothIntPoint: 17", "smoothMap: 14 2 0 1 2 2 2 0 1 1 2 0 1 1 1"]
 
 @[test] def oversized_gram_entries_are_rejected_before_any_certificate : IO Unit := do
   -- (L^16)^16 has about 54,000 bits. The kernel bounds each entry before

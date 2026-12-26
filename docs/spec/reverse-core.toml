@@ -490,7 +490,8 @@ errors out. None of these theorems uses the chain rule. That consecutive steps
 share their objects is not proved, and no theorem needs it. A pin covers the
 statement of a theorem, and a claim pins theorems and kernel definitions only.
 The pins of the public-path theorems therefore do not cover the oracle
-definitions `EntryComputes` and `EntryWellFormed`. Reviewers read those
+definitions `EntryComputes` and `EntryWellFormed`, nor `Publishes` and `Emits`
+of `EmittedProgram`, which say what a build publishes. Reviewers read those
 definitions with the theorems. That `Main.process` answers an `llvm-build`
 request with `LLVM.Emission.check` is read from `Main`, which the oracle does
 not import. The rest is proved: `EmittedProgram.built_checked` shows that a

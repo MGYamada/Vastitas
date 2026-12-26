@@ -18,8 +18,9 @@ use std::fs;
 /// (smooth-metric), and the standard-library differential profile
 /// (stdlib-differential). The generated backward functions of compiled
 /// reverse Core (#623) are pinned for the Stage 3 acceptance program
-/// (smooth-differential), for maps that a branch chooses (reverse-branch) and
-/// for a tape bound by `let` or passed to a function (reverse-tape). The
+/// (smooth-differential), for maps that a branch chooses (reverse-branch),
+/// for sites with several opaque steps (reverse-opaque) and for a tape bound
+/// by `let`, returned or passed to a function (reverse-tape). The
 /// spectral invariants and observations of Stage 5 (#806), with the compiled
 /// reverse Core of the differential of an invariant, are pinned in
 /// spectral-primitives.
@@ -76,6 +77,11 @@ const CASES: &[(&str, &str, u64)] = &[
         CURRENT_PROTOCOL,
     ),
     (
+        "reverse-opaque",
+        "tests/emit_corpus/reverse-opaque/Vastitas.toml",
+        CURRENT_PROTOCOL,
+    ),
+    (
         "reverse-tape",
         "tests/emit_corpus/reverse-tape/Vastitas.toml",
         CURRENT_PROTOCOL,
@@ -109,14 +115,14 @@ const FRAME_CASES: &[(&str, &str, u64)] = &[(
 /// `relative_view`, whose lowering is its operand. A global object is bound by
 /// `let` in the corpus, which separates it from the base-object argument that
 /// `origin` renders. The test checks that the list names each family of
-/// `common::primitive_operations()` once. The kernel compiles every
-/// reverse pass that it can read into Core (#623), so `cotangent_pullback`
-/// and `differential` have a text of that Core: the Jacobian step along a
-/// declared map, and the forward image at which a differential's unit
-/// covector lies. Every compiled pass writes these texts, so
-/// `tests/reverse_core.rs` checks the compiled Core of each operation.
-/// `linearize` and `cotangent_backward` keep their own lowering where a
-/// function receives the tape (reverse-tape).
+/// `common::primitive_operations()` once. The kernel compiles every reverse
+/// pass that it can read into Core (#623) and keeps the lowering of the
+/// operation elsewhere: `cotangent_pullback` and `differential` at a map
+/// through an object outside the cotangent family (reverse-domain),
+/// `linearize` and `cotangent_backward` where a function receives the tape
+/// (reverse-tape). An opaque step of a compiled pass writes the text of
+/// `cotangent_pullback` as well, so `tests/reverse_core.rs` counts the
+/// compiled and the kept sites of each operation.
 const WIRE_OPERATIONS: &[(&str, Option<&str>)] = &[
     (
         "descriptor",
@@ -181,11 +187,11 @@ const WIRE_OPERATIONS: &[(&str, Option<&str>)] = &[
     ),
     (
         "cotangent_pullback",
-        Some("VastitasKernel.SmoothRuntime.jacobianStep "),
+        Some("VastitasKernel.SmoothRuntime.pullback "),
     ),
     (
         "differential",
-        Some("VastitasKernel.SmoothRuntime.applyPoint "),
+        Some("VastitasKernel.SmoothRuntime.differential "),
     ),
     ("linearize", Some("VastitasKernel.SmoothRuntime.linearize ")),
     (
@@ -396,8 +402,8 @@ fn generated_lean_matches_the_emit_fixtures() {
     // its primitives from an entry point. The declarations are read from the
     // wire that the frontend sends, so the frame cases count here although
     // the frame test checks their generated Lean. Each op that `CASES`
-    // declare has its witness in their generated Lean; the frame test checks
-    // the witnesses of the ops that the frame cases declare.
+    // declare has its witness in their generated Lean. The other ops are the
+    // frame ops, whose witnesses the frame test checks.
     let mut all = declared.clone();
     for (_, manifest, version) in FRAME_CASES {
         primitive_operations(&request(manifest, *version), &mut all);
@@ -410,22 +416,29 @@ fn generated_lean_matches_the_emit_fixtures() {
         all, expected,
         "the emit fixtures must declare every wire operation"
     );
+    assert!(
+        expected
+            .difference(&declared)
+            .all(|op| op.starts_with("frame_"))
+    );
     assert_witnessed(&declared, &sources);
 }
 
-/// The generated Lean of the frame cases, and the witnesses of every op that
-/// they declare. With `generated_lean_matches_the_emit_fixtures`, every wire
+/// The generated Lean of the frame cases, and the witnesses of the frame ops.
+/// With `generated_lean_matches_the_emit_fixtures`, every wire
 /// operation is lowered by some fixture.
 #[test]
 fn frame_lean_matches_the_emit_fixtures() {
     common::prepare_stdlib_package();
     let mut declared = BTreeSet::new();
     let sources = emit_and_compare(FRAME_CASES, &mut declared);
-    let mut frame_ops = common::primitive_operations();
-    frame_ops.retain(|op| op.starts_with("frame_"));
+    let frame_ops: BTreeSet<String> = common::primitive_operations()
+        .into_iter()
+        .filter(|op| op.starts_with("frame_"))
+        .collect();
     assert_eq!(frame_ops.len(), 13);
-    for op in frame_ops {
-        assert!(declared.contains(&op), "no frame case declares {op}");
+    for op in &frame_ops {
+        assert!(declared.contains(op), "no frame case declares {op}");
     }
-    assert_witnessed(&declared, &sources);
+    assert_witnessed(&frame_ops, &sources);
 }

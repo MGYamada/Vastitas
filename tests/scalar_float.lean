@@ -1,0 +1,356 @@
+import tests.common
+
+/-! Scalars `F32<RR>` and `F64<RR>` at the public commands (ADR 0003): results
+against the IEEE 754 arithmetic of the host, the instructions of the module
+and of the executable, rejected programs and changed requests. The Lean
+regression `VastitasPublicTest.ScalarFloatRegression` changes the Core and
+the LLVM text. -/
+namespace Vastitas.Test.ScalarFloat
+
+open Lean (Json toJson)
+open System (FilePath)
+
+def MANIFEST : String := "app/Vastitas.toml"
+
+def project (source : String) : IO Scratch := do
+  let s ← Scratch.empty "scalar float"
+  s.copySources ((← root) / "monad") "monad" #[]
+  s.copyStdlib #["src/category"] #[]
+  s.writePackage "app" source r#"monad = { path = "../monad" }"#
+  return s
+
+/-- The bit patterns whose pairs the differential test takes: zeros, ones,
+neighbours of a tie, subnormal and extreme values, and a fixed pseudorandom
+sequence over all exponents. -/
+def samples (width fraction : UInt64) : Array UInt64 := Id.run do
+  let sign := 1 <<< (width - 1)
+  let one := (1 <<< (width - fraction - 2) - 1) <<< fraction
+  let infinity := (1 <<< (width - fraction - 1) - 1) <<< fraction
+  let mut bits : Array UInt64 := #[0, 1, 1 <<< fraction - 1, 1 <<< fraction, one, one + 1, one - 1,
+    one + 1 <<< (fraction - 1), infinity - 1]
+  let mut state : UInt64 := 0x9e3779b97f4a7c15
+  while bits.size < 24 do
+    state := state ^^^ state <<< 13
+    state := state ^^^ state >>> 7
+    state := state ^^^ state <<< 17
+    let magnitude := state >>> (65 - width)
+    if magnitude < infinity then bits := bits.push magnitude
+  return bits ++ bits.map (· ||| sign)
+
+/-- The shortest decimal that rounds to the magnitude of a finite value, with
+an exponent. It is the first one that lies between the midpoints to the two
+neighbours of the value, from the largest power of ten down. -/
+def decimal (width fraction magnitude : Nat) : String := Id.run do
+  if magnitude == 0 then return "0e0"
+  let (exponent, rest) := (magnitude >>> fraction, magnitude % 2 ^ fraction)
+  let mantissa := if exponent == 0 then rest else rest + 2 ^ fraction
+  -- The value is `4 * mantissa` units of `2 ^ power`.
+  let power : Int := max exponent 1 - (2 ^ (width - fraction - 2) - 1) - fraction - 2
+  let below := if rest == 0 && exponent > 1 then 1 else 2
+  let even := mantissa % 2 == 0
+  for step in [0:700] do
+    let ten : Int := 310 - step
+    -- One unit is `unit / scale` units of `10 ^ ten`.
+    let unit := 2 ^ power.toNat * 10 ^ (-ten).toNat
+    let scale := 2 ^ (-power).toNat * 10 ^ ten.toNat
+    let value := 4 * mantissa * unit
+    let digits := (2 * value + scale) / (2 * scale)
+    let (low, high) := (value - below * unit, value + 2 * unit)
+    let inside := if even then low ≤ digits * scale ∧ digits * scale ≤ high
+      else low < digits * scale ∧ digits * scale < high
+    if digits > 0 ∧ inside then
+      let text := toString digits
+      let point := if text.length == 1 then "" else "."
+      return s!"{text.take 1}{point}{text.drop 1}e{ten + (text.length - 1 : Nat)}"
+  return "no decimal"
+
+/-- One width, with the arithmetic of the host on its bit patterns. -/
+structure Binary where
+  name : String
+  width : Nat
+  fraction : Nat
+  /-- The sum, the difference, the product, the quotient and the bits of the
+  six comparisons. The product stands for a quotient by zero. -/
+  compute : UInt64 → UInt64 → Array UInt64 × Nat
+
+def compute [Add α] [Sub α] [Mul α] [Div α] [BEq α] [LT α] [LE α] [DecidableLT α] [DecidableLE α]
+    (zero : α) (bits : α → UInt64) (a b : α) : Array UInt64 × Nat :=
+  let quotient := if b == zero then a * b else a / b
+  let order := #[a == b, a != b, decide (a < b), decide (a ≤ b), decide (b < a), decide (b ≤ a)]
+  (#[a + b, a - b, a * b, quotient].map bits, (order.mapIdx fun k holds => holds.toNat <<< k).sum)
+
+def binary64 : Binary :=
+  { name := "F64<RR>", width := 64, fraction := 52,
+    compute := fun a b => compute 0 Float.toBits (.ofBits a) (.ofBits b) }
+
+def binary32 : Binary :=
+  { name := "F32<RR>", width := 32, fraction := 23,
+    compute := fun a b => compute 0 (·.toBits.toUInt64) (Float32.ofBits a.toUInt32) (.ofBits b.toUInt32) }
+
+/-- The checks of one width. The host computes each expected value. Each value
+meets the ones at the distances `steps`: two halves stay within the limit
+on the size of one module. -/
+def agreesWithTheHost (type : Binary) (steps : Array Nat) : IO Unit := do
+  let sign := 2 ^ (type.width - 1)
+  let infinity := (2 ^ (type.width - type.fraction - 1) - 1) * 2 ^ type.fraction
+  let literal := fun (x : UInt64) =>
+    let text := decimal type.width type.fraction (x.toNat % sign)
+    if x.toNat ≥ sign then s!"(-{text})" else text
+  let same := fun (call : String) (x : UInt64) =>
+    let magnitude := x.toNat % sign
+    if magnitude > infinity then s!"nan({call})"
+    else if magnitude < infinity then s!"{call} == {literal x}"
+    else if x.toNat < sign then s!"{call} == huge()" else s!"{call} == -huge()"
+  let values := samples (.ofNat type.width) (.ofNat type.fraction)
+  let mut checks := #[]
+  for (i, a) in values.enumerated do
+    for step in steps do
+      let b ← values[(i + step) % values.size]?.must
+      let operands := s!"({literal a}, {literal b})"
+      let (results, order) := type.compute a b
+      for (name, result) in #["sum", "difference", "product", "quotient"].zip results do
+        checks := checks.push (same s!"{name}{operands}" result)
+      checks := checks.push s!"order{operands} == {order}"
+  let mut source := "use monad::float;\n"
+  for (name, op) in #[("sum", "+"), ("difference", "-"), ("product", "*"), ("quotient", "/")] do
+    source := source ++ s!"fn {name}(a: T, b: T) -> T \{ float NativeFast \{ a {op} b } }\n"
+  source := source ++ "fn huge() -> T { float NativeFast { let x: T = 1e38; let y = x * x; y * y * y * y * y } }
+fn nan(x: T) -> Bool { float NativeFast { x != x && !(x == x) && !(x <= x) } }
+fn bit(holds: Bool, weight: Int) -> Int { if holds { weight } else { 0 } }
+fn order(a: T, b: T) -> Int {
+    float NativeFast { bit(a == b, 1) + bit(a != b, 2) + bit(a < b, 4) + bit(a <= b, 8) + bit(a > b, 16) + bit(a >= b, 32) }
+}\n"
+  let groups := checks.chunks 40
+  for (i, group) in groups.enumerated do
+    source := source ++ s!"fn group{i}() -> Int \{ float NativeFast \{\n    let mut wrong = 0;\n"
+    for check in group do
+      source := source ++ s!"    if !({check}) \{ wrong = wrong + 1; }\n"
+    source := source ++ "    wrong\n} }\n"
+  source := source ++ "fn main() -> Int {\n    let mut wrong = 0;\n"
+  for i in [0:groups.size] do
+    source := source ++ s!"    wrong = wrong + group{i}();\n"
+  source := source ++ "    println!(wrong);\n    if wrong == 0 { 0 } else { 1 }\n}\n"
+  for (hole, text) in #[("T)", s!"{type.name})"), ("T,", s!"{type.name},"), ("-> T ", s!"-> {type.name} "),
+      ("x: T ", s!"x: {type.name} ")] do
+    source := source.replace hole text
+  expect! checks.size > 700, s!"{checks.size}"
+  let output ← (← project source).buildAndRun MANIFEST
+  expect! output == { exits 0 with stdout := "0\n" }
+
+@[test] def binary64_operations_equal_the_host_on_every_sampled_pair : IO Unit := do
+  agreesWithTheHost binary64 #[0, 1, 7]
+  agreesWithTheHost binary64 #[19, 24, 31]
+
+@[test] def binary32_operations_equal_the_host_on_every_sampled_pair : IO Unit := do
+  agreesWithTheHost binary32 #[0, 1, 7]
+  agreesWithTheHost binary32 #[19, 24, 31]
+
+/-- Each function of the program in the executable, with its instructions. -/
+def machineCode (program : FilePath) : IO (Array String) := do
+  let text ← utf8 (← (Command.new "objdump").arg "-d" |>.arg program |>.output).stdout
+  let mut functions : Array String := #[]
+  let mut inside := false
+  for line in text.textLines do
+    if line.endsWith ">:" then
+      inside := line.contains "vq_f"
+      if inside then
+        functions := functions.push ""
+    else if inside then
+      functions := functions.modify (functions.size - 1) (· ++ line ++ "\n")
+  return functions
+
+/-- `a * x + b` with a product whose exact value lies below the last place. A
+fused operation would return that part. -/
+@[test] def a_product_is_rounded_before_the_sum : IO Unit := do
+  let s ← project "use monad::float;
+fn wide(a: F64<RR>, x: F64<RR>, b: F64<RR>) -> F64<RR> { float NativeFast { a * x + b } }
+fn narrow(a: F32<RR>, x: F32<RR>, b: F32<RR>) -> F32<RR> { float NativeFast { b - a * x } }
+fn main() -> Int {
+    float NativeFast {
+        let a = 0x1.0000002p0;
+        let b: F32<RR> = 0x1.0008p0;
+        if wide(a, a, -0x1.0000004p0) == 0.0 && narrow(b, b, 0x1.001p0) == 0.0 { 0 } else { 1 }
+    }
+}"
+  let a := Float.ofBits 0x3ff0000002000000
+  expect! a * a - (1.0 + Float.scaleB 1.0 (-26)) == 0.0
+  -- `a` is `(2^27 + 1) / 2^27`. Its exact square has the part that is lost.
+  expect! (2 ^ 27 + 1) ^ 2 == 2 ^ 54 + 2 ^ 28 + 1
+  let output ← (← s.command "build" MANIFEST).args #["-o", "program"] |>.output
+  success output
+  let program := s.path / "program"
+  expect! (← ran (← (Command.new program).output)) == exits 0
+  let functions ← machineCode program
+  let count := fun (names : Array String) => Id.run do
+    let mut found := 0
+    for function in functions do
+      found := found + (function.words.filter (fun word => names.contains word)).size
+    return found
+  -- One product, one sum or difference, in each of the two functions.
+  expect! count #["fmul", "mulsd", "mulss", "vmulsd", "vmulss"] >= 2, s!"{repr functions}"
+  let fused := #["fmadd", "fmsub", "fnmadd", "fnmsub", "fmla", "fmls"]
+  for function in functions do
+    expect! !fused.any (fun name => function.contains name), function
+
+/-- The modeled module has the five instructions of the ADR and no flag,
+intrinsic or attribute on them. -/
+@[test] def the_module_holds_only_the_admitted_floating_instructions : IO Unit := do
+  let manifest := (← root) / "examples/packages/float/Vastitas.toml"
+  let output ← (← manifestCommand "check" manifest).args
+          #["--llvm-preview", "--target-triple", "aarch64-apple-darwin"]
+      |>.args #["--data-layout", "e-m:o-i64:64-n32:64-S128"]
+      |>.output
+  success output
+  let text ← utf8 output.stdout
+  let mut seen : Std.TreeSet String := {}
+  for line in text.textLines.filter (fun l => l.contains "float" || l.contains "double") do
+    let operation := (((line.splitOnce? " = ").map (fun (_, right) => right)).getD line).trimmed
+    let words := operation.pieces ' '
+    let name ← words[0]?.must
+    let next := words[1]?.getD ""
+    match name with
+    | "fadd" | "fsub" | "fmul" | "fdiv" =>
+      expect! next matches "float" | "double", line
+      seen := seen.insert name
+    | "fcmp" =>
+      expect! next matches "oeq" | "une" | "olt" | "ole" | "ogt" | "oge", line
+      expect! words[2]? matches some "float" | some "double", line
+      seen := seen.insert name
+    | "bitcast" | "select" | "phi" | "ret" | "define" => pure ()
+    | "call" => expect! operation.contains " @vq_f", line
+    | _ => throw <| IO.userError line
+  expect! seen.size == 5, s!"{repr seen}"
+  for word in #[
+    "fast",
+    "contract",
+    "llvm.",
+    "denormal",
+    "strictfp",
+    "unsafe-fp-math",
+    "fneg",
+    "frem"] do
+    expect! !text.contains word, word
+
+@[test] def operators_need_the_block_and_operands_of_one_type : IO Unit := do
+  let outside := "write `float NativeFast { … }` around the expression"
+  let cases :=
+      #[
+        ("fn f(a: F64<RR>) -> F64<RR> { a + a }", "E_OPERATOR", outside),
+        ("fn f(a: F32<RR>) -> Bool { a < a }", "E_OPERATOR", outside),
+        ("fn f(a: F64<RR>) -> F64<RR> { -a }", "E_TYPE", outside),
+        ("fn f(a: F64<RR>) -> F64<RR> { float NativeFast { float::bind(a, fn(x: F64<RR>) -> F64<RR> { x + x }) } }",
+         "E_OPERATOR",
+         outside),
+        ("fn f(a: F64<RR>) -> F64<RR> { float NativeFast { std::operator::add(a, a) } }",
+         "E_OPERATOR",
+         "`std::operator::add` is an operator of `Nat` and `Int`"),
+        ("fn f(a: F64<RR>, b: F32<RR>) -> F64<RR> { float NativeFast { a + b } }",
+         "E_TYPE",
+         "expected F64<RR>, found F32<RR>"),
+        ("fn f(a: F64<RR>, n: Int) -> F64<RR> { float NativeFast { a * n } }",
+         "E_TYPE",
+         "expected F64<RR>, found Int"),
+        ("fn f(a: F64<RR>) -> Bool { float NativeFast { a == 0 } }",
+         "E_TYPE",
+         "a floating-point literal has a point or an exponent"),
+        ("fn f() -> Int { 1.5 }", "E_TYPE", "expected Int, found F64<RR>"),
+        ("fn f() -> F32<RR> { 1e39 }", "E_LITERAL", "too large for F32<RR>"),
+        ("fn f() -> F64<RR> { 1.5f64 }", "E_LITERAL", "without a type suffix"),
+        ("fn f() -> F64<RR> { .5 }", "E_LITERAL", "write `0.5`"),
+        ("fn f(a: F64<CC>) -> Int { 0 }", "E_UNSUPPORTED", "only in a resource buffer"),
+        ("fn f(a: F64<QQ>) -> Int { 0 }", "E_TYPE", "must be RR or CC"),
+        ("fn f(a: F64<RR>) -> F64<RR> { float Strict { a } }",
+         "E_UNSUPPORTED",
+         "not an executable profile"),
+        ("use monad::newmath;\nfn f(a: F64<RR>) -> F64<RR> { float NativeFast { newmath 3 { a } } }",
+         "E_UNSUPPORTED",
+         "do not nest"),
+        ("use monad::newmath;\nfn f(a: F64<RR>) -> F64<RR> { newmath 3 { float NativeFast { a } } }",
+         "E_UNSUPPORTED",
+         "do not nest"),
+        ("fn f(a: F64<RR>) -> Int { let p = pair(a, a); 0 }", "E_TYPE", "Nat or Int")]
+  let s ← project ""
+  for (function, code, text) in cases do
+    discard <| s.write "app/main.vast" s!"use monad::float;\n{function}\nfn main() -> Int \{ 0 }\n"
+    let message ← expectCode (← s.checkManifest MANIFEST) code
+    expect! message.contains text, s!"{function}: {message}"
+  discard <| s.write "app/main.vast" "fn main() -> Int { println!(1.5); 0 }"
+  let message ← expectCode (← s.checkManifest MANIFEST) "E_TYPE"
+  expect! message.contains "cannot display a value of type F64<RR>", message
+
+/-- Set the fields of the first record that has the fields `found`. -/
+def change (value : Place) (found fields : Json) : IO Bool := do
+  let expected := (← found.fields).toArray
+  let holds := fun (part : Json) => part.isObject && expected.all fun (name, old) => part.get? name == some old
+  let some record ← value.first? holds | return false
+  for (name, new) in ← fields.fields do record[name].set new
+  return true
+
+/-- Remove the statement that marks the first `float` block whose only operators
+are of the kind, or the first one without an operator. -/
+def dropMarker (value : Place) (operator : Option String) : IO (Option Json) := do
+  let marks := fun (statement : Json) => (statement["name"].text?.getD "").startsWith "$float_"
+  let holds := fun (part : Json) => (part["statements"].items?.getD #[]).any marks &&
+    #["binary", "unary"].all fun kind =>
+      part.compress.contains s!"\"kind\":\"{kind}\"" == (operator == some kind)
+  let some block ← value.first? holds | return none
+  let statements := block["statements"]
+  let i ← ((← (← statements.get).items).findIdx? marks).must
+  return some (← statements.remove i)
+
+/-- Put the statement at the start of the first block that has none. -/
+def addMarker (value : Place) (marker : Json) : IO Bool := do
+  let some block ← value.first? (·["statements"].items? == some #[]) | return false
+  block["statements"].push marker
+  return true
+
+/-- The kernel reads the literals and the block again from the source text. -/
+@[test] def a_changed_literal_operator_or_block_does_not_match_its_source : IO Unit := do
+  let s ← project
+      "use monad::float; fn unused(operand: F64<RR>) -> Int { 0 } fn kept(value: F64<RR>) -> F64<RR> { float NativeFast { value } } fn main() -> Int { let x: F64<RR> = float NativeFast { 1.5 + 2.5 }; 0 }"
+  let original ← s.captured MANIFEST currentProtocol
+  expect! (← kernel original "check")["ok"] == true
+  let text := original.compress
+  expect! text.contains r#""kind":"float""#, text
+  for (found, fields, code) in #[
+    (json% {"kind": "float"}, json% {"value": "1.25"}, "E_FUNCTION_SOURCE"),
+    (json% {"kind": "float"}, json% {"value": "1.50"}, "E_FUNCTION_SOURCE"),
+    (json% {"kind": "float"}, json% {"kind": "integer", "value": "15"}, "E_TYPE"),
+    (json% {"kind": "binary", "op": "+"}, json% {"op": "-"}, "E_FUNCTION_SOURCE"),
+    (json% {"kind": "representation"}, json% {"format": "F16"}, "E_PROTOCOL"),
+    (json% {"kind": "representation"}, json% {"target": "CC"}, "E_PROTOCOL"),
+    (json% {"name": "operand"},
+     json% {"ty": {"kind": "representation", "format": "F32", "target": "RR"}},
+     "E_FUNCTION_SOURCE")] do
+    let bad ← Place.of original
+    expect! (← change bad found fields), s!"{fields.compress}"
+    for mode in #["check", "check-entry", "function-revision"] do
+      assertWireRejected (← kernel (← bad.get) mode) code
+  -- The marker of a block decides whether its operators have a meaning. It
+  -- must stand in the request exactly where the source has a block.
+  for (operator, code) in #[
+    (some "binary", "E_OPERATOR"),
+    (some "unary", "E_TYPE"),
+    (none, "E_FUNCTION_SOURCE")] do
+    let bad ← Place.of original
+    let marker ← (← dropMarker bad operator).must
+    assertWireRejected (← kernel (← bad.get) "check") code
+    let bad ← Place.of original
+    expect! (← addMarker bad marker)
+    assertWireRejected (← kernel (← bad.get) "check") "E_NAME"
+
+/-- An integer of the source that a request calls a floating-point literal would
+be rounded, and here change the result of a comparison. -/
+@[test] def an_integer_of_the_source_is_no_floating_point_literal : IO Unit := do
+  let s ← project
+      "use monad::float; fn main() -> Int { let same: Bool = float NativeFast { 9007199254740993 == 9007199254740992 }; if same { 1 } else { 0 } }"
+  let original ← s.captured MANIFEST currentProtocol
+  expect! (← kernel original "check")["ok"] == true
+  let bad ← Place.of original
+  for value in #["9007199254740993", "9007199254740992"] do
+    let integer := json% {"kind": "integer", "value": $(value)}
+    expect! (← change bad integer (json% {"kind": "float"}))
+  for mode in #["check", "check-entry", "function-revision"] do
+    assertWireRejected (← kernel (← bad.get) mode) "E_LITERAL"
+
+end Vastitas.Test.ScalarFloat

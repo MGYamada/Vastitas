@@ -46,6 +46,11 @@ class ConnectionTests(unittest.TestCase):
             ("range", lambda d: self.edit(d, '"=231.0.1"', '"231.0.1"')),
             ("dependency", lambda d: self.edit(d, "[dependencies]", '[dependencies]\nlibc = "0.2"')),
             ("linking", lambda d: self.edit(d, '"no-llvm-linking"]', '"force-dynamic"]')),
+            ("unlocked dependency", lambda d: self.edit(d, ' "regex-lite",\n', ' "regex-lite",\n "other",\n', "Cargo.lock")),
+            ("unused locked package", lambda d: self.edit(d, ' "regex-lite",\n', "", "Cargo.lock")),
+            ("other registry", lambda d: self.edit(d, 'version = "231.0.1"\nsource = "registry+https://github.com/',
+                                                   'version = "231.0.1"\nsource = "git+https://github.com/', "Cargo.lock")),
+            ("no checksum", lambda d: self.edit(d, 'checksum = "21cdb31b', 'checked = "21cdb31b', "Cargo.lock")),
             ("build dependency", lambda d: self.edit(d, "[workspace]", '[build-dependencies]\ncc = "1"\n\n[workspace]')),
         ]:
             with self.subTest(name), tempfile.TemporaryDirectory() as temporary:
@@ -55,8 +60,8 @@ class ConnectionTests(unittest.TestCase):
                 with self.assertRaises(ValueError):
                     connection.check_package(copy)
 
-    def edit(self, directory, old, new):
-        path = directory / "Cargo.toml"
+    def edit(self, directory, old, new, name="Cargo.toml"):
+        path = directory / name
         text = path.read_text()
         self.assertIn(old, text)
         path.write_text(text.replace(old, new))

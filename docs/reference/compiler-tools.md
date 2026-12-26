@@ -10,7 +10,7 @@ identifiers to ASCII and back. Each is a Python program with tests under
 | Model | In the compiler |
 | --- | --- |
 | [Non-punitive diagnostics](#diagnostic-reference) | Implemented: a diagnostic has a code, a message, a place and notes, as [Diagnostics](../language/diagnostics.md) specifies. The record of the model, with its obligation, participants, holder and identity keys, is a model only. Planned: [#229](https://github.com/MGYamada/Vastitas/issues/229) to [#233](https://github.com/MGYamada/Vastitas/issues/233) |
-| [Expected-rejection doctest results](#doctest-result-reference) | The compiler has no doctest command. Tested: `tests/examples.rs` compares the rejected programs of this book with the diagnostics that the compiler prints for them, as [Examples](../development/documentation.md#examples) describes. The result contract of the model is Planned: [#236](https://github.com/MGYamada/Vastitas/issues/236) |
+| [Expected-rejection doctest results](#doctest-result-reference) | The compiler has no doctest command. Tested: `tests/examples.lean` compares the rejected programs of this book with the diagnostics that the compiler prints for them, as [Examples](../development/documentation.md#examples) describes. The result contract of the model is Planned: [#236](https://github.com/MGYamada/Vastitas/issues/236) |
 | [Identifier ASCII round-trip](#identifier-ascii-reference) | Implemented: an [identifier](../language/lexical-structure.md#identifiers) consists of ASCII letters, digits and `_`. Unicode identifiers and their ASCII spelling are Planned: [#219](https://github.com/MGYamada/Vastitas/issues/219) |
 
 Each section keeps the record of the change that added its model. Its
@@ -118,7 +118,7 @@ grouping policy require another grouping version independently of exact encoding
 ### Join, return and repair
 
 `scripts/demo_diagnostic_reference.py` adapts
-`tests/edit_borrowing.rs::open_return_can_be_repaired_by_owner_before_seal`:
+`tests/edit_borrowing.lean::open_return_can_be_repaired_by_owner_before_seal`:
 
 | Assembly | Result over all 16 scalar pairs |
 | --- | --- |
@@ -215,7 +215,7 @@ passing reports. This executable must not be installed as an admission gate.
 
 ### Why an ordinary compiler failure is insufficient
 
-`tests/driver_issues.rs::mismatched_failure_version_preserves_diagnostics_but_success_is_rejected`
+`tests/driver_issues.lean::mismatched_failure_version_preserves_diagnostics_but_success_is_rejected`
 sends a version-9 failure to a request of the wire protocol, version 10:
 
 ```json
@@ -224,7 +224,7 @@ sends a version-9 failure to a request of the wire protocol, version 10:
 
 The exact payload is retained in
 `tests/fixtures/doctest/mismatched-failure-v9.json`. A regression checks that it
-still occurs in the existing Rust test. `Checker.run` intentionally retains
+still occurs in the existing test. `Checker.run` intentionally retains
 `E_SENTINEL: original diagnostic` and adds a protocol-mismatch note. The CLI fails;
 this is **not** erroneous compiler acceptance. A future doctest using only a
 nonzero exit and occurrence of `E_SENTINEL` would wrongly pass this case.

@@ -48,8 +48,8 @@ A `Point<X, S>` keeps its test object `S` through calls and repacking.
 
 ## Use
 
-Packages that depend on `std`, built and run by `tests/examples.rs` and
-`tests/stdlib_geometry.rs`:
+Packages that depend on `std`, built and run by `tests/examples.lean` and
+`tests/stdlib_geometry.lean`:
 
 - [`examples/packages/stdlib/stdlib-geometry/`](../../../examples/packages/stdlib/stdlib-geometry)
   binds the module as in `use std::geometry::scheme as scheme;`, constructs

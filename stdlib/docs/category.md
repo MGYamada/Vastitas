@@ -35,5 +35,5 @@ For `S3` declared with this schema and arrows `g` and `f`, the call
 `std::category::compose(g, f)` infers the category and the three objects
 from the arguments. The explicit form for arrows on its sole object `o`
 is `std::category::compose::<S3, Obj::o, Obj::o, Obj::o>(g, f)`.
-The [library test](../../tests/finite_lookup.rs) checks both orders of two
+The [library test](../../tests/finite_lookup.lean) checks both orders of two
 permutations whose composition depends on their order.

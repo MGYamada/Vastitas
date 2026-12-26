@@ -4,7 +4,9 @@ from pathlib import Path
 import tempfile
 import unittest
 
-from check_boundaries import check_boundaries, lean_imports, module_allowed
+from check_boundaries import check_boundaries, check_rust, lean_imports, module_allowed
+
+ROOT = Path(__file__).resolve().parents[1]
 
 
 class ImportScannerTests(unittest.TestCase):
@@ -56,6 +58,27 @@ import Mathlib
         for source in ["import", "import all", "import /- never closed", "import Std\n/- never closed"]:
             with self.assertRaises(ValueError, msg=source):
                 lean_imports(source)
+
+
+class RustTests(unittest.TestCase):
+    def errors(self, *names):
+        errors = []
+        check_rust(ROOT, names, errors)
+        return errors
+
+    def test_the_connection_to_llvm_is_the_only_cargo_package(self):
+        self.assertEqual(self.errors("llvm/connection/Cargo.toml", "llvm/connection/Cargo.lock", "cli/Main.lean"), [])
+        for name in ("src/main.rs", "tests/examples.rs", "build.rs", "llvm/connection/lib.rs"):
+            self.assertEqual(self.errors(name), [f"{name}: the repository holds no Rust source"])
+        for name in ("Cargo.toml", "Cargo.lock", "tests/Cargo.toml", ".cargo/config.toml", "llvm/connection/.cargo/config"):
+            self.assertEqual(self.errors(name), [f"{name}: llvm/connection/ is the only Cargo package"])
+
+    def test_a_changed_connection_is_rejected(self):
+        with tempfile.TemporaryDirectory() as directory:
+            errors = []
+            check_rust(Path(directory), [], errors)
+            self.assertEqual(len(errors), 1)
+            self.assertIn("unexpected files of the connection", errors[0])
 
 
 class RepositoryBoundaryTests(unittest.TestCase):

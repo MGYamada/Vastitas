@@ -2,7 +2,7 @@
 // kernel compiles each pullback into Core: a declared map is one step, pulled
 // back by its Jacobian table, and a map that a branch chooses is one step,
 // pulled back by the runtime reverse pass over the program it holds
-// (tests/reverse_core.rs). g after f is 2t^2 and h is 6t: both send 3 to 18,
+// (tests/reverse_core.lean). g after f is 2t^2 and h is 6t: both send 3 to 18,
 // where dt pulls back to 12 dt along g after f and to 6 dt along h. Each
 // observation adds its own power of two to `failures`, which `main` shows; it
 // exits with status 0 only when all hold, and with 1 otherwise.

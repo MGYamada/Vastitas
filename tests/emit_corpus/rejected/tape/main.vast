@@ -1,5 +1,5 @@
 // Rejected by the kernel: the seed of `backward` lies over Line, the tape's target is Plane
-// (tests/smooth_differential.rs).
+// (tests/smooth_differential.lean).
 indexed marker CInfReal;
 indexed implementation SmoothR(CInfReal, smooth_affine) capabilities();
 indexed classification CInfAffine { parents(); domain(SmoothR); };

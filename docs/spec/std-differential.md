@@ -55,7 +55,7 @@ Claims:
 Pullback along the identity map of ℝⁿ at a point x returns every seed over x unchanged, in the `saved` and in the `recomputed` mode.
 
 - Example: The identity of the plane pulls the covector (5, 7) at (1, 2) back to itself.
-- Run by: `smooth_example_checks_builds_and_executes` in [`tests/smooth_differential.rs`](https://github.com/MGYamada/Vastitas/blob/main/tests/smooth_differential.rs)
+- Run by: `smooth_example_checks_builds_and_executes` in [`tests/smooth_differential.lean`](https://github.com/MGYamada/Vastitas/blob/main/tests/smooth_differential.lean)
 
 Claims:
 
@@ -68,8 +68,8 @@ Claims:
     - for `cot_identity`: the seed has n components
 - `test`: [Tested](../specifications.md#tested)
   - Evidence:
-    - `smooth_example_checks_builds_and_executes` in [`tests/smooth_differential.rs`](https://github.com/MGYamada/Vastitas/blob/main/tests/smooth_differential.rs)
-    - `mutated_observations_change_the_native_result` in [`tests/smooth_differential.rs`](https://github.com/MGYamada/Vastitas/blob/main/tests/smooth_differential.rs)
+    - `smooth_example_checks_builds_and_executes` in [`tests/smooth_differential.lean`](https://github.com/MGYamada/Vastitas/blob/main/tests/smooth_differential.lean)
+    - `mutated_observations_change_the_native_result` in [`tests/smooth_differential.lean`](https://github.com/MGYamada/Vastitas/blob/main/tests/smooth_differential.lean)
   - Note: Observation 15 of the [acceptance example](../stage3-acceptance.md#acceptance-conditions) pulls a covector back along the identity of the plane. Observation 10 pulls the failure value back along the identity of the line. The mutation test shows that a wrong result changes the native output.
 - `native`: [Not claimed](../specifications.md#not-claimed)
   - Reason: The theorems concern the Lean runtime definitions that the checker shares with the generated programs, which call them for opaque steps and for reverse passes that the compilation keeps. A compiled reverse pass runs generated Core, whose agreement with these definitions is proved per site under premises and tested on whole programs ([compiled reverse Core](reverse-core.md)). No claim states that the compiled native code refines them. Tests run the native code.
@@ -85,7 +85,7 @@ Claims:
 Pullback along g ∘ f at x equals pullback along g at f(x) followed by pullback along f at x. This holds for every seed, including a seed over another point and the failure value ⊥.
 
 - Example: Take f(t) = (t, t²) and g(x, y) = x² + y. The seed dt at g(f(3)) = 18 pulls back along g at (3, 9), then along f at 3, to 12 dt. That is its pullback along g ∘ f at 3.
-- Run by: `library_profile_checks_builds_and_runs_from_a_path_package` in [`tests/stdlib_differential.rs`](https://github.com/MGYamada/Vastitas/blob/main/tests/stdlib_differential.rs)
+- Run by: `library_profile_checks_builds_and_runs_from_a_path_package` in [`tests/stdlib_differential.lean`](https://github.com/MGYamada/Vastitas/blob/main/tests/stdlib_differential.lean)
 
 Claims:
 
@@ -109,9 +109,9 @@ Claims:
   - Note: `cot_compose` follows the formal chain rule `pderiv_aeval` for mathlib's `pderiv`, which `VastitasBridge.Differential.Prerequisites` proves. `cot_compose_kaehler` proves the same equation from the functoriality of Kähler differentials, independently of `cot_compose`.
 - `test`: [Tested](../specifications.md#tested)
   - Evidence:
-    - `smooth_example_checks_builds_and_executes` in [`tests/smooth_differential.rs`](https://github.com/MGYamada/Vastitas/blob/main/tests/smooth_differential.rs)
-    - `mutated_observations_change_the_native_result` in [`tests/smooth_differential.rs`](https://github.com/MGYamada/Vastitas/blob/main/tests/smooth_differential.rs)
-    - `library_profile_checks_builds_and_runs_from_a_path_package` in [`tests/stdlib_differential.rs`](https://github.com/MGYamada/Vastitas/blob/main/tests/stdlib_differential.rs)
+    - `smooth_example_checks_builds_and_executes` in [`tests/smooth_differential.lean`](https://github.com/MGYamada/Vastitas/blob/main/tests/smooth_differential.lean)
+    - `mutated_observations_change_the_native_result` in [`tests/smooth_differential.lean`](https://github.com/MGYamada/Vastitas/blob/main/tests/smooth_differential.lean)
+    - `library_profile_checks_builds_and_runs_from_a_path_package` in [`tests/stdlib_differential.lean`](https://github.com/MGYamada/Vastitas/blob/main/tests/stdlib_differential.lean)
     - [`VastitasAlgebraTest.SmoothReferenceRegression`](https://github.com/MGYamada/Vastitas/blob/main/lean-kernel/VastitasAlgebraTest/SmoothReferenceRegression.lean), built by [`scripts/check_kernel_regressions.sh`](https://github.com/MGYamada/Vastitas/blob/main/scripts/check_kernel_regressions.sh)
   - Note: Observation 1 of the [acceptance example](../stage3-acceptance.md#acceptance-conditions) checks 12 dt. Observations 2 to 4 compare the stepwise pullback with the pullback along the composite program, along the composite as one map and along a declared map. Observation 5 checks that the composite and the declared map are the same map. Since the reverse passes are compiled, both sides of observation 2 run Jacobian steps along `g` and `f`, and so do both sides of the composition observation of the library package, so neither runs the runtime pass on a composite program. Observation 3 compares the stepwise pullback with the runtime pass along the composite as one map, an opaque step over `composite(…)`, and observation 4 with the table of the declared map `gf`. `SmoothReferenceRegression` runs the runtime pass on the composite programs of `tests/fixtures/smooth-differential.json`, which the independent Python references generate.
 - `native`: [Not claimed](../specifications.md#not-claimed)

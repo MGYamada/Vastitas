@@ -8,7 +8,7 @@ continue-on-error flag or a filtered pull_request trigger may skip.
 
 `yaml_load` reads the subset, `run_steps` the steps of a workflow that every
 pull request runs, `plain_commands` the plain commands of a shell script, and
-`cargo_run` and `discover_run` the tests that `cargo test` and
+`lake_run` and `discover_run` the tests that `lake test` and
 `python3 -m unittest discover` run.
 """
 from dataclasses import dataclass
@@ -266,10 +266,10 @@ def unix_job(job):
 
 
 # Variables that change how bash starts, reads or finds commands, how programs
-# load, or how cargo and Python build and run tests: a test runner, a compiler
-# wrapper, a cross target or a Python path.
+# load, or how Lake, cargo and Python build and run tests: a toolchain, a
+# compiler wrapper, a cross target or a module path.
 SHELL_ENVIRONMENT = {"ACTIONS_ALLOW_UNSECURE_COMMANDS", "BASH_ENV", "BASHOPTS", "CDPATH", "ENV", "GLOBIGNORE",
-                     "HOME", "IFS", "PATH", "POSIXLY_CORRECT", "PS4", "SHELLOPTS"}
+                     "ELAN_TOOLCHAIN", "HOME", "IFS", "LAKE", "LAKE_HOME", "LEAN", "LEAN_PATH", "LEAN_SYSROOT", "PATH", "POSIXLY_CORRECT", "PS4", "SHELLOPTS"}
 ENVIRONMENT_PREFIXES = ("BASH_FUNC_", "LD_", "DYLD_", "RUST", "PYTHON")
 
 
@@ -445,110 +445,45 @@ def plain_commands(script, directory=PurePosixPath("."), errexit=True, origin=No
         words = []
 
 
-# The options of `cargo test` that the check reads. Any other option, such as
-# --no-run, --doc, --help, --target or --config, runs no test as far as the
-# check is concerned.
-CARGO_FLAGS = {"--all", "--all-features", "--all-targets", "--benches", "--bins", "--examples", "--frozen",
-               "--ignore-rust-version", "--keep-going", "--lib", "--locked", "--no-default-features", "--no-fail-fast",
-               "--offline", "--quiet", "--release", "--tests", "--verbose", "--workspace", "-q", "-v", "-vv"}
-CARGO_VALUES = {"--bench", "--bin", "--color", "--example", "--exclude", "--features", "--jobs", "--manifest-path",
-                "--message-format", "--package", "--profile", "--target-dir", "--test", "-F", "-j", "-p"}
-CARGO_TARGETS = {"--bench", "--benches", "--bin", "--bins", "--example", "--examples", "--lib"}
-# The options of the libtest harness, after `--`, that the check reads. Any
-# other option, such as --list, --help or --exclude-should-panic, runs no test.
-LIBTEST_FLAGS = {"--exact", "--ignored", "--include-ignored", "--nocapture", "--quiet", "--show-output", "-q"}
-LIBTEST_VALUES = {"--color", "--skip", "--test-threads"}
-
-
 @dataclass
-class CargoRun:
-    every_test: bool
-    targets: set
-    ignored: str
+class LakeRun:
+    files: list
     filters: list
-    skips: list
-    exact: bool
-    runs_nothing: bool
-    llvm_native: bool = False
-    no_explicit_features: bool = True
-    no_default_features: bool = False
+    exact: bool = False
+    ignored: str = "exclude"
 
-    def runs(self, stem, name, ignored):
-        if self.runs_nothing or not (self.every_test or stem in self.targets):
+    def runs(self, file, name, ignored):
+        if self.files and file not in self.files:
             return False
         if ignored and self.ignored == "exclude" or not ignored and self.ignored == "only":
             return False
-
-        def matches(pattern):
-            return name == pattern if self.exact else pattern in name
-
-        if any(matches(skip) for skip in self.skips):
-            return False
-        return not self.filters or any(matches(item) for item in self.filters)
+        return not self.filters or any(name == item if self.exact else item in name for item in self.filters)
 
 
-def cargo_run(arguments, package=None):
-    """The tests that `cargo test ARGUMENTS` runs in the root package `package`.
-    An option outside CARGO_FLAGS and CARGO_VALUES, or after `--` outside
-    LIBTEST_FLAGS and LIBTEST_VALUES, makes it run nothing."""
-    split = arguments.index("--") if "--" in arguments else len(arguments)
-    run = CargoRun(False, set(), "exclude", [], [], False, False)
-    selected = False
-
-    def options(arguments, flags, values):
-        """(name, value) for each option, with value None for a flag, or ("", word) for a positional word."""
-        items = iter(arguments)
-        for argument in items:
-            name, equals, attached = argument.partition("=") if argument.startswith("--") else (argument, "", "")
-            if name in values:
-                value = attached if equals else next(items, None)
-                if value is None:
-                    run.runs_nothing = True
-                    return
-                yield name, value
-            elif name in flags and not equals:
-                yield name, None
-            elif argument.startswith("-"):
-                run.runs_nothing = True
-            else:
-                yield "", argument
-
-    for name, value in options(arguments[:split], CARGO_FLAGS, CARGO_VALUES):
-        if name in ("-p", "--package") and value != package or name == "--exclude":
-            run.runs_nothing = True
-        elif name == "--manifest-path" and os.path.normpath(value) != "Cargo.toml":
-            run.runs_nothing = True
-        elif name in ("-F", "--features"):
-            run.no_explicit_features = False
-            if "llvm-native" in re.split(r"[,\s]+", value):
-                run.llvm_native = True
-        elif name == "--all-features":
-            run.no_explicit_features = False
-            run.llvm_native = True
-        elif name == "--no-default-features":
-            run.no_default_features = True
-        elif name in ("--all-targets", "--tests"):
-            run.every_test = selected = True
-        elif name == "--test":
-            selected = True
-            run.targets.add(value)
-        elif name in CARGO_TARGETS:
-            selected = True
-        elif not name:
-            run.filters.append(value)
-    if not selected:
-        run.every_test = True
-    for name, value in options(arguments[split + 1:], LIBTEST_FLAGS, LIBTEST_VALUES):
-        if name == "--skip":
-            run.skips.append(value)
-        elif name == "--ignored":
-            run.ignored = "only"
-        elif name == "--include-ignored":
-            run.ignored = "include"
-        elif name == "--exact":
+def lake_run(arguments):
+    """The tests that `lake test ARGUMENTS` runs, or None. The options are those
+    of `Options.read` in tests/Harness.lean. Any other one, such as `--list`,
+    runs no test, and so does an option of Lake itself."""
+    if arguments and arguments[0] != "--":
+        return None
+    run, items = LakeRun([], []), iter(arguments[1:])
+    for argument in items:
+        if argument in ("--file", "--test-threads"):
+            value = next(items, None)
+            if value is None:
+                return None
+            if argument == "--file":
+                run.files.append(value)
+        elif argument == "--exact":
             run.exact = True
-        elif not name:
-            run.filters.append(value)
+        elif argument in ("--ignored", "--include-ignored"):
+            # The harness lets --include-ignored win.
+            if run.ignored != "include":
+                run.ignored = "only" if argument == "--ignored" else "include"
+        elif argument.startswith("-"):
+            return None
+        else:
+            run.filters.append(argument)
     return run
 
 

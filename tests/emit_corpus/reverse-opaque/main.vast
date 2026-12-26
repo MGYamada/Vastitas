@@ -1,7 +1,7 @@
 // Reverse sites with several steps that the compilation does not open (#623).
 // A map parameter, a call and a branch are each one opaque step, pulled back
 // by the runtime reverse pass over the program that the step holds
-// (tests/reverse_core.rs). sq is t^2, h is 6t and k is t + 5: at 3 they have
+// (tests/reverse_core.lean). sq is t^2, h is 6t and k is t + 5: at 3 they have
 // the values 9, 18 and 8 and the derivatives 6, 6 and 1. Each observation adds
 // its own power of two to `failures`, which `main` shows; it exits with
 // status 0 only when all hold, and with 1 otherwise.

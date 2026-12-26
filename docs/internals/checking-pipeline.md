@@ -185,11 +185,11 @@ general tuples or source-function rewriting correspondence.
 ## Regression coverage
 
 The [contract example](https://github.com/MGYamada/Vastitas/blob/main/examples/book/abstract/abstract-contracts.vast) checks, builds and
-runs to 42. `tests/abstract_contracts.rs` exercises the
+runs to 42. `tests/abstract_contracts.lean` exercises the
 actual checker, native flat/package/--lib paths, higher-order lowering, unions,
 empty domains, overlapping/conflicting results, authority and tampered IR.
 
-`tests/functions.rs` checks native calls, aliases, parameters/results, nested
+`tests/functions.lean` checks native calls, aliases, parameters/results, nested
 Fn contracts and lambdas, zero/Unit/multiple arguments, dispatch, multiple
 explicit libraries, captures, invalid unused bodies, mismatched types/arity,
 runtime target choices, recursion, the 4096-instance boundary and forged IR.
@@ -210,7 +210,7 @@ position. Declaration-order/shared-callee cases pin the emitted dependency
 order, while the existing 60-second watchdog covers 20,000 functions with and
 without a lambda, reversed declarations, and a shared callee.
 
-`tests/pairs.rs` checks Pair source/raw-IR typing and native execution in both
+`tests/pairs.lean` checks Pair source/raw-IR typing and native execution in both
 input modes, with mutations of the request; `IndexedCoreRegression` audits
 indexed Pair terms. `PairRegression` retains old-Core construction, projection, call and
 code-generation audit tests.
@@ -219,7 +219,7 @@ code-generation audit tests.
 
 The specification [std::arithmetic::generic](../spec/std-arithmetic-generic.md)
 states the contract of promotion, and [Promotion](../stage1a.md#promotion)
-describes it. `tests/promotion.rs::stdlib_ir_matches_proof_fixture` runs
+describes it. `tests/promotion.lean::stdlib_ir_matches_proof_fixture` runs
 `vastitas check` on an empty input file with the three canonical stdlib files
 as `--lib` inputs and captures the request that the driver writes. It
 compares the complete JSON against `tests/fixtures/promotion.json`; it does
@@ -284,7 +284,7 @@ coverage, nonwinners, cycles, ownership, aliases and function boundaries.
 After an intentional stdlib change, regenerate and review the fixture:
 
 ```sh
-VASTITAS_UPDATE_PROMOTION_FIXTURE=1 cargo test --locked --test promotion stdlib_ir_matches_proof_fixture
+VASTITAS_UPDATE_PROMOTION_FIXTURE=1 lake test -- --file promotion stdlib_ir_matches_proof_fixture
 lake -d lean-kernel build VastitasPromotion.IndexedRegression
 lake -d lean build VastitasOracle
 ```

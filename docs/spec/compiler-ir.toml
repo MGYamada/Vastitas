@@ -65,62 +65,62 @@ frontend remain outside this finite profile.
 """
 specified_in = "[Compiler IR v1](spec/compiler-ir.md#compiler-ir.edition)"
 example = "A flat entry with or without --lib has the same protected root span. The kernel rejects a request that moves that span."
-example_test = "tests/protocol_epoch.rs::flat_and_library_inputs_share_the_synthetic_module_origin"
+example_test = "tests/protocol_epoch.lean::flat_and_library_inputs_share_the_synthetic_module_origin"
 
 [property."compiler-ir.edition".claim.admission]
 status = "tested"
 evidence = [
-  "tests/flat_frontend.rs::check_and_build_send_one_identical_flat_request_for_independent_replay",
-  "tests/flat_frontend.rs::the_previous_function_revision_replays_through_both_commands",
-  "tests/package_frontend.rs::check_and_build_send_one_identical_package_request_for_independent_replay",
-  "tests/package_frontend.rs::the_previous_package_revision_replays_and_covers_every_package",
-  "tests/package_frontend.rs::recorded_programs_keep_their_requests_and_diagnostics",
-  "tests/packages.rs::edition_is_explicit_and_exact_in_root_and_dependency_manifests",
-  "tests/packages.rs::package_modules_report_the_edition_2026_migration_for_retired_functions",
-  "tests/protocol_epoch.rs::the_frontend_the_kernel_and_version_share_one_epoch",
-  "tests/protocol_epoch.rs::flat_and_library_inputs_share_the_synthetic_module_origin",
-  "tests/protocol_epoch.rs::every_version_below_the_epoch_fails_closed",
-  "tests/edit_method_bodies.rs::unedited_package_families_bind_domains_contracts_visibility_and_bodies",
-  "tests/edit_authority.rs::nested_loans_and_transfer_preserve_function_identity_and_installed_methods",
-  "tests/edit_authority.rs::physical_dependency_files_reject_omitted_edits_and_retired_declarations",
-  "tests/affine_geometry.rs::affine_forms_are_accepted_in_the_current_envelope",
-  "tests/affine_geometry.rs::morphism_declarations_reject_relation_variance_base_and_type_errors",
-  "tests/numerical_realization.rs::affine_wrappers_run_the_same_identity_bytes_at_all_four_representations",
-  "tests/numerical_realization.rs::realization_rejects_wrong_chart_graph_precision_policy_or_live_point",
-  "tests/resource_source.rs::edition_2026_storage_requires_an_explicit_supported_representation",
-  "tests/finite_categories.rs::concrete_hom_rejects_wrong_endpoints_raw_tags_and_identical_graph_clones",
-  "tests/finite_functors.rs::object_and_arrow_projections_cross_distinct_nominal_categories",
-  "tests/finite_natural_transformations.rs::conjugation_in_s3_distinguishes_both_sides_of_the_naturality_equation",
-  "tests/finite_iso.rs::the_wire_rechecks_the_named_inverse_and_rejects_supplied_law_evidence",
-  "tests/finite_monads.rs::opposite_monad_reverses_s3_products_and_preserves_the_category_owner",
+  "tests/flat_frontend.lean::check_and_build_send_one_identical_flat_request_for_independent_replay",
+  "tests/flat_frontend.lean::the_previous_function_revision_replays_through_both_commands",
+  "tests/package_frontend.lean::check_and_build_send_one_identical_package_request_for_independent_replay",
+  "tests/package_frontend.lean::the_previous_package_revision_replays_and_covers_every_package",
+  "tests/package_frontend.lean::recorded_programs_keep_their_requests_and_diagnostics",
+  "tests/packages.lean::edition_is_explicit_and_exact_in_root_and_dependency_manifests",
+  "tests/packages.lean::package_modules_report_the_edition_2026_migration_for_retired_functions",
+  "tests/protocol_epoch.lean::the_frontend_the_kernel_and_version_share_one_epoch",
+  "tests/protocol_epoch.lean::flat_and_library_inputs_share_the_synthetic_module_origin",
+  "tests/protocol_epoch.lean::every_version_below_the_epoch_fails_closed",
+  "tests/edit_method_bodies.lean::unedited_package_families_bind_domains_contracts_visibility_and_bodies",
+  "tests/edit_authority.lean::nested_loans_and_transfer_preserve_function_identity_and_installed_methods",
+  "tests/edit_authority.lean::physical_dependency_files_reject_omitted_edits_and_retired_declarations",
+  "tests/affine_geometry.lean::affine_forms_are_accepted_in_the_current_envelope",
+  "tests/affine_geometry.lean::morphism_declarations_reject_relation_variance_base_and_type_errors",
+  "tests/numerical_realization.lean::affine_wrappers_run_the_same_identity_bytes_at_all_four_representations",
+  "tests/numerical_realization.lean::realization_rejects_wrong_chart_graph_precision_policy_or_live_point",
+  "tests/resource_source.lean::edition_2026_storage_requires_an_explicit_supported_representation",
+  "tests/finite_categories.lean::concrete_hom_rejects_wrong_endpoints_raw_tags_and_identical_graph_clones",
+  "tests/finite_functors.lean::object_and_arrow_projections_cross_distinct_nominal_categories",
+  "tests/finite_natural_transformations.lean::conjugation_in_s3_distinguishes_both_sides_of_the_naturality_equation",
+  "tests/finite_iso.lean::the_wire_rechecks_the_named_inverse_and_rejects_supplied_law_evidence",
+  "tests/finite_monads.lean::opposite_monad_reverses_s3_products_and_preserves_the_category_owner",
 ]
 note = "The package and flat frontends use the same protocol-10 source envelope. The public path admits static families and contracts, named edit authority, finite models and their associated paths, bounded affine declarations and all four chart representations. The frontend diagnoses retired declarations and invalid manifest editions. The independent checker rejects retired envelopes, altered physical declarations, foreign Hom endpoints and incorrect chart or representation choices."
 
 [property."compiler-ir.edition".claim.selected-reverse-source]
 status = "tested"
 evidence = [
-  "tests/reverse_core.rs::acceptance_sites_compile_to_generated_backward_functions",
-  "tests/reverse_core.rs::the_wire_cannot_name_the_compiled_declarations",
-  "tests/reverse_core.rs::a_branch_chooses_the_map_of_a_reverse_pass",
-  "tests/smooth_differential.rs::each_pullback_binding_compiles_to_its_own_residual_policy",
-  "tests/smooth_differential.rs::mutated_cotangent_observations_change_the_native_result",
+  "tests/reverse_core.lean::acceptance_sites_compile_to_generated_backward_functions",
+  "tests/reverse_core.lean::the_wire_cannot_name_the_compiled_declarations",
+  "tests/reverse_core.lean::a_branch_chooses_the_map_of_a_reverse_pass",
+  "tests/smooth_differential.lean::each_pullback_binding_compiles_to_its_own_residual_policy",
+  "tests/smooth_differential.lean::mutated_cotangent_observations_change_the_native_result",
 ]
 note = "The public source admits saved and recomputed pullbacks and an explicit tape for selected smooth maps. Both policies retain their own residual arguments. The wire rejects names reserved for generated functions and declarations. Source regressions distinguish the chosen map, the seed's base point and the pullbacks of two compositions with the same endpoints and different order."
 
 [property."compiler-ir.edition".claim.manifest]
 status = "tested"
 evidence = [
-  "tests/packages.rs::edition_is_explicit_and_exact_in_root_and_dependency_manifests",
-  "tests/protocol_epoch.rs::every_package_carries_the_edition_including_flat_library_inputs",
-  "tests/protocol_epoch.rs::physical_manifest_editions_bind_the_root_and_unused_dependencies",
-  "tests/protocol_epoch.rs::manifest_table_ownership_is_checked_before_revision_or_llvm_output",
-  "tests/protocol_epoch.rs::physical_edition_accepts_equivalent_toml_and_ignores_decoys",
-  "tests/protocol_epoch.rs::each_physical_dependency_alias_belongs_to_the_manifest_that_declares_it",
-  "tests/protocol_epoch.rs::implicit_package_roots_match_the_first_physical_token_or_eof",
-  "tests/protocol_epoch.rs::flat_and_library_inputs_share_the_synthetic_module_origin",
-  "tests/protocol_epoch.rs::legacy_geometry_exports_replay_the_physical_manifest_roles_and_presence",
-  "tests/protocol_epoch.rs::the_frontend_the_kernel_and_version_share_one_epoch",
-  "tests/protocol_epoch.rs::every_version_below_the_epoch_fails_closed",
+  "tests/packages.lean::edition_is_explicit_and_exact_in_root_and_dependency_manifests",
+  "tests/protocol_epoch.lean::every_package_carries_the_edition_including_flat_library_inputs",
+  "tests/protocol_epoch.lean::physical_manifest_editions_bind_the_root_and_unused_dependencies",
+  "tests/protocol_epoch.lean::manifest_table_ownership_is_checked_before_revision_or_llvm_output",
+  "tests/protocol_epoch.lean::physical_edition_accepts_equivalent_toml_and_ignores_decoys",
+  "tests/protocol_epoch.lean::each_physical_dependency_alias_belongs_to_the_manifest_that_declares_it",
+  "tests/protocol_epoch.lean::implicit_package_roots_match_the_first_physical_token_or_eof",
+  "tests/protocol_epoch.lean::flat_and_library_inputs_share_the_synthetic_module_origin",
+  "tests/protocol_epoch.lean::legacy_geometry_exports_replay_the_physical_manifest_roles_and_presence",
+  "tests/protocol_epoch.lean::the_frontend_the_kernel_and_version_share_one_epoch",
+  "tests/protocol_epoch.lean::every_version_below_the_epoch_fails_closed",
 ]
 note = """
 This claim covers implicit root module locations, manifest dependency aliases, the physical legacy geometry export,
@@ -129,7 +129,7 @@ fixed edition of protected flat and --lib envelopes, and independent Lean
 rejection of missing, different or non-string wire editions in every package.
 Source check/build reject before a backend runs; raw-wire check/emit use the
 real kernel. Package identities and wire epoch 10 are unchanged. CI builds
-the kernel before `cargo test --locked --all-targets`. This is regression
+the kernel before `lake test`. This is regression
 evidence, not a source-to-Core theorem or acceptance of the planned fn,
 assemble, finite-indexed and numerical-realization grammar.
 """
@@ -147,30 +147,30 @@ note = "Each accepted package has a manifest record at its own path among the ph
 [property."compiler-ir.edition".claim.finite-tables]
 status = "tested"
 evidence = [
-  "tests/finite_tables.rs::forward_references_and_degenerate_products_are_checked_on_wire",
-  "tests/finite_tables.rs::unknown_output_points_to_original_tag",
-  "tests/finite_tables.rs::finite_declarations_match_their_files_even_when_the_other_table_is_valid",
-  "tests/finite_tables.rs::category_and_monad_fields_match_the_selected_source_operands",
-  "tests/finite_tables.rs::changing_a_physical_nullary_table_changes_the_llvm_case_and_revision",
-  "tests/finite_values.rs::native_branch_compares_members_of_a_visible_carrier",
-  "tests/finite_values.rs::finite_value_has_no_integer_or_cross_owner_conversion",
-  "tests/finite_values.rs::changing_a_member_in_the_wire_reaches_the_independent_checker",
+  "tests/finite_tables.lean::forward_references_and_degenerate_products_are_checked_on_wire",
+  "tests/finite_tables.lean::unknown_output_points_to_original_tag",
+  "tests/finite_tables.lean::finite_declarations_match_their_files_even_when_the_other_table_is_valid",
+  "tests/finite_tables.lean::category_and_monad_fields_match_the_selected_source_operands",
+  "tests/finite_tables.lean::changing_a_physical_nullary_table_changes_the_llvm_case_and_revision",
+  "tests/finite_values.lean::native_branch_compares_members_of_a_visible_carrier",
+  "tests/finite_values.lean::finite_value_has_no_integer_or_cross_owner_conversion",
+  "tests/finite_values.lean::changing_a_member_in_the_wire_reaches_the_independent_checker",
 ]
 note = "Protocol 10 resolves nominal carriers and checks totality over bounded products, including empty factors and nullary tables. Ordinary first-order functions can accept, return and compare tags of a nominal carrier. The public native branch test uses the existing checked Lean backend. The finite-binder claims below describe concrete Hom and the implemented static category, object and Monad parameters."
 
 [property."compiler-ir.edition".claim.definition-replay]
 status = "tested"
 evidence = [
-  "tests/indexed_definition_source.rs::implementation_and_classification_edits_bind_the_source_revision_and_complete_bytes",
-  "tests/indexed_definition_source.rs::a_dependency_alias_resolves_definition_fields_in_their_declaring_package",
-  "tests/indexed_definition_source.rs::scalar_and_affine_representation_tokens_and_reference_spans_are_checked",
-  "tests/indexed_definition_source.rs::used_linear_implementation_and_tensor_buffers_agree_on_the_gemm_abi",
-  "tests/indexed_definition_source.rs::ordered_family_parameters_constraints_and_representation_bind_the_revision",
-  "tests/indexed_definition_source.rs::family_replay_checks_empty_lists_nested_punctuation_and_decimal_slots",
-  "tests/indexed_definition_source.rs::package_cases_replay_witness_types_and_ordered_bound_fields",
-  "tests/indexed_definition_source.rs::an_uncalled_pack_body_requires_the_written_field_index",
-  "tests/indexed_definition_source.rs::the_written_index_kinds_check_an_uncalled_function_signature",
-  "tests/indexed_definition_source.rs::native_cells_follow_the_written_linear_implementation",
+  "tests/indexed_definition_source.lean::implementation_and_classification_edits_bind_the_source_revision_and_complete_bytes",
+  "tests/indexed_definition_source.lean::a_dependency_alias_resolves_definition_fields_in_their_declaring_package",
+  "tests/indexed_definition_source.lean::scalar_and_affine_representation_tokens_and_reference_spans_are_checked",
+  "tests/indexed_definition_source.lean::used_linear_implementation_and_tensor_buffers_agree_on_the_gemm_abi",
+  "tests/indexed_definition_source.lean::ordered_family_parameters_constraints_and_representation_bind_the_revision",
+  "tests/indexed_definition_source.lean::family_replay_checks_empty_lists_nested_punctuation_and_decimal_slots",
+  "tests/indexed_definition_source.lean::package_cases_replay_witness_types_and_ordered_bound_fields",
+  "tests/indexed_definition_source.lean::an_uncalled_pack_body_requires_the_written_field_index",
+  "tests/indexed_definition_source.lean::the_written_index_kinds_check_an_uncalled_function_signature",
+  "tests/indexed_definition_source.lean::native_cells_follow_the_written_linear_implementation",
 ]
 note = "A changed declaration in an unused dependency preserves the complete folded module and invalidates the earlier revision. Swapping the marker and natural parameters of an indexed family requires swapping the arguments in a signature that uses it, even in an uncalled function. Changing the natural index in an indexed package field requires the corresponding argument type in a function that packs the witness, including an uncalled function. A used linear implementation selects the real or complex GEMM representation. Mismatched buffers fail before emission. Native execution checks both cells. With a false expectation for the second cell, the diagnostic identifies its observed real or complex component bits."
 
@@ -209,12 +209,12 @@ note = "The declaring package and module own the completed value under the same 
 [property."compiler-ir.edition".claim.indexed-record-replay]
 status = "tested"
 evidence = [
-  "tests/indexed_definition_source.rs::physical_dimensions_replay_scales_exponents_and_readings",
-  "tests/indexed_definition_source.rs::spectral_models_and_measurements_replay_their_written_fields",
-  "tests/indexed_definition_source.rs::gluing_witnesses_bind_each_ordered_chart_and_polynomial",
-  "tests/indexed_definition_source.rs::the_written_matrix_and_ordered_basis_select_the_action_entry",
-  "tests/exact_affine_models.rs::exact_affines_select_named_carriers_and_meadows_in_the_public_revision",
-  "tests/numerical_realization.rs::affine_wrappers_run_the_same_identity_bytes_at_all_four_representations",
+  "tests/indexed_definition_source.lean::physical_dimensions_replay_scales_exponents_and_readings",
+  "tests/indexed_definition_source.lean::spectral_models_and_measurements_replay_their_written_fields",
+  "tests/indexed_definition_source.lean::gluing_witnesses_bind_each_ordered_chart_and_polynomial",
+  "tests/indexed_definition_source.lean::the_written_matrix_and_ordered_basis_select_the_action_entry",
+  "tests/exact_affine_models.lean::exact_affines_select_named_carriers_and_meadows_in_the_public_revision",
+  "tests/numerical_realization.lean::affine_wrappers_run_the_same_identity_bytes_at_all_four_representations",
 ]
 note = "Twenty-three changes to the physical files for dimensional quantities, the two-level model and projective gluing are rejected by every kernel entry point. All nineteen record constructors are represented. The six exact mathematical forms share their operand grammar with the exact-model checker. Tests follow the revision through a change of meadow and exercise the affine wrappers in all four representations. The original declarations pass the public checker. The spectral action and edits to its Jordan block and basis names check but fail LLVM generation. Their historical exit values were 1, 7 and 0."
 
@@ -231,8 +231,8 @@ note = "The file supplies the requested evidence kind and metric, each Gram row,
 [property."compiler-ir.edition".claim.metric-frame-regressions]
 status = "tested"
 evidence = [
-  "tests/indexed_definition_source.rs::metric_evidence_and_frame_declarations_replay_all_physical_operands",
-  "tests/indexed_definition_source.rs::a_written_metric_and_frame_column_determine_the_native_gram_entry",
+  "tests/indexed_definition_source.lean::metric_evidence_and_frame_declarations_replay_all_physical_operands",
+  "tests/indexed_definition_source.lean::a_written_metric_and_frame_column_determine_the_native_gram_entry",
 ]
 note = "Each stale operand is rejected at the edited token in all five kernel modes. In the executable frame example, changing the metric changes the first Gram entry from 2 to 3. Changing the first frame vector instead gives 5. The LLVM executable supplies these results."
 
@@ -253,9 +253,9 @@ note = "Every static fill, store or expect and every runtime fill or expect in a
 
 [property."compiler-ir.edition".claim.resource-cell-replay]
 status = "tested"
-evidence = ["tests/numerical_realization.rs::cell_payloads_and_coordinates_match_the_physical_source_before_llvm",
-            "tests/numerical_realization.rs::even_uncalled_cell_statements_keep_their_physical_branch_and_inventory",
-            "tests/resource_source.rs::exact_payload_spellings_emit_identical_bits_and_execute_without_blas"]
+evidence = ["tests/numerical_realization.lean::cell_payloads_and_coordinates_match_the_physical_source_before_llvm",
+            "tests/numerical_realization.lean::even_uncalled_cell_statements_keep_their_physical_branch_and_inventory",
+            "tests/resource_source.lean::exact_payload_spellings_emit_identical_bits_and_execute_without_blas"]
 note = "The LLVM check and build paths reject source-only changes to signed zero, a NaN payload and a coordinate at all four representations. A genuine change to both stores and expectations changes the emitted shim operands. Decimal, hexadecimal and runtime-extent cell operations also replay against their original bits."
 
 [property."compiler-ir.edition".claim.resource-value-source]
@@ -267,18 +267,18 @@ note = "The physical inventory includes every resource signature with its ordere
 
 [property."compiler-ir.edition".claim.resource-value-replay]
 status = "tested"
-evidence = ["tests/tensor_source.rs::tensor_axes_groupings_and_contraction_operands_replay_the_written_view",
-            "tests/tree_source.rs::the_physical_tree_binds_its_graph_ports_and_every_ordered_plan_step",
-            "tests/numerical_source.rs::finite_network_declarations_replay_their_physical_occurrences_and_port_roles",
-            "tests/numerical_source.rs::physical_spaces_bases_and_map_views_precede_storage_llvm",
-            "tests/numerical_source.rs::physical_metric_entries_and_transformed_views_keep_their_module_and_role",
-            "tests/runtime_shape_source.rs::runtime_spaces_and_views_replay_their_physical_extent_and_endpoints",
-            "tests/resource_value_source.rs::resource_signatures_match_the_physical_parameters_and_return_ports",
-            "tests/resource_value_source.rs::resource_branch_lengths_include_trailing_source_statements_in_each_arm",
-            "tests/resource_value_source.rs::even_empty_resource_branches_replay_their_guard_and_position",
-            "tests/runtime_shape_source.rs::runtime_function_ports_replay_paths_extents_access_and_initialization",
-            "tests/resource_value_source.rs::resource_values_calls_and_final_blocks_replay_in_their_owning_function",
-            "tests/resource_value_source.rs::changing_the_storage_entry_result_requires_new_checked_bytes"]
+evidence = ["tests/tensor_source.lean::tensor_axes_groupings_and_contraction_operands_replay_the_written_view",
+            "tests/tree_source.lean::the_physical_tree_binds_its_graph_ports_and_every_ordered_plan_step",
+            "tests/numerical_source.lean::finite_network_declarations_replay_their_physical_occurrences_and_port_roles",
+            "tests/numerical_source.lean::physical_spaces_bases_and_map_views_precede_storage_llvm",
+            "tests/numerical_source.lean::physical_metric_entries_and_transformed_views_keep_their_module_and_role",
+            "tests/runtime_shape_source.lean::runtime_spaces_and_views_replay_their_physical_extent_and_endpoints",
+            "tests/resource_value_source.lean::resource_signatures_match_the_physical_parameters_and_return_ports",
+            "tests/resource_value_source.lean::resource_branch_lengths_include_trailing_source_statements_in_each_arm",
+            "tests/resource_value_source.lean::even_empty_resource_branches_replay_their_guard_and_position",
+            "tests/runtime_shape_source.lean::runtime_function_ports_replay_paths_extents_access_and_initialization",
+            "tests/resource_value_source.lean::resource_values_calls_and_final_blocks_replay_in_their_owning_function",
+            "tests/resource_value_source.lean::changing_the_storage_entry_result_requires_new_checked_bytes"]
 note = "A changed initializer, function result, callee or port fails at the physical statement. Changing a storage entry result from 0 to 7 and regenerating the request changes the successful LLVM return and preserves every other byte. A stale request produces no LLVM module."
 
 [property."compiler-ir.edition".claim.resource-ownership-source]
@@ -290,9 +290,9 @@ note = "The physical inventory covers allocation, borrow, move, release, drop, t
 
 [property."compiler-ir.edition".claim.resource-ownership-replay]
 status = "tested"
-evidence = ["tests/numerical_source.rs::storage_owners_and_layouts_match_the_source_before_llvm",
-            "tests/runtime_shape_source.rs::runtime_ownership_checks_physical_slots_layout_and_cleanup",
-            "tests/resource_source.rs::moves_and_borrowed_views_replay_in_both_resource_branches"]
+evidence = ["tests/numerical_source.lean::storage_owners_and_layouts_match_the_source_before_llvm",
+            "tests/runtime_shape_source.lean::runtime_ownership_checks_physical_slots_layout_and_cleanup",
+            "tests/resource_source.lean::moves_and_borrowed_views_replay_in_both_resource_branches"]
 note = "A stale source request fails before LLVM publication when the owner, loan, access mode, precision, capacity, stride or transpose changes. Runtime shapes retain their ordered slot names. Both branches of a checked storage program retain their moves and views."
 
 [property."compiler-ir.edition".claim.resource-product-source]
@@ -304,21 +304,21 @@ note = "For static and runtime GEMM, dual evaluation and Hermitian evaluation, t
 
 [property."compiler-ir.edition".claim.resource-product-replay]
 status = "tested"
-evidence = ["tests/numerical_source.rs::product_coefficients_and_operands_match_the_physical_source_before_llvm",
-            "tests/numerical_source.rs::dual_and_hermitian_evaluation_replay_physical_operands_and_metric",
-            "tests/runtime_shape_source.rs::runtime_product_coefficient_matches_the_literal_in_the_declaring_function",
-            "tests/numerical_source.rs::physical_gemm_alpha_changes_the_computed_cells"]
+evidence = ["tests/numerical_source.lean::product_coefficients_and_operands_match_the_physical_source_before_llvm",
+            "tests/numerical_source.lean::dual_and_hermitian_evaluation_replay_physical_operands_and_metric",
+            "tests/runtime_shape_source.lean::runtime_product_coefficient_matches_the_literal_in_the_declaring_function",
+            "tests/numerical_source.lean::physical_gemm_alpha_changes_the_computed_cells"]
 note = "A changed physical coefficient, argument or metric rejects in an otherwise valid request. Both named-coefficient orders give identical LLVM bytes. Reparsing a changed hexadecimal alpha changes the literal bits in the storage call. The native control computes 1.5 and 27 after changing alpha to one quarter. Its first comparison reports the observed 1.5 when the original expectation of 3 is retained."
 
 [property."compiler-ir.edition".claim.affine-replay]
 status = "tested"
 evidence = [
-  "tests/affine_geometry.rs::physical_affine_relations_and_substitutions_match_before_normalization",
-  "tests/affine_geometry.rs::even_an_unused_affine_object_must_match_its_declaring_module",
-  "tests/affine_geometry.rs::valid_geometry_witnesses_reject_each_others_physical_inputs",
-  "tests/numerical_realization.rs::standard_chart_coordinates_are_checked_before_emitting_identity_llvm",
-  "tests/numerical_realization.rs::a_coordinate_pullback_cannot_impersonate_the_declared_identity_in_llvm",
-  "tests/spectral_declarations.rs::invariant_morphisms_preserve_the_written_subject_and_index",
+  "tests/affine_geometry.lean::physical_affine_relations_and_substitutions_match_before_normalization",
+  "tests/affine_geometry.lean::even_an_unused_affine_object_must_match_its_declaring_module",
+  "tests/affine_geometry.lean::valid_geometry_witnesses_reject_each_others_physical_inputs",
+  "tests/numerical_realization.lean::standard_chart_coordinates_are_checked_before_emitting_identity_llvm",
+  "tests/numerical_realization.lean::a_coordinate_pullback_cannot_impersonate_the_declared_identity_in_llvm",
+  "tests/spectral_declarations.lean::invariant_morphisms_preserve_the_written_subject_and_index",
 ]
 note = "Changing only the physical exponent, sign, fraction, substitution image, smooth chart dimension or coordinate order rejects the request at the original expression or token. The check includes unused declarations in imported modules."
 
@@ -352,7 +352,7 @@ method and flat assembly declarations without a permanent alternate parser.
 """
 specified_in = "[Compiler IR v1](spec/compiler-ir.md#compiler-ir.families)"
 example = "Adding a Bool overload to an Int singleton preserves its FunctionId. Reversing the two libraries moves the Int body to a different offset and still selects it. Each change invalidates the earlier revision."
-example_test = "tests/function_revision.rs::adding_and_reordering_flat_methods_preserves_the_singleton_owner_and_selected_body"
+example_test = "tests/function_revision.lean::adding_and_reordering_flat_methods_preserves_the_singleton_owner_and_selected_body"
 
 [property."compiler-ir.families".claim.owner-symbol]
 status = "proved-oracle"
@@ -369,51 +369,51 @@ note = "More fuel preserves the worklist result and its entire compiler state. T
 [property."compiler-ir.families".claim.family]
 status = "tested"
 evidence = [
-  "tests/function_revision.rs::adding_and_reordering_flat_methods_preserves_the_singleton_owner_and_selected_body",
-  "tests/function_revision.rs::assembled_owners_come_from_their_physical_package_manifests",
-  "tests/function_revision.rs::selected_contribution_and_core_symbol_share_one_exact_revision",
-  "tests/exact_operators.rs::all_prelude_calls_and_values_select_the_canonical_owner",
-  "tests/promotion.rs::aliases_reexports_and_reordered_imports_keep_the_same_family",
-  "tests/functions.rs::inferred_family_alias_selects_by_arguments_and_can_pass_or_return_at_one_key",
-  "tests/functions.rs::invalid_function_contracts_and_unresolved_targets_are_rejected",
-  "tests/dispatch.rs::native_nominal_and_capability_selection_is_declaration_order_independent",
-  "tests/dispatch.rs::expected_result_types_do_not_select_a_different_overload",
-  "tests/dispatch.rs::every_applicable_body_is_checked_including_nonwinners_and_unexported_keys",
-  "tests/abstract_contracts.rs::contracts_never_supply_candidates_or_select_by_result_type",
+  "tests/function_revision.lean::adding_and_reordering_flat_methods_preserves_the_singleton_owner_and_selected_body",
+  "tests/function_revision.lean::assembled_owners_come_from_their_physical_package_manifests",
+  "tests/function_revision.lean::selected_contribution_and_core_symbol_share_one_exact_revision",
+  "tests/exact_operators.lean::all_prelude_calls_and_values_select_the_canonical_owner",
+  "tests/promotion.lean::aliases_reexports_and_reordered_imports_keep_the_same_family",
+  "tests/functions.lean::inferred_family_alias_selects_by_arguments_and_can_pass_or_return_at_one_key",
+  "tests/functions.lean::invalid_function_contracts_and_unresolved_targets_are_rejected",
+  "tests/dispatch.lean::native_nominal_and_capability_selection_is_declaration_order_independent",
+  "tests/dispatch.lean::expected_result_types_do_not_select_a_different_overload",
+  "tests/dispatch.lean::every_applicable_body_is_checked_including_nonwinners_and_unexported_keys",
+  "tests/abstract_contracts.lean::contracts_never_supply_candidates_or_select_by_result_type",
 ]
 note = "The defining package, module and name identify a function across singleton and overloaded declarations. The public checker selects the method for the static argument key. A change to an unselected body or to physical input order requires a fresh revision. These tests cover finite source selection and authority."
 
 [property."compiler-ir.families".claim.public-syntax]
 status = "tested"
 evidence = [
-  "tests/edition_families.rs::implicit_overloads_select_static_targets_in_both_branches",
-  "tests/edition_families.rs::static_family_values_are_selected_by_argument_key",
-  "tests/edition_families.rs::retired_spellings_do_not_silently_register_a_family",
-  "tests/structured_assemble.rs::published_examples_lower_to_their_original_authority_traces",
-  "tests/structured_assemble.rs::assembly_binds_the_resolved_family_even_without_installing_a_method",
-  "tests/structured_assemble.rs::a_reexport_preserves_the_unedited_singleton_family_identity",
-  "tests/structured_assemble.rs::independently_replays_source_operands_labels_and_closing_braces",
-  "tests/edit_authority.rs::physical_declarations_bind_unused_authority_and_contributed_signatures",
-  "tests/edit_authority.rs::physical_dependency_files_reject_omitted_edits_and_retired_declarations",
-  "tests/edit_authority.rs::flat_library_bytes_cannot_supply_an_unreported_assembly",
-  "tests/edit_method_bodies.rs::edits_bind_the_selected_fallback_and_unapplied_method_bodies",
-  "tests/edit_method_bodies.rs::unedited_package_families_bind_domains_contracts_visibility_and_bodies",
-  "tests/edit_method_bodies.rs::flat_libraries_bind_inferred_methods_to_their_own_file",
-  "tests/edit_method_bodies.rs::omitting_a_whole_dispatch_family_cannot_turn_its_bodies_into_singletons",
-  "tests/abstract_types.rs::unused_selector_parents_and_memberships_replay_at_their_physical_tokens",
-  "tests/llvm_preview.rs::assembled_selector_hierarchy_binds_the_winner_on_every_kernel_route",
-  "tests/promotion.rs::promotion_policy_mutations_are_real_frontend_requests",
-  "tests/edit_method_bodies.rs::contributed_method_reads_indexed_pack_unpack_and_nominal_types",
-  "tests/edit_method_bodies.rs::contributed_finite_calls_keep_index_paths_and_lookup_operands",
-  "tests/edit_method_bodies.rs::a_defining_method_checks_legacy_pack_pairs_and_static_function_values",
-  "tests/structured_assemble.rs::entry_bytes_bind_every_assembly_even_if_the_entire_trace_is_removed",
-  "tests/singleton_source.rs::unused_singletons_replay_bodies_signatures_visibility_and_spans_in_their_module",
-  "tests/singleton_source.rs::raw_flat_singletons_require_the_physical_show_initializer_and_the_same_expression",
-  "tests/singleton_source.rs::empty_singleton_requirements_replay_on_each_side_of_the_arrow",
-  "tests/singleton_source.rs::flat_main_belongs_to_the_entry_file_on_every_kernel_route",
-  "tests/singleton_source.rs::complete_llvm_requires_valid_physical_item_boundaries",
-  "tests/singleton_source.rs::physical_indexed_headers_include_unreferenced_external_declarations",
-  "tests/singleton_source.rs::inline_modules_and_empty_flat_libraries_check_item_boundaries",
+  "tests/edition_families.lean::implicit_overloads_select_static_targets_in_both_branches",
+  "tests/edition_families.lean::static_family_values_are_selected_by_argument_key",
+  "tests/edition_families.lean::retired_spellings_do_not_silently_register_a_family",
+  "tests/structured_assemble.lean::published_examples_lower_to_their_original_authority_traces",
+  "tests/structured_assemble.lean::assembly_binds_the_resolved_family_even_without_installing_a_method",
+  "tests/structured_assemble.lean::a_reexport_preserves_the_unedited_singleton_family_identity",
+  "tests/structured_assemble.lean::independently_replays_source_operands_labels_and_closing_braces",
+  "tests/edit_authority.lean::physical_declarations_bind_unused_authority_and_contributed_signatures",
+  "tests/edit_authority.lean::physical_dependency_files_reject_omitted_edits_and_retired_declarations",
+  "tests/edit_authority.lean::flat_library_bytes_cannot_supply_an_unreported_assembly",
+  "tests/edit_method_bodies.lean::edits_bind_the_selected_fallback_and_unapplied_method_bodies",
+  "tests/edit_method_bodies.lean::unedited_package_families_bind_domains_contracts_visibility_and_bodies",
+  "tests/edit_method_bodies.lean::flat_libraries_bind_inferred_methods_to_their_own_file",
+  "tests/edit_method_bodies.lean::omitting_a_whole_dispatch_family_cannot_turn_its_bodies_into_singletons",
+  "tests/abstract_types.lean::unused_selector_parents_and_memberships_replay_at_their_physical_tokens",
+  "tests/llvm_preview.lean::assembled_selector_hierarchy_binds_the_winner_on_every_kernel_route",
+  "tests/promotion.lean::promotion_policy_mutations_are_real_frontend_requests",
+  "tests/edit_method_bodies.lean::contributed_method_reads_indexed_pack_unpack_and_nominal_types",
+  "tests/edit_method_bodies.lean::contributed_finite_calls_keep_index_paths_and_lookup_operands",
+  "tests/edit_method_bodies.lean::a_defining_method_checks_legacy_pack_pairs_and_static_function_values",
+  "tests/structured_assemble.lean::entry_bytes_bind_every_assembly_even_if_the_entire_trace_is_removed",
+  "tests/singleton_source.lean::unused_singletons_replay_bodies_signatures_visibility_and_spans_in_their_module",
+  "tests/singleton_source.lean::raw_flat_singletons_require_the_physical_show_initializer_and_the_same_expression",
+  "tests/singleton_source.lean::empty_singleton_requirements_replay_on_each_side_of_the_arrow",
+  "tests/singleton_source.lean::flat_main_belongs_to_the_entry_file_on_every_kernel_route",
+  "tests/singleton_source.lean::complete_llvm_requires_valid_physical_item_boundaries",
+  "tests/singleton_source.lean::physical_indexed_headers_include_unreferenced_external_declarations",
+  "tests/singleton_source.lean::inline_modules_and_empty_flat_libraries_check_item_boundaries",
 ]
 note = "Public syntax, native behavior on the current backend, and independently rejected tampered edit events. These tests do not establish a universal family revision or LLVM correspondence."
 
@@ -427,11 +427,11 @@ note = "Every ordinary singleton in the accepted program has a defining package,
 [property."compiler-ir.families".claim.revision-replay]
 status = "tested"
 evidence = [
-  "tests/function_revision.rs::selected_contribution_and_core_symbol_share_one_exact_revision",
-  "tests/function_revision.rs::resource_values_cannot_replay_another_specialization_table",
-  "tests/function_revision_cli.rs::build_rechecks_the_captured_assembly_and_preserves_output_on_mismatch",
-  "tests/function_revision_cli.rs::unchanged_llvm_bytes_do_not_authorize_an_edited_library_or_manifest",
-  "tests/function_revision.rs::assembled_owners_come_from_their_physical_package_manifests",
+  "tests/function_revision.lean::selected_contribution_and_core_symbol_share_one_exact_revision",
+  "tests/function_revision.lean::resource_values_cannot_replay_another_specialization_table",
+  "tests/function_revision_cli.lean::build_rechecks_the_captured_assembly_and_preserves_output_on_mismatch",
+  "tests/function_revision_cli.lean::unchanged_llvm_bytes_do_not_authorize_an_edited_library_or_manifest",
+  "tests/function_revision.lean::assembled_owners_come_from_their_physical_package_manifests",
 ]
 note = "The optional receipt binds a whole protocol-10 input to its kernel-reconstructed families, selected ordinary or contributed methods and emitted Core symbols. The physical inputs include each loaded manifest, module and flat library. A byte edit in an unused comment invalidates replay even when all LLVM bytes match. Changing a grant to permit delegation also invalidates replay. The CLI regressions check that a stale revision produces no preview bytes and that a failed build preserves the installed executable. The edited library and manifest cases compare preview text. These tests do not establish object digest equality."
 
@@ -462,16 +462,16 @@ note = "Lean recovers the structured commands from the entry text and byte offse
 [property."compiler-ir.families".claim.assembly]
 status = "tested"
 evidence = [
-  "tests/structured_assemble.rs::published_examples_lower_to_their_original_authority_traces",
-  "tests/structured_assemble.rs::an_implicit_loan_skips_an_explicit_label_in_a_later_family",
-  "tests/structured_assemble.rs::independently_replays_source_operands_labels_and_closing_braces",
-  "tests/structured_assemble.rs::a_granted_singleton_can_be_extended_through_its_alias",
-  "tests/structured_assemble.rs::a_reexport_preserves_the_unedited_singleton_family_identity",
-  "tests/edit_authority.rs::nested_loans_and_transfer_preserve_function_identity_and_installed_methods",
-  "tests/edit_authority.rs::the_wire_reconstructs_authority_and_checks_all_bodies",
-  "tests/edit_borrowing.rs::nonwinning_applied_body_is_checked_even_with_an_empty_footprint",
-  "tests/edit_borrowing.rs::hierarchy_and_contract_changes_revalidate_the_entire_assembly",
-  "tests/function_revision.rs::selected_contribution_and_core_symbol_share_one_exact_revision",
+  "tests/structured_assemble.lean::published_examples_lower_to_their_original_authority_traces",
+  "tests/structured_assemble.lean::an_implicit_loan_skips_an_explicit_label_in_a_later_family",
+  "tests/structured_assemble.lean::independently_replays_source_operands_labels_and_closing_braces",
+  "tests/structured_assemble.lean::a_granted_singleton_can_be_extended_through_its_alias",
+  "tests/structured_assemble.lean::a_reexport_preserves_the_unedited_singleton_family_identity",
+  "tests/edit_authority.lean::nested_loans_and_transfer_preserve_function_identity_and_installed_methods",
+  "tests/edit_authority.lean::the_wire_reconstructs_authority_and_checks_all_bodies",
+  "tests/edit_borrowing.lean::nonwinning_applied_body_is_checked_even_with_an_empty_footprint",
+  "tests/edit_borrowing.lean::hierarchy_and_contract_changes_revalidate_the_entire_assembly",
+  "tests/function_revision.lean::selected_contribution_and_core_symbol_share_one_exact_revision",
 ]
 note = "The public checker expands each block at its source spans and validates the authority trace. The fixtures exercise singleton extension, delegated contributions, owner repair, transfer and the selected Core symbol. A consistent rename of an implicit loan in both emitted events still fails source replay."
 
@@ -518,16 +518,16 @@ note = "For each exact arithmetic site in that module, the revision records the 
 [property."compiler-ir.operators".claim.exact-integers]
 status = "tested"
 evidence = [
-  "tests/exact_operators.rs::named_and_glyph_exact_methods_agree_on_all_integer_keys",
-  "tests/exact_operators.rs::imported_operator_alias_and_same_spelling_local_family_are_distinct",
-  "tests/exact_operators.rs::division_promotion_does_not_admit_other_mixed_keys_or_nat_negation",
-  "tests/exact_operators.rs::returned_revision_binds_spelling_and_both_mixed_division_keys",
-  "tests/exact_operators.rs::the_revision_names_the_sole_method_and_result_at_every_integer_key",
-  "tests/exact_operators.rs::exact_operator_families_are_static_values_with_checked_method_bodies",
-  "tests/exact_operators.rs::a_lifted_lambda_cannot_capture_or_reinterpret_a_div_binding",
-  "tests/exact_operators.rs::short_qualified_and_glyph_spelling_record_the_same_checked_site",
-  "tests/exact_operators.rs::all_prelude_calls_and_values_select_the_canonical_owner",
-  "tests/exact_operators.rs::a_short_name_cannot_select_a_conflicting_function_import_or_local_value",
+  "tests/exact_operators.lean::named_and_glyph_exact_methods_agree_on_all_integer_keys",
+  "tests/exact_operators.lean::imported_operator_alias_and_same_spelling_local_family_are_distinct",
+  "tests/exact_operators.lean::division_promotion_does_not_admit_other_mixed_keys_or_nat_negation",
+  "tests/exact_operators.lean::returned_revision_binds_spelling_and_both_mixed_division_keys",
+  "tests/exact_operators.lean::the_revision_names_the_sole_method_and_result_at_every_integer_key",
+  "tests/exact_operators.lean::exact_operator_families_are_static_values_with_checked_method_bodies",
+  "tests/exact_operators.lean::a_lifted_lambda_cannot_capture_or_reinterpret_a_div_binding",
+  "tests/exact_operators.lean::short_qualified_and_glyph_spelling_record_the_same_checked_site",
+  "tests/exact_operators.lean::all_prelude_calls_and_values_select_the_canonical_owner",
+  "tests/exact_operators.lean::a_short_name_cannot_select_a_conflicting_function_import_or_local_value",
 ]
 note = "Public exact Nat and Int expressions and calls use the checked operator family. No floating operation, machine integer or optimization is admitted by this test."
 
@@ -562,8 +562,8 @@ evidence = [
   "scripts/test_check_midir_coverage.py::RepositoryTests::test_complete_cli_rejects_a_pending_row",
   "scripts/test_check_midir_coverage.py::RepositoryTests::test_repository_ledger_matches_all_current_origins",
   "scripts/test_check_midir_coverage.py::CoverageTests::test_a_checked_constructor_has_no_refusal",
-  "tests/midir_coverage.rs::admitted_rows_lower_their_fixtures_to_their_registered_opcodes",
-  "tests/midir_coverage.rs::no_row_is_refused_or_pending",
+  "tests/midir_coverage.lean::admitted_rows_lower_their_fixtures_to_their_registered_opcodes",
+  "tests/midir_coverage.lean::no_row_is_refused_or_pending",
 ]
 note = """
 The ledger at config/midir-coverage.json gives every one of the 681 constructors
@@ -598,12 +598,12 @@ evidence = [
   "scripts/test_check_midir_coverage.py::CoverageTests::test_held_and_unreachable_rows_follow_the_compiled_closures",
   "scripts/test_check_midir_coverage.py::CoverageTests::test_erased_rows_are_checked_data_that_the_lowering_never_names",
   "scripts/test_check_midir_coverage.py::CoverageTests::test_excluded_rows_keep_their_compiled_lowering_and_cite_the_exclusion",
-  "tests/midir_coverage.rs::admitted_rows_lower_their_fixtures_to_their_registered_opcodes",
-  "tests/midir_coverage.rs::the_dump_reports_the_tags_of_both_phases",
-  "tests/midir_coverage.rs::the_census_reports_the_constructors_of_the_checked_input",
-  "tests/midir_coverage.rs::no_row_is_refused_or_pending",
-  "tests/midir_coverage.rs::the_checked_census_needs_no_lowering",
-  "tests/llvm_preview.rs::storage_coverage_fixtures_check_and_execute_their_expectations",
+  "tests/midir_coverage.lean::admitted_rows_lower_their_fixtures_to_their_registered_opcodes",
+  "tests/midir_coverage.lean::the_dump_reports_the_tags_of_both_phases",
+  "tests/midir_coverage.lean::the_census_reports_the_constructors_of_the_checked_input",
+  "tests/midir_coverage.lean::no_row_is_refused_or_pending",
+  "tests/midir_coverage.lean::the_checked_census_needs_no_lowering",
+  "tests/llvm_preview.lean::storage_coverage_fixtures_check_and_execute_their_expectations",
   "scripts/test_check_midir_coverage.py::CoverageTests::test_storage_constructors_take_the_compiled_storage_path",
   "scripts/test_check_midir_coverage.py::RegistryTests::test_storage_rows_need_the_registered_storage_correspondence",
 ]
@@ -758,9 +758,9 @@ note = "Checked Core modules with constructed, joined, returned and opened objec
 
 [property."compiler-ir.coverage".claim.primitive-calls]
 status = "tested"
-evidence = ["VastitasAlgebraTest.PrimitiveCallRegression", "tests/llvm_preview.rs::primitive_calls_link_their_runtime_and_return_the_exact_values",
-            "tests/llvm_preview.rs::the_work_of_primitive_calls_is_bounded_before_the_build",
-            "tests/verification_modes.rs::build_modes_install_nothing_outside_the_certified_fragment"]
+evidence = ["VastitasAlgebraTest.PrimitiveCallRegression", "tests/llvm_preview.lean::primitive_calls_link_their_runtime_and_return_the_exact_values",
+            "tests/llvm_preview.lean::the_work_of_primitive_calls_is_bounded_before_the_build",
+            "tests/verification_modes.lean::build_modes_install_nothing_outside_the_certified_fragment"]
 note = "The encoding of each runtime call reads back to the same call, and the reader refuses changed tables, kinds, operands and symbols. Native programs return the recorded values of affine, smooth, glued and physical examples, and a changed point or map changes the result. The build record names the adapter and the archives. A composition whose degree is beyond the work budget is `E_LIMIT` before any object exists. The proof modes refuse a program that calls a primitive."
 
 [property."compiler-ir.coverage".claim.binding-lowering]
@@ -809,9 +809,9 @@ example_not_executed = "The pure Bool and nominal tag fragment below exercises t
 status = "tested"
 evidence = ["VastitasPublicTest.MidIR.Regression", "VastitasAlgebraTest.ReverseMidIRRegression",
   "VastitasAlgebraTest.MidIRDumpRegression",
-  "tests/midir_dump.rs::preview_programs_dump_both_midir_phases_and_read_back",
-  "tests/midir_dump.rs::a_dump_accepts_exactly_what_the_llvm_preview_accepts",
-  "tests/reverse_core.rs::the_midir_pullback_wire_fixture_is_current_and_its_program_passes"]
+  "tests/midir_dump.lean::preview_programs_dump_both_midir_phases_and_read_back",
+  "tests/midir_dump.lean::a_dump_accepts_exactly_what_the_llvm_preview_accepts",
+  "tests/reverse_core.lean::the_midir_pullback_wire_fixture_is_current_and_its_program_passes"]
 note = "Pure, finite, storage and reverse modules share the one phase-indexed representation. Regressions reject invalid dominance, absent blocks, duplicate keys and symbols, incompatible joins, stale tokens, a nominal mismatch of equal dimension and a pullback of another site. The dump regression covers a fixed corpus of 22 packages and four single-file sources. For each, the kernel dumps both phases, reads the dumps back and validates the same module again. A reader rejects another phase, kind, version or format, a noncanonical text, an operation of the other phase, a nesting or size beyond the bound and a nonnegative number exponent before it parses. A dump carries no acceptance authority: `midir-dump` fails exactly as `llvm-check` does. Lowering of every accepted Core constructor remains with the registry (#751)."
 
 [property."compiler-ir.midir".claim.pure-cfg]
@@ -992,32 +992,32 @@ note = "An extent is a Nat or Int value of the entry. Before the operation that 
 [property."compiler-ir.storage".claim.runtime-extents-native]
 status = "tested"
 evidence = [
-  "tests/runtime_shape_source.rs::an_extent_of_the_run_is_tested_before_the_operation_that_needs_it",
-  "tests/runtime_shape_source.rs::runtime_shapes_build_and_run_with_padded_empty_and_invalid_extents",
-  "tests/runtime_shape_source.rs::literal_runtime_guards_reject_contradictions_and_erase_true_checks",
-  "tests/runtime_shape_source.rs::proof_modes_refuse_only_the_runs_that_stop_at_a_test_of_an_extent",
-  "tests/examples.rs::the_runtime_shapes_package_builds_and_runs",
+  "tests/runtime_shape_source.lean::an_extent_of_the_run_is_tested_before_the_operation_that_needs_it",
+  "tests/runtime_shape_source.lean::runtime_shapes_build_and_run_with_padded_empty_and_invalid_extents",
+  "tests/runtime_shape_source.lean::literal_runtime_guards_reject_contradictions_and_erase_true_checks",
+  "tests/runtime_shape_source.lean::proof_modes_refuse_only_the_runs_that_stop_at_a_test_of_an_extent",
+  "tests/examples.lean::the_runtime_shapes_package_builds_and_runs",
   "VastitasPublicTest.LLVM.StorageRegression",
 ]
 note = "Native programs run at padded, empty and transposed shapes of their own values, in both domains and at both precisions, and call one resource function at two shapes. A negative extent and one above 2^63 - 1 end the program with `E_RUNTIME_EXTENT`, and a layout, dimension or cell outside its bounds with `E_RUNTIME_GUARD`, before the operation that needs it and with status 1. `scripts/check_resource_cleanup.py` fails each storage call in turn and stops at both kinds of test, and the arena is released each time. The proof modes certify a program whose run ends and refuse one whose run stops at a guard."
 
 [property."compiler-ir.storage".claim.static-native]
 status = "tested"
-evidence = ["VastitasPublicTest.LLVM.StorageRegression", "tests/llvm_preview.rs::storage_entry_returns_the_checked_literal_after_its_effects", "tests/llvm_preview.rs::storage_entry_folds_the_resource_value_pass_after_checked_effects", "tests/llvm_preview.rs::storage_branch_preserves_both_arms_and_executes_the_selected_path", "tests/llvm_preview.rs::storage_branch_checks_the_cold_arm_and_decides_by_the_computed_value", "tests/numerical_realization.rs::canonical_realization_runs_into_existing_storage_and_replays_its_revision", "tests/numerical_realization.rs::real32_identity_preserves_payloads_and_replays_its_precision", "tests/numerical_realization.rs::complex_charts_copy_both_components_and_bind_the_full_model_chain"]
+evidence = ["VastitasPublicTest.LLVM.StorageRegression", "tests/llvm_preview.lean::storage_entry_returns_the_checked_literal_after_its_effects", "tests/llvm_preview.lean::storage_entry_folds_the_resource_value_pass_after_checked_effects", "tests/llvm_preview.lean::storage_branch_preserves_both_arms_and_executes_the_selected_path", "tests/llvm_preview.lean::storage_branch_checks_the_cold_arm_and_decides_by_the_computed_value", "tests/numerical_realization.lean::canonical_realization_runs_into_existing_storage_and_replays_its_revision", "tests/numerical_realization.lean::real32_identity_preserves_payloads_and_replays_its_precision", "tests/numerical_realization.lean::complex_charts_copy_both_components_and_bind_the_full_model_chain"]
 note = "Checked allocation, fill, store, expect, copy and drop have a fixed external storage ABI. Native LLVM builds exercise the four standard-chart identity representations, branches on computed conditions, calls of pure functions between storage calls, failure reporting and the process status."
 
 [property."compiler-ir.storage".claim.resource-source]
 status = "tested"
 evidence = [
-  "tests/resource_source.rs::resource_source_enforces_move_borrow_initialization_and_name_scopes",
-  "tests/resource_source.rs::raw_resource_wire_cannot_supply_checked_owners_targets_or_alias_evidence",
-  "tests/resource_source.rs::moves_and_borrowed_views_replay_in_both_resource_branches",
-  "tests/runtime_shape_source.rs::checker_preserves_runtime_call_identity_permissions_and_static_separation",
-  "tests/runtime_shape_source.rs::source_rejects_implicit_layouts_inline_extent_arithmetic_and_duplicate_coefficients",
-  "tests/runtime_shape_source.rs::kernel_rejects_forged_runtime_metadata",
-  "tests/runtime_shape_source.rs::runtime_ownership_checks_physical_slots_layout_and_cleanup",
-  "tests/runtime_shape_source.rs::runtime_function_ports_replay_paths_extents_access_and_initialization",
-  "tests/runtime_shape_source.rs::runtime_spaces_and_views_replay_their_physical_extent_and_endpoints",
+  "tests/resource_source.lean::resource_source_enforces_move_borrow_initialization_and_name_scopes",
+  "tests/resource_source.lean::raw_resource_wire_cannot_supply_checked_owners_targets_or_alias_evidence",
+  "tests/resource_source.lean::moves_and_borrowed_views_replay_in_both_resource_branches",
+  "tests/runtime_shape_source.lean::checker_preserves_runtime_call_identity_permissions_and_static_separation",
+  "tests/runtime_shape_source.lean::source_rejects_implicit_layouts_inline_extent_arithmetic_and_duplicate_coefficients",
+  "tests/runtime_shape_source.lean::kernel_rejects_forged_runtime_metadata",
+  "tests/runtime_shape_source.lean::runtime_ownership_checks_physical_slots_layout_and_cleanup",
+  "tests/runtime_shape_source.lean::runtime_function_ports_replay_paths_extents_access_and_initialization",
+  "tests/runtime_shape_source.lean::runtime_spaces_and_views_replay_their_physical_extent_and_endpoints",
 ]
 note = "The public checker validates ownership, loans and their scopes in both resource branches. The runtime-shape route admits values in named extent slots, explicit layouts and checked function ports. The independent wire checker rejects altered capacities, layout slots, bases, map endpoints, access, initialization and cleanup operands."
 
@@ -1041,7 +1041,7 @@ note = "The Core body evaluates to that constant at every sufficient fuel. The o
 
 [property."compiler-ir.storage".claim.gemm-native]
 status = "tested"
-evidence = ["VastitasPublicTest.LLVM.StorageRegression", "tests/llvm_preview.rs::resource_values_and_calls_use_the_same_module_as_pure_functions", "tests/numerical_source.rs::public_maps_check_domain_and_precision_before_emitting_gemm", "tests/numerical_source.rs::four_representations_execute_through_forwarded_public_maps", "tests/tree_source.rs::tensor_column_contraction_executes_without_implicit_conjugation"]
+evidence = ["VastitasPublicTest.LLVM.StorageRegression", "tests/llvm_preview.lean::resource_values_and_calls_use_the_same_module_as_pure_functions", "tests/numerical_source.lean::public_maps_check_domain_and_precision_before_emitting_gemm", "tests/numerical_source.lean::four_representations_execute_through_forwarded_public_maps", "tests/tree_source.lean::tensor_column_contraction_executes_without_implicit_conjugation"]
 note = "The public compiler emits a typed storage call from fixed-layout maps. The native suite exercises overwrite and accumulate for all four representations with the pinned OpenBLAS adapter."
 
 [property."compiler-ir.runtime"]
@@ -1094,15 +1094,15 @@ issue = 686
 
 [property."compiler-ir.float-carrier".claim.binary64-storage]
 status = "tested"
-evidence = ["tests/resource_source.rs::edition_2026_storage_requires_an_explicit_supported_representation", "tests/resource_source.rs::binary32_payloads_preserve_bits_and_use_the_selected_element_width"]
+evidence = ["tests/resource_source.lean::edition_2026_storage_requires_an_explicit_supported_representation", "tests/resource_source.lean::binary32_payloads_preserve_bits_and_use_the_selected_element_width"]
 note = "Both precisions of RR and CC have typed buffers and exact component payloads. Storage rejects cross-representation access, unknown tags and oversized binary32 payloads."
 
 [property."compiler-ir.float-carrier".claim.scalar-values]
 status = "tested"
 evidence = [
-  "tests/scalar_float.rs::operators_need_the_block_and_operands_of_one_type",
-  "tests/scalar_float.rs::a_changed_literal_operator_or_block_does_not_match_its_source",
-  "tests/scalar_float.rs::an_integer_of_the_source_is_no_floating_point_literal",
+  "tests/scalar_float.lean::operators_need_the_block_and_operands_of_one_type",
+  "tests/scalar_float.lean::a_changed_literal_operator_or_block_does_not_match_its_source",
+  "tests/scalar_float.lean::an_integer_of_the_source_is_no_floating_point_literal",
   "VastitasPublicTest.ScalarFloatRegression",
 ]
 note = "Functions compute with F32<RR> and F64<RR> inside a `float NativeFast` block. Mixed widths, integers and operators outside the block are rejected in the source and in Core. A literal is rounded once when the program is checked, and the kernel reads it again from the source text. The two CC types remain buffer types only."
@@ -1189,11 +1189,11 @@ issue = 757
 [property."compiler-ir.realization".claim.exact-chart-source]
 status = "tested"
 evidence = [
-  "tests/exact_affine_models.rs::exact_affines_select_named_carriers_and_meadows_in_the_public_revision",
-  "tests/exact_affine_models.rs::exact_affines_reject_wrong_kinds_dimensions_and_nominal_components",
-  "tests/exact_affine_models.rs::static_model_selection_preserves_the_complete_constant_entry_module",
-  "tests/exact_affine_models.rs::public_check_matches_physical_model_declarations_and_qualified_operand_spans",
-  "tests/exact_affine_models.rs::exact_declarations_keep_their_physical_package_and_module",
+  "tests/exact_affine_models.lean::exact_affines_select_named_carriers_and_meadows_in_the_public_revision",
+  "tests/exact_affine_models.lean::exact_affines_reject_wrong_kinds_dimensions_and_nominal_components",
+  "tests/exact_affine_models.lean::static_model_selection_preserves_the_complete_constant_entry_module",
+  "tests/exact_affine_models.lean::public_check_matches_physical_model_declarations_and_qualified_operand_spans",
+  "tests/exact_affine_models.lean::exact_declarations_keep_their_physical_package_and_module",
 ]
 note = "A nominal affine declaration selects its real or complex mathematical meadow. Changing to another model with the same carrier changes the revision. The kernel matches every mathematical declaration, its declaring package and module, path spans, visibility and coordinates with the submitted files."
 
@@ -1276,8 +1276,8 @@ issue = 686
 [property."compiler-ir.realization".claim.affine-wrappers]
 status = "tested"
 evidence = [
-  "tests/numerical_realization.rs::affine_wrappers_run_the_same_identity_bytes_at_all_four_representations",
-  "tests/numerical_realization.rs::affine_wrappers_bind_fresh_subjects_constructor_dimension_and_physical_source",
+  "tests/numerical_realization.lean::affine_wrappers_run_the_same_identity_bytes_at_all_four_representations",
+  "tests/numerical_realization.lean::affine_wrappers_bind_fresh_subjects_constructor_dimension_and_physical_source",
 ]
 note = "Each fresh standard-chart identity produces the same complete LLVM bytes as the explicit identity at that representation. The revision binds both the constructor and realize family. Regressions change the subject, lexical constructor, representation, dimension and revision."
 
@@ -1293,22 +1293,22 @@ note = "The site selects the protected realize family and the canonical descript
 [property."compiler-ir.realization".claim.identity-source]
 status = "tested"
 evidence = [
-  "tests/numerical_realization.rs::canonical_realization_runs_into_existing_storage_and_replays_its_revision", "tests/numerical_realization.rs::real32_identity_preserves_payloads_and_replays_its_precision",
-  "tests/numerical_realization.rs::complex_charts_copy_both_components_and_bind_the_full_model_chain",
-  "tests/numerical_realization.rs::complex_identity_rejects_other_objects_models_charts_and_precisions",
-  "tests/numerical_realization.rs::realization_rejects_wrong_chart_graph_precision_policy_or_live_point",
-  "tests/numerical_realization.rs::realization_wire_recomputes_authority_and_rejects_untrusted_targets",
-  "tests/numerical_realization.rs::unused_realization_functions_still_check_point_layout_and_liveness",
-  "tests/numerical_realization.rs::dependency_names_do_not_grant_the_protected_float_identity",
-  "tests/numerical_realization.rs::realization_paths_keep_argument_diagnostics_and_reject_misplaced_spans",
+  "tests/numerical_realization.lean::canonical_realization_runs_into_existing_storage_and_replays_its_revision", "tests/numerical_realization.lean::real32_identity_preserves_payloads_and_replays_its_precision",
+  "tests/numerical_realization.lean::complex_charts_copy_both_components_and_bind_the_full_model_chain",
+  "tests/numerical_realization.lean::complex_identity_rejects_other_objects_models_charts_and_precisions",
+  "tests/numerical_realization.lean::realization_rejects_wrong_chart_graph_precision_policy_or_live_point",
+  "tests/numerical_realization.lean::realization_wire_recomputes_authority_and_rejects_untrusted_targets",
+  "tests/numerical_realization.lean::unused_realization_functions_still_check_point_layout_and_liveness",
+  "tests/numerical_realization.lean::dependency_names_do_not_grant_the_protected_float_identity",
+  "tests/numerical_realization.lean::realization_paths_keep_argument_diagnostics_and_reject_misplaced_spans",
 ]
 note = "Edition 2026 resolves the protected float module through its namespace, selects a smooth real affine or a named exact complex affine and its own standard chart at either supported precision, interprets its declared identity under NativeFast and binds both point loans explicitly. The checked function revision records the sites, coordinates, graph, representation, policy and executed copy."
 
 [property."compiler-ir.realization".claim.physical-calls]
 status = "tested"
 evidence = [
-  "tests/numerical_realization.rs::physical_source_binds_realizations_even_when_the_descriptor_is_unused",
-  "tests/numerical_realization.rs::realization_calls_in_an_external_module_keep_their_owner_and_order",
+  "tests/numerical_realization.lean::physical_source_binds_realizations_even_when_the_descriptor_is_unused",
+  "tests/numerical_realization.lean::realization_calls_in_an_external_module_keep_their_owner_and_order",
 ]
 note = "The kernel compares calls with the submitted physical files, including an unused descriptor in a branch and a pair of unused calls in an external module. Regressions cover a changed precision, namespace alias, result name, argument column, function, visibility, branch condition or arm, swapped calls and omissions."
 
@@ -1354,10 +1354,10 @@ example_not_executed = "All four identity representations have public rejection,
 [property."compiler-ir.native-fast".claim.scalar-run]
 status = "tested"
 evidence = [
-  "tests/scalar_float.rs::binary64_operations_equal_the_host_on_every_sampled_pair",
-  "tests/scalar_float.rs::binary32_operations_equal_the_host_on_every_sampled_pair",
-  "tests/scalar_float.rs::a_product_is_rounded_before_the_sum",
-  "tests/scalar_float.rs::the_module_holds_only_the_admitted_floating_instructions",
+  "tests/scalar_float.lean::binary64_operations_equal_the_host_on_every_sampled_pair",
+  "tests/scalar_float.lean::binary32_operations_equal_the_host_on_every_sampled_pair",
+  "tests/scalar_float.lean::a_product_is_rounded_before_the_sum",
+  "tests/scalar_float.lean::the_module_holds_only_the_admitted_floating_instructions",
   "VastitasPublicTest.ScalarFloatRegression",
 ]
 assumes = ["rust-frontend", "scalar-float-instructions"]
@@ -1370,9 +1370,9 @@ issue = 318
 [property."compiler-ir.native-fast".claim.identity-run]
 status = "tested"
 evidence = [
-  "tests/numerical_realization.rs::canonical_realization_runs_into_existing_storage_and_replays_its_revision", "tests/numerical_realization.rs::real32_identity_preserves_payloads_and_replays_its_precision",
-  "tests/numerical_realization.rs::complex_charts_copy_both_components_and_bind_the_full_model_chain",
-  "tests/numerical_realization.rs::reborrowed_point_restores_its_parent_only_after_release",
+  "tests/numerical_realization.lean::canonical_realization_runs_into_existing_storage_and_replays_its_revision", "tests/numerical_realization.lean::real32_identity_preserves_payloads_and_replays_its_precision",
+  "tests/numerical_realization.lean::complex_charts_copy_both_components_and_bind_the_full_model_chain",
+  "tests/numerical_realization.lean::reborrowed_point_restores_its_parent_only_after_release",
 ]
 assumes = ["rust-frontend", "lean-to-c"]
 note = "Public check/build/run tests execute smooth real and exact complex identities at both widths through the LLVM executable. The receipt reports NativeFast and Unavailable flags. The source and wire tests reject a conflicting policy, precision or revision. The static LLVM resource claim covers the same four identities. Public numerical arithmetic remains pending."
@@ -1544,20 +1544,20 @@ note = "Algebra maps from Sym(W^∨) to S correspond to tensors in W ⊗ S, and 
 [property."compiler-ir.tensor".claim.native]
 status = "tested"
 evidence = [
-  "tests/numerical_source.rs::four_representations_execute_through_forwarded_public_maps",
-  "tests/tree_source.rs::tensor_column_contraction_executes_without_implicit_conjugation",
-  "tests/tree_source.rs::packed_tree_preserves_axis_order_through_llvm",
+  "tests/numerical_source.lean::four_representations_execute_through_forwarded_public_maps",
+  "tests/tree_source.lean::tensor_column_contraction_executes_without_implicit_conjugation",
+  "tests/tree_source.lean::packed_tree_preserves_axis_order_through_llvm",
 ]
 note = "The LLVM native qualification workflow (`llvm-linux.yml`) runs the forwarded 2 by 3 and 3 by 2 map product with LLVM 23.1.4 and pinned OpenBLAS 0.3.34 on Linux x86-64 and macOS arm64. The tests cover overwrite and accumulation at both precisions and in both coefficient domains. On Linux x86-64 the matrix-column test observes both complex output cells. On that same host the rank-three tree checks the physical packing order and executes at all four representations."
 
 [property."compiler-ir.tensor".claim.public-views]
 status = "tested"
 evidence = [
-  "tests/numerical_source.rs::public_maps_check_domain_and_precision_before_emitting_gemm",
-  "tests/tensor_source.rs::rank_one_tensor_uses_the_same_named_basis_and_live_column_as_a_vector",
-  "tests/tensor_source.rs::cached_tensor_operands_keep_their_coefficient_and_component_width",
-  "tests/tree_source.rs::tensor_column_contraction_requires_the_selected_dual_and_surviving_basis",
-  "tests/numerical_source.rs::rank_two_tensor_and_explicit_map_share_cells_without_sharing_map_authority",
+  "tests/numerical_source.lean::public_maps_check_domain_and_precision_before_emitting_gemm",
+  "tests/tensor_source.lean::rank_one_tensor_uses_the_same_named_basis_and_live_column_as_a_vector",
+  "tests/tensor_source.lean::cached_tensor_operands_keep_their_coefficient_and_component_width",
+  "tests/tree_source.lean::tensor_column_contraction_requires_the_selected_dual_and_surviving_basis",
+  "tests/numerical_source.lean::rank_two_tensor_and_explicit_map_share_cells_without_sharing_map_authority",
 ]
 note = "Public resource functions construct maps and rank-one tensor columns from live allocations. Replaying a wire request with a different precision or coefficient domain fails before emission. A rank-two tensor view and a map view may share the cells of one loan, but GEMM rejects the tensor as an operand (`E_NUMERICAL_TYPE`). Matrix-column contraction checks the dual basis on the contracted axis and the basis of the surviving port. The dual of another space of the same dimension fails (`E_TENSOR_TREE`)."
 
@@ -1570,10 +1570,10 @@ note = "A rank-one tensor shares its named basis, precision and live column loan
 [property."compiler-ir.tensor".claim.storage-native]
 status = "tested"
 evidence = [
-  "tests/numerical_source.rs::four_representations_execute_through_forwarded_public_maps",
-  "tests/runtime_shape_source.rs::runtime_shapes_build_and_run_with_padded_empty_and_invalid_extents",
-  "tests/tensor_source.rs::tensor_native_executes_rank_three_permutation_bilinear_products_and_empty_axes",
-  "tests/tree_source.rs::tensor_column_contraction_executes_without_implicit_conjugation",
+  "tests/numerical_source.lean::four_representations_execute_through_forwarded_public_maps",
+  "tests/runtime_shape_source.lean::runtime_shapes_build_and_run_with_padded_empty_and_invalid_extents",
+  "tests/tensor_source.lean::tensor_native_executes_rank_three_permutation_bilinear_products_and_empty_axes",
+  "tests/tree_source.lean::tensor_column_contraction_executes_without_implicit_conjugation",
 ]
 note = "The LLVM build executes static maps and tensor products at both precisions in both domains, and products of maps whose dimensions are values of the run. Real and complex binary32 rank-three products reuse one packed allocation for two contractions with padded layouts. A separate complex binary32 matrix-column product exercises a single surviving port."
 
@@ -1607,29 +1607,29 @@ bind and compose are explicit parameters.
 """
 specified_in = "[Compiler IR v1](spec/compiler-ir.md#compiler-ir.finite-models)"
 example = "Two Monad structures on the same endofunctor remain different named structures when their eta or mu differs."
-example_test = "tests/finite_monads.rs::two_structures_on_one_endofunctor_select_distinct_units_and_multiplications"
+example_test = "tests/finite_monads.lean::two_structures_on_one_endofunctor_select_distinct_units_and_multiplications"
 
 [property."compiler-ir.finite-models".claim.source-core]
 status = "tested"
 evidence = [
-  "tests/finite_tables.rs::finite_declarations_match_their_files_even_when_the_other_table_is_valid",
-  "tests/finite_tables.rs::category_and_monad_fields_match_the_selected_source_operands",
-  "tests/finite_functors.rs::object_and_arrow_projections_cross_distinct_nominal_categories",
-  "tests/finite_iso.rs::the_wire_rechecks_the_named_inverse_and_rejects_supplied_law_evidence",
-  "tests/finite_opposite.rs::the_opposite_swaps_endpoints_and_keeps_the_selected_category_nominal",
-  "tests/finite_monads.rs::closure_kleisli_operations_bind_to_the_selected_revision",
-  "tests/finite_monads.rs::kleisli_bind_and_compose_preserve_noncommuting_s3_order",
+  "tests/finite_tables.lean::finite_declarations_match_their_files_even_when_the_other_table_is_valid",
+  "tests/finite_tables.lean::category_and_monad_fields_match_the_selected_source_operands",
+  "tests/finite_functors.lean::object_and_arrow_projections_cross_distinct_nominal_categories",
+  "tests/finite_iso.lean::the_wire_rechecks_the_named_inverse_and_rejects_supplied_law_evidence",
+  "tests/finite_opposite.lean::the_opposite_swaps_endpoints_and_keeps_the_selected_category_nominal",
+  "tests/finite_monads.lean::closure_kleisli_operations_bind_to_the_selected_revision",
+  "tests/finite_monads.lean::kleisli_bind_and_compose_preserve_noncommuting_s3_order",
 ]
 note = "The public checker reads finite carriers, tables, schemas and selected model operands from their physical declarations. A changed shape or swapped transformation fails even when the submitted table or Monad is otherwise valid. Executed Core lookups preserve nominal Hom endpoints across a functor and an opposite. The closure Monad and noncommuting S3 fixtures exercise the specialized calls. The finite declaration inventory and operation equations have separate oracle evidence."
 
 [property."compiler-ir.finite-models".claim.category-check]
 status = "tested"
 evidence = [
-  "tests/finite_categories.rs::s3_and_partial_composition_check_independently",
-  "tests/finite_categories.rs::wrong_composition_law_and_wrong_sparse_domain_reject",
-  "tests/finite_categories.rs::category_projections_follow_the_instance_owner_and_remain_checked",
-  "tests/finite_categories.rs::a_projection_can_refer_to_a_later_instance",
-  "tests/finite_categories.rs::concrete_hom_checks_category_and_endpoints_on_the_native_path",
+  "tests/finite_categories.lean::s3_and_partial_composition_check_independently",
+  "tests/finite_categories.lean::wrong_composition_law_and_wrong_sparse_domain_reject",
+  "tests/finite_categories.lean::category_projections_follow_the_instance_owner_and_remain_checked",
+  "tests/finite_categories.lean::a_projection_can_refer_to_a_later_instance",
+  "tests/finite_categories.lean::concrete_hom_checks_category_and_endpoints_on_the_native_path",
 ]
 note = "Covers a noncommutative group and a two-object directed category on the public protocol. A public Hom value crosses a function boundary in the two-object fixture. Further lookup and composition tests appear below."
 
@@ -1666,24 +1666,24 @@ note = "Both endpoints, each identity and each composable pair give equal, defin
 [property."compiler-ir.finite-models".claim.functor-source]
 status = "tested"
 evidence = [
-  "tests/finite_functors.rs::closure_endofunctor_checks_executes_and_preserves_all_path_spans",
-  "tests/finite_functors.rs::object_and_arrow_projections_cross_distinct_nominal_categories",
-  "tests/finite_functors.rs::unused_functor_checks_signatures_endpoints_identity_and_composition",
-  "tests/finite_functors.rs::changing_to_an_equivalent_category_instance_invalidates_the_functor_revision",
+  "tests/finite_functors.lean::closure_endofunctor_checks_executes_and_preserves_all_path_spans",
+  "tests/finite_functors.lean::object_and_arrow_projections_cross_distinct_nominal_categories",
+  "tests/finite_functors.lean::unused_functor_checks_signatures_endpoints_identity_and_composition",
+  "tests/finite_functors.lean::changing_to_an_equivalent_category_instance_invalidates_the_functor_revision",
 ]
 note = "The two total unary maps retain the nominal source and target carriers. Ordinary functions read F::objects and F::arrows. The closure endofunctor maps both objects of the chain to its upper object and every arrow to its identity. Inversion on S3 fails composition preservation."
 
 [property."compiler-ir.finite-models".claim.transformation-monad-source]
 status = "tested"
 evidence = [
-  "tests/finite_natural_transformations.rs::conjugation_in_s3_distinguishes_both_sides_of_the_naturality_equation",
-  "tests/finite_natural_transformations.rs::replay_rejects_an_equal_component_table_with_a_new_nominal_owner",
-  "tests/finite_monads.rs::closure_monad_exercises_both_projections_and_preserves_four_named_paths",
-  "tests/finite_monads.rs::two_structures_on_one_endofunctor_select_distinct_units_and_multiplications",
-  "tests/finite_monads.rs::a_natural_multiplication_can_fail_the_associativity_diagram",
-  "tests/finite_monads.rs::forged_fields_and_stale_revisions_cannot_select_a_different_monad",
-  "tests/finite_monads.rs::opposite_monad_reverses_s3_products_and_preserves_the_category_owner",
-  "tests/finite_monads.rs::opposite_monad_uses_reversed_hom_endpoints",
+  "tests/finite_natural_transformations.lean::conjugation_in_s3_distinguishes_both_sides_of_the_naturality_equation",
+  "tests/finite_natural_transformations.lean::replay_rejects_an_equal_component_table_with_a_new_nominal_owner",
+  "tests/finite_monads.lean::closure_monad_exercises_both_projections_and_preserves_four_named_paths",
+  "tests/finite_monads.lean::two_structures_on_one_endofunctor_select_distinct_units_and_multiplications",
+  "tests/finite_monads.lean::a_natural_multiplication_can_fail_the_associativity_diagram",
+  "tests/finite_monads.lean::forged_fields_and_stale_revisions_cannot_select_a_different_monad",
+  "tests/finite_monads.lean::opposite_monad_reverses_s3_products_and_preserves_the_category_owner",
+  "tests/finite_monads.lean::opposite_monad_uses_reversed_hom_endpoints",
 ]
 note = "The public closure Monad executes its unit and multiplication on both objects of the chain. S3 conjugation tests the order of naturality and two structures on the same endofunctor have distinct component maps and revisions. A Monad on a named opposite reverses noncommuting S3 products and the endpoints of the two-object chain. The original owner and stale revision are rejected."
 
@@ -1702,9 +1702,9 @@ note = "Component endpoints and naturality hold for every object and arrow of th
 [property."compiler-ir.finite-models".claim.opposite-source]
 status = "tested"
 evidence = [
-  "tests/finite_opposite.rs::inversion_uses_the_covariant_functor_checker_on_the_opposite_of_s3",
-  "tests/finite_opposite.rs::the_opposite_swaps_endpoints_and_keeps_the_selected_category_nominal",
-  "tests/finite_opposite.rs::nested_opposites_select_the_composition_order_at_the_named_depth",
+  "tests/finite_opposite.lean::inversion_uses_the_covariant_functor_checker_on_the_opposite_of_s3",
+  "tests/finite_opposite.lean::the_opposite_swaps_endpoints_and_keeps_the_selected_category_nominal",
+  "tests/finite_opposite.lean::nested_opposites_select_the_composition_order_at_the_named_depth",
 ]
 note = "A named Opposite shares its graph and swaps endpoints and composition order. Two applications restore the original order. Inversion on S3 passes the ordinary covariant functor equations on the opposite; switching its source to the original category fails on composition. The two-object test checks object fibers and refuses a cross-category argument."
 
@@ -1726,9 +1726,9 @@ note = "Identity and associativity transport from the checked base Hom operation
 [property."compiler-ir.finite-models".claim.isomorphism-source]
 status = "tested"
 evidence = [
-  "tests/finite_iso.rs::both_isomorphism_projections_are_executable_in_their_own_hom_fibers",
-  "tests/finite_iso.rs::a_one_sided_inverse_is_rejected_even_when_the_instance_is_unused",
-  "tests/finite_iso.rs::the_wire_rechecks_the_named_inverse_and_rejects_supplied_law_evidence",
+  "tests/finite_iso.lean::both_isomorphism_projections_are_executable_in_their_own_hom_fibers",
+  "tests/finite_iso.lean::a_one_sided_inverse_is_rejected_even_when_the_instance_is_unused",
+  "tests/finite_iso.lean::the_wire_rechecks_the_named_inverse_and_rejects_supplied_law_evidence",
 ]
 note = "The two-object groupoid executes both inverse compositions. A split retraction fails a different equation in each orientation. Projections retain the exact category of their Hom results and edits invalidate the module revision."
 
@@ -1781,28 +1781,28 @@ note = "The public theorem derives the two Kleisli unit equations and associativ
 [property."compiler-ir.finite-models".claim.execution]
 status = "tested"
 evidence = [
-  "tests/finite_iso.rs::both_isomorphism_projections_are_executable_in_their_own_hom_fibers",
-  "tests/llvm_preview.rs::linked_closure_program_preserves_kleisli_calls_and_both_exit_edges",
-  "tests/finite_monads.rs::kleisli_callback_and_forwarded_operand_execute_both_producer_results",
+  "tests/finite_iso.lean::both_isomorphism_projections_are_executable_in_their_own_hom_fibers",
+  "tests/llvm_preview.lean::linked_closure_program_preserves_kleisli_calls_and_both_exit_edges",
+  "tests/finite_monads.lean::kleisli_callback_and_forwarded_operand_execute_both_producer_results",
 ]
 note = "In the Linux tests of the LLVM native qualification workflow (`llvm-linux.yml`), the two-object groupoid executes both inverse compositions in their selected Hom fibers. The S3 C caller checks 36 valid pairs and 45 rejected pairs in each order against linked LLVM objects. The native Kleisli fixtures exercise both producer results and reject a saved revision after the producer changes. The [Linux x86-64 job](https://github.com/MGYamada/Vastitas/actions/runs/47511629177/job/145647992122) and [macOS arm64 job](https://github.com/MGYamada/Vastitas/actions/runs/47511629177/job/145647992319) record the host runs. The current macOS job checks the Kleisli callback with both producer results."
 
 [property."compiler-ir.finite-models".claim.kleisli-run]
 status = "tested"
 evidence = [
-  "tests/finite_monads.rs::only_category_exports_the_schema_and_only_kleisli_exports_the_operations",
-  "tests/finite_monads.rs::kleisli_bind_and_compose_preserve_noncommuting_s3_order",
-  "tests/finite_monads.rs::closure_kleisli_operations_bind_to_the_selected_revision",
-  "tests/finite_monads.rs::kleisli_specializations_distinguish_two_monads_on_one_functor",
-  "tests/finite_monads.rs::concrete_kleisli_hom_pulls_back_the_target_along_the_selected_object_map",
-  "tests/finite_monads.rs::derived_view_declarations_require_the_exact_kind_schema_and_direct_monad",
-  "tests/finite_monads.rs::distinct_views_of_one_monad_share_specialization_and_reject_stale_public_revision",
-  "tests/finite_monads.rs::direct_function_producing_a_represented_arrow_precedes_bind_and_compose_in_llvm",
-  "tests/finite_monads.rs::kleisli_callback_and_forwarded_operand_execute_both_producer_results",
-  "tests/finite_monads.rs::static_hom_callables_keep_their_declaring_package_and_fiber",
-  "tests/finite_monads.rs::finite_callable_methods_are_audited_before_selection",
-  "tests/finite_monads.rs::kleisli_forwarding_requires_declared_positions_and_exact_producer_fibers",
-  "tests/finite_monads.rs::nested_callbacks_with_an_empty_hom_result_are_audited_without_a_sample_arrow",
+  "tests/finite_monads.lean::only_category_exports_the_schema_and_only_kleisli_exports_the_operations",
+  "tests/finite_monads.lean::kleisli_bind_and_compose_preserve_noncommuting_s3_order",
+  "tests/finite_monads.lean::closure_kleisli_operations_bind_to_the_selected_revision",
+  "tests/finite_monads.lean::kleisli_specializations_distinguish_two_monads_on_one_functor",
+  "tests/finite_monads.lean::concrete_kleisli_hom_pulls_back_the_target_along_the_selected_object_map",
+  "tests/finite_monads.lean::derived_view_declarations_require_the_exact_kind_schema_and_direct_monad",
+  "tests/finite_monads.lean::distinct_views_of_one_monad_share_specialization_and_reject_stale_public_revision",
+  "tests/finite_monads.lean::direct_function_producing_a_represented_arrow_precedes_bind_and_compose_in_llvm",
+  "tests/finite_monads.lean::kleisli_callback_and_forwarded_operand_execute_both_producer_results",
+  "tests/finite_monads.lean::static_hom_callables_keep_their_declaring_package_and_fiber",
+  "tests/finite_monads.lean::finite_callable_methods_are_audited_before_selection",
+  "tests/finite_monads.lean::kleisli_forwarding_requires_declared_positions_and_exact_producer_fibers",
+  "tests/finite_monads.lean::nested_callbacks_with_an_empty_hom_result_are_audited_without_a_sample_arrow",
 ]
 assumes = ["rust-frontend", "lean-to-c"]
 note = "The closure example selects unit, bind, compose and lift through its two named views. The checked LLVM executable also distinguishes both orders of two S3 arrows for bind and compose. On a one-object group two structures with the same endofunctor produce distinct extensions and specialized symbols. Changing the view while keeping its underlying Monad preserves the specialization key and invalidates the saved source revision. The native callback fixtures execute both possible results of the same producer. Passing it to bind and calling it explicitly both give exit 42 or 7 under the selected Monad. Both forms reject a stale revision after the producer changes."
@@ -1833,51 +1833,51 @@ higher-rank forms and runtime model selection remain outside this profile.
 """
 specified_in = "[Compiler IR v1](spec/compiler-ir.md#compiler-ir.finite-binders)"
 example = "The projected composition table takes Hom(C,Y,Z) and Hom(C,X,Y) and returns Hom(C,X,Z) under the same selected C revision."
-example_test = "tests/finite_binders.rs::inferred_and_explicit_indices_select_the_same_nominal_specialization"
+example_test = "tests/finite_binders.lean::inferred_and_explicit_indices_select_the_same_nominal_specialization"
 
 [property."compiler-ir.finite-binders".claim.admission]
 status = "tested"
 evidence = [
-  "tests/finite_binders.rs::the_finite_profile_rejects_type_const_higher_rank_and_runtime_model_binders",
-  "tests/finite_binders.rs::inference_rejects_foreign_models_ambiguous_indices_and_conflicting_endpoints",
-  "tests/finite_binders.rs::finite_fn_specializations_admit_the_limit_and_reject_the_next_call_site",
-  "tests/finite_categories.rs::law_work_is_bounded_before_the_laws_are_enumerated",
+  "tests/finite_binders.lean::the_finite_profile_rejects_type_const_higher_rank_and_runtime_model_binders",
+  "tests/finite_binders.lean::inference_rejects_foreign_models_ambiguous_indices_and_conflicting_endpoints",
+  "tests/finite_binders.lean::finite_fn_specializations_admit_the_limit_and_reject_the_next_call_site",
+  "tests/finite_categories.lean::law_work_is_bounded_before_the_laws_are_enumerated",
 ]
 note = "Public checking rejects type and const parameters, computed or runtime static arguments, binder-quantified function types, finite templates used as Fn values and results that would choose a model. The kernel rejects the same forms in forged requests in both modes. The 4096th finite specialization is accepted and the next call site fails with E_LIMIT. Category law work is compared with the elaboration budget at its exact boundary before any law is enumerated."
 
 [property."compiler-ir.finite-binders".claim.concrete-lookup]
 status = "tested"
 evidence = [
-  "tests/finite_categories.rs::concrete_hom_checks_category_and_endpoints_on_the_native_path",
-  "tests/finite_categories.rs::concrete_hom_rejects_wrong_endpoints_raw_tags_and_identical_graph_clones",
-  "tests/finite_lookup.rs::imported_total_tables_execute_in_cartesian_order",
-  "tests/finite_lookup.rs::lookup_checks_argument_arity_and_nominal_owner_in_both_kernel_modes",
-  "tests/finite_lookup.rs::noncommuting_homs_execute_only_through_the_selected_composition",
+  "tests/finite_categories.lean::concrete_hom_checks_category_and_endpoints_on_the_native_path",
+  "tests/finite_categories.lean::concrete_hom_rejects_wrong_endpoints_raw_tags_and_identical_graph_clones",
+  "tests/finite_lookup.lean::imported_total_tables_execute_in_cartesian_order",
+  "tests/finite_lookup.lean::lookup_checks_argument_arity_and_nominal_owner_in_both_kernel_modes",
+  "tests/finite_lookup.lean::noncommuting_homs_execute_only_through_the_selected_composition",
 ]
 note = "Ordinary functions use concrete endpoint-indexed Hom, total table lookup and the selected category's composition projection. The public native comparison runs the checked Lean backend."
 
 [property."compiler-ir.finite-binders".claim.category-functions]
 status = "tested"
 evidence = [
-  "tests/finite_binders.rs::inferred_and_explicit_indices_select_the_same_nominal_specialization",
-  "tests/finite_binders.rs::symbolic_composition_preserves_noncommuting_order",
-  "tests/finite_binders.rs::category_identity_uses_the_named_object_and_opposite_owner",
-  "tests/finite_monads.rs::opposite_monad_uses_reversed_hom_endpoints",
-  "tests/finite_binders.rs::an_unused_template_is_checked_without_any_inhabited_model",
-  "tests/finite_binders.rs::unused_finite_functions_bind_their_schema_signature_and_body_to_the_original_file",
-  "tests/finite_binders.rs::changing_a_finite_function_result_changes_its_ssa_operand_and_revision",
-  "tests/finite_binders.rs::inference_rejects_foreign_models_ambiguous_indices_and_conflicting_endpoints",
-  "tests/finite_lookup.rs::standard_category_composes_an_applications_noncommuting_arrows",
+  "tests/finite_binders.lean::inferred_and_explicit_indices_select_the_same_nominal_specialization",
+  "tests/finite_binders.lean::symbolic_composition_preserves_noncommuting_order",
+  "tests/finite_binders.lean::category_identity_uses_the_named_object_and_opposite_owner",
+  "tests/finite_monads.lean::opposite_monad_uses_reversed_hom_endpoints",
+  "tests/finite_binders.lean::an_unused_template_is_checked_without_any_inhabited_model",
+  "tests/finite_binders.lean::unused_finite_functions_bind_their_schema_signature_and_body_to_the_original_file",
+  "tests/finite_binders.lean::changing_a_finite_function_result_changes_its_ssa_operand_and_revision",
+  "tests/finite_binders.lean::inference_rejects_foreign_models_ambiguous_indices_and_conflicting_endpoints",
+  "tests/finite_lookup.lean::standard_category_composes_an_applications_noncommuting_arrows",
 ]
 note = "A category schema and its objects can index an ordinary named function over Hom and Bool. The checked Lean backend executes noncommuting composition, and the receipt binds each specialized symbol to its model and endpoints. Identity selects the table row for its static object. Direct and opposite owners remain distinct, including when a Monad selects the opposite."
 
 [property."compiler-ir.finite-binders".claim.monad-functions]
 status = "tested"
 evidence = [
-  "tests/finite_monads.rs::closure_kleisli_operations_bind_to_the_selected_revision",
-  "tests/finite_monads.rs::kleisli_specializations_distinguish_two_monads_on_one_functor",
-  "tests/finite_monads.rs::kleisli_projections_use_the_visible_monad_and_its_private_maps",
-  "tests/finite_monads.rs::kleisli_inference_cannot_recover_a_monad_from_a_hom_or_an_expected_type",
+  "tests/finite_monads.lean::closure_kleisli_operations_bind_to_the_selected_revision",
+  "tests/finite_monads.lean::kleisli_specializations_distinguish_two_monads_on_one_functor",
+  "tests/finite_monads.lean::kleisli_projections_use_the_visible_monad_and_its_private_maps",
+  "tests/finite_monads.lean::kleisli_inference_cannot_recover_a_monad_from_a_hom_or_an_expected_type",
 ]
 note = "Ordinary functions specialize on the exact nominal Monad. Each object in the key retains its category. A public instance selects private fields of its defining package, a private instance fails visibility checks, and changing a Monad in the returned revision prevents replay."
 
@@ -2122,7 +2122,7 @@ this statement. These are not machine-code or foreign-runtime safety proofs.
 """
 specified_in = "[Compiler IR v1](spec/compiler-ir.md#compiler-ir.constitution)"
 example = "S3 arrows with different composition orders distinguish the admitted opposite interpretation from a mistaken covariant implementation."
-example_test = "tests/finite_opposite.rs::inversion_uses_the_covariant_functor_checker_on_the_opposite_of_s3"
+example_test = "tests/finite_opposite.lean::inversion_uses_the_covariant_functor_checker_on_the_opposite_of_s3"
 
 [property."compiler-ir.constitution".claim.finite-proofs]
 status = "proved-oracle"
@@ -2250,7 +2250,7 @@ note = "All in-domain pairs yield the selected named result under both nominal o
 
 [property."compiler-ir.llvm-bytes".claim.binary-source]
 status = "tested"
-evidence = ["tests/llvm_preview.rs::binary_lookup_preserves_nominal_axes_and_composition_order"]
+evidence = ["tests/llvm_preview.lean::binary_lookup_preserves_nominal_axes_and_composition_order"]
 note = "The public LLVM preview checks both orders of S3 composition, a non-square total table and an empty carrier axis. The macOS LLVM 23.1.4 qualification ran 36 valid and 45 invalid ordinal pairs for each operand order. Synthetic tables with one to six axes, without rows and with 4,096 rows, also replayed and executed through the native adapter."
 
 [property."compiler-ir.llvm-bytes".claim.finite-entry]
@@ -2262,30 +2262,30 @@ note = "The claim covers the finite values of every program, beside integers and
 
 [property."compiler-ir.llvm-bytes".claim.finite-package-source]
 status = "tested"
-evidence = ["tests/llvm_preview.rs::linked_closure_program_preserves_kleisli_calls_and_both_exit_edges", "tests/finite_monads.rs::kleisli_bind_and_compose_preserve_noncommuting_s3_order", "tests/llvm_preview.rs::repeated_direct_calls_pay_for_each_finite_table_lookup", "tests/llvm_package_roots.rs::uncalled_root_contribution_and_its_foreign_family_sibling_are_linked", "tests/llvm_package_roots.rs::a_unit_comparison_beside_a_pair_reaches_the_preview_from_either_side", "tests/llvm_package_roots.rs::root_borrow_and_apply_retains_a_wholly_foreign_family_and_implementation", "tests/llvm_package_roots.rs::explicit_seal_without_a_concrete_specialization_adds_no_function", "tests/llvm_package_roots.rs::assembled_predicate_and_nominal_multi_axis_lookup_share_the_checked_module", "tests/llvm_package_roots.rs::all_admitted_lookup_arities_reach_llvm_in_declared_axis_order"]
+evidence = ["tests/llvm_preview.lean::linked_closure_program_preserves_kleisli_calls_and_both_exit_edges", "tests/finite_monads.lean::kleisli_bind_and_compose_preserve_noncommuting_s3_order", "tests/llvm_preview.lean::repeated_direct_calls_pay_for_each_finite_table_lookup", "tests/llvm_package_roots.lean::uncalled_root_contribution_and_its_foreign_family_sibling_are_linked", "tests/llvm_package_roots.lean::a_unit_comparison_beside_a_pair_reaches_the_preview_from_either_side", "tests/llvm_package_roots.lean::root_borrow_and_apply_retains_a_wholly_foreign_family_and_implementation", "tests/llvm_package_roots.lean::explicit_seal_without_a_concrete_specialization_adds_no_function", "tests/llvm_package_roots.lean::assembled_predicate_and_nominal_multi_axis_lookup_share_the_checked_module", "tests/llvm_package_roots.lean::all_admitted_lookup_arities_reach_llvm_in_declared_axis_order"]
 note = "The complete closure Monad program checks four named operations against its revision. Changing the compared arrow relation exercises the other exit edge. The S3 program distinguishes both operand orders using independently computed permutation products. Independent changes to a three-axis table row and its assembled predicate change the result and invalidate the saved revision. Source fixtures exercise all seven admitted arities with reversed row declarations."
 
 [property."compiler-ir.llvm-bytes".claim.mixed-values]
 status = "tested"
 evidence = [
-  "tests/mixed_values.rs::finite_values_meet_integers_in_arguments_results_and_branches",
-  "tests/mixed_values.rs::a_loop_reads_and_makes_finite_values",
-  "tests/mixed_values.rs::finite_values_select_floating_point_scalars",
-  "tests/mixed_values.rs::the_module_follows_its_checked_table",
-  "tests/mixed_values.rs::a_function_returns_a_package_and_its_caller_opens_it",
-  "tests/show.rs::output_statements_print_beside_finite_values",
-  "tests/examples.rs::book_programs_print_their_output",
+  "tests/mixed_values.lean::finite_values_meet_integers_in_arguments_results_and_branches",
+  "tests/mixed_values.lean::a_loop_reads_and_makes_finite_values",
+  "tests/mixed_values.lean::finite_values_select_floating_point_scalars",
+  "tests/mixed_values.lean::the_module_follows_its_checked_table",
+  "tests/mixed_values.lean::a_function_returns_a_package_and_its_caller_opens_it",
+  "tests/show.lean::output_statements_print_beside_finite_values",
+  "tests/examples.lean::book_programs_print_their_output",
 ]
 note = "One module holds finite values together with unbounded integers, F64<RR> values, loops, output statements, objects and packages. Native programs print the values of their source for each combination. A changed table row changes the printed table and the result, and an altered request has no module. Each example of the book with a pure main builds and writes its documented lines."
 
 [property."compiler-ir.llvm-bytes".claim.reverse-functions]
 status = "tested"
 evidence = [
-  "tests/smooth_differential.rs::mutated_observations_change_the_native_result",
-  "tests/smooth_differential.rs::a_chain_of_two_to_the_eighteen_nodes_checks_and_a_short_chain_runs",
-  "tests/stdlib_differential.rs::a_loop_beside_a_pullback_keeps_its_variables",
-  "tests/frame_primitives.rs::frame_program_checks_builds_and_exits_with_42",
-  "tests/stdlib_spectral.rs::mutated_spectral_observations_change_the_native_result",
+  "tests/smooth_differential.lean::mutated_observations_change_the_native_result",
+  "tests/smooth_differential.lean::a_chain_of_two_to_the_eighteen_nodes_checks_and_a_short_chain_runs",
+  "tests/stdlib_differential.lean::a_loop_beside_a_pullback_keeps_its_variables",
+  "tests/frame_primitives.lean::frame_program_checks_builds_and_exits_with_42",
+  "tests/stdlib_spectral.lean::mutated_spectral_observations_change_the_native_result",
 ]
 note = "A boxed module defines each reverse function that the kernel generated, and a pullback calls the function of its own site. Native programs of the smooth, metric, frame and spectral profiles write the recorded values, and each mutated observation changes the failure mask that they show. A chain of maps that needs more work than the build evaluates is E_LIMIT."
 
@@ -2326,7 +2326,7 @@ note = "One emitter writes every program with a pure main: literal and folded en
 status = "tested"
 evidence = [
   "VastitasPublicTest.StatusRegression",
-  "tests/llvm_preview.rs::a_program_that_returns_literals_links_no_runtime",
+  "tests/llvm_preview.lean::a_program_that_returns_literals_links_no_runtime",
 ]
 note = "When every integer of the entry function is a literal that it returns, the control-flow module holds the status of each literal in an i32 and the literal in a comment. The reader refuses a status that is not the one of its literal, and another literal gives another model. The native program links no Lean runtime. An integer that an operation or an output reads stays boxed."
 
@@ -2341,20 +2341,20 @@ note = "The module is the translation of the lowered checked Core. The control f
 status = "tested"
 evidence = [
   "VastitasPublicTest.LoopRegression",
-  "tests/loops.rs::ranges_run_in_order_over_every_integer_and_evaluate_their_bounds_once",
-  "tests/loops.rs::while_and_loop_count_up_or_down_and_loop_gives_a_value",
-  "tests/loops.rs::continue_break_and_nested_loops_leave_the_named_iteration",
-  "tests/loops.rs::pairs_and_function_values_change_in_a_loop",
-  "tests/loops.rs::a_long_loop_builds_like_a_short_one_and_runs_on_a_small_stack",
-  "tests/loops.rs::a_changed_loop_in_the_request_does_not_match_its_source",
-  "tests/loops.rs::verification_modes_refuse_a_loop_before_any_proof",
-  "tests/loops.rs::only_a_loop_that_can_repeat_is_published_as_a_loop",
+  "tests/loops.lean::ranges_run_in_order_over_every_integer_and_evaluate_their_bounds_once",
+  "tests/loops.lean::while_and_loop_count_up_or_down_and_loop_gives_a_value",
+  "tests/loops.lean::continue_break_and_nested_loops_leave_the_named_iteration",
+  "tests/loops.lean::pairs_and_function_values_change_in_a_loop",
+  "tests/loops.lean::a_long_loop_builds_like_a_short_one_and_runs_on_a_small_stack",
+  "tests/loops.lean::a_changed_loop_in_the_request_does_not_match_its_source",
+  "tests/loops.lean::verification_modes_refuse_a_loop_before_any_proof",
+  "tests/loops.lean::only_a_loop_that_can_repeat_is_published_as_a_loop",
 ]
 note = "Programs with for, while and loop statements return their known values as native executables. A loop of three million iterations builds in the time of a short loop and runs on a stack of 256 KiB. The Lean regression changes ranks, jump targets, block arguments and phi nodes of a loop one at a time, and the checks reject each change. Both verification modes refuse a module with a backward edge (#1200). A loop that never repeats and a loop that main does not reach leave none."
 
 [property."compiler-ir.llvm-bytes".claim.boxed-regression]
 status = "tested"
-evidence = ["VastitasPublicTest.LLVM.Regression", "tests/llvm_preview.rs::boxed_integer_exports_bind_their_argument_order_and_full_revision", "tests/llvm_preview.rs::integer_predicate_binds_operand_order_and_scalar_result_to_its_revision", "tests/llvm_preview.rs::boxed_program_preserves_call_targets_and_borrowed_returns", "tests/llvm_preview.rs::singleton_uses_boxed_runtime_when_a_closed_fold_exceeds_its_budget", "tests/llvm_preview.rs::boxed_pair_results_bind_both_methods_to_the_revision", "tests/llvm_preview.rs::typed_forwarding_preserves_the_llvm_module_for_singleton_and_assembled_methods"]
+evidence = ["VastitasPublicTest.LLVM.Regression", "tests/llvm_preview.lean::boxed_integer_exports_bind_their_argument_order_and_full_revision", "tests/llvm_preview.lean::integer_predicate_binds_operand_order_and_scalar_result_to_its_revision", "tests/llvm_preview.lean::boxed_program_preserves_call_targets_and_borrowed_returns", "tests/llvm_preview.lean::singleton_uses_boxed_runtime_when_a_closed_fold_exceeds_its_budget", "tests/llvm_preview.lean::boxed_pair_results_bind_both_methods_to_the_revision", "tests/llvm_preview.lean::typed_forwarding_preserves_the_llvm_module_for_singleton_and_assembled_methods"]
 note = "The public preview distinguishes the two mixed divisions and rejects stale revisions. A private function of a library stays internal. The parser of a library checks operand kinds, dominance, RC calls, declarations and the last byte. The hosted program keeps its direct calls and borrowed identity return, rejects the old operator revision after a body edit and bounds repeated squaring across calls. A singleton entry uses the same checked runtime operations when its intermediate squares exceed the folding budget. Named and symbolic multiplication produce the same bytes and retain their source revisions. A linked pair-valued family retains both methods. Editing its unselected body or removing the applied contribution invalidates the saved revision."
 
 [property."compiler-ir.verification-modes"]
@@ -2381,29 +2381,29 @@ example_not_executed = "The public check --mode=fast and check --mode=official r
 [property."compiler-ir.verification-modes".claim.modes]
 status = "tested"
 evidence = [
-  "tests/verification_modes.rs::both_modes_prove_the_same_obligations_and_name_their_checker",
-  "tests/verification_modes.rs::both_modes_replay_the_module_with_output_calls",
-  "tests/verification_modes.rs::build_modes_prove_the_linked_llvm_bytes_before_installing",
-  "tests/verification_modes.rs::build_modes_prove_finite_programs_before_installing",
-  "tests/verification_modes.rs::mode_flags_require_check_a_target_and_one_known_verifier",
-  "tests/verification_modes.rs::both_modes_fail_closed_outside_the_llvm_preview",
-  "tests/verification_modes.rs::source_texts_with_triggers_beyond_the_scan_budget_fail_closed_before_any_proof",
-  "tests/verification_modes.rs::source_requests_beyond_the_scan_budget_fail_closed_before_any_proof",
-  "tests/verification_modes.rs::both_modes_scan_texts_with_triggers_in_the_kernel",
-  "tests/verification_modes.rs::scanned_texts_prove_in_segments_up_to_the_scan_budget",
-  "tests/verification_modes.rs::std_dependent_packages_scan_texts_with_triggers_in_the_kernel",
-  "tests/verification_modes.rs::finite_category_programs_prove_their_modules_in_both_modes",
-  "tests/verification_modes.rs::a_large_finite_table_proves_within_the_worker_limits",
-  "tests/verification_modes.rs::declarations_beyond_the_kernel_bound_fail_before_any_proof",
-  "tests/verification_modes.rs::entry_and_dispatch_programs_prove_their_modules_in_both_modes",
-  "tests/verification_modes.rs::library_programs_prove_their_modules_in_both_modes",
-  "tests/verification_modes.rs::longer_libraries_prove_within_the_worker_limits",
-  "tests/verification_modes.rs::storage_programs_prove_their_modules_in_both_modes",
-  "tests/verification_modes.rs::numerical_identity_programs_prove_their_modules_in_both_modes",
-  "tests/verification_modes.rs::source_requests_prove_up_to_the_scan_budget",
-  "tests/verification_modes.rs::an_unbuilt_oracle_is_rejected_before_any_proof_worker",
-  "tests/verification_modes.rs::packages_at_two_locations_give_one_proof_input",
-  "tests/verification_modes.rs::packages_at_two_locations_seal_one_certificate",
+  "tests/verification_modes.lean::both_modes_prove_the_same_obligations_and_name_their_checker",
+  "tests/verification_modes.lean::both_modes_replay_the_module_with_output_calls",
+  "tests/verification_modes.lean::build_modes_prove_the_linked_llvm_bytes_before_installing",
+  "tests/verification_modes.lean::build_modes_prove_finite_programs_before_installing",
+  "tests/verification_modes.lean::mode_flags_require_check_a_target_and_one_known_verifier",
+  "tests/verification_modes.lean::both_modes_fail_closed_outside_the_llvm_preview",
+  "tests/verification_modes.lean::source_texts_with_triggers_beyond_the_scan_budget_fail_closed_before_any_proof",
+  "tests/verification_modes.lean::source_requests_beyond_the_scan_budget_fail_closed_before_any_proof",
+  "tests/verification_modes.lean::both_modes_scan_texts_with_triggers_in_the_kernel",
+  "tests/verification_modes.lean::scanned_texts_prove_in_segments_up_to_the_scan_budget",
+  "tests/verification_modes.lean::std_dependent_packages_scan_texts_with_triggers_in_the_kernel",
+  "tests/verification_modes.lean::finite_category_programs_prove_their_modules_in_both_modes",
+  "tests/verification_modes.lean::a_large_finite_table_proves_within_the_worker_limits",
+  "tests/verification_modes.lean::declarations_beyond_the_kernel_bound_fail_before_any_proof",
+  "tests/verification_modes.lean::entry_and_dispatch_programs_prove_their_modules_in_both_modes",
+  "tests/verification_modes.lean::library_programs_prove_their_modules_in_both_modes",
+  "tests/verification_modes.lean::longer_libraries_prove_within_the_worker_limits",
+  "tests/verification_modes.lean::storage_programs_prove_their_modules_in_both_modes",
+  "tests/verification_modes.lean::numerical_identity_programs_prove_their_modules_in_both_modes",
+  "tests/verification_modes.lean::source_requests_prove_up_to_the_scan_budget",
+  "tests/verification_modes.lean::an_unbuilt_oracle_is_rejected_before_any_proof_worker",
+  "tests/verification_modes.lean::packages_at_two_locations_give_one_proof_input",
+  "tests/verification_modes.lean::packages_at_two_locations_seal_one_certificate",
 ]
 note = "For one program over integers, check --mode=fast and check --mode=official seal the same certificate for the same LLVM bytes, revision and physical input. Both modes also check a `program` publication with calls to `show!` and `println!` and return the integer 42. Fast reports nanoda 0.4.19 and official_kernel_checked=false; Official reports the Lean 4.35.0 leanchecker and official_kernel_checked=true. The certified fragment holds every program and library without a backward edge or a call of an indexed primitive; the other two fail with E_VERIFY before any proof (#1200, #1176). A program beyond a [limit of LLVM builds](../language/limits.md#limits-of-llvm-builds) fails with E_LIMIT before any proof. A module whose declarations without its functions need more than 524,288 bytes of Lean text, such as a finite table of 26 × 26 rows, source texts with a decoder trigger of more than 24,576 bytes in all (all source texts of a program with exact declarations or realizations), and an unbuilt oracle fail with E_VERIFY before any proof, and neither mode falls back to the other. The kernel scans each source text with a trigger, such as a module of the standard library, in segments of about 1 KiB that the capture proposes. A segment spans at most 8,192 bytes with the module path at its start. A scan step reads one token with the comments and whitespace before it, so a longer step, such as a run of comment lines, fails with E_VERIFY before any proof module is checked. CI proves a flat entry and library with triggers, and texts of 6, 12 and 24 KiB, in both modes; texts up to the file limit wait for a cheaper scan (#1062). CI also proves a package that depends on the standard library in both modes, on Linux for every pull request and on macOS every week, with an entry that fills the scan budget, each proof worker within its limit. Each proof worker has 120 seconds of wall time, and the Official replay by `leanchecker` has 240 (#1073). With the standard library, both modes seal one certificate each for the S3 opposite program and the closure Monad. The Lean kernel checks, runs and prints each complete module. Both modes also prove a program with a finite table of 22 × 22 rows, just below the bound on the declarations of a module, with each proof worker within its limit; larger tables wait for a cheaper decoder (#1050). Both modes also seal one certificate each for owned F64 and complex payloads, a nested branch with a shared join, a real diagonal adjoint, the complex binary32 matrix-column contraction and the real rank-three packing and contraction of the book's packing example. The Lean kernel checks each storage call as the exit of a block and prints its lines in the same chunks as the other blocks of a module. Both modes also seal one certificate each for a signed literal exit status beyond 64 bits from a flat file, a folded entry and an assembled Bool method from packages. The Lean kernel compares each status with the integer result and prints every byte of the module. Both modes also seal one certificate each for libraries without main, which have no integer result: a flat Int function, boxed Nat and Int arithmetic, an Int predicate, a unary table lookup on an empty carrier, the binary composition table of S3 and a function that calls a unary lookup. The Lean kernel compares the printed lines of each library with the lines of its bytes, as for a program. Both modes also prove a library of one function with 80 additions and the composition table of the cyclic group of order 20, with each proof worker within its limit. A package with exact declarations or realizations gives `ExactModelSource.check` a nonempty request, so the kernel scans every source text of the package walk with it, and each declaration and realization statement must meet its physical source. With the standard library, both modes seal one certificate each for the four identity realizations of the numerical row, in `F32` and `F64` over `RR` and `CC`, and for a complex identity whose exact declarations fill the scan budget with the standard library. CI also requires the receipts to match the reference verifier. The LLVM native qualification workflow (`llvm-linux.yml`) runs `build --llvm-preview` in both modes on Linux x86-64 for a program over integers and a finite program. A request names each file of a package by the package's name and version and the file's path in the package, so the same packages in two directories give the same proof input, and CI checks that they seal the same certificate, revision and declarations (#1046). Certificates for the other profiles are separate per-row requirements."
 
@@ -2482,16 +2482,16 @@ example_not_executed = "The reference closure audit rejects an export whose prop
 [property."compiler-ir.proof-binding".claim.authentication]
 status = "tested"
 evidence = [
-  "tests/verification_modes.rs::both_modes_prove_the_same_obligations_and_name_their_checker",
-  "tests/verification_modes.rs::both_modes_fail_closed_outside_the_llvm_preview",
-  "tests/verification_modes.rs::packages_at_two_locations_seal_one_certificate",
-  "tests/verification_modes.rs::an_unbuilt_oracle_is_rejected_before_any_proof_worker",
-  "tests/internal_lean_audit.rs::checked_export_returns_conditional_receipt_with_checker_identity",
-  "tests/internal_lean_audit.rs::standard_axiom_names_cannot_authenticate_arbitrary_statements",
-  "tests/internal_lean_audit.rs::unauthorized_axioms_are_hard_errors_even_if_unused",
-  "tests/internal_lean_audit.rs::spoofed_axiom_environments_are_rejected",
-  "tests/internal_lean_audit.rs::malformed_empty_and_missing_exports_are_rejected",
-  "tests/internal_lean_audit.rs::mismatched_toolchain_or_checker_identity_fails_closed",
+  "tests/verification_modes.lean::both_modes_prove_the_same_obligations_and_name_their_checker",
+  "tests/verification_modes.lean::both_modes_fail_closed_outside_the_llvm_preview",
+  "tests/verification_modes.lean::packages_at_two_locations_seal_one_certificate",
+  "tests/verification_modes.lean::an_unbuilt_oracle_is_rejected_before_any_proof_worker",
+  "tests/internal_lean_audit.lean::checked_export_returns_conditional_receipt_with_checker_identity",
+  "tests/internal_lean_audit.lean::standard_axiom_names_cannot_authenticate_arbitrary_statements",
+  "tests/internal_lean_audit.lean::unauthorized_axioms_are_hard_errors_even_if_unused",
+  "tests/internal_lean_audit.lean::spoofed_axiom_environments_are_rejected",
+  "tests/internal_lean_audit.lean::malformed_empty_and_missing_exports_are_rejected",
+  "tests/internal_lean_audit.lean::mismatched_toolchain_or_checker_identity_fails_closed",
   "experiments/compiler_validation/official_exit/test_fast_check.py::ExportFormTests::test_the_ledger_names_the_admitted_forms",
   "experiments/compiler_validation/official_exit/test_fast_check.py::ExportFormTests::test_unsupported_forms_are_rejected",
   "experiments/compiler_validation/official_exit/test_fast_check.py::ExportFormTests::test_truncated_and_ambiguous_records_are_rejected",
@@ -2537,16 +2537,16 @@ note = "At a fixed target header, check and build return the same dependent arti
 [property."compiler-ir.check-build".claim.preview]
 status = "tested"
 evidence = [
-  "tests/llvm_preview.rs::exact_exit_status_and_library_bytes_come_from_checked_public_core",
-  "tests/llvm_preview.rs::executable_actions_return_one_artifact_for_the_same_wire_and_target",
-  "tests/llvm_preview.rs::only_a_root_main_selects_a_program",
-  "tests/llvm_preview.rs::llvm_preview_rejects_unsupported_bodies_and_stale_revisions_before_printing",
-  "tests/llvm_preview.rs::target_choice_and_output_form_are_explicit",
-  "tests/llvm_preview.rs::a_library_contains_every_pure_function_and_no_resource_function",
-  "tests/llvm_preview.rs::a_declaration_without_an_instance_adds_no_function",
-  "tests/llvm_preview.rs::sealed_library_revision_is_checked_on_the_complete_module",
-  "tests/llvm_preview.rs::closed_exact_operators_retain_method_keys_and_unbounded_values",
-  "tests/llvm_preview.rs::closed_constant_folding_limits_expansion_through_bindings",
+  "tests/llvm_preview.lean::exact_exit_status_and_library_bytes_come_from_checked_public_core",
+  "tests/llvm_preview.lean::executable_actions_return_one_artifact_for_the_same_wire_and_target",
+  "tests/llvm_preview.lean::only_a_root_main_selects_a_program",
+  "tests/llvm_preview.lean::llvm_preview_rejects_unsupported_bodies_and_stale_revisions_before_printing",
+  "tests/llvm_preview.lean::target_choice_and_output_form_are_explicit",
+  "tests/llvm_preview.lean::a_library_contains_every_pure_function_and_no_resource_function",
+  "tests/llvm_preview.lean::a_declaration_without_an_instance_adds_no_function",
+  "tests/llvm_preview.lean::sealed_library_revision_is_checked_on_the_complete_module",
+  "tests/llvm_preview.lean::closed_exact_operators_retain_method_keys_and_unbounded_values",
+  "tests/llvm_preview.lean::closed_constant_folding_limits_expansion_through_bindings",
 ]
 assumes = ["rust-frontend", "lean-to-c"]
 note = "The public check --llvm-preview command accepts an explicit triple and data layout. Its whole-module output covers a literal or folded integer main, a branch on a contributed Boolean method, closed finite applications with zero to six ordered lookup inputs, and a forwarding library. The checker accounts for all source functions. A sealed forwarding library checks the assembly revision and call target even when another alias yields identical bytes. The protocol records modeled-llvm-bytes, compiled-lean-checker, official_kernel_checked=false and native_generated=false. Without `--mode` the preview proves nothing about the artifact; the opt-in modes belong to `compiler-ir.verification-modes`, and verification by default stays open (#991)."
@@ -2573,17 +2573,17 @@ example_not_executed = "The build checks the packaged headers and static archive
 
 [property."compiler-ir.backend".claim.openblas-headers]
 status = "tested"
-evidence = ["tests/numerical_source.rs::mismatched_openblas_header_preserves_the_installed_executable"]
+evidence = ["tests/numerical_source.lean::mismatched_openblas_header_preserves_the_installed_executable"]
 note = "The host C compiler compares the provider header version while compiling the shared GEMM adapter. The public build regression gives the compiler an earlier header, a matching-width 0.3.34 archive and a pre-existing program that returns 73. The build reports the required header version and the saved program retains its bytes and exit status. The linked archive has a separate run-time profile check."
 
 [property."compiler-ir.backend".claim.bundled-provider]
 status = "tested"
-evidence = ["tests/numerical_source.rs::bundled_openblas_archive_mismatch_preserves_the_installed_executable"]
+evidence = ["tests/numerical_source.lean::bundled_openblas_archive_mismatch_preserves_the_installed_executable"]
 note = "For a packaged numerical build, the driver copies the two headers and the static archive to a private directory. It compares each copy with the SHA-256 digest supplied by the packaged launcher before the host compiler or linker reads it. A changed archive gives a build diagnostic and preserves the previously installed executable."
 
 [property."compiler-ir.backend".claim.build-record]
 status = "tested"
-evidence = ["tests/numerical_source.rs::physical_gemm_alpha_changes_the_computed_cells"]
+evidence = ["tests/numerical_source.lean::physical_gemm_alpha_changes_the_computed_cells"]
 assumes = ["rust-frontend", "lean-to-c"]
 note = "In the LLVM host run of the GEMM coefficient regression, the installed program carries the checked LLVM text and identifies its storage library, OpenBLAS headers and archive. Each explicit OpenBLAS input digest matches an independent read. The LLVM record identifies the static SDK archives in llvm-config order. Each archive contributes its name length, name, file length and bytes to SHA-256. Lengths are unsigned little-endian 64-bit values. Host toolchains and implicitly selected system libraries remain premises."
 
@@ -2609,13 +2609,13 @@ no claim of a fully static operating-system runtime follows.
 """
 specified_in = "[Compiler IR v1](spec/compiler-ir.md#compiler-ir.distribution)"
 example = "After the installation moves, its launcher checks a source file and audits a Lean export with its pinned tools. Removing the kernel produces a missing-executable diagnostic."
-example_test = "tests/driver_issues.rs::relocated_launcher_checks_with_its_kernel_and_audits_with_its_toolchain"
+example_test = "tests/driver_issues.lean::relocated_launcher_checks_with_its_kernel_and_audits_with_its_toolchain"
 
 [property."compiler-ir.distribution".claim.packaging]
 status = "tested"
-evidence = ["tests/driver_issues.rs::relocated_launcher_checks_with_its_kernel_and_audits_with_its_toolchain",
-            "tests/internal_lean_audit.rs::mismatched_toolchain_or_checker_identity_fails_closed",
-            "tests/numerical_source.rs::public_numerical_check_and_emit_do_not_require_openblas",
+evidence = ["tests/driver_issues.lean::relocated_launcher_checks_with_its_kernel_and_audits_with_its_toolchain",
+            "tests/internal_lean_audit.lean::mismatched_toolchain_or_checker_identity_fails_closed",
+            "tests/numerical_source.lean::public_numerical_check_and_emit_do_not_require_openblas",
             "scripts/test_native_distribution.py::DistributionInputsTests::test_extracted_headers_and_archive_match_the_recorded_bytes"]
 note = "The packager runs the OpenBLAS profile probe on the staged provider and records SHA-256 digests of its two headers and static archive. The extraction check verifies all three files before running the native programs. At commit 274e4926, each host unpacked its archive at a different path and ran the compiler with network access disabled. With OpenBLAS removed, the Lean/C and static LLVM backends both built a pure program that returned 42. With the bundled sequential LP64 OpenBLAS 0.3.34 restored, both backends ran the matrix coefficient checks. The launcher also selected the shipped nanoda for the export audit. Invalid input and a missing numerical provider preserved the earlier executable. The host C toolchain and operating-system libraries remain runtime dependencies. [Linux x86-64](https://github.com/MGYamada/Vastitas/actions/runs/46423682010/job/141865063268) and [macOS arm64](https://github.com/MGYamada/Vastitas/actions/runs/46423682010/job/141865062475)."
 

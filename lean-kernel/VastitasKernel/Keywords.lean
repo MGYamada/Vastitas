@@ -4,7 +4,7 @@ set_option autoImplicit false
 (`docs/language/lexical-structure.md`, `STRICT_KEYWORD`): a strict keyword
 has a fixed meaning and is never an identifier. The frontend's `keywords`
 (`cli/Frontend/Parser.lean`) is the same list, and
-`tests/package_frontend.rs` compares the two. The spectral audit of a fiber
+`tests/package_frontend.lean` compares the two. The spectral audit of a fiber
 coordinate reads it (`SpectralDeclarations.isIdentifier`, #831). -/
 namespace VastitasKernel
 

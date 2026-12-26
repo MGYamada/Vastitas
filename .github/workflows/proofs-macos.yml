@@ -19,9 +19,6 @@ defaults:
   run:
     shell: bash
 
-env:
-  CARGO_TERM_COLOR: always
-
 jobs:
   compiler-proof-macos:
     name: Public compiler proof qualification (macos-latest)
@@ -39,7 +36,6 @@ jobs:
             !/experiments/source_workspace/results/*/evidence.zip
       - uses: ./.github/actions/setup-python
       - uses: ./.github/actions/setup-elan
-      - uses: ./.github/actions/setup-rust
       - name: Build the revision-matched checker, frontend and proof imports
         run: |
           lake -d lean-kernel build vastitas-kernel
@@ -48,29 +44,29 @@ jobs:
       - name: Replay the selected and default Boolean methods on macOS in both modes
         run: python3 experiments/compiler_validation/boxed_certificate/regression.py --suite host --memory 6144 2>&1 | tee "$RUNNER_TEMP/proof-assembly.log"
       - name: Prove one boxed program through the public CLI in both modes
-        run: cargo test --locked --test verification_modes both_modes_prove_the_same_obligations_and_name_their_checker -- --ignored --exact
+        run: lake test -- --file verification_modes both_modes_prove_the_same_obligations_and_name_their_checker --ignored --exact
       - name: Refuse an oracle that was compiled from other sources
-        run: cargo test --locked --test verification_modes an_oracle_of_other_sources_is_rejected_after_its_capture -- --ignored --exact
+        run: lake test -- --file verification_modes an_oracle_of_other_sources_is_rejected_after_its_capture --ignored --exact
       - name: Trace package manifests with the capture or alone
-        run: cargo test --locked --test verification_modes package_manifests_are_traced_with_the_capture_or_alone -- --ignored --exact
+        run: lake test -- --file verification_modes package_manifests_are_traced_with_the_capture_or_alone --ignored --exact
       - name: Seal one certificate for packages at two locations
-        run: cargo test --locked --test verification_modes packages_at_two_locations_seal_one_certificate -- --ignored --exact
+        run: lake test -- --file verification_modes packages_at_two_locations_seal_one_certificate --ignored --exact
       - name: Scan texts with decoder triggers in the kernel in both modes
-        run: cargo test --locked --test verification_modes both_modes_scan_texts_with_triggers_in_the_kernel -- --ignored --exact
+        run: lake test -- --file verification_modes both_modes_scan_texts_with_triggers_in_the_kernel --ignored --exact
       - name: Prove a std-dependent package in both modes
-        run: cargo test --locked --test verification_modes std_dependent_packages_scan_texts_with_triggers_in_the_kernel -- --ignored --exact --nocapture
+        run: lake test -- --file verification_modes std_dependent_packages_scan_texts_with_triggers_in_the_kernel --ignored --exact
       - name: Prove scanned texts up to the scan budget in both modes
-        run: cargo test --locked --test verification_modes scanned_texts_prove_in_segments_up_to_the_scan_budget -- --ignored --exact --nocapture
+        run: lake test -- --file verification_modes scanned_texts_prove_in_segments_up_to_the_scan_budget --ignored --exact
       - name: Prove the finite S3 and closure Monad programs in both modes
-        run: cargo test --locked --test verification_modes finite_category_programs_prove_their_modules_in_both_modes -- --ignored --exact --nocapture
+        run: lake test -- --file verification_modes finite_category_programs_prove_their_modules_in_both_modes --ignored --exact
       - name: Prove a large finite table in both modes
-        run: cargo test --locked --test verification_modes a_large_finite_table_proves_within_the_worker_limits -- --ignored --exact --nocapture
+        run: lake test -- --file verification_modes a_large_finite_table_proves_within_the_worker_limits --ignored --exact
       - name: Prove the exit-status entries and the assembled Bool dispatch in both modes
-        run: cargo test --locked --test verification_modes entry_and_dispatch_programs_prove_their_modules_in_both_modes -- --ignored --exact --nocapture
+        run: lake test -- --file verification_modes entry_and_dispatch_programs_prove_their_modules_in_both_modes --ignored --exact
       - name: Prove the libraries without main in both modes
-        run: cargo test --locked --test verification_modes library_programs_prove_their_modules_in_both_modes -- --ignored --exact --nocapture
+        run: lake test -- --file verification_modes library_programs_prove_their_modules_in_both_modes --ignored --exact
       - name: Prove longer libraries within the worker limits in both modes
-        run: cargo test --locked --test verification_modes longer_libraries_prove_within_the_worker_limits -- --ignored --exact --nocapture
+        run: lake test -- --file verification_modes longer_libraries_prove_within_the_worker_limits --ignored --exact
       - name: Retain macOS compiler proof qualification results
         if: always()
         uses: actions/upload-artifact@ea165f8d65b6e75b540449e92b4886f43607fa02 # v4.6.2
@@ -96,14 +92,13 @@ jobs:
             !/experiments/source_workspace/results/*/evidence.zip
       - uses: ./.github/actions/setup-python
       - uses: ./.github/actions/setup-elan
-      - uses: ./.github/actions/setup-rust
       - name: Build the revision-matched checker, frontend and proof imports
         run: |
           lake -d lean-kernel build vastitas-kernel
           lake -d lean build VastitasOracle.Capture
           lake build vastitas-check
       - name: Prove the storage programs of the resources and tensor rows in both modes
-        run: cargo test --locked --test verification_modes storage_programs_prove_their_modules_in_both_modes -- --ignored --exact --nocapture
+        run: lake test -- --file verification_modes storage_programs_prove_their_modules_in_both_modes --ignored --exact
 
   # The numerical identity programs run beside the other jobs.
   compiler-proof-macos-numerical:
@@ -122,13 +117,12 @@ jobs:
             !/experiments/source_workspace/results/*/evidence.zip
       - uses: ./.github/actions/setup-python
       - uses: ./.github/actions/setup-elan
-      - uses: ./.github/actions/setup-rust
       - name: Build the revision-matched checker, frontend and proof imports
         run: |
           lake -d lean-kernel build vastitas-kernel
           lake -d lean build VastitasOracle.Capture
           lake build vastitas-check
       - name: Prove the four identity realizations of the numerical row in both modes
-        run: cargo test --locked --test verification_modes numerical_identity_programs_prove_their_modules_in_both_modes -- --ignored --exact --nocapture
+        run: lake test -- --file verification_modes numerical_identity_programs_prove_their_modules_in_both_modes --ignored --exact
       - name: Prove a request that fills the scan budget in both modes
-        run: cargo test --locked --test verification_modes source_requests_prove_up_to_the_scan_budget -- --ignored --exact --nocapture
+        run: lake test -- --file verification_modes source_requests_prove_up_to_the_scan_budget --ignored --exact

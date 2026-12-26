@@ -88,8 +88,8 @@ The [Maybe reference adapter](safediv.md) specializes the construction to
 partial functions on rational numbers.
 
 ```sh
-lake -d lean-kernel build
+lake build
 lake -d lean build VastitasOracle.FiniteKleisli
-cargo run --locked -- build --manifest-path examples/packages/finite-kleisli/Vastitas.toml -o target/finite-kleisli
+target/lake/release/vastitas build --manifest-path examples/packages/finite-kleisli/Vastitas.toml -o target/finite-kleisli
 ./target/finite-kleisli
 ```

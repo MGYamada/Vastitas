@@ -2,7 +2,7 @@
 // two reverse passes: the kernel compiles each pass into Core, reading the
 // tape's map and point through the `let`. A tape passed to a function: the
 // pass in the function keeps the runtime reverse pass, since the function cannot see
-// how its tape was built (tests/reverse_core.rs). So do the passes on a tape
+// how its tape was built (tests/reverse_core.lean). So do the passes on a tape
 // that a function returns, on one that a branch chooses, and on one along the
 // map that a call returns. g after f is 2t^2, so dt at g(f(3)) = 18 pulls back
 // to 12 dt at 3, and h is 6t, so dt at h(3) = 18 pulls back to 6 dt. Each

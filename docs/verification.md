@@ -1299,11 +1299,10 @@ checker's result is not proved from kernel-checked evidence.
 Run from the repository root:
 
 ```sh
-cargo fmt --all -- --check
-cargo clippy --locked --all-targets -- -D warnings
 lake -d lean-kernel build vastitas-kernel
 bash scripts/check_kernel_regressions.sh
-cargo test --locked --all-targets
+lake build vastitas vastitas-check
+lake test
 lake -d lean build VastitasOracle
 python3 -m unittest discover -s scripts -p 'test_*.py'
 python3 scripts/check_boundaries.py
@@ -1324,7 +1323,7 @@ after pair repairs, complete triple repairs, permutations, and the 4096-key
 boundary. It also checks that applicable losing methods and keys outside the
 domain appear in the ground-body work list.
 
-Rust function tests cover native higher-order composition, independent nesting, all Fn arities,
+The function tests in `tests/` cover native higher-order composition, independent nesting, all Fn arities,
 dispatch and multiple libraries, unused invalid bodies, changed diagnostic
 spans, the 4096-instance limit and reachability after whole-module checking.
 
@@ -1354,11 +1353,11 @@ additional coverage of retained APIs; it does not turn them into public-path tes
 Regenerate `tests/fixtures/edit-recipients.json` when its source changes:
 
 ```sh
-VASTITAS_UPDATE_RECIPIENT_FIXTURE=1 cargo test --locked --test edit_authority authority_ir_matches_public_checker_fixture -- --exact
+VASTITAS_UPDATE_RECIPIENT_FIXTURE=1 lake test -- --file edit_authority --exact authority_ir_matches_public_checker_fixture
 lake -d lean-kernel build VastitasPublicTest.AuthorityRegression
 ```
 
-Rust integration tests exercise parsing and diagnostics, malformed raw IR,
+The integration tests in `tests/` exercise parsing and diagnostics, malformed raw IR,
 semantic rejection codes, native execution, source libraries, implementation
 limits, dispatch specialization and rejection, and preservation of existing
 output artifacts on failure. The compiler CI jobs build and test on macOS and
@@ -1425,7 +1424,7 @@ passes and, for a program with resource functions, those of the passes with
 their pure fragments. A program without resource functions uses the pure
 program's passes for both (`ResourcePure.reuse`), so they run and count once.
 These bounds concern logical work; they do not establish a
-wall-clock bound. The long-chain cases in `tests/namespace_scaling.rs` cover
+wall-clock bound. The long-chain cases in `tests/namespace_scaling.lean` cover
 public check/build/execution, unused bodies, cycles, import sums across
 modules, repeated queries in unused functions and output preservation.
 
@@ -1438,7 +1437,7 @@ generated symbols are distinct with a separate runtime `Nodup` check.
 
 `NamespaceRegression` checks aliases, duplicate owners, visibility, cycles,
 unauthorized methods and forged reference-ledger entries through the namespace
-tables, `validate` and `Authority.assemble`. `tests/namespaces.rs` checks them
+tables, `validate` and `Authority.assemble`. `tests/namespaces.lean` checks them
 on the public route, with malformed raw protocol metadata and unused invalid
 bodies.
 These regressions and `PairRegression` run in no-mathlib CI.
@@ -1470,11 +1469,11 @@ scalar membership in the supplied physical source. The replay checks every
 parent and target path at its byte span. The declaration inventory also
 accounts for unused selectors. The assembled Boolean regression changes the
 parent order in the source to select each of two contributed methods.
-[Kernel and LLVM regression](https://github.com/MGYamada/Vastitas/blob/main/tests/llvm_preview.rs)
+[Kernel and LLVM regression](https://github.com/MGYamada/Vastitas/blob/main/tests/llvm_preview.lean)
 
 `Namespaces.membership_owner` establishes exact defining-module authority from
 the independently re-resolved ledger; alias visibility follows the same resolver
-as calls. `AbstractRegression` and `tests/abstract_types.rs` cover multiple
+as calls. `AbstractRegression` and `tests/abstract_types.lean` cover multiple
 inheritance, same-inhabitant ambiguity, uninhabited declarations, limits, cycles,
 builtin changes, aliases, unauthorized membership edits, raw IR tampering,
 ordinary/Fn value-type rejection, and native execution. The source/core/native
@@ -1628,10 +1627,10 @@ premises.
 It exercises the acceptance of `Authority.assemble`, forged parent
 links/regions/recipient records and invented histories. `EditRegression`
 runs edit assemblies through `Authority.assemble` and the declaration
-correspondence of `Edit.prepare`. `tests/edit_borrowing.rs` covers edit
+correspondence of `Edit.prepare`. `tests/edit_borrowing.lean` covers edit
 source packages, tampered edit requests, alias replay, exclusive loans,
 owner suspension, Open repair, final footprints, losing and unused bodies,
-changed hierarchies and contracts, and native execution. `tests/edit_authority.rs`
+changed hierarchies and contracts, and native execution. `tests/edit_authority.lean`
 covers source and wire paths, native execution, alias replay, transfer before
 or after borrowing, retained grants and Open obligations, repaired ambiguity,
 invalid bodies, final footprints and immutable membership/contract authority.
@@ -2120,7 +2119,7 @@ decoded form for every family; the tests below cover the rest.
 The following are Tested, not proved:
 
 - The native program of every registry entry: the pinned LLVM modules of
-  `tests/emit_golden.rs` and the modules that `scripts/check_indexed_native.sh`
+  `tests/emit_golden.lean` and the modules that `scripts/check_indexed_native.sh`
   links and runs. `PrimitiveBinding.erasedCall_run` proves that the runtime
   operation of a call is the entry's erased evaluator.
 - The wire form of every primitive, beyond the field list of a decoded form:
@@ -2128,9 +2127,9 @@ The following are Tested, not proved:
   compares `primitives` of `cli/Frontend/Indexed.lean` with the families of
   `IndexedPrimitiveFamilies.lean`.
   `recorded_programs_keep_their_requests_and_diagnostics` in
-  `tests/package_frontend.rs` compares the requests of programs that use
+  `tests/package_frontend.lean` compares the requests of programs that use
   every primitive with recorded ones. `public_decoder_rejects_unknown_fields_in_every_captured_record_shape`
-  in `tests/protocol_shape.rs` adds an unknown field to one record of each
+  in `tests/protocol_shape.lean` adds an unknown field to one record of each
   record shape in its example packages, primitive records included.
 - The resolution order of every family. `IndexedDescriptorRegression`
   checks that the `resolveFirst` of every family is duplicate-free and names
@@ -2139,7 +2138,7 @@ The following are Tested, not proved:
   the resolver and the source checker report when two names do not resolve.
 - The diagnostics of rejected primitive calls:
   `rejected_primitive_calls_keep_their_diagnostics` in
-  `tests/rejected_diagnostics.rs` runs `check` on every package under
+  `tests/rejected_diagnostics.lean` runs `check` on every package under
   `tests/emit_corpus/rejected/` and compares its exit code and output with
   the expectation under `tests/fixtures/rejected/`.
 
@@ -2262,7 +2261,7 @@ arithmetic. Its explicit
 `geometry_compat` export supplies old syntax through independently resolved and
 validated declaration roles, without runtime forwarding or further editing rights.
 
-`tests/stdlib_geometry.rs` holds the integration tests: native workflows,
+`tests/stdlib_geometry.lean` holds the integration tests: native workflows,
 whose programs exit with a fixed status or show the dimension that they check,
 including unchanged original source, mixed annotations/pack/unpack,
 dependent test objects, coherent source/profile renaming, re-export identity,
@@ -2443,7 +2442,7 @@ states this chain for a request as one statement.
 The theorems of the last subsection are Proved (bridge) and read these
 kernel and oracle definitions.
 
-Stage 2's finite affine-geometry profile rests on an exact QQ polynomial core. [Presented affine declarations](affine-geometry.md) states its source syntax. A request of the wire protocol carries the declarations, and `tests/affine_geometry.rs` exercises that public path.
+Stage 2's finite affine-geometry profile rests on an exact QQ polynomial core. [Presented affine declarations](affine-geometry.md) states its source syntax. A request of the wire protocol carries the declarations, and `tests/affine_geometry.lean` exercises that public path.
 
 - **Runtime arithmetic.** `lean-kernel/VastitasKernel/AlgebraRuntime.lean` imports only Init, and `scripts/check_boundaries.py` enforces this as a runtime boundary. It keeps sparse polynomials canonical: exact core `Rat` coefficients, nonzero terms, and strictly decreasing monomials in degLex order (total degree first, then lexicographic with coordinate 0 most significant). Division takes fuel from an order embedding of the dividend's leading monomial, so evaluation is total and the exact invariant `dividend = Σ qᵢgᵢ + remainder + rest` holds at every step. Maps between presented objects carry their source ring's basis, so composition, pairing, equality and coefficient reads need no environment.
 - **Bases.** In `AlgebraBasis.lean`, `computeTracked` runs Buchberger's algorithm with cofactor tracking. It is untrusted. `verify` independently checks a stored certificate:
@@ -2534,7 +2533,7 @@ this profile:
 - `AffineMorphismRegression`: elaboration and specific rejections (relation,
   variance, coordinates, triangle, identity, structure, coefficients, views,
   family contracts) and tampered-map rejections;
-- `tests/affine_geometry.rs`: native execution of the acceptance observations,
+- `tests/affine_geometry.lean`: native execution of the acceptance observations,
   a mutation that changes the native result, endpoint errors, and forged wire.
 
 Native execution is tested, not proved.
@@ -2605,7 +2604,7 @@ The following oracle theorems hold:
 - rejections;
 - tampered-Core cases.
 
-`tests/affine_geometry.rs` executes `pair` and the projections natively, and
+`tests/affine_geometry.lean` executes `pair` and the projections natively, and
 rejects forged fiber and evidence wire. That the presented fiber is the
 categorical pullback, `IsPullback` for `Spec`, is a mathematical statement for
 the bridge.
@@ -2912,7 +2911,7 @@ coordinates.
 ### Tested, not proved
 
 - The source checker's diagnostics, including the `E_ENDPOINT` roles, and
-  raw-wire and tampered-Core rejection: `tests/smooth_differential.rs` and the
+  raw-wire and tampered-Core rejection: `tests/smooth_differential.lean` and the
   kernel regressions `SmoothObjectRegression`, `CotangentRegression`,
   `MetricFormRegression` and `SmoothRuntimeRegression`.
 - Byte identity of the generated code of a `differential` caller with and
@@ -2925,7 +2924,7 @@ coordinates.
 - That the [matrix bound](appendix/limits.md#smooth-metrics) limits the size
   of a certificate and the work of its search and check. This follows from
   Hadamard's inequality, which no Lean theorem here states. Soundness does
-  not depend on it. `MetricFormRegression` and `tests/smooth_differential.rs`
+  not depend on it. `MetricFormRegression` and `tests/smooth_differential.lean`
   check that a metric beyond the bound is rejected before any certificate is
   computed, and that a dense 16 × 16 metric close to the bound is certified
   within a time limit.
@@ -2936,28 +2935,28 @@ coordinates.
 - Native stack use of the [stack-safe runtime code](#stack-safe-runtime-code).
   The equalities are proved. That the replacements run as loops is a property
   of the C code that Lean emits. Native tests of
-  `tests/smooth_differential.rs` cover it: a chain of 2¹⁸ nodes through
+  `tests/smooth_differential.lean` cover it: a chain of 2¹⁸ nodes through
   evaluation, both pullback modes, a tape, `same` and `composite`; an 18-fold
   composite of t ↦ t²; `same` on 19 squarings nested on the left; and a
   composite with 130130 terms. The recomputing mode runs 2¹⁸ nodes on a chain
   that is deep in `after`, and 2¹⁰ nodes on one that is deep in `before`,
-  where its time is quadratic. A test of `tests/affine_geometry.rs` composes
+  where its time is quadratic. A test of `tests/affine_geometry.lean` composes
   19 squarings of a presented affine line, nested on the left.
   `SmoothRuntimeRegression` compares the replacements with folds over a list
   of maps on three shapes of one chain.
 - Compiled reverse Core:
   - the generated Core of the acceptance example and of the corpus packages
     where a branch chooses the map or a tape crosses a function
-    (`tests/reverse_core.rs`);
+    (`tests/reverse_core.lean`);
   - the forged modules, the value of each compiled site against its source
     call, and the budgets (`ReverseCoreRegression`);
-  - the generated code, byte for byte (`tests/emit_golden.rs`), and the
+  - the generated code, byte for byte (`tests/emit_golden.lean`), and the
     native fixtures `smooth_reverse_programs` and `smooth_reverse_extended`.
 - Compiled reverse Core as a whole module. The kernel regressions compare
   the result of `main` before and after the compilation: of the acceptance
   example (`VastitasAlgebraTest.ReverseExampleRegression`), of the cotangent
   fixture and of the extended module (`VastitasKernel.ReverseCoreRegression`).
-  The corpus packages (`tests/reverse_core.rs`) run only compiled, natively,
+  The corpus packages (`tests/reverse_core.lean`) run only compiled, natively,
   and their results are compared with values derived by hand; some of their
   observations compare a compiled site with one that keeps the runtime reverse
   pass. The regressions compare single sites with their source calls only on
@@ -2977,7 +2976,7 @@ coordinates.
   - the source call of the theorem is the call with the same operands, which
     the compilation has already rewritten, evaluated in the compiled module.
 - A tape passed to another function: that function keeps the runtime reverse
-  pass, `tests/reverse_core.rs`. A tape bound by a `let` over a call result or
+  pass, `tests/reverse_core.lean`. A tape bound by a `let` over a call result or
   a branch value also keeps it; no test covers that case.
 - Chain-rule independence is checked, not proved: `scripts/check_chain_rule_free.lean`
   walks the constants of each theorem that the
@@ -3121,11 +3120,11 @@ the proofs use, not the imports.
 - The diagnostics of frame and physical-dimension declarations and of
   rejected frame calls, including the `E_ENDPOINT` messages that name both
   frames: the kernel regressions `FrameDeclarationRegression`,
-  `FrameRegression` and `NatureRegression`, and `tests/stdlib_frames.rs`,
-  `tests/nature_dimension.rs`, `tests/frame_primitives.rs` and
-  `tests/frame_dimension_declarations.rs`.
+  `FrameRegression` and `NatureRegression`, and `tests/stdlib_frames.lean`,
+  `tests/nature_dimension.lean`, `tests/frame_primitives.lean` and
+  `tests/frame_dimension_declarations.lean`.
 - Raw-wire and tampered-Core rejection: the same regressions and
-  `tests/protocol_shape.rs`.
+  `tests/protocol_shape.lean`.
 - That the search of `SmoothDeclarations.invert?` finds the inverse of every
   invertible constant frame. Soundness does not depend on it: the kernel
   checks the inverse again.
@@ -3137,7 +3136,7 @@ the proofs use, not the imports.
 - Byte identity of the generated code with and without nature declarations
   (`generated_code_is_byte_identical_without_the_nature_declarations`).
 - The generated code of the frame primitives, byte for byte
-  (`frame_programs_match_the_emit_fixtures` in `tests/emit_golden.rs`), and the
+  (`frame_programs_match_the_emit_fixtures` in `tests/emit_golden.lean`), and the
   native fixture `frame_programs` of `scripts/check_indexed_native.sh`.
 - That the two arrays of one map in two frame pairs differ, which the
   acceptance programs observe and no theorem states: for some frames they
@@ -3328,9 +3327,9 @@ of constants, which fails if one reaches a chain-rule theorem of
 
 - The diagnostics of spectral declarations, invariants and rejected calls:
   the kernel regressions `SpectralDeclarationRegression` and
-  `SpectralRegression`, `tests/spectral_declarations.rs`,
-  `tests/spectral_primitives.rs`, `tests/spectral_observations.rs`,
-  `tests/stdlib_spectral.rs` and the six rejected packages.
+  `SpectralRegression`, `tests/spectral_declarations.lean`,
+  `tests/spectral_primitives.lean`, `tests/spectral_observations.lean`,
+  `tests/stdlib_spectral.lean` and the six rejected packages.
 - Raw-wire and tampered-Core rejection and the absence of certificates on
   the wire: the same tests.
 - That the Faddeev–LeVerrier producer gives a certificate that passes the
@@ -3339,7 +3338,7 @@ of constants, which fails if one reaches a chain-rule theorem of
   kernel checks every certificate.
 - That the limits are reached before any identity is compared, and that a
   declaration at the limits is checked within seconds
-  (`tests/spectral_limits.rs`). The budgets hold for each declaration and
+  (`tests/spectral_limits.lean`). The budgets hold for each declaration and
   each call of a trace-power invariant, which computes its image again; no
   budget bounds a whole program.
 - Agreement with the Python references: `VastitasAlgebraTest.SpectralReferenceRegression`
@@ -3347,7 +3346,7 @@ of constants, which fails if one reaches a chain-rule theorem of
   writes from the models of [standard étale charts](reference/geometry.md#etale-reference)
   and [finite spectral pairs](reference/algebra-and-symmetry.md#finite-spectral-reference).
 - The generated code of the spectral primitives, byte for byte
-  (`tests/emit_golden.rs`), and the native fixture `spectral_programs` of
+  (`tests/emit_golden.lean`), and the native fixture `spectral_programs` of
   `scripts/check_indexed_native.sh`.
 - Native execution of the acceptance program and its mutations, including
   the gradient of the trace of H² through the declared metric of the
@@ -3436,7 +3435,7 @@ name.
 - The weakening theorems state the validity of each entry for every fixed
   table of class ranks, and `EnvironmentWeakening` states the validity of the
   whole environment. That the kernel accepts a whole program without its
-  `nature` declarations is Tested (`tests/two_level.rs`).
+  `nature` declarations is Tested (`tests/two_level.lean`).
 - No theorem composes `accepted_average_at`, whose value is a rational, with
   the real sum of the bridge. `accepted_average_at` gives the declared pair
   and the spectral, gap and closed-form certificates that the bridge takes;
@@ -3466,25 +3465,25 @@ digest, not a cryptographic commitment, and it authenticates nothing.
 - The checks of averages, models, calibrations, datasets and comparisons,
   with their diagnostics: the kernel regressions `AverageRegression`,
   `NatureModelRegression` and `ModelDeclarationRegression`,
-  `tests/physical_models.rs`, `tests/two_level.rs` and the six rejected
+  `tests/physical_models.lean`, `tests/two_level.lean` and the six rejected
   packages `examples/reject/packages/two-level-*`.
 - The wire: no certificate or trace is on the wire, and a forged closed form, verdict, fingerprint, prepared vector,
   coverage factor or recorded text is rejected: the same tests.
 - Staleness end to end: a changed calibration is `E_STALE` naming the
   current fingerprint, the program without its comparison and without every
   `nature` declaration generates byte-identical code, and the comparison
-  recorded again is accepted (`tests/two_level.rs`).
+  recorded again is accepted (`tests/two_level.lean`).
 - That the producer of a certificate finds the trace form and the unit
   certificate for every accepted average. Soundness does not depend on it:
   the kernel checks every certificate.
-- The generated code of `average_at` (`tests/emit_golden.rs`), the native
+- The generated code of `average_at` (`tests/emit_golden.lean`), the native
   fixture `spectral_average_programs` of `scripts/check_indexed_native.sh`,
   and native execution of the acceptance program and its mutations.
 - The limits `datasetPoints` and `recordTextBytes`, in the frontend and in
   the kernel, and the rational literals of the values: on the wire a value
   that is no literal, such as a tower of powers, is `E_PROTOCOL` before
   anything is computed (`ModelDeclarationRegression`,
-  `tests/physical_models.rs`).
+  `tests/physical_models.lean`).
 
 ## Gluing two charts
 
@@ -3556,7 +3555,7 @@ These are Proved (bridge). `lean-bridge/Audit.lean` requires each name.
   the bridge reads them in Mathlib.
 - The weakening theorems do not say that gluing declarations leave one
   another unchanged: a cover names its opens, and a claim names its glued
-  object. That the program of `tests/gluing.rs` without its gluing
+  object. That the program of `tests/gluing.lean` without its gluing
   declarations is accepted and generates the same code, byte for byte, is
   Tested.
 - `environment_gluing_insertion` states the validity of a whole environment
@@ -3577,7 +3576,7 @@ These are Proved (bridge). `lean-bridge/Audit.lean` requires each name.
 ### Gluing: tested, not proved
 
 - The checks of smooth opens, glued objects, covers and claims, with their
-  diagnostics: the kernel regression `GluingRegression`, `tests/gluing.rs`
+  diagnostics: the kernel regression `GluingRegression`, `tests/gluing.lean`
   and the eight rejected packages `examples/reject/packages/gluing-*`.
 - The wire: each form serializes to its record, and a forged image, open,
   implementation, witness, dimension, coefficient or homogeneous coordinate

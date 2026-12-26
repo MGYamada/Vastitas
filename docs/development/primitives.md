@@ -97,7 +97,7 @@ included. One kernel module writes wire forms by hand:
 profile with literal `op` and field names. Lean does not check those names
 against the table. Every request with `legacy_geometry` resolves the profile,
 so a renamed `op` or field fails `CompatibilityProfileRegression` and the
-flat programs of the Rust tests. The parser arms of
+flat programs of the tests in `tests/`. The parser arms of
 [step 4](#4-surface-syntax-and-elaboration) and the test lists of
 [step 6](#6-tests) name every `op`, and a test of step 6 fails when one of
 them misses an `op` of the table.
@@ -458,7 +458,7 @@ premise excludes `descriptor`, the one allocating binding.
 - The runtime call. `PrimitiveCallRegression.lean` writes one call of each
   operation, reads it back and compares both. It also checks the eight natives
   that the C adapter calls. Add the operation to its list of calls.
-- The pinned generated code. `tests/emit_golden.rs` lists every wire
+- The pinned generated code. `tests/emit_golden.lean` lists every wire
   operation in `WIRE_OPERATIONS` with the runtime operation that its lowering
   calls. It asserts that the list names each family of the table once, that the
   fixture packages declare each operation, and that their LLVM modules call the
@@ -471,7 +471,7 @@ premise excludes `descriptor`, the one allocating binding.
   [Pinned generated code](validation.md#pinned-generated-code) describes.
 - The table check. `scripts/check_primitive_table.py` compares the row of the
   frontend with the family of the kernel.
-- The diagnostics of rejected calls. `tests/rejected_diagnostics.rs` runs
+- The diagnostics of rejected calls. `tests/rejected_diagnostics.lean` runs
   `check` on each package under `tests/emit_corpus/rejected/` and compares
   the exit code and the output with the package's file under
   `tests/fixtures/rejected/`. To pin the diagnostic of a rejected call of the
@@ -485,15 +485,15 @@ premise excludes `descriptor`, the one allocating binding.
   runs there. A fixture module of another regression joins the imports and the
   fixture list of `check_indexed_codegen.lean`, and the lists `FIXTURES` and
   `REGRESSIONS` of the script.
-- The other Rust tests. `recorded_programs_keep_their_requests_and_diagnostics`
-  in `tests/package_frontend.rs` covers the wire record and the malformed
-  calls of every primitive up to v0.1.3. `tests/smooth_differential.rs` covers
-  the source diagnostics and `tests/stdlib_differential.rs` the wire records of
-  the smooth forms. `tests/frame_primitives.rs` and
-  `tests/spectral_primitives.rs` cover the protocol, forged wire
+- The other tests of `lake test`. `recorded_programs_keep_their_requests_and_diagnostics`
+  in `tests/package_frontend.lean` covers the wire record and the malformed
+  calls of every primitive up to v0.1.3. `tests/smooth_differential.lean` covers
+  the source diagnostics and `tests/stdlib_differential.lean` the wire records of
+  the smooth forms. `tests/frame_primitives.lean` and
+  `tests/spectral_primitives.lean` cover the protocol, forged wire
   records and native execution of the frame and spectral primitives.
   `public_decoder_rejects_unknown_fields_in_every_captured_record_shape`
-  in `tests/protocol_shape.rs` adds an unknown field to one record of each
+  in `tests/protocol_shape.lean` adds an unknown field to one record of each
   record shape in the example packages that it lists. A primitive that one of
   those packages declares has its wire form checked there.
 
@@ -629,7 +629,7 @@ bash scripts/check_indexed_native.sh
 python3 scripts/check_primitive_table.py
 lake -d lean build VastitasOracle
 (cd lean && lake env lean -DwarningAsError=true ../scripts/audit_axioms.lean)
-cargo test --locked --all-targets
+lake test
 mdbook build && python3 scripts/check_book.py
 ```
 

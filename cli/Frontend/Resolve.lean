@@ -122,7 +122,7 @@ private def variableName (g : Globals) (name : String) (span : Span) (ringPositi
 
 /-- The file of `stdlib/src/arithmetic/` and the module of `std::arithmetic`
 that define a function. `IndexedFunctionBodies.lean` has the same names for the
-packages; `tests/usability.rs` compares both with the files. -/
+packages; `tests/usability.lean` compares both with the files. -/
 def arithmeticLibrary (name : String) : Option (String × String) :=
   if ["int_add", "int_sub", "int_mul", "int_neg", "int_abs", "int_min", "int_max"].contains name then
     some ("int.vast", "integers")

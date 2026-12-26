@@ -3,7 +3,7 @@ import VastitasKernel.LoweringSupport
 import VastitasKernel.ResourceProtocol
 
 /-! Actual public authority composition, starting from frontend JSON captured by
-`tests/edit_authority.rs`. These executable regressions supplement the retained
+`tests/edit_authority.lean`. These executable regressions supplement the retained
 Edit/Authority/Namespace tests; they do not use their retired top-level checkers.
 The fixture library is not an ordinary compiler/runtime dependency. -/
 namespace VastitasPublicTest.AuthorityRegression

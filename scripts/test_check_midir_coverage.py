@@ -435,7 +435,7 @@ class CoverageTests(unittest.TestCase):
             next(r for r in changed["coverage"] if r["origin"] == "Example.Ty.nat")["carrier"] = carrier
             with self.subTest(carrier=carrier), self.assertRaisesRegex(guard.CoverageError, error):
                 self.check(changed)
-        for evidence in [[], ["unchecked.lean"], ["tests/call.rs::carries"],
+        for evidence in [[], ["unchecked.lean"], ["tests/call.lean::carries"],
                          ["VastitasOracle.Example.a", "VastitasOracle.Example.b"]]:
             changed = copy.deepcopy(ledger)
             next(r for r in changed["coverage"] if r["origin"] == "Example.Ty.nat")["evidence"] = evidence

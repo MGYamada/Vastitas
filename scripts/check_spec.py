@@ -29,10 +29,10 @@ import sys
 import tempfile
 import tomllib
 
-from spec_tests import python_shadows, python_skips, python_tests, rust_tests
+from spec_tests import lean_tests, python_shadows, python_skips, python_tests
 # The tests of this script read the workflow and shell readers through it too.
-from spec_workflows import Folded, PLAIN_BUILTINS, SHELL_WORDS, YamlError, cargo_run, discover_run, \
-    every_pull_request, plain_commands, plain_set, run_steps, yaml_load
+from spec_workflows import Folded, PLAIN_BUILTINS, SHELL_WORDS, YamlError, discover_run, \
+    every_pull_request, lake_run, plain_commands, plain_set, run_steps, yaml_load
 
 
 ROOT = Path(__file__).resolve().parents[1]
@@ -91,7 +91,7 @@ FILE_ID = re.compile(r"[a-z][a-z0-9-]*")
 PROPERTY_ID = re.compile(r"[a-z][a-z0-9-]*(?:\.[a-z][a-z0-9-]*)+")
 SHORT_ID = re.compile(r"[a-z][a-z0-9-]*")
 LEAN_NAME = re.compile(r"[^\W\d][\w'!?]*(?:\.[^\W\d][\w'!?]*)+")
-RUST_TEST = re.compile(r"(tests/[A-Za-z0-9_]+\.rs)::((?:[A-Za-z_][A-Za-z0-9_]*::)*[A-Za-z_][A-Za-z0-9_]*)")
+LEAN_TEST = re.compile(r"(tests/[A-Za-z0-9_]+\.lean)::([A-Za-z_][A-Za-z0-9_]*)")
 PYTHON_TEST = re.compile(r"((?:[A-Za-z0-9_-]+/)*test_[A-Za-z0-9_]+\.py)::([A-Za-z_]\w*)::([A-Za-z_]\w*)")
 DIAGNOSTIC = re.compile(r"E_[A-Z0-9_]+")
 STATEMENT = re.compile(r"sha256:[0-9a-f]{64}")
@@ -387,33 +387,15 @@ class Repository:
 
     def __init__(self, root):
         self.root = root
-        self.cargo, self.discover, self.regression_steps = [], [], 0
+        self.lake, self.discover, self.regression_steps = [], [], 0
         self.cli_tests = set()
-        package, manifest = None, {}
-        if (root / "Cargo.toml").is_file():
-            try:
-                manifest = tomllib.loads((root / "Cargo.toml").read_text(encoding="utf-8"))
-            except tomllib.TOMLDecodeError:
-                manifest = {}
-            package = manifest.get("package", {}).get("name")
-        # Integration tests that cargo builds by itself, with the libtest harness
-        # and no required features: those of tests/*.rs, unless autotests is off or
-        # a [[test]] target names the file.
-        targets = manifest.get("test", [])
-        workspace = manifest.get("workspace", {})
-        features = manifest.get("features", {})
-        self.has_llvm = isinstance(features, dict) and "llvm-native" in features
-        self.no_defaults = isinstance(features, dict) and not features.get("default")
-        # `cargo test` at the root runs tests/*.rs only for a root package that is a default member and
-        # that no .cargo config, which may set a runner, wraps.
-        self.root_tests = package is not None and not (isinstance(workspace, dict) and "default-members" in workspace) \
-            and not any((root / ".cargo" / name).exists() for name in ("config.toml", "config"))
-        self.autotests = manifest.get("package", {}).get("autotests", True) is not False
-        self.listed = {os.path.normpath(item) for target in (targets if isinstance(targets, list) else [])
-                       if isinstance(target, dict)
-                       for item in (target.get("path", f"tests/{target.get('name')}.rs"), f"tests/{target.get('name')}.rs")}
-        if not isinstance(targets, list):
-            self.autotests = False
+        # `lake test` builds and runs tests/Main.lean, which imports the files of tests/.
+        lakefile = root / "lakefile.lean"
+        self.lake_tests = lakefile.is_file() and re.search(
+            r"^@\[test_driver\]\nscript test ", lakefile.read_text(encoding="utf-8"), re.MULTILINE) is not None
+        main = root / "tests/Main.lean"
+        self.imported = set(re.findall(r"^import tests\.(\w+)$", main.read_text(encoding="utf-8"), re.MULTILINE)
+                            if main.is_file() else [])
         directory = root / WORKFLOWS
         workflows = sorted(directory.glob("*.yml")) + sorted(directory.glob("*.yaml")) if directory.is_dir() else []
         # GitHub reads a workflow file from Git; a symbolic link holds only its target's path.
@@ -423,7 +405,7 @@ class Repository:
             for script, start in run_steps(path.read_text(encoding="utf-8")):
                 for words, where, counted in plain_commands(script, start):
                     if counted:
-                        self.add(words, where, package)
+                        self.add(words, where)
         self.regressions = set()
         if (root / REGRESSIONS).is_file():
             # Bash runs the script as `bash SCRIPT`: errexit is off, and only "\n" ends a line.
@@ -436,7 +418,7 @@ class Repository:
         self.codes = set()
         if (root / DIAGNOSTICS).is_file():
             self.codes = set(re.findall(r"`(E_[A-Z0-9_]+)`", (root / DIAGNOSTICS).read_text(encoding="utf-8")))
-        self._rust, self._python = {}, {}
+        self._lean, self._python = {}, {}
 
     def through_link(self, directory):
         """Whether `directory` passes through a symbolic link of the checkout, where
@@ -445,13 +427,13 @@ class Repository:
             (self.root / PurePosixPath(*directory.parts[:length])).is_symlink()
             for length in range(1, len(directory.parts) + 1))
 
-    def add(self, words, directory, package):
-        """Record a plain command that runs Rust tests, Python tests or the regression script."""
+    def add(self, words, directory):
+        """Record a plain command that runs Lean tests, Python tests or the regression script."""
         if self.through_link(directory):
             return
-        if words[:2] == ["cargo", "test"]:
-            if directory == PurePosixPath("."):
-                self.cargo.append(cargo_run(words[2:], package))
+        if directory == PurePosixPath(".") and words[:2] == ["lake", "test"]:
+            if (run := lake_run(words[2:])) is not None:
+                self.lake.append(run)
         elif directory == PurePosixPath(".") and words[:2] == ["lake", "build"] and all(
                 LEAN_NAME.fullmatch(name) for name in words[2:]):
             self.cli_tests.update(name for name in words[2:] if cli_test(name))
@@ -465,11 +447,11 @@ class Repository:
         elif directory == PurePosixPath(".") and words in (["bash", str(REGRESSIONS)], ["bash", f"./{REGRESSIONS}"]):
             self.regression_steps += 1
 
-    def rust(self, path):
-        if path not in self._rust:
+    def lean(self, path):
+        if path not in self._lean:
             file = self.root / path
-            self._rust[path] = rust_tests(file.read_text(encoding="utf-8")) if file.is_file() else None
-        return self._rust[path]
+            self._lean[path] = lean_tests(file.read_text(encoding="utf-8")) if file.is_file() else None
+        return self._lean[path]
 
     def python(self, path):
         if path not in self._python:
@@ -493,37 +475,22 @@ class Repository:
 
     def check_test(self, item, where, errors):
         """Check one Tested reference: the test exists and a CI step runs it."""
-        if match := RUST_TEST.fullmatch(item):
+        if match := LEAN_TEST.fullmatch(item):
             path, name = match.groups()
-            tests = self.rust(path)
+            tests, file = self.lean(path), PurePosixPath(path).stem
             if tests is None:
                 errors.append(f"{where}: the test file {path} does not exist")
             elif name not in tests:
-                errors.append(f"{where}: {path} has no #[test] function `{name}`")
+                errors.append(f"{where}: {path} has no @[test] declaration `{name}`")
             elif tests[name].conditional:
-                errors.append(f"{where}: `{item}` is compiled only under a #[cfg(...)] condition, "
-                              "so it does not count as run")
-            elif tests[name].unread:
-                errors.append(f"{where}: `{item}`, an enclosing module or its file carries an attribute that "
-                              "the check does not read, so it does not count as run")
-            elif not self.root_tests:
-                errors.append(f"{where}: Cargo.toml has no root package that `cargo test` runs by default, or a "
-                              f".cargo config may change how it runs tests, so `{item}` does not count as run")
-            elif not self.autotests or os.path.normpath(path) in self.listed:
-                errors.append(f"{where}: Cargo.toml sets `autotests = false` or lists {path} under [[test]], "
-                              f"so `{item}` does not count as run")
-            else:
-                test = tests[name]
-                runs = [run for run in self.cargo if run.runs(PurePosixPath(path).stem, name, test.ignored)]
-                if not runs and test.ignored:
-                    errors.append(f"{where}: `{item}` is #[ignore]d, and no CI step passes --ignored for it")
-                elif not runs:
-                    errors.append(f"{where}: no CI step runs `{item}`")
-                elif test.native and not (self.has_llvm and any(run.llvm_native for run in runs)):
-                    errors.append(f"{where}: no CI step runs `{item}` with the llvm-native feature")
-                elif test.plain and not any(run.no_explicit_features and
-                                            (self.no_defaults or run.no_default_features) for run in runs):
-                    errors.append(f"{where}: no CI step runs `{item}` without features")
+                errors.append(f"{where}: `{item}` returns at once on some platforms, so it does not count as run")
+            elif not self.lake_tests:
+                errors.append(f"{where}: lakefile.lean has no test driver, so `{item}` does not count as run")
+            elif file not in self.imported:
+                errors.append(f"{where}: tests/Main.lean does not import {path}, so `{item}` does not count as run")
+            elif not any(run.runs(file, name, tests[name].ignored) for run in self.lake):
+                errors.append(f"{where}: `{item}` runs only on request, and no CI step passes --ignored for it"
+                              if tests[name].ignored else f"{where}: no CI step runs `{item}`")
         elif match := PYTHON_TEST.fullmatch(item):
             path, test_class, method = match.groups()
             tests = self.python(path)
@@ -548,11 +515,11 @@ class Repository:
             elif not self.regression_steps:
                 errors.append(f"{where}: no CI step runs {REGRESSIONS}")
         else:
-            errors.append(f"{where}: `{item}` is not a test reference: use tests/<file>.rs::<function>, "
-                          "<directory>/test_<name>.py::<Class>::<method> a CLI test module or a kernel regression module")
+            errors.append(f"{where}: `{item}` is not a test reference: use tests/<file>.lean::<name>, "
+                          "<directory>/test_<name>.py::<Class>::<method>, a CLI test module or a kernel regression module")
 
     def tested_form(self, item):
-        return bool(RUST_TEST.fullmatch(item) or PYTHON_TEST.fullmatch(item) or item in self.regressions
+        return bool(LEAN_TEST.fullmatch(item) or PYTHON_TEST.fullmatch(item) or item in self.regressions
                     or item in self.cli_tests)
 
 
@@ -776,7 +743,7 @@ def assumption_link(identifier, registry):
 
 
 def test_reference(item):
-    if match := RUST_TEST.fullmatch(item):
+    if match := LEAN_TEST.fullmatch(item):
         return f"`{match.group(2)}` in [`{match.group(1)}`]({BLOB}{match.group(1)})"
     if match := PYTHON_TEST.fullmatch(item):
         return f"`{match.group(2)}.{match.group(3)}` in [`{match.group(1)}`]({BLOB}{match.group(1)})"

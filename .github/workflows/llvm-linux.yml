@@ -51,23 +51,23 @@ jobs:
           VASTITAS_TEST_OPENBLAS_PREFIX: ${{ runner.temp }}/vastitas-openblas
           VASTITAS_TEST_NATIVE_CC: cc
         run: |
-          cargo test --locked --features llvm-native --test llvm_preview --test llvm_package_roots --test finite_binders --test finite_iso --test finite_opposite --test numerical_realization
-          cargo test --locked --features llvm-native --test finite_monads -- --test-threads=1
-          cargo test --locked --features llvm-native --test numerical_source four_representations_execute_through_forwarded_public_maps -- --ignored --exact
-          cargo test --locked --features llvm-native --test numerical_source -- --include-ignored --exact \
+          lake test -- --file llvm_preview --file llvm_package_roots --file finite_binders --file finite_iso --file finite_opposite --file numerical_realization
+          lake test -- --file finite_monads --test-threads 1
+          lake test -- --file numerical_source four_representations_execute_through_forwarded_public_maps --ignored --exact
+          lake test -- --file numerical_source --include-ignored --exact \
             physical_gemm_alpha_changes_the_computed_cells mismatched_openblas_header_preserves_the_installed_executable \
             bundled_openblas_archive_mismatch_preserves_the_installed_executable
-          cargo test --locked --features llvm-native --test tree_source tensor_column_contraction_executes_without_implicit_conjugation -- --ignored --exact
-          cargo test --locked --features llvm-native --test diagonal_metrics diagonal_llvm_schedules_cover_both_precisions_and_empty_weights -- --ignored --exact
-          cargo test --locked --features llvm-native --test tree_source packed_tree_preserves_axis_order_through_llvm -- --ignored --exact
-          cargo test --locked --features llvm-native --test indexed_definition_source native_cells_follow_the_written_linear_implementation -- --ignored --exact
+          lake test -- --file tree_source tensor_column_contraction_executes_without_implicit_conjugation --ignored --exact
+          lake test -- --file diagonal_metrics diagonal_llvm_schedules_cover_both_precisions_and_empty_weights --ignored --exact
+          lake test -- --file tree_source packed_tree_preserves_axis_order_through_llvm --ignored --exact
+          lake test -- --file indexed_definition_source native_cells_follow_the_written_linear_implementation --ignored --exact
           # build --mode proves the linked LLVM bytes in both modes before installing them.
-          cargo test --locked --features llvm-native --test verification_modes
+          lake test -- --file verification_modes
           lake -d lean build VastitasOracle.Capture
-          cargo test --locked --features llvm-native --test verification_modes build_modes_prove_the_linked_llvm_bytes_before_installing -- --ignored --exact
-          cargo test --locked --features llvm-native --test verification_modes build_modes_prove_finite_programs_before_installing -- --ignored --exact
-          cargo test --locked --features llvm-native --test verification_modes both_modes_replay_the_module_with_output_calls -- --ignored --exact
-          cargo test --locked --features llvm-native --test verification_modes both_modes_replay_represented_scalars -- --ignored --exact
+          lake test -- --file verification_modes build_modes_prove_the_linked_llvm_bytes_before_installing --ignored --exact
+          lake test -- --file verification_modes build_modes_prove_finite_programs_before_installing --ignored --exact
+          lake test -- --file verification_modes both_modes_replay_the_module_with_output_calls --ignored --exact
+          lake test -- --file verification_modes both_modes_replay_represented_scalars --ignored --exact
 
   qualify:
     name: LLVM 23.1.4 static ABI and public integer programs (${{ matrix.platform }})
@@ -86,8 +86,6 @@ jobs:
     runs-on: ${{ matrix.runner }}
     timeout-minutes: ${{ matrix.timeout }}
     env:
-      CARGO_PROFILE_DEV_DEBUG: '0'
-      CARGO_INCREMENTAL: '0'
       MEASURE_S3: ${{ github.event_name == 'pull_request' && contains(github.event.pull_request.body, '[measure-s3]') }}
       # Timing of the loops of v0.1.5 against C (#411). Every other run checks the programs once.
       MEASURE_LOOPS: ${{ github.event_name == 'pull_request' && contains(github.event.pull_request.body, '[measure-loops]') }}
@@ -129,28 +127,25 @@ jobs:
       - name: Retain the Linux Kleisli execution log with the ABI records
         if: runner.os == 'Linux' && !inputs.distribution
         run: |
-          export CARGO_TARGET_DIR="$RUNNER_TEMP/llvm-target"
-          cargo test --locked --features llvm-native --test finite_monads -- --test-threads=1 \
+          lake test -- --file finite_monads --test-threads 1 \
             | tee "$RUNNER_TEMP/llvm-qualification/kleisli-native.log"
       - name: Check the Apple linker, integer and primitive runtimes, Kleisli calls and four GEMM representations
         if: runner.os == 'macOS' && !inputs.distribution
         run: |
-          export CARGO_TARGET_DIR="$RUNNER_TEMP/llvm-target"
           export VASTITAS_TEST_OPENBLAS_PREFIX="$RUNNER_TEMP/vastitas-openblas" VASTITAS_TEST_NATIVE_CC=cc
-          suite=(cargo test --locked --features llvm-native --test llvm_host --)
-          cases=(llvm_preview::checked_llvm_executable_installs_atomically_and_rejects_unsupported_replacements
-                 llvm_preview::boxed_program_links_the_integer_runtime_and_returns_the_checked_status
-                 llvm_preview::storage_entry_folds_the_resource_value_pass_after_checked_effects
-                 llvm_preview::primitive_calls_link_their_runtime_and_return_the_exact_values
-                 finite_monads::kleisli_callback_and_forwarded_operand_execute_both_producer_results
-                 numerical_source::bundled_openblas_archive_mismatch_preserves_the_installed_executable)
-          log="$RUNNER_TEMP/llvm-qualification/kleisli-native.log"
-          "${suite[@]}" --test-threads=1 --exact "${cases[@]}" | tee "$log"
-          for name in "${cases[@]}"; do grep -Fx "test $name ... ok" "$log"; done
-          gemm=numerical_source::four_representations_execute_through_forwarded_public_maps
-          header=numerical_source::mismatched_openblas_header_preserves_the_installed_executable
-          "${suite[@]}" --ignored --exact "$gemm" "$header" | tee "$RUNNER_TEMP/llvm-qualification/gemm-native.log"
-          for name in "$gemm" "$header"; do grep -Fx "test $name ... ok" "$RUNNER_TEMP/llvm-qualification/gemm-native.log"; done
+          # With --exact the harness refuses a name that it does not run.
+          lake test -- --file llvm_preview --file finite_monads --file numerical_source --test-threads 1 --exact \
+            checked_llvm_executable_installs_atomically_and_rejects_unsupported_replacements \
+            boxed_program_links_the_integer_runtime_and_returns_the_checked_status \
+            storage_entry_folds_the_resource_value_pass_after_checked_effects \
+            primitive_calls_link_their_runtime_and_return_the_exact_values \
+            kleisli_callback_and_forwarded_operand_execute_both_producer_results \
+            bundled_openblas_archive_mismatch_preserves_the_installed_executable \
+            | tee "$RUNNER_TEMP/llvm-qualification/kleisli-native.log"
+          lake test -- --file numerical_source --ignored --exact \
+            four_representations_execute_through_forwarded_public_maps \
+            mismatched_openblas_header_preserves_the_installed_executable \
+            | tee "$RUNNER_TEMP/llvm-qualification/gemm-native.log"
       - name: Compare native objects with their Lean controls
         if: ${{ !inputs.distribution }}
         run: |

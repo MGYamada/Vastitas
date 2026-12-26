@@ -3,13 +3,17 @@
 
 Also check the package dependencies of the `std`, `nature` and `monad` libraries
 (ADR 0002 §1): std never depends on nature, and each package of stdlib/src/
-depends only on the packages that STDLIB_PACKAGES lists for it."""
+depends only on the packages that STDLIB_PACKAGES lists for it. The only Cargo
+package is the connection to LLVM, whose Rust source Lake generates."""
 import json
 from pathlib import Path
 import re
+import subprocess
 import sys
 import tomllib
 from typing import NamedTuple
+
+from check_llvm_connection import check_package
 
 
 _SEGMENT = r"(?:[^\W\d][\w']*|«[^»]*»)"
@@ -488,6 +492,22 @@ def check_library_manifests(root, errors):
                                   f"depend on; it may depend on {permitted} (STDLIB_PACKAGES)")
 
 
+def check_rust(root, names, errors):
+    """Of the tracked files `names`, none is Rust source, and only the connection
+    to LLVM belongs to Cargo."""
+    connection = "llvm/connection/"
+    for name in names:
+        path = Path(name)
+        if path.suffix == ".rs":
+            errors.append(f"{name}: the repository holds no Rust source")
+        elif path.name in ("Cargo.toml", "Cargo.lock") and name != connection + path.name or ".cargo" in path.parts:
+            errors.append(f"{name}: {connection} is the only Cargo package")
+    try:
+        check_package(root / connection)
+    except (OSError, ValueError, KeyError) as error:
+        errors.append(f"{connection}: {error}")
+
+
 def check_boundaries(root):
     root = Path(root)
     kernel = root / "lean-kernel"
@@ -564,9 +584,12 @@ def check_boundaries(root):
 
 
 def main():
+    root = Path(__file__).resolve().parents[1]
     try:
-        errors = check_boundaries(Path(__file__).resolve().parents[1])
-    except (OSError, ValueError, KeyError) as error:
+        errors = check_boundaries(root)
+        tracked = subprocess.check_output(["git", "ls-files", "-z"], cwd=root, text=True)
+        check_rust(root, tracked.split("\0"), errors)
+    except (OSError, ValueError, KeyError, subprocess.CalledProcessError) as error:
         errors = [f"cannot check dependency boundaries: {error}"]
     if errors:
         print("\n".join(errors), file=sys.stderr)

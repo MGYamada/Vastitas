@@ -46,12 +46,12 @@ class ResultTests(unittest.TestCase):
                 self.assertIs(report["registry_eligible"], False)
         self.assertEqual(observed, expected)
 
-    def test_original_rust_regression_payload_is_preserved(self):
-        # Keep an exact link to the existing mock response without running Rust.
+    def test_original_regression_payload_is_preserved(self):
+        # Keep an exact link to the existing mock response without running the test.
         payload = FIXTURE.read_text(encoding="utf-8").strip()
-        rust = (ROOT / "tests/driver_issues.rs").read_text(encoding="utf-8")
-        rust = rust.split("fn mismatched_failure_version_preserves_diagnostics_but_success_is_rejected()", 1)[1]
-        self.assertIn(payload.replace('"', '\\"'), rust)
+        test = (ROOT / "tests/driver_issues.lean").read_text(encoding="utf-8")
+        test = test.split("def mismatched_failure_version_preserves_diagnostics_but_success_is_rejected ", 1)[1]
+        self.assertIn(payload.replace('"', '\\"'), test)
         self.result["backend"]["response"] = ref.load_json(payload)
         self.result["diagnostics"] = copy.deepcopy(self.result["backend"]["response"]["diagnostics"])
         self.expected["codes"] = ["E_SENTINEL"]

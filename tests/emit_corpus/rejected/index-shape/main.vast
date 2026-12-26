@@ -1,5 +1,5 @@
 // Rejected by the kernel: a covector in the point slot of `pullback`: no operand role is at fault,
-// so the message lists the operand types (tests/smooth_differential.rs).
+// so the message lists the operand types (tests/smooth_differential.lean).
 indexed marker CInfReal;
 indexed implementation SmoothR(CInfReal, smooth_affine) capabilities();
 indexed classification CInfAffine { parents(); domain(SmoothR); };

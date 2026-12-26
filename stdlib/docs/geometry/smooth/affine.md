@@ -62,22 +62,22 @@ Packages that depend on `std`, built and run by the tests that the list
 names:
 
 - [`examples/packages/stdlib/stdlib-differential/`](../../../../examples/packages/stdlib/stdlib-differential)
-  (`tests/examples.rs`, `tests/stdlib_differential.rs`) declares
+  (`tests/examples.lean`, `tests/stdlib_differential.lean`) declares
   `indexed affine Plane(SmoothR) = Affine(2)[x, y];` and the maps
   `indexed morphism g: Smooth<Plane, Line> = pullback(t -> x^2 + y);` and
   `f`, pulls covectors back, compares them and pairs them. It writes
   `failures = 0` and exits with status 0.
 - [`examples/packages/stdlib/stdlib-frames/`](../../../../examples/packages/stdlib/stdlib-frames)
-  (`tests/examples.rs`) and
+  (`tests/examples.lean`) and
   [`examples/packages/nature/physical-dimensions/`](../../../../examples/packages/nature/physical-dimensions)
-  (`tests/examples.rs`) declare their objects, points and fibers on the
+  (`tests/examples.lean`) declare their objects, points and fibers on the
   profile. Each writes `failures = 0` and exits with status 0.
 - [`examples/packages/nature/frames-and-dimensions/`](../../../../examples/packages/nature/frames-and-dimensions)
-  (`tests/frames_dimensions.rs`) uses `compose_smooth`, `line_at`,
+  (`tests/frames_dimensions.lean`) uses `compose_smooth`, `line_at`,
   `lies_over`, `tangent_over`, `same_covector`, `same_vector` and `pairing`.
   It writes `failures = 0` and exits with status 0.
 
-`tests/stdlib_differential.rs` also runs `composite`, `same_smooth` and
+`tests/stdlib_differential.lean` also runs `composite`, `same_smooth` and
 `Tape` from an application, the name audit of the module, and a program
 without the metric module. The book chapter
 [Smooth geometry and reverse pullbacks](https://github.com/MGYamada/Vastitas/blob/main/docs/guide/smooth-geometry.md#the-smooth-profile-of-the-standard-library)

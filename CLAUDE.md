@@ -69,9 +69,8 @@ Read the [book contracts](docs/SUMMARY.md) and [style guide](docs/development/do
 - Check free RAM and active jobs. Default to serial Lean checks.
 - Run `python3 scripts/check_docs.py` and `python3 -m unittest discover scripts`. Book
   changes also run `mdbook build` and `python3 scripts/check_book.py`. Add regressions.
-- Rust: `cargo fmt --check`, `cargo clippy --locked --all-targets -- -D warnings`,
-  `cargo clippy --locked --all-targets --features llvm-native -- -D warnings`,
-  `cargo test --locked --all-targets`. Kernel: `lake -d lean-kernel build`.
+- Compiler: `lake build vastitas vastitas-check cli.Tests`, then `lake test`
+  (`lake test -- --file NAME` for one file). Kernel: `lake -d lean-kernel build`.
   Oracle: `lake -d lean build` and `lake -d lean env lean scripts/audit_axioms.lean`
   (first build every kernel lib, exe and regression it audits).
 - See [test setup](docs/development/validation.md). Exercise `check`, `build`, executables

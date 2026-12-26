@@ -15,8 +15,9 @@ import sys
 import tempfile
 import time
 import threading
-import tomllib
 from pathlib import Path
+
+from package_source import package_version
 
 ROOT = Path(__file__).resolve().parents[1]
 # The release tag, not the later pre-migration development snapshot.
@@ -75,15 +76,6 @@ SYNOPSIS_0_1_5 = SYNOPSIS_0_1_1.replace(
 PREVIEW_HELP = b"check --llvm-preview --target-triple TRIPLE --data-layout LAYOUT writes the modeled LLVM bytes."
 NATIVE_HELP = (b"check --native also checks the LLVM module that build makes for this computer. "
                b"It links and installs nothing.\n")
-
-
-def current_version(root):
-    version = tomllib.loads((root / "Cargo.toml").read_text())["package"]["version"]
-    lake = (root / "lakefile.lean").read_text()
-    versions = re.findall(r'^\s*version\s*:=\s*v!"([^"]+)"\s*$', lake, re.MULTILINE)
-    if versions != [version]:
-        raise ValueError(f"lakefile.lean versions {versions} disagree with Cargo.toml {version}")
-    return version
 
 
 def normalize(data, previous, current):
@@ -153,7 +145,7 @@ def measured(command, env, scratch, expected_code):
 def compare(previous, current, previous_commit, current_commit):
     if previous_commit != PREVIOUS_COMMIT or not re.fullmatch(r"[0-9a-f]{40}", current_commit):
         raise ValueError("expected the pinned release commit and a full candidate commit ID")
-    version = current_version(ROOT)
+    version = package_version(ROOT)
     env = {k: v for k, v in os.environ.items() if not k.startswith("VASTITAS_")}
     env["LEAN_NUM_THREADS"] = "1"
     for args in USAGE:

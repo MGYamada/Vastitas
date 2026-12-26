@@ -164,7 +164,7 @@ entry needs them. [Compiler architecture](https://github.com/MGYamada/Vastitas/b
 
 ## Validation
 
-The [validation guide](https://github.com/MGYamada/Vastitas/blob/main/docs/development/validation.md) lists Rust, kernel,
+The [validation guide](https://github.com/MGYamada/Vastitas/blob/main/docs/development/validation.md) lists compiler, kernel,
 oracle, native and CI checks. The [proof reference](https://github.com/MGYamada/Vastitas/blob/main/docs/verification.md)
 identifies the exact accepted inputs, conclusions and assumptions.
 The [LLVM IR corpus](llvm/docs/README.md) contains complete Lean-checked modules and instructions for replaying each one from its Vastitas source.

@@ -1,8 +1,8 @@
 import Lean.Elab.Term
 
 /-! The shared resource policy is reified as ordinary transparent Nat constants.
-There is no runtime configuration or unchecked axiom. Lake tracks the JSON input;
-Cargo reads the same file for the frontend's limits. -/
+There is no runtime configuration or unchecked axiom. Lake tracks the JSON input.
+The frontend reads its limits from the same file. -/
 namespace VastitasKernel.Limits
 
 open Lean Elab Term in

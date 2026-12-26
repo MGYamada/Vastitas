@@ -28,7 +28,7 @@ The promotion contracts of `std::arithmetic::generic`: the four `promote` method
 For each of the four input keys, the `promote` body evaluates, for all arguments, to the specified pair. Its declared return type is `Pair<Nat>` for two Nat inputs and `Pair<Int>` otherwise.
 
 - Example: For `n: Nat = 123456789012345678901234567890` and `z: Nat = 0`, `promote(n, z)` is `pair(n, z)` of type `Pair<Nat>`, and `promote(n, -7)` is `pair(int(n), -7)` of type `Pair<Int>`.
-- Run by: `promotion_values_types_reversal_and_idempotence_execute_in_both_modes` in [`tests/promotion.rs`](https://github.com/MGYamada/Vastitas/blob/main/tests/promotion.rs)
+- Run by: `promotion_values_types_reversal_and_idempotence_execute_in_both_modes` in [`tests/promotion.lean`](https://github.com/MGYamada/Vastitas/blob/main/tests/promotion.lean)
 
 Claims:
 
@@ -41,7 +41,7 @@ Claims:
   - Note: The theorem concerns `VastitasKernel.IndexedPromotionFixture.checked`.
 - `test`: [Tested](../specifications.md#tested)
   - Evidence:
-    - `promotion_values_types_reversal_and_idempotence_execute_in_both_modes` in [`tests/promotion.rs`](https://github.com/MGYamada/Vastitas/blob/main/tests/promotion.rs)
+    - `promotion_values_types_reversal_and_idempotence_execute_in_both_modes` in [`tests/promotion.lean`](https://github.com/MGYamada/Vastitas/blob/main/tests/promotion.lean)
     - [`VastitasPromotion.IndexedRegression`](https://github.com/MGYamada/Vastitas/blob/main/lean-kernel/VastitasPromotion/IndexedRegression.lean), built by [`scripts/check_kernel_regressions.sh`](https://github.com/MGYamada/Vastitas/blob/main/scripts/check_kernel_regressions.sh)
 
 <a id="arithmetic.promote.values"></a>
@@ -55,7 +55,7 @@ Claims:
 Each component of the promoted pair has the integer value of its input, where a Nat n reads as the integer n.
 
 - Example: For `n: Nat = 123456789012345678901234567890`, `promote(-7, n)` is `pair(-7, int(n))`.
-- Run by: `promotion_values_types_reversal_and_idempotence_execute_in_both_modes` in [`tests/promotion.rs`](https://github.com/MGYamada/Vastitas/blob/main/tests/promotion.rs)
+- Run by: `promotion_values_types_reversal_and_idempotence_execute_in_both_modes` in [`tests/promotion.lean`](https://github.com/MGYamada/Vastitas/blob/main/tests/promotion.lean)
 
 Claims:
 
@@ -68,7 +68,7 @@ Claims:
   - Note: The theorem concerns `VastitasKernel.IndexedPromotionFixture.checked`.
 - `test`: [Tested](../specifications.md#tested)
   - Evidence:
-    - `promotion_values_types_reversal_and_idempotence_execute_in_both_modes` in [`tests/promotion.rs`](https://github.com/MGYamada/Vastitas/blob/main/tests/promotion.rs)
+    - `promotion_values_types_reversal_and_idempotence_execute_in_both_modes` in [`tests/promotion.lean`](https://github.com/MGYamada/Vastitas/blob/main/tests/promotion.lean)
     - [`VastitasPromotion.IndexedRegression`](https://github.com/MGYamada/Vastitas/blob/main/lean-kernel/VastitasPromotion/IndexedRegression.lean), built by [`scripts/check_kernel_regressions.sh`](https://github.com/MGYamada/Vastitas/blob/main/scripts/check_kernel_regressions.sh)
 
 <a id="arithmetic.promote.same-type"></a>
@@ -82,7 +82,7 @@ Claims:
 Promoting two values of one type keeps that type, the two values and their order.
 
 - Example: `promote(-7, -2)` is `pair(-7, -2)` of type `Pair<Int>`.
-- Run by: `promotion_values_types_reversal_and_idempotence_execute_in_both_modes` in [`tests/promotion.rs`](https://github.com/MGYamada/Vastitas/blob/main/tests/promotion.rs)
+- Run by: `promotion_values_types_reversal_and_idempotence_execute_in_both_modes` in [`tests/promotion.lean`](https://github.com/MGYamada/Vastitas/blob/main/tests/promotion.lean)
 
 Claims:
 
@@ -95,7 +95,7 @@ Claims:
   - Note: The theorems concern `VastitasKernel.IndexedPromotionFixture.checked`.
 - `test`: [Tested](../specifications.md#tested)
   - Evidence:
-    - `promotion_values_types_reversal_and_idempotence_execute_in_both_modes` in [`tests/promotion.rs`](https://github.com/MGYamada/Vastitas/blob/main/tests/promotion.rs)
+    - `promotion_values_types_reversal_and_idempotence_execute_in_both_modes` in [`tests/promotion.lean`](https://github.com/MGYamada/Vastitas/blob/main/tests/promotion.lean)
     - [`VastitasPromotion.IndexedRegression`](https://github.com/MGYamada/Vastitas/blob/main/lean-kernel/VastitasPromotion/IndexedRegression.lean), built by [`scripts/check_kernel_regressions.sh`](https://github.com/MGYamada/Vastitas/blob/main/scripts/check_kernel_regressions.sh)
 
 <a id="arithmetic.promote.reversal"></a>
@@ -109,7 +109,7 @@ Claims:
 Swapping the inputs keeps the common type and swaps the components of the promoted pair.
 
 - Example: For `n: Nat = 123456789012345678901234567890`, `promote(n, -7)` is `pair(int(n), -7)` and `promote(-7, n)` is `pair(-7, int(n))`.
-- Run by: `promotion_values_types_reversal_and_idempotence_execute_in_both_modes` in [`tests/promotion.rs`](https://github.com/MGYamada/Vastitas/blob/main/tests/promotion.rs)
+- Run by: `promotion_values_types_reversal_and_idempotence_execute_in_both_modes` in [`tests/promotion.lean`](https://github.com/MGYamada/Vastitas/blob/main/tests/promotion.lean)
 
 Claims:
 
@@ -122,7 +122,7 @@ Claims:
   - Note: The theorem concerns `VastitasKernel.IndexedPromotionFixture.checked`.
 - `test`: [Tested](../specifications.md#tested)
   - Evidence:
-    - `promotion_values_types_reversal_and_idempotence_execute_in_both_modes` in [`tests/promotion.rs`](https://github.com/MGYamada/Vastitas/blob/main/tests/promotion.rs)
+    - `promotion_values_types_reversal_and_idempotence_execute_in_both_modes` in [`tests/promotion.lean`](https://github.com/MGYamada/Vastitas/blob/main/tests/promotion.lean)
     - [`VastitasPromotion.IndexedRegression`](https://github.com/MGYamada/Vastitas/blob/main/lean-kernel/VastitasPromotion/IndexedRegression.lean), built by [`scripts/check_kernel_regressions.sh`](https://github.com/MGYamada/Vastitas/blob/main/scripts/check_kernel_regressions.sh)
 
 <a id="arithmetic.promote.idempotence"></a>
@@ -136,7 +136,7 @@ Claims:
 Promoting the components of a promoted pair again keeps its type and its values.
 
 - Example: For `ni = promote(n, -7)`, `promote(pair_first(ni), pair_second(ni))` is `ni`.
-- Run by: `promotion_values_types_reversal_and_idempotence_execute_in_both_modes` in [`tests/promotion.rs`](https://github.com/MGYamada/Vastitas/blob/main/tests/promotion.rs)
+- Run by: `promotion_values_types_reversal_and_idempotence_execute_in_both_modes` in [`tests/promotion.lean`](https://github.com/MGYamada/Vastitas/blob/main/tests/promotion.lean)
 
 Claims:
 
@@ -149,7 +149,7 @@ Claims:
   - Note: `idempotence` states the second promotion, and `promotion_total` identifies the first. Both concern `VastitasKernel.IndexedPromotionFixture.checked`.
 - `test`: [Tested](../specifications.md#tested)
   - Evidence:
-    - `promotion_values_types_reversal_and_idempotence_execute_in_both_modes` in [`tests/promotion.rs`](https://github.com/MGYamada/Vastitas/blob/main/tests/promotion.rs)
+    - `promotion_values_types_reversal_and_idempotence_execute_in_both_modes` in [`tests/promotion.lean`](https://github.com/MGYamada/Vastitas/blob/main/tests/promotion.lean)
     - [`VastitasPromotion.IndexedRegression`](https://github.com/MGYamada/Vastitas/blob/main/lean-kernel/VastitasPromotion/IndexedRegression.lean), built by [`scripts/check_kernel_regressions.sh`](https://github.com/MGYamada/Vastitas/blob/main/scripts/check_kernel_regressions.sh)
 
 <a id="arithmetic.embedding"></a>
@@ -183,7 +183,7 @@ Claims:
 `add` and `maximum` on any two of Nat and Int evaluate, for all arguments, to the sum and the maximum of their integer values. The result is Nat for two Nat inputs and Int otherwise.
 
 - Example: For `n: Nat = 20`, the flat stdlib call `self::add(n, -7)` is 13 and `maximum(-7, n)` is 20.
-- Run by: `mixed_arithmetic_delegates_to_homogeneous_kernels_in_both_modes` in [`tests/promotion.rs`](https://github.com/MGYamada/Vastitas/blob/main/tests/promotion.rs)
+- Run by: `mixed_arithmetic_delegates_to_homogeneous_kernels_in_both_modes` in [`tests/promotion.lean`](https://github.com/MGYamada/Vastitas/blob/main/tests/promotion.lean)
 
 Claims:
 
@@ -196,7 +196,7 @@ Claims:
   - Note: The theorems concern `VastitasKernel.IndexedPromotionFixture.checked`. They evaluate the bodies themselves: a mixed method promotes its inputs once and calls the homogeneous Int method, and a homogeneous method calls its kernel. They state the results, not this call structure.
 - `test`: [Tested](../specifications.md#tested)
   - Evidence:
-    - `mixed_arithmetic_delegates_to_homogeneous_kernels_in_both_modes` in [`tests/promotion.rs`](https://github.com/MGYamada/Vastitas/blob/main/tests/promotion.rs)
+    - `mixed_arithmetic_delegates_to_homogeneous_kernels_in_both_modes` in [`tests/promotion.lean`](https://github.com/MGYamada/Vastitas/blob/main/tests/promotion.lean)
     - [`VastitasPromotion.IndexedRegression`](https://github.com/MGYamada/Vastitas/blob/main/lean-kernel/VastitasPromotion/IndexedRegression.lean), built by [`scripts/check_kernel_regressions.sh`](https://github.com/MGYamada/Vastitas/blob/main/scripts/check_kernel_regressions.sh)
 
 <a id="arithmetic.reflection"></a>
@@ -210,7 +210,7 @@ Claims:
 The promotion theorems concern `VastitasKernel.IndexedPromotionFixture.checked`. That module is the Core module that the public checker `ResourceSource.Wire.check` returns for `tests/fixtures/promotion.json`. The Lean frontend produces that wire request from the three stdlib arithmetic files supplied with `--lib`.
 
 - Example: The frontend's output for the three stdlib arithmetic files equals `tests/fixtures/promotion.json`.
-- Run by: `stdlib_ir_matches_proof_fixture` in [`tests/promotion.rs`](https://github.com/MGYamada/Vastitas/blob/main/tests/promotion.rs)
+- Run by: `stdlib_ir_matches_proof_fixture` in [`tests/promotion.lean`](https://github.com/MGYamada/Vastitas/blob/main/tests/promotion.lean)
 
 Claims:
 
@@ -218,6 +218,6 @@ Claims:
   - Evidence: [Promotion fixture reflection](assumptions.md#assumption.promotion-reflection)
 - `test`: [Tested](../specifications.md#tested)
   - Evidence:
-    - `stdlib_ir_matches_proof_fixture` in [`tests/promotion.rs`](https://github.com/MGYamada/Vastitas/blob/main/tests/promotion.rs)
+    - `stdlib_ir_matches_proof_fixture` in [`tests/promotion.lean`](https://github.com/MGYamada/Vastitas/blob/main/tests/promotion.lean)
     - [`VastitasPromotion.IndexedRegression`](https://github.com/MGYamada/Vastitas/blob/main/lean-kernel/VastitasPromotion/IndexedRegression.lean), built by [`scripts/check_kernel_regressions.sh`](https://github.com/MGYamada/Vastitas/blob/main/scripts/check_kernel_regressions.sh)
   - Note: `stdlib_ir_matches_proof_fixture` compares the frontend's output with the fixture. Building `VastitasPromotion.IndexedFixture`, which `VastitasPromotion.IndexedRegression` imports, compares the reflected module with a fresh run of the public checker.

@@ -8,7 +8,7 @@ records:
 
 - `wire.raw.json` and `wire.json`: the exact protocol request the frontend
   sends to the kernel (raw, and re-serialized for reading), captured with a
-  stub backend (the pattern of `captured_wire` in `tests/common/wire.rs`);
+  stub backend (the pattern of `captured_wire` in `tests/common/Wire.lean`);
 - `cli.txt`: the exit code and output of `vastitas check` with the kernel under
   test;
 - `check.json` and `llvm-build.json`: the kernel's responses to that request in
@@ -30,8 +30,8 @@ two equal applications (`same`), the index pattern (a covector in the point
 slot of a pullback, which lists the operand types), and a family that
 `relative_coefficient` and `relative_pair` report before the index pattern.
 One package fails the operand shape (`E_TYPE`) and one the operand count
-(`E_ARITY`). `tests/rejected_diagnostics.rs` also pins these `cli.txt` texts in
-every `cargo test` run, against `tests/fixtures/rejected/`.
+(`E_ARITY`). `tests/rejected_diagnostics.lean` also pins these `cli.txt` texts in
+every run of `lake test`, against `tests/fixtures/rejected/`.
 
 The rejected examples of the book are the programs under
 `examples/reject/<construct>/` and the directories of
@@ -75,7 +75,7 @@ ROOT = Path(__file__).resolve().parents[1]
 MARKER = ".capture_emit"
 # The rejected examples of the book. The frontend may reject one without a request.
 # - A program is a `.vast` file under REJECTED_EXAMPLES outside REJECTED_PACKAGES
-#   (BOOK_REJECTIONS in tests/examples.rs).
+#   (BOOK_REJECTIONS in tests/examples.lean).
 # - A package is a directory of REJECTED_PACKAGES (BOOK_REJECTED_PACKAGES).
 # A package nested in a rejected package is a dependency, and an ordinary case:
 # it must reach the kernel, and a dependency that the frontend rejects on its

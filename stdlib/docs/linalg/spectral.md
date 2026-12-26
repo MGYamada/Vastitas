@@ -41,8 +41,8 @@ takes the eigenvalue as an input.
 ## Use
 
 [`examples/packages/geometry/spectral-observations/`](../../../examples/packages/geometry/spectral-observations),
-which `tests/spectral_observations.rs` and `tests/examples.rs` build and run,
-and which `tests/spectral_observations.rs` mutates, declares on its plane:
+which `tests/spectral_observations.lean` and `tests/examples.lean` build and run,
+and which `tests/spectral_observations.lean` mutates, declares on its plane:
 
 - `indexed free_module V: FreeModule<Plane> = basis(e1, e2);`
 - `indexed endomorphism H: Endomorphism<Plane> = rows((x, y), (y, -x)) of V symmetric;`
@@ -54,7 +54,7 @@ gradient `(4x, 4y)` on a dimensionless Euclidean chart, the branch points,
 differentials and eigenprojectors of `B` at `(3, 4)`, and that `2I` and the
 Jordan block `[[2, 1], [0, 2]]` on the point have the same invariants and
 different module actions. It writes `failures = 0` and exits with status 0.
-`tests/stdlib_spectral.rs` runs
+`tests/stdlib_spectral.lean` runs
 an application with a field of rank 1, a field of rank 4 and the zero field
 from a copy of the standard library. The rejected packages
 `examples/reject/packages/spectral-*` show the diagnostics of a chart without
@@ -62,8 +62,8 @@ a gap, a Jordan block, a field that is not symmetric, a field of another
 object, a perturbed witness and a rank above the limit.
 
 [`examples/packages/nature/two-level/`](../../../examples/packages/nature/two-level), the
-acceptance program of historical Stage 6, which `tests/two_level.rs` and
-`tests/examples.rs` build, run and mutate, declares on the chart
+acceptance program of historical Stage 6, which `tests/two_level.lean` and
+`tests/examples.lean` build, run and mutate, declares on the chart
 `P = Affine(2)[delta, omega]`:
 
 - `indexed endomorphism H: Endomorphism<P> = rows((frac(1, 2) * delta, frac(1, 2) * omega), (frac(1, 2) * omega, frac(-1, 2) * delta)) of V symmetric;`

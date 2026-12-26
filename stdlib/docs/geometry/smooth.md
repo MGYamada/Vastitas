@@ -52,8 +52,8 @@ the identity declaration of smooth maps.
 
 ## Use
 
-Packages that depend on `std`, built and run by `tests/examples.rs` and
-`tests/stdlib_geometry.rs`:
+Packages that depend on `std`, built and run by `tests/examples.lean` and
+`tests/stdlib_geometry.lean`:
 
 - [`examples/packages/stdlib/stdlib-geometry/`](../../../examples/packages/stdlib/stdlib-geometry)
   binds the module as in `use std::geometry::smooth as smooth;`, applies an

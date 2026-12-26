@@ -215,7 +215,7 @@ LLVM semantics and MidIR refinement remain outside this lexical component.
 
 [FamilyComparison.vast](../../../tests/fixtures/FamilyComparison.vast) overloads `adjust` on `Nat` and `Int`. At input 2
 the true branch calls saturating Nat subtraction and returns 0; the false
-branch calls Int subtraction and returns −3. `tests/edition_families.rs`
+branch calls Int subtraction and returns −3. `tests/edition_families.lean`
 checks both results in the native executable. `FamilyComparison.lean` is an
 independently runnable translation with the two static targets made explicit.
 `lean --run experiments/compiler_validation/llvm/FamilyComparison.lean` checks

@@ -24,7 +24,7 @@ The properties of the physical interpretation of a std metric, from ADR 0002 §3
 An accepted physical interpretation of a metric g of an object X under a reading of X evaluates, with the magnitudes of its scales, to the Gram matrix of g. Every term with a nonzero entry has one dimension, and a declared value is that dimension.
 
 - Example: On the chart C = Affine(2)[x, t] read as (x: Length, t: Time), the scales l0 = 3 of Length and t0 = 2 of Time interpret G = diag(1/9, 1/4) as gram((l0^-2, 0), (0, t0^-2)), which is dimensionless. Its gradient of x + t at (1, 2) is (9, 4).
-- Run by: `the_scaled_metric_is_accepted_and_its_gradient_is_nine_four` in [`tests/nature_dimension.rs`](https://github.com/MGYamada/Vastitas/blob/main/tests/nature_dimension.rs)
+- Run by: `the_scaled_metric_is_accepted_and_its_gradient_is_nine_four` in [`tests/nature_dimension.lean`](https://github.com/MGYamada/Vastitas/blob/main/tests/nature_dimension.lean)
 
 Claims:
 
@@ -37,8 +37,8 @@ Claims:
   - Note: `physicalMetric_sound` reads the kernel's check `checkPhysicalMetric`: an accepted interpretation `Interprets` its metric, which states the evaluation to the Gram matrix and the one dimension of the nonzero terms.
 - `test`: [Tested](../specifications.md#tested)
   - Evidence:
-    - `the_scaled_metric_is_accepted_and_its_gradient_is_nine_four` in [`tests/nature_dimension.rs`](https://github.com/MGYamada/Vastitas/blob/main/tests/nature_dimension.rs)
-    - `scaled_interpretations_must_match_the_metric_and_its_dimensions` in [`tests/nature_dimension.rs`](https://github.com/MGYamada/Vastitas/blob/main/tests/nature_dimension.rs)
+    - `the_scaled_metric_is_accepted_and_its_gradient_is_nine_four` in [`tests/nature_dimension.lean`](https://github.com/MGYamada/Vastitas/blob/main/tests/nature_dimension.lean)
+    - `scaled_interpretations_must_match_the_metric_and_its_dimensions` in [`tests/nature_dimension.lean`](https://github.com/MGYamada/Vastitas/blob/main/tests/nature_dimension.lean)
     - [`VastitasPublicTest.NatureRegression`](https://github.com/MGYamada/Vastitas/blob/main/lean-kernel/VastitasPublicTest/NatureRegression.lean), built by [`scripts/check_kernel_regressions.sh`](https://github.com/MGYamada/Vastitas/blob/main/scripts/check_kernel_regressions.sh)
 
 <a id="dimension.euclid-rejected"></a>
@@ -52,7 +52,7 @@ Claims:
 Under a reading of a coordinate of dimension L and a coordinate of dimension T, two distinct base dimensions, the Euclidean metric has no physical interpretation: dx² has dimension L² and dt² has dimension T². The interpretation is an error (`E_DIMENSION`).
 
 - Example: `interpret(E, reading = phys, euclidean)` for the Euclidean metric E of the chart C read as (x: Length, t: Time) is an error (`E_DIMENSION`) that names L^2 and T^2.
-- Run by: `euclid_under_length_and_time_is_rejected_naming_l2_and_t2` in [`tests/nature_dimension.rs`](https://github.com/MGYamada/Vastitas/blob/main/tests/nature_dimension.rs)
+- Run by: `euclid_under_length_and_time_is_rejected_naming_l2_and_t2` in [`tests/nature_dimension.lean`](https://github.com/MGYamada/Vastitas/blob/main/tests/nature_dimension.lean)
 
 Claims:
 
@@ -64,7 +64,7 @@ Claims:
   - Assumes: [Source parsing](assumptions.md#assumption.rust-frontend)
 - `test`: [Tested](../specifications.md#tested)
   - Evidence:
-    - `euclid_under_length_and_time_is_rejected_naming_l2_and_t2` in [`tests/nature_dimension.rs`](https://github.com/MGYamada/Vastitas/blob/main/tests/nature_dimension.rs)
+    - `euclid_under_length_and_time_is_rejected_naming_l2_and_t2` in [`tests/nature_dimension.lean`](https://github.com/MGYamada/Vastitas/blob/main/tests/nature_dimension.lean)
     - [`VastitasPublicTest.NatureRegression`](https://github.com/MGYamada/Vastitas/blob/main/lean-kernel/VastitasPublicTest/NatureRegression.lean), built by [`scripts/check_kernel_regressions.sh`](https://github.com/MGYamada/Vastitas/blob/main/scripts/check_kernel_regressions.sh)
 
 <a id="dimension.kinds"></a>
@@ -78,7 +78,7 @@ Claims:
 `normalized(x₁: s₁, …)` needs each scale sᵢ to be of the quantity kind of its coordinate xᵢ. A scale of another kind is an error (`E_DIMENSION`), even when the dimensions agree.
 
 - Example: `normalized(x: w0, t: t0)` with the scale w0 = 3 of Wavelength on the Length coordinate x is an error (`E_DIMENSION`), and so is `normalized(e: tau)` with a Torque scale on an Energy coordinate. `normalized(x: l0, t: t0)` is accepted.
-- Run by: `normalized_needs_the_kind_of_each_coordinate` in [`tests/nature_dimension.rs`](https://github.com/MGYamada/Vastitas/blob/main/tests/nature_dimension.rs)
+- Run by: `normalized_needs_the_kind_of_each_coordinate` in [`tests/nature_dimension.lean`](https://github.com/MGYamada/Vastitas/blob/main/tests/nature_dimension.lean)
 
 Claims:
 
@@ -90,7 +90,7 @@ Claims:
   - Assumes: [Source parsing](assumptions.md#assumption.rust-frontend)
 - `test`: [Tested](../specifications.md#tested)
   - Evidence:
-    - `normalized_needs_the_kind_of_each_coordinate` in [`tests/nature_dimension.rs`](https://github.com/MGYamada/Vastitas/blob/main/tests/nature_dimension.rs)
+    - `normalized_needs_the_kind_of_each_coordinate` in [`tests/nature_dimension.lean`](https://github.com/MGYamada/Vastitas/blob/main/tests/nature_dimension.lean)
     - [`VastitasPublicTest.NatureRegression`](https://github.com/MGYamada/Vastitas/blob/main/lean-kernel/VastitasPublicTest/NatureRegression.lean), built by [`scripts/check_kernel_regressions.sh`](https://github.com/MGYamada/Vastitas/blob/main/scripts/check_kernel_regressions.sh)
 
 <a id="dimension.std-independent"></a>
@@ -104,7 +104,7 @@ Claims:
 Nature declarations change neither the validity of a std metric and its evidence nor the validity and the values of `flat` and `sharp`. The generated code of a program is the same with and without its nature declarations.
 
 - Example: The program that computes the gradient (9, 4) under G generates the same Lean source with its reading, scales and interpretation, without them, and without the nature package.
-- Run by: `generated_code_is_byte_identical_without_the_nature_declarations` in [`tests/nature_dimension.rs`](https://github.com/MGYamada/Vastitas/blob/main/tests/nature_dimension.rs)
+- Run by: `generated_code_is_byte_identical_without_the_nature_declarations` in [`tests/nature_dimension.lean`](https://github.com/MGYamada/Vastitas/blob/main/tests/nature_dimension.lean)
 
 Claims:
 
@@ -117,5 +117,5 @@ Claims:
   - Note: The theorems state validity and evaluation. That the generated code is byte identical is tested, not proved.
 - `test`: [Tested](../specifications.md#tested)
   - Evidence:
-    - `generated_code_is_byte_identical_without_the_nature_declarations` in [`tests/nature_dimension.rs`](https://github.com/MGYamada/Vastitas/blob/main/tests/nature_dimension.rs)
-    - `euclid_under_length_and_time_is_rejected_naming_l2_and_t2` in [`tests/nature_dimension.rs`](https://github.com/MGYamada/Vastitas/blob/main/tests/nature_dimension.rs)
+    - `generated_code_is_byte_identical_without_the_nature_declarations` in [`tests/nature_dimension.lean`](https://github.com/MGYamada/Vastitas/blob/main/tests/nature_dimension.lean)
+    - `euclid_under_length_and_time_is_rejected_naming_l2_and_t2` in [`tests/nature_dimension.lean`](https://github.com/MGYamada/Vastitas/blob/main/tests/nature_dimension.lean)

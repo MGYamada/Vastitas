@@ -36,7 +36,7 @@ gAfterF = compose(g(), f()), saves f(3) = (3, 9) and g(3, 9) = 18. Its
 generated function pulls dt at 18 back to 12 dt at 3, and the seed dt at 17
 gives the failure value.
 """
-example_test = "tests/smooth_differential.rs::smooth_example_checks_builds_and_executes"
+example_test = "tests/smooth_differential.lean::smooth_example_checks_builds_and_executes"
 
 [property."reverse-core.backward.saved".claim.oracle]
 status = "proved-oracle"
@@ -65,14 +65,14 @@ is not proved, and no theorem needs it.
 [property."reverse-core.backward.saved".claim.test]
 status = "tested"
 evidence = [
-  "tests/reverse_core.rs::acceptance_sites_compile_to_generated_backward_functions",
-  "tests/smooth_differential.rs::smooth_example_checks_builds_and_executes",
-  "tests/smooth_differential.rs::mutated_observations_change_the_native_result",
+  "tests/reverse_core.lean::acceptance_sites_compile_to_generated_backward_functions",
+  "tests/smooth_differential.lean::smooth_example_checks_builds_and_executes",
+  "tests/smooth_differential.lean::mutated_observations_change_the_native_result",
   "VastitasKernel.ReverseCoreRegression",
 ]
 note = """
 Observations 2 and 8 of the [acceptance example](../stage3-acceptance.md#acceptance-conditions)
-run compiled saved sites, the second with a seed over another point. The Rust
+run compiled saved sites, the second with a seed over another point. The integration
 test checks that the saved sites receive the images from the caller.
 `ReverseCoreRegression` compares every compiled site with its source site,
 failures included, and rejects forged backward functions.
@@ -126,7 +126,7 @@ function and agrees with the saved pullback. Along sq ∘ g ∘ f the recomputin
 function evaluates sq at its own forward point 18, so dt at 324 pulls back to
 36 · 12 = 432 dt.
 """
-example_test = "tests/smooth_differential.rs::smooth_example_checks_builds_and_executes"
+example_test = "tests/smooth_differential.lean::smooth_example_checks_builds_and_executes"
 
 [property."reverse-core.backward.recomputed".claim.oracle]
 status = "proved-oracle"
@@ -151,14 +151,14 @@ steps, and `scripts/check_chain_rule_free.lean` checks this.
 [property."reverse-core.backward.recomputed".claim.test]
 status = "tested"
 evidence = [
-  "tests/reverse_core.rs::acceptance_sites_compile_to_generated_backward_functions",
-  "tests/smooth_differential.rs::smooth_example_checks_builds_and_executes",
-  "tests/smooth_differential.rs::mutated_observations_change_the_native_result",
+  "tests/reverse_core.lean::acceptance_sites_compile_to_generated_backward_functions",
+  "tests/smooth_differential.lean::smooth_example_checks_builds_and_executes",
+  "tests/smooth_differential.lean::mutated_observations_change_the_native_result",
   "VastitasKernel.ReverseCoreRegression",
 ]
 note = """
 Observations 12 and 25 of the [acceptance example](../stage3-acceptance.md#acceptance-conditions)
-run the two recomputing sites. The Rust test checks that their generated
+run the two recomputing sites. The integration test checks that their generated
 functions evaluate the images of their 2 and 3 steps. `ReverseCoreRegression`
 checks that the recomputing pullback keeps its mode.
 """
@@ -208,7 +208,7 @@ At the site pullback(gAfterF, x, seed) of the acceptance example, the forward
 Core binds f(3) = (3, 9) and then g(3, 9) = 18 before it calls the generated
 function.
 """
-example_test = "tests/smooth_differential.rs::smooth_example_checks_builds_and_executes"
+example_test = "tests/smooth_differential.lean::smooth_example_checks_builds_and_executes"
 
 [property."reverse-core.forward".claim.oracle]
 status = "proved-oracle"
@@ -228,8 +228,8 @@ note = "None of these theorems uses the chain rule."
 [property."reverse-core.forward".claim.test]
 status = "tested"
 evidence = [
-  "tests/reverse_core.rs::acceptance_sites_compile_to_generated_backward_functions",
-  "tests/smooth_differential.rs::smooth_example_checks_builds_and_executes",
+  "tests/reverse_core.lean::acceptance_sites_compile_to_generated_backward_functions",
+  "tests/smooth_differential.lean::smooth_example_checks_builds_and_executes",
   "VastitasKernel.ReverseCoreRegression",
 ]
 note = """
@@ -262,7 +262,7 @@ The compiled sites of stepwise pull dt at g(f(3)) = 18 back to 12 dt at 3, the
 derivative of g ∘ f(t) = 2t² at 3. The compiled differential of
 g(x, y) = x² + y at (1, 2) is (2, 1).
 """
-example_test = "tests/smooth_differential.rs::smooth_example_checks_builds_and_executes"
+example_test = "tests/smooth_differential.lean::smooth_example_checks_builds_and_executes"
 
 [property."reverse-core.meaning".claim.oracle]
 status = "proved-oracle"
@@ -289,8 +289,8 @@ cot f x η is Σᵢ ηᵢ (∂ⱼ fᵢ)(x).
 [property."reverse-core.meaning".claim.test]
 status = "tested"
 evidence = [
-  "tests/smooth_differential.rs::smooth_example_checks_builds_and_executes",
-  "tests/smooth_differential.rs::mutated_observations_change_the_native_result",
+  "tests/smooth_differential.lean::smooth_example_checks_builds_and_executes",
+  "tests/smooth_differential.lean::mutated_observations_change_the_native_result",
 ]
 note = """
 Observations 1 and 18 of the [acceptance example](../stage3-acceptance.md#acceptance-conditions)
@@ -389,17 +389,17 @@ status = "tested"
 evidence = [
   "VastitasKernel.ReverseCoreRegression",
   "VastitasAlgebraTest.ReverseExampleRegression",
-  "tests/reverse_core.rs::a_branch_chooses_the_map_of_a_reverse_pass",
-  "tests/reverse_core.rs::a_site_with_several_opaque_steps_passes_each_map_to_its_generated_function",
-  "tests/reverse_core.rs::a_tape_bound_by_let_compiles_and_a_tape_built_elsewhere_keeps_its_routine",
-  "tests/smooth_differential.rs::smooth_example_checks_builds_and_executes",
+  "tests/reverse_core.lean::a_branch_chooses_the_map_of_a_reverse_pass",
+  "tests/reverse_core.lean::a_site_with_several_opaque_steps_passes_each_map_to_its_generated_function",
+  "tests/reverse_core.lean::a_tape_bound_by_let_compiles_and_a_tape_built_elsewhere_keeps_its_routine",
+  "tests/smooth_differential.lean::smooth_example_checks_builds_and_executes",
 ]
 note = """
 `ReverseCoreRegression` evaluates every source site and its compiled Core.
 `ReverseExampleRegression` evaluates `main` of the acceptance example, which
 the public checker accepts, before and after the compilation. The
-Rust tests run sites whose map a branch chooses, sites with several opaque
-steps, and sites on a tape that a let binds, a branch chooses or a function
+integration tests run sites whose map a branch chooses, sites with several
+opaque steps, and sites on a tape that a let binds, a branch chooses or a function
 returns.
 """
 
@@ -464,7 +464,7 @@ The 22 reverse sites of the acceptance program compile to 22 generated
 functions, numbered after the source functions and placed first. Each Jacobian
 step lies in a generated function.
 """
-example_test = "tests/reverse_core.rs::acceptance_sites_compile_to_generated_backward_functions"
+example_test = "tests/reverse_core.lean::acceptance_sites_compile_to_generated_backward_functions"
 
 [property."reverse-core.validation".claim.oracle]
 status = "proved-oracle"
@@ -502,14 +502,14 @@ resource entry, the lowered module is its compiled module.
 [property."reverse-core.validation".claim.test]
 status = "tested"
 evidence = [
-  "tests/reverse_core.rs::acceptance_sites_compile_to_generated_backward_functions",
-  "tests/reverse_core.rs::the_wire_cannot_name_the_compiled_declarations",
-  "tests/reverse_core.rs::a_reverse_pass_through_an_object_outside_the_cotangent_domain_keeps_the_runtime_pass",
+  "tests/reverse_core.lean::acceptance_sites_compile_to_generated_backward_functions",
+  "tests/reverse_core.lean::the_wire_cannot_name_the_compiled_declarations",
+  "tests/reverse_core.lean::a_reverse_pass_through_an_object_outside_the_cotangent_domain_keeps_the_runtime_pass",
   "VastitasKernel.ReverseCoreRegression",
   "VastitasAlgebraTest.ReverseExampleRegression",
 ]
 note = """
-The Rust tests pin the shape of the compiled acceptance program, check that the
+The integration tests pin the shape of the compiled acceptance program, check that the
 wire cannot name the compiler's declarations, and run a site that keeps the
 runtime reverse pass. `ReverseExampleRegression` runs the public
 checker on the acceptance example and counts its compiled sites.
@@ -563,7 +563,7 @@ example = """
 The table step of g(x, y) = x² + y at (3, 9) pulls dt at 18 back to 6 dx + dy,
 and the table step of f(t) = (t, t²) at 3 pulls that back to 12 dt.
 """
-example_test = "tests/smooth_differential.rs::smooth_example_checks_builds_and_executes"
+example_test = "tests/smooth_differential.lean::smooth_example_checks_builds_and_executes"
 
 [property."reverse-core.steps".claim.oracle]
 status = "proved-oracle"
@@ -582,12 +582,12 @@ note = "None of these theorems uses the chain rule."
 [property."reverse-core.steps".claim.test]
 status = "tested"
 evidence = [
-  "tests/reverse_core.rs::acceptance_sites_compile_to_generated_backward_functions",
-  "tests/smooth_differential.rs::smooth_example_checks_builds_and_executes",
+  "tests/reverse_core.lean::acceptance_sites_compile_to_generated_backward_functions",
+  "tests/smooth_differential.lean::smooth_example_checks_builds_and_executes",
   "VastitasKernel.ReverseCoreRegression",
 ]
 note = """
-The Rust test checks that every Jacobian step names a table that the module
+The integration test checks that every Jacobian step names a table that the module
 declares once, a literal of rational polynomials. `ReverseCoreRegression` pins
 the generated function of one declared step with the declaration of its table
 and rejects a step along another declared map.

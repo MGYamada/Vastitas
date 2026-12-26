@@ -111,7 +111,7 @@ evidence of numerical execution or C-level performance.
 
 ### Validation and remaining connection
 
-`tests/numerical_declarations.rs` exercises source check/build/execution,
+`tests/numerical_declarations.lean` exercises source check/build/execution,
 unused invalid bodies/profiles, wrong coefficient/base relationships,
 namespace visibility, old primitive rejection and forged wire metadata.
 `IndexedNumericalRegression` additionally checks nominal base preservation,
@@ -344,12 +344,12 @@ both branches, unused bodies, scalar/base mismatch, scope escape, stale loans
 and forged metadata. `scripts/check_gemm_checked.py` also executes the LLVM
 modules of rectangular real and complex fixtures with exact expected bit patterns and
 allocation/copy counters, using pinned OpenBLAS 0.3.34.
-`tests/numerical_source.rs` tests the actual public source and wire boundaries,
+`tests/numerical_source.lean` tests the actual public source and wire boundaries,
 visibility and aliases, wrong bases/objects, scope/capture and forged
 fields. Direct wire mutations exercise both real and complex bodies,
 including unused definitions, equal-dimension distinct spaces, distinct bases,
 released/suspended loans and a square transpose whose dimensions do not change.
-The raw resource-GEMM rejection in `tests/resource_source.rs` preserves a valid
+The raw resource-GEMM rejection in `tests/resource_source.lean` preserves a valid
 statement span and checks the action-decoder diagnostic, so rejection cannot be
 satisfied by missing metadata before the GEMM boundary is reached.
 Both OS numerical CI jobs explicitly run the OpenBLAS-dependent
@@ -454,7 +454,7 @@ C parity.
 `OwnedPackageRegression` covers actual dependent calls and results, both branch
 receipt sets, initialization, outstanding loans, raw erasure, stale allocation,
 forged hidden provenance, reused witnesses and opaque name/owner mismatch.
-`tests/generative_packages.rs` checks source and strict raw-wire rejection and
+`tests/generative_packages.lean` checks source and strict raw-wire rejection and
 executes generated real/complex programs. The optional numerical suite feeds
 opened maps into actual real/complex GEMM with unchanged allocation counts and
 no copies. The existing resource replay, forged native-plan, cleanup and
@@ -939,13 +939,13 @@ and transposed columns. It also covers the promise of `initializes` through a
 vector parameter, both arms of a branch, read and conjugate vectors,
 suspended, transposed and released loans, the statements that reject a
 vector, and a forged schedule that writes through the suspended loan of the
-caller. `tests/numerical_source.rs` checks, builds and runs
+caller. `tests/numerical_source.lean` checks, builds and runs
 [`examples/packages/numerical/vector-cells`](https://github.com/MGYamada/Vastitas/tree/main/examples/packages/numerical/vector-cells)
 for real and complex cells and for padded and transposed layouts of the
 caller. A changed write or a changed `expect` stops the executable with
 `E_NATIVE_EXPECT`. The tests pin the codes of the Reference rules and reject
 wire requests that name a vector where the checker refuses one.
-`tests/cached_packing.rs` checks that a write through a vector ends the
+`tests/cached_packing.lean` checks that a write through a vector ends the
 validity of a cache.
 
 ```sh
@@ -1122,7 +1122,7 @@ full source operational equivalence or native heap/toolchain refinement. They
 reuse the existing product/storage proofs rather than reimplementing those models.
 
 `NetworkRegression` checks actual internal expansion and mutated graphs/values/native
-instructions. `tests/numerical_source.rs` checks public source, strict raw-wire
+instructions. `tests/numerical_source.lean` checks public source, strict raw-wire
 rejection, unused bodies, branches, declaration-order independence, alias rejection
 and immutable reuse. Its optional native test executes real/complex rectangular
 products, `(2+3i)^2 = -5+12i` through two occurrences of one map, and nested dependent
@@ -1433,10 +1433,10 @@ dimension 0. The [two-map network profile](../linalg/networks-and-packing.md#two
 occurrences, ports, the bilinear edge and ordered boundaries before invoking
 the same product/resource path.
 
-`tests/numerical_source.rs` covers public source/wire checking and optional
+`tests/numerical_source.lean` covers public source/wire checking and optional
 generated execution for real/complex products, coefficients, nested inputs,
 owned results, typed transforms, vector evaluation and two-map networks,
-including their composition across both branch arms. `tests/resource_source.rs` checks that a
+including their composition across both branch arms. `tests/resource_source.lean` checks that a
 raw resource GEMM with otherwise valid statement metadata is rejected by the
 public action decoder. Both OS numerical CI jobs explicitly run the
 OpenBLAS-dependent tests; normal compiler checks remain BLAS-free.

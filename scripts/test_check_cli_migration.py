@@ -1,28 +1,11 @@
-"""Version agreement, release identity and narrow CLI compatibility exceptions."""
+"""Release identity and narrow CLI compatibility exceptions."""
 
-from pathlib import Path
-import tempfile
 import unittest
 
 import check_cli_migration as migration
 
 
 class MigrationTests(unittest.TestCase):
-    def test_checkout_versions_agree(self):
-        migration.current_version(migration.ROOT)
-
-    def test_new_versions_come_from_cargo_and_must_match_lake(self):
-        with tempfile.TemporaryDirectory() as tmp:
-            root = Path(tmp)
-            (root / "Cargo.toml").write_text('[package]\nversion = "1.2.3"\n')
-            lake = root / "lakefile.lean"
-            lake.write_text('package vastitas where\n  version := v!"1.2.3"\n')
-            self.assertEqual(migration.current_version(root), "1.2.3")
-            for stale in ('  version := v!"1.2.4"\n', '', '-- version := v!"1.2.3"\n'):
-                lake.write_text(stale)
-                with self.assertRaisesRegex(ValueError, "disagree"):
-                    migration.current_version(root)
-
     def test_help_changes_apply_only_to_the_migration_pair(self):
         help_line = b"Build the backend first: lake -d lean-kernel build vastitas-kernel"
         text = b"vastitas 0.1.0\n" + help_line

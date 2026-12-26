@@ -51,11 +51,11 @@ output path and a syntax error without one.
 
 Tests:
 
-- `tests/driver_issues.rs::subcommand_help_succeeds_without_inputs_or_backend`
+- `tests/driver_issues.lean::subcommand_help_succeeds_without_inputs_or_backend`
   and `version_reports_package_and_the_wire_protocol`;
-- `tests/packages.rs::manifest_validation_and_cli_modes_are_explicit`, for
+- `tests/packages.lean::manifest_validation_and_cli_modes_are_explicit`, for
   the options that exclude one another;
-- `tests/driver_issues.rs::invalid_output_paths_fail_before_starting_the_backend`
+- `tests/driver_issues.lean::invalid_output_paths_fail_before_starting_the_backend`
   and `output_protection_still_precedes_source_parsing`, for the order of
   steps 5 to 7.
 
@@ -112,11 +112,11 @@ The table stays in memory after the request is complete.
 
 Tests:
 
-- `tests/input_safety.rs::blocking_and_device_sources_are_rejected_without_reading`;
-- `tests/input_safety.rs::oversized_regular_input_is_rejected_before_parsing`,
+- `tests/input_safety.lean::blocking_and_device_sources_are_rejected_without_reading`;
+- `tests/input_safety.lean::oversized_regular_input_is_rejected_before_parsing`,
   `reused_source_bytes_are_charged_for_each_logical_module` and
   `input_file_count_is_bounded_before_the_backend`;
-- `tests/usability.rs::library_identity_notes_keep_library_source_locations`,
+- `tests/usability.lean::library_identity_notes_keep_library_source_locations`,
   for the place of a kernel diagnostic in a library.
 
 ## Parsing
@@ -195,16 +195,16 @@ Tests:
 - `cli/Frontend/Tests.lean`, imported by `cli.Tests`, for lexical precedence,
   byte offsets, cross-file declarations, scope, recursion, exact literals,
   manifests, the names of files and the size limit;
-- `tests/package_frontend.rs`, which compares the requests and diagnostics of
+- `tests/package_frontend.lean`, which compares the requests and diagnostics of
   497 programs with those of the previous frontend;
-- `tests/resolver_scaling.rs` for 90,000 local bindings, and
-  `tests/package_scaling.rs` for tables, dependencies, statements and nested blocks;
-- `tests/frontend_diagnostics.rs::source_cases_produce_the_recorded_frontend_diagnostics`;
-- `tests/compiler.rs::excessive_source_nesting_is_a_diagnostic_not_a_process_abort`
-  and `tests/stabilization.rs::else_if_limit_names_the_chain_and_accepts_the_documented_boundary`;
-- `tests/promotion.rs::stdlib_ir_matches_proof_fixture`, which compares the
+- `tests/resolver_scaling.lean` for 90,000 local bindings, and
+  `tests/package_scaling.lean` for tables, dependencies, statements and nested blocks;
+- `tests/frontend_diagnostics.lean::source_cases_produce_the_recorded_frontend_diagnostics`;
+- `tests/compiler.lean::excessive_source_nesting_is_a_diagnostic_not_a_process_abort`
+  and `tests/stabilization.lean::else_if_limit_names_the_chain_and_accepts_the_documented_boundary`;
+- `tests/promotion.lean::stdlib_ir_matches_proof_fixture`, which compares the
   whole request of three library files with a recorded file;
-- `tests/usability_kernel.rs::frontend_and_kernel_use_the_same_name_violation_codes`.
+- `tests/usability_kernel.lean::frontend_and_kernel_use_the_same_name_violation_codes`.
 
 ## Loading packages
 
@@ -261,14 +261,14 @@ visibility and edit authority.
 
 Tests:
 
-- `tests/packages.rs::manifest_validation_and_cli_modes_are_explicit`,
+- `tests/packages.lean::manifest_validation_and_cli_modes_are_explicit`,
   `dependency_cycles_collisions_and_main_selection_are_checked`,
   `one_name_and_version_is_one_package` and
   `filesystem_escape_and_module_loading_cycles_are_rejected`;
-- `tests/verification_modes.rs::packages_at_two_locations_give_one_proof_input`,
+- `tests/verification_modes.lean::packages_at_two_locations_give_one_proof_input`,
   for the labels of a request;
-- `tests/driver_hardening.rs::module_files_must_match_module_names_exactly`;
-- `tests/input_safety.rs::symlink_module_fanout_is_bounded_across_the_package_closure`.
+- `tests/driver_hardening.lean::module_files_must_match_module_names_exactly`;
+- `tests/input_safety.lean::symlink_module_fanout_is_bounded_across_the_package_closure`.
 
 ## Writing the request
 
@@ -308,24 +308,24 @@ answers a request of another version with the diagnostic of
 
 Tests:
 
-- `tests/flat_frontend.rs`, which compares the bytes sent by `check` and
+- `tests/flat_frontend.lean`, which compares the bytes sent by `check` and
   `build` with the previous frontend's request, replays them through the
   independent kernel and checks rejection after changes to the source,
   offsets or expression. It also checks the previous function revision
   against a native build and the executable's two output streams;
-- `tests/package_frontend.rs`, which compares the same requests and the
+- `tests/package_frontend.lean`, which compares the same requests and the
   previous function revision for three packages, checks that a changed body is
   refused and the output kept, and compares the requests and diagnostics of
   small programs that together use each kind of declaration;
-- `tests/protocol_epoch.rs`, for the one version of the driver, the kernel
+- `tests/protocol_epoch.lean`, for the one version of the driver, the kernel
   and `--version`, and the requests of every other version;
-- `tests/packages.rs::package_requests_do_not_fall_back_to_a_protocol_two_backend`;
+- `tests/packages.lean::package_requests_do_not_fall_back_to_a_protocol_two_backend`;
 - `bounded` in `cli/Frontend/Tests.lean`, for the size limit, and the
-  ignored `tests/input_safety.rs::request_bound_is_a_limit_of_the_program`;
-- `tests/driver_issues.rs::mismatched_failure_version_preserves_diagnostics_but_success_is_rejected`;
-- `tests/edit_authority.rs` and `tests/protocol_shape.rs`, which read the
+  ignored `tests/input_safety.lean::request_bound_is_a_limit_of_the_program`;
+- `tests/driver_issues.lean::mismatched_failure_version_preserves_diagnostics_but_success_is_rejected`;
+- `tests/edit_authority.lean` and `tests/protocol_shape.lean`, which read the
   version and the fields of requests that the driver writes for packages;
-  `tests/protocol_shape.rs::package_requests_carry_legacy_geometry_exactly_without_indexed_records`
+  `tests/protocol_shape.lean::package_requests_carry_legacy_geometry_exactly_without_indexed_records`
   and `flat_requests_carry_legacy_geometry` pin the requests with
   `legacy_geometry`.
 
@@ -396,13 +396,13 @@ compares.
 
 Tests:
 
-- `tests/compiler.rs::backend_is_required_and_failure_has_no_frontend_fallback`;
-- `tests/driver_issues.rs::explicit_kernel_check_does_not_require_a_kernel_root`
+- `tests/compiler.lean::backend_is_required_and_failure_has_no_frontend_fallback`;
+- `tests/driver_issues.lean::explicit_kernel_check_does_not_require_a_kernel_root`
   and `unbuilt_default_kernel_names_its_absolute_root`;
-- `tests/driver_hardening.rs::kernel_build_identity_fails_closed`,
+- `tests/driver_hardening.lean::kernel_build_identity_fails_closed`,
   `kernel_build_identity_covers_the_compiler_limits` and
   `kernel_executable_needs_every_file_of_its_identity`;
-- `tests/driver_hardening.rs::subprocess_output_is_bounded`.
+- `tests/driver_hardening.lean::subprocess_output_is_bounded`.
 
 ## Rendering diagnostics
 
@@ -434,9 +434,9 @@ form.
 Tests:
 
 - `cli/Tests.lean` and `cli/Frontend/Tests.lean`;
-- `tests/input_safety.rs`: the six tests whose names end in
+- `tests/input_safety.lean`: the six tests whose names end in
   `no_terminal_controls`;
-- `tests/packages.rs::package_diagnostics_preserve_main_and_identify_the_declaring_manifest`
+- `tests/packages.lean::package_diagnostics_preserve_main_and_identify_the_declaring_manifest`
   and `namespace_diagnostics_render_source_names_and_keep_locations`.
 
 ## The native build
@@ -532,13 +532,13 @@ that these checks enforce.
 
 Tests:
 
-- `tests/driver_hardening.rs::output_symlink_is_written_through_to_its_target`,
+- `tests/driver_hardening.lean::output_symlink_is_written_through_to_its_target`,
   `staging_names_are_retried_and_output_directory_is_probed_first` and
   `existing_output_is_replaced_with_new_bytes_and_mode`;
-- `tests/driver_issues.rs::output_cannot_replace_any_input_or_alias`;
-- `tests/packages.rs::all_manifests_and_module_sources_are_protected_from_output`;
-- `tests/input_safety.rs::special_outputs_and_their_symlinks_are_preserved`;
-- `tests/compiler.rs::failed_compilation_preserves_existing_output` and
+- `tests/driver_issues.lean::output_cannot_replace_any_input_or_alias`;
+- `tests/packages.lean::all_manifests_and_module_sources_are_protected_from_output`;
+- `tests/input_safety.lean::special_outputs_and_their_symlinks_are_preserved`;
+- `tests/compiler.lean::failed_compilation_preserves_existing_output` and
   `native_toolchain_failure_preserves_existing_output`.
 
 ## Subprocesses and signals
@@ -587,7 +587,7 @@ At that limit the driver kills the group of the command.
 Tests:
 
 - `tests/process.lean`;
-- `tests/driver_issues.rs::interrupted_build_reaps_children_and_removes_temporary_files`,
+- `tests/driver_issues.lean::interrupted_build_reaps_children_and_removes_temporary_files`,
   `exited_compilers_cannot_leave_pipe_holders_or_silent_descendants` and
   `interrupted_backend_has_no_spawn_failure_or_rebuild_hint`.
 
@@ -700,7 +700,7 @@ Tests:
 - `tests/verification.lean`, for the files of the private
   directory, time limits, signals, memory limits, the lock, the oracle and an
   audit with substitute tools;
-- `tests/verification_modes.rs`, for both modes with the pinned tools.
+- `tests/verification_modes.lean`, for both modes with the pinned tools.
 
 ## The proof-audit command
 
@@ -712,7 +712,7 @@ reads no `.vast` source and starts no kernel, and its result is no part of
 the acceptance of a program. [Appendix A](../guide/cli.md) describes the
 command, and
 [Independent internal Lean export audit](../verification.md#independent-internal-lean-export-audit)
-states what it establishes. `tests/internal_lean_audit.rs` tests it.
+states what it establishes. `tests/internal_lean_audit.lean` tests it.
 
 ## History
 

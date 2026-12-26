@@ -38,13 +38,13 @@ g and observed in e predicts the average A from g to e. A prepared vector f1
 of another free module W of the same chart is an error (`E_MODEL`), and so is
 a reading of another chart Q with the same coordinates.
 """
-example_test = "tests/examples.rs::book_rejected_packages_print_their_diagnostics"
+example_test = "tests/examples.lean::book_rejected_packages_print_their_diagnostics"
 
 [property."physical-model.references".claim.test]
 status = "tested"
 evidence = [
-  "tests/examples.rs::book_rejected_packages_print_their_diagnostics",
-  "tests/physical_models.rs::forged_stage6_records_are_rejected_by_the_kernel",
+  "tests/examples.lean::book_rejected_packages_print_their_diagnostics",
+  "tests/physical_models.lean::forged_stage6_records_are_rejected_by_the_kernel",
   "VastitasKernel.NatureModelRegression",
   "VastitasKernel.ModelDeclarationRegression",
 ]
@@ -93,12 +93,12 @@ With the detuning calibrated at Δ = 0, a point with the Rabi frequency
 Ω = 0 lies where the two eigenvalues of H meet, off D(Δ² + Ω²), and is an
 error (`E_ERRORBAR`).
 """
-example_test = "tests/examples.rs::book_rejected_packages_print_their_diagnostics"
+example_test = "tests/examples.lean::book_rejected_packages_print_their_diagnostics"
 
 [property."physical-model.chart".claim.test]
 status = "tested"
 evidence = [
-  "tests/examples.rs::book_rejected_packages_print_their_diagnostics",
+  "tests/examples.lean::book_rejected_packages_print_their_diagnostics",
   "VastitasKernel.NatureModelRegression",
 ]
 note = """
@@ -147,14 +147,14 @@ so the verdict `inconsistent` is an error (`E_ERRORBAR`). Moved to 3/5, the
 value at resonance is inconsistent, and the verdict `consistent` is the
 error.
 """
-example_test = "tests/two_level.rs::each_mutation_of_an_expected_value_or_the_verdict_is_caught"
+example_test = "tests/two_level.lean::each_mutation_of_an_expected_value_or_the_verdict_is_caught"
 
 [property."physical-model.verdict".claim.test]
 status = "tested"
 evidence = [
-  "tests/two_level.rs::each_mutation_of_an_expected_value_or_the_verdict_is_caught",
-  "tests/physical_models.rs::a_wrong_verdict_is_rejected",
-  "tests/examples.rs::book_rejected_packages_print_their_diagnostics",
+  "tests/two_level.lean::each_mutation_of_an_expected_value_or_the_verdict_is_caught",
+  "tests/physical_models.lean::a_wrong_verdict_is_rejected",
+  "tests/examples.lean::book_rejected_packages_print_their_diagnostics",
   "VastitasKernel.NatureModelRegression",
 ]
 
@@ -217,15 +217,15 @@ The two-level program records `fnv1a64:fd1f7edd812db49f` for the calibration
 another fingerprint, and the comparison is stale (`E_STALE`) until it records
 that one.
 """
-example_test = "tests/two_level.rs::a_changed_calibration_is_stale_and_changes_no_std_code"
+example_test = "tests/two_level.lean::a_changed_calibration_is_stale_and_changes_no_std_code"
 
 [property."physical-model.staleness".claim.test]
 status = "tested"
 evidence = [
-  "tests/two_level.rs::a_changed_calibration_is_stale_and_changes_no_std_code",
-  "tests/physical_models.rs::a_changed_calibration_makes_the_comparison_stale",
-  "tests/physical_models.rs::forged_stage6_records_are_rejected_by_the_kernel",
-  "tests/examples.rs::book_rejected_packages_print_their_diagnostics",
+  "tests/two_level.lean::a_changed_calibration_is_stale_and_changes_no_std_code",
+  "tests/physical_models.lean::a_changed_calibration_makes_the_comparison_stale",
+  "tests/physical_models.lean::forged_stage6_records_are_rejected_by_the_kernel",
+  "tests/examples.lean::book_rejected_packages_print_their_diagnostics",
   "VastitasKernel.NatureModelRegression",
 ]
 note = """
@@ -278,14 +278,14 @@ regime with a backslash or 257 bytes is an error (`E_PROTOCOL`). A forged
 calibrated value that is a tower of powers of a 64-digit fraction is an error
 (`E_PROTOCOL`) within a second.
 """
-example_test = "tests/physical_models.rs::the_points_of_a_dataset_are_bounded"
+example_test = "tests/physical_models.lean::the_points_of_a_dataset_are_bounded"
 
 [property."physical-model.limits".claim.test]
 status = "tested"
 evidence = [
-  "tests/physical_models.rs::the_points_of_a_dataset_are_bounded",
-  "tests/physical_models.rs::stage6_syntax_errors_are_reported_at_their_place",
-  "tests/physical_models.rs::forged_stage6_records_are_rejected_by_the_kernel",
+  "tests/physical_models.lean::the_points_of_a_dataset_are_bounded",
+  "tests/physical_models.lean::stage6_syntax_errors_are_reported_at_their_place",
+  "tests/physical_models.lean::forged_stage6_records_are_rejected_by_the_kernel",
   "VastitasKernel.ModelDeclarationRegression",
   "VastitasKernel.NatureModelRegression",
 ]
@@ -305,13 +305,13 @@ The two-level program without its comparison, and without every
 declaration of `nature`, generates byte-identical Lean and shows the same
 predictions.
 """
-example_test = "tests/two_level.rs::a_changed_calibration_is_stale_and_changes_no_std_code"
+example_test = "tests/two_level.lean::a_changed_calibration_is_stale_and_changes_no_std_code"
 
 [property."physical-model.weakening".claim.test]
 status = "tested"
 evidence = [
-  "tests/two_level.rs::a_changed_calibration_is_stale_and_changes_no_std_code",
-  "tests/physical_models.rs::a_changed_calibration_makes_the_comparison_stale",
+  "tests/two_level.lean::a_changed_calibration_is_stale_and_changes_no_std_code",
+  "tests/physical_models.lean::a_changed_calibration_makes_the_comparison_stale",
 ]
 
 [property."physical-model.weakening".claim.oracle]

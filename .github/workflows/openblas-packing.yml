@@ -14,8 +14,6 @@ on:
       - 'stdlib/**'
       - 'examples/**'
       - 'config/**'
-      - 'Cargo.toml'
-      - 'Cargo.lock'
       - 'rust-toolchain.toml'
       - 'lean-toolchain'
   workflow_dispatch:

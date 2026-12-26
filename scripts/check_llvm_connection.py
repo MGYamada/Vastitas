@@ -11,6 +11,7 @@ import re
 import tomllib
 
 ROOT = Path(__file__).resolve().parents[1]
+REGISTRY = "registry+https://github.com/rust-lang/crates.io-index"
 HEADER = """// Generated from cli/LLVM/API.lean.
 use llvm_sys::{analysis::*, core::*, ir_reader::*, prelude::*, target::*, target_machine::*};
 use std::ffi::{c_char, c_uint};
@@ -57,10 +58,23 @@ def check_package(directory):
     if manifest["dependencies"] != {"llvm-sys": {"version": "=231.0.1", "default-features": False,
                                                  "features": ["disable-alltargets-init", "no-llvm-linking"]}}:
         raise ValueError("the connection must depend on the pinned llvm-sys only")
-    locked = {package["name"]: package["version"]
-              for package in tomllib.loads((directory / "Cargo.lock").read_text())["package"]}
-    if locked.get("llvm-sys") != "231.0.1":
+    packages = tomllib.loads((directory / "Cargo.lock").read_text())["package"]
+    locked = {package["name"]: package for package in packages}
+    if len(locked) != len(packages):
+        raise ValueError("the lock file has two versions of one package")
+    if locked.get("llvm-sys", {}).get("version") != "231.0.1":
         raise ValueError("the lock file has another llvm-sys")
+    needed, waiting = set(), [manifest["package"]["name"]]
+    while waiting:
+        name = waiting.pop()
+        if name not in needed:
+            needed.add(name)
+            waiting += locked[name].get("dependencies", []) if name in locked else []
+    if needed != set(locked):
+        raise ValueError(f"the lock file does not hold exactly the dependencies: {sorted(needed ^ set(locked))}")
+    for name in needed - {manifest["package"]["name"]}:
+        if locked[name].get("source") != REGISTRY or not re.fullmatch(r"[0-9a-f]{64}", locked[name].get("checksum", "")):
+            raise ValueError(f"the lock file does not pin {name} to a published package")
 
 
 def main():

@@ -46,16 +46,16 @@ declares a metric on its plane and names the inverse explicitly.
 ## Use
 
 - [`examples/packages/stdlib/stdlib-differential/`](../../../examples/packages/stdlib/stdlib-differential)
-  (`tests/examples.rs`, `tests/stdlib_differential.rs`): the metric `Skew`
+  (`tests/examples.lean`, `tests/stdlib_differential.lean`): the metric `Skew`
   above.
 - [`examples/packages/stdlib/stdlib-frames/`](../../../examples/packages/stdlib/stdlib-frames)
-  (`tests/examples.rs`): the metric `G` of a chart, with a physical
+  (`tests/examples.lean`): the metric `G` of a chart, with a physical
   interpretation and a gradient.
 - [`examples/packages/nature/physical-dimensions/`](../../../examples/packages/nature/physical-dimensions)
-  (`tests/examples.rs`): two metrics of one chart, as in
+  (`tests/examples.lean`): two metrics of one chart, as in
   `indexed metric M: MetricForm<C> = gram((1, 0), (0, -9));`.
 - [`examples/packages/nature/frames-and-dimensions/`](../../../examples/packages/nature/frames-and-dimensions)
-  (`tests/frames_dimensions.rs`): metrics in a profile module.
+  (`tests/frames_dimensions.lean`): metrics in a profile module.
 
 The book chapter
 [Smooth geometry and reverse pullbacks](https://github.com/MGYamada/Vastitas/blob/main/docs/guide/smooth-geometry.md#metrics-and-gradients)

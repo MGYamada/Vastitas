@@ -396,13 +396,13 @@ runtime numerical interfaces remain open. The runtime-extent profile does not cl
 The kernel regression target `VastitasStorageTest.ShapeRegression` checks 80
 exact real/complex, transpose, mode and zero-axis valuations against the actual
 concrete schedule, plus forged frame/snapshot, alias, initialization, slot and
-caller-restoration failures. `tests/runtime_shape_source.rs` checks public/raw
+caller-restoration failures. `tests/runtime_shape_source.lean` checks public/raw
 wire rejection and builds and runs source programs at valid, empty and padded
 sizes and at sizes that a test refuses. The programs with a product belong to its
 optional native suite, which the numerical CI runs on both supported OSes.
 These finite checks supplement the universal guard theorems above.
 
-`tests/resource_entry_runtime.rs` checks the LLVM module and the runtime parts of
+`tests/resource_entry_runtime.lean` checks the LLVM module and the runtime parts of
 entries with and without an operation on an arena. It builds and runs both kinds.
 `VastitasStorageTest.ValueFlowRegression` checks the same requirement in the
 kernel and the classification of native instructions.

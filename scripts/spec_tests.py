@@ -1,9 +1,9 @@
 """The tests of a checkout, as scripts/check_spec.py reads them.
 
-`rust_tests` finds the `#[test]` functions of a Rust file that libtest
-collects, and `python_tests` the test methods of a unittest module, each with
-whether it may not run as written. `python_shadows` tells whether a directory
-holds a module whose name the standard library uses.
+`lean_tests` finds the `@[test]` declarations of a file of `tests/`, and
+`python_tests` the test methods of a unittest module, each with whether it may
+not run as written. `python_shadows` tells whether a directory holds a module
+whose name the standard library uses.
 """
 import ast
 from dataclasses import dataclass
@@ -13,225 +13,99 @@ import re
 import sys
 
 
-RUST_RAW = re.compile(r'(b?)r(#*)"')
-RUST_CHAR = re.compile(r"'(?:\\(?:x[0-9a-fA-F]{2}|u\{[0-9a-fA-F]{1,6}\}|.)|[^\\'\n])'")
-RUST_TOKEN = re.compile(r"#!?\[|\bmod\s+([A-Za-z_]\w*)\s*\{|\bfn\s+([A-Za-z_]\w*)|[{};]")
-RUST_NAME = re.compile(r"\s*([A-Za-z_][\w:]*)")
+LEAN_RAW = re.compile(r'r(#*)"')
+LEAN_CHAR = re.compile(r"'(?:\\(?:x[0-9a-fA-F]{2}|u[0-9a-fA-F]{4}|.)|[^\\'])'")
+LEAN_TEST = re.compile(r'^@\[test(?P<ignored> ignore "")?(?: limit \d+)?\]\s+'
+                       r"def (?P<name>[A-Za-z_]\w*) : IO Unit :=", re.MULTILINE)
 
 
-def rust_blank(source):
-    """Remove comments and literal contents except for the exact feature
-    string read by rust_tests. Keep newlines."""
+def lean_blank(source):
+    """Remove the comments and the contents of string literals, and keep the
+    code inside an interpolated string. Keep newlines."""
     out, i, n = [], 0, len(source)
+    # The strings around the position: the depth of the braces in each
+    # interpolation that is open.
+    braces = []
 
-    def identifier_before(index):
-        return index > 0 and (source[index - 1].isalnum() or source[index - 1] == "_")
+    def word_before(index):
+        return index > 0 and (source[index - 1].isalnum() or source[index - 1] in "_'!?»")
+
+    def string(index, interpolated):
+        """Read the rest of a string. Return the index after it, or after the
+        brace that opens an interpolation."""
+        while index < n:
+            char = source[index]
+            if char == "\\":
+                index += 2
+                continue
+            if char == '"':
+                out.append('"')
+                return index + 1
+            if char == "{" and interpolated:
+                out.append('" ')
+                braces.append(0)
+                return index + 1
+            if char == "\n":
+                out.append(char)
+            index += 1
+        return n
 
     while i < n:
-        if source.startswith("//", i):
+        if source.startswith("--", i):
             end = source.find("\n", i)
             i = n if end < 0 else end
-            continue
-        if source.startswith("/*", i):
+        elif source.startswith("/-", i):
             depth, i = 1, i + 2
             while i < n and depth:
-                if source.startswith("/*", i):
+                if source.startswith("/-", i):
                     depth, i = depth + 1, i + 2
-                elif source.startswith("*/", i):
+                elif source.startswith("-/", i):
                     depth, i = depth - 1, i + 2
                 else:
                     out.append("\n" if source[i] == "\n" else "")
                     i += 1
-            continue
-        raw = RUST_RAW.match(source, i)
-        if raw and not identifier_before(i):
-            end = source.find('"' + raw.group(2), raw.end())
-            end = n if end < 0 else end + 1 + len(raw.group(2))
+        elif not word_before(i) and (raw := LEAN_RAW.match(source, i)):
+            end = source.find('"' + raw.group(1), raw.end())
+            end = n if end < 0 else end + 1 + len(raw.group(1))
             out.append('""' + "\n" * source.count("\n", i, end))
             i = end
-            continue
-        if source[i] == '"' or source.startswith('b"', i) and not identifier_before(i):
-            j = i + (2 if source[i] == "b" else 1)
-            while j < n and source[j] != '"':
-                j += 2 if source[j] == "\\" else 1
-            literal = '"llvm-native"' if source.startswith('"llvm-native"', i) else '""'
-            out.append(literal + "\n" * source.count("\n", i, j))
-            i = j + 1
-            continue
-        if source[i] == "'":
-            match = RUST_CHAR.match(source, i)
-            if match:
-                out.append("' '")
-                i = match.end()
-                continue
-        out.append(source[i])
-        i += 1
+        elif not word_before(i) and (char := LEAN_CHAR.match(source, i)):
+            out.append("''")
+            i = char.end()
+        elif source[i] == '"':
+            out.append('"')
+            i = string(i + 1, source[max(0, i - 2):i] in ("s!", "m!", "f!"))
+        elif braces and source[i] == "}" and braces[-1] == 0:
+            braces.pop()
+            out.append(' "')
+            i = string(i + 1, True)
+        else:
+            if braces and source[i] in "{}":
+                braces[-1] += 1 if source[i] == "{" else -1
+            out.append(source[i])
+            i += 1
     return "".join(out)
 
 
-RUST_MACRO = re.compile(r"\bmacro_rules\s*!\s*(?:r#)?[^\W\d]\w*\s*[({\[]|\b(?:r#)?[^\W\d]\w*\s*!\s*[({\[]")
-
-
-def rust_without_macros(text):
-    """`text` with the body of every macro definition and invocation blanked,
-    newlines kept: a test inside one exists only if the macro expands it."""
-    out, index = [], 0
-    for match in RUST_MACRO.finditer(text):
-        if match.start() < index:
-            continue
-        depth, end = 0, len(text)
-        for position in range(match.end() - 1, len(text)):
-            if text[position] in "({[":
-                depth += 1
-            elif text[position] in ")}]":
-                depth -= 1
-                if depth == 0:
-                    end = position
-                    break
-        out.append(text[index:match.end()])
-        out.append(re.sub(r"[^\n]", " ", text[match.end():end]))
-        index = end
-    return "".join(out) + text[index:]
-
-
-def rust_closing(text, start):
-    depth = 0
-    for index in range(start, len(text)):
-        if text[index] == "[":
-            depth += 1
-        elif text[index] == "]":
-            depth -= 1
-            if depth == 0:
-                return index
-    return len(text) - 1
-
-
-def rust_attribute(attribute):
-    match = RUST_NAME.match(attribute)
-    return match.group(1) if match else ""
-
-
-# Attributes that leave a test, its modules and its file as libtest collects
-# them. `cfg`, `cfg_attr`, `test`, `ignore` and `should_panic` are read apart.
-RUST_ATTRIBUTES = {"allow", "deny", "doc", "expect", "forbid", "inline", "must_use", "rustfmt::skip",
-                   "track_caller", "warn"}
-
-
-def rust_arguments(attribute):
-    """The top-level, comma-separated arguments of an attribute such as `cfg_attr(a, b(c, d))`."""
-    start = attribute.find("(")
-    if start < 0 or not attribute.rstrip().endswith(")"):
-        return []
-    items, depth, current = [], 0, ""
-    for char in attribute[start + 1:attribute.rstrip().rfind(")")]:
-        if char in "([{":
-            depth += 1
-        elif char in ")]}":
-            depth -= 1
-        if char == "," and depth == 0:
-            items.append(current.strip())
-            current = ""
-        else:
-            current += char
-    return [item for item in items + [current.strip()] if item]
-
-
-def rust_effects(attributes, allowed):
-    """(ignored, conditional, unread) for the attributes of an item. `ignore`,
-    or a `cfg_attr` that adds it, ignores it. A `cfg` other than `cfg(test)`,
-    or a `cfg_attr` that adds a `cfg`, makes it conditional. Any other
-    attribute outside `allowed`, added by `cfg_attr` or not, leaves it unread:
-    an attribute macro, for example, may change or remove a test."""
-    ignored = conditional = unread = False
-    for attribute in attributes:
-        name = rust_attribute(attribute)
-        added = rust_arguments(attribute)[1:] if name == "cfg_attr" else [attribute]
-        if name == "cfg_attr" and not added:
-            unread = True
-        for item in added:
-            inner = rust_attribute(item)
-            if inner == "cfg":
-                conditional = conditional or name == "cfg_attr" or re.sub(r"\s", "", item) != "cfg(test)"
-            elif inner == "ignore":
-                ignored = True
-            elif inner not in allowed:
-                unread = True
-    return ignored, conditional, unread
-
-
-LLVM_CFG = 'cfg(feature="llvm-native")'
-
-
 @dataclass
-class RustTest:
+class LeanTest:
     ignored: bool = False
     conditional: bool = False
-    unread: bool = False
-    native: bool = False
-    plain: bool = False
-
-    def body_attribute(self, attribute):
-        """A block can disappear even when libtest still collects its test."""
-        cfg = re.sub(r"\s", "", attribute)
-        if cfg == LLVM_CFG:
-            self.native = True
-        elif cfg == 'cfg(not(feature="llvm-native"))':
-            self.plain = True
-        elif rust_attribute(attribute) in ("cfg", "cfg_attr") and cfg != "cfg(test)":
-            self.conditional = True
 
 
-def rust_tests(source):
-    """Map the libtest name of each test to its RustTest. Read attributes of
-    the function, its enclosing modules and its file. A function may also
-    carry `test` and `should_panic`, and a file `feature`; any attribute
-    outside RUST_ATTRIBUTES and those leaves the test unread. A `#[test]`
-    function inside another item, such as a function body, or inside a macro
-    definition or invocation, is no test: libtest does not collect it, or only
-    an expansion would define it."""
-    text = rust_without_macros(rust_blank(source))
-    found, stack, pending, whole_file, index = {}, [], [], (False, False), 0
-    active = None
-    while True:
-        match = RUST_TOKEN.search(text, index)
-        if not match:
-            return found
-        token, index = match.group(0), match.end()
-        if token.startswith("#"):
-            end = rust_closing(text, match.end() - 1)
-            body, index = text[match.end():end], end + 1
-            if active is not None:
-                active.body_attribute(body)
-                continue
-            if token != "#![":
-                pending.append(body)
-            else:
-                _, conditional, unread = rust_effects([body], RUST_ATTRIBUTES | {"feature"})
-                if stack:
-                    stack[-1] = (stack[-1][0], stack[-1][1], stack[-1][2] or conditional, stack[-1][3] or unread)
-                else:
-                    whole_file = (whole_file[0] or conditional, whole_file[1] or unread)
-            continue
-        if match.group(1):
-            _, conditional, unread = rust_effects(pending, RUST_ATTRIBUTES)
-            stack.append((True, match.group(1), conditional, unread))
-        elif match.group(2):
-            if all(frame[0] for frame in stack) and any(re.sub(r"\s", "", a) == "test" for a in pending):
-                path = "::".join([frame[1] for frame in stack if frame[0]] + [match.group(2)])
-                other = [a for a in pending if re.sub(r"\s", "", a) != LLVM_CFG]
-                ignored, conditional, unread = rust_effects(other, RUST_ATTRIBUTES | {"test", "should_panic"})
-                active = RustTest(ignored, whole_file[0] or any(frame[2] for frame in stack) or conditional,
-                                  whole_file[1] or any(frame[3] for frame in stack) or unread,
-                                  native=len(other) != len(pending))
-                found[path] = active
-                outer_depth = len(stack)
-        elif token == "{":
-            stack.append((False, None, False, False))
-        elif token == "}" and stack:
-            stack.pop()
-            if active is not None and len(stack) == outer_depth:
-                active = None
-        pending = []
+def lean_tests(source):
+    """Map the name of each test to its LeanTest. A test is a declaration
+    `def name : IO Unit :=` at the start of a line, right after the attribute
+    `@[test]`, which may say `ignore "reason"` and `limit seconds`. The
+    declaration is conditional when it reads the platform to return at once.
+    Lean reads nothing after `#exit`."""
+    text = re.split(r"^#exit\b", lean_blank(source), maxsplit=1, flags=re.MULTILINE)[0]
+    found = {}
+    for match in LEAN_TEST.finditer(text):
+        body = re.split(r"^\S", text[match.end():], maxsplit=1, flags=re.MULTILINE)[0]
+        conditional = re.search(r"\bPlatform\.\w+ (?:do|then) return\b", re.sub(r"\s+", " ", body)) is not None
+        found[match["name"]] = LeanTest(match["ignored"] is not None, conditional)
+    return found
 
 
 # Names that a test module must leave bound to unittest's own objects.

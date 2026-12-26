@@ -33,8 +33,6 @@ def check(request, directory):
     package = tomllib.loads(manifest.read_text(encoding="utf-8"))["package"]
     entry = directory / package["root"]
     entry.write_bytes(source["text"].encode() + b"\nfn main() -> Int { 0 }\n")
-    # Reuse the Lake-built CLI. A default Cargo build at the same path would
-    # replace the LLVM-enabled executable used by subsequent native tests.
     revision = subprocess.check_output(
         [CLI, "check", "--manifest-path", manifest, "--print-function-revision"], cwd=ROOT)
     fixture_root = request["packages"][0]["modules"][0]

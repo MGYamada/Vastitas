@@ -1,5 +1,5 @@
 // Rejected by the kernel: a covector where `backward` reads the result's objects from a tape (E_TYPE)
-// (tests/smooth_differential.rs).
+// (tests/smooth_differential.lean).
 indexed marker CInfReal;
 indexed implementation SmoothR(CInfReal, smooth_affine) capabilities();
 indexed classification CInfAffine { parents(); domain(SmoothR); };

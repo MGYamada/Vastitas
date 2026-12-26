@@ -24,8 +24,6 @@ on:
       - 'tests/fixtures/llvm-cli/**'
       - 'lean-kernel/**'
       - 'lean-toolchain'
-      - 'Cargo.toml'
-      - 'Cargo.lock'
       - 'rust-toolchain.toml'
       - 'scripts/build_openblas.py'
       - 'experiments/plain_c/**'

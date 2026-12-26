@@ -16,7 +16,7 @@ the same module. A reader rejects another phase, format or version, any text
 that is not the canonical print, an operation of the other phase, a module that
 fails its check, a rational that is not reduced, a
 word beyond 32 bits, a nesting beyond the bound and a number with a
-nonnegative exponent, before the parser multiplies it out. `tests/midir_dump.rs`
+nonnegative exponent, before the parser multiplies it out. `tests/midir_dump.lean`
 round-trips the modules of every program that the LLVM preview accepts through
 the kernel action `midir-dump`. The constructor census of that action reads
 names only from printed constructors, never from string or character literals

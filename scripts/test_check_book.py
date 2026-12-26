@@ -797,16 +797,16 @@ class LinkTests(Fixture):
         write(output, {"stage1a.html": '<h2 id="abstract-types">Abstract types</h2>'})
         write(self.root, {
             "docs/stage1a.md": "# Stage 1a\n",
-            "tests/a.rs": "// docs/stage1a.md#abstract-types and docs/SUMMARY.md\n"
-                          "// docs/stage1a.md#absent and docs/stage0.md\n"
-                          "// ../../docs/stage1a.md and vendor/docs/notes.md\n",
+            "tests/a.lean": "-- docs/stage1a.md#abstract-types and docs/SUMMARY.md\n"
+                            "-- docs/stage1a.md#absent and docs/stage0.md\n"
+                            "-- ../../docs/stage1a.md and vendor/docs/notes.md\n",
         })
         pages = {output / "stage1a.html": check_book.Page(output / "stage1a.html")}
-        errors, count = check_book.reference_errors([self.root / "tests/a.rs"], pages, self.root, output)
+        errors, count = check_book.reference_errors([self.root / "tests/a.lean"], pages, self.root, output)
         self.maxDiff = None
         self.assertEqual(count, 5)
-        self.assertEqual(errors, ["tests/a.rs:2: docs/stage1a.md has no anchor #absent",
-                                  "tests/a.rs:2: docs/stage0.md is not a chapter of the book"])
+        self.assertEqual(errors, ["tests/a.lean:2: docs/stage1a.md has no anchor #absent",
+                                  "tests/a.lean:2: docs/stage0.md is not a chapter of the book"])
 
     def test_relative_markdown_links_resolve_against_their_file(self):
         # A library keeps its API reference in a docs/ directory of its own.
@@ -828,7 +828,7 @@ class LinkTests(Fixture):
 
 
 class PathTests(Fixture):
-    FILES = ["scripts/check_book.py", "tests/examples.rs", "src/driver.rs", "src/driver/revision.rs",
+    FILES = ["scripts/check_book.py", "tests/examples.lean", "src/driver.rs", "src/driver/revision.rs",
              "docs/guide/a.md", "lean-kernel/VastitasKernel/Core.lean"]
 
     def errors(self, text, untracked=None):
@@ -838,7 +838,7 @@ class PathTests(Fixture):
 
     def test_tracked_files_and_directories_pass(self):
         text = """
-            Run `python3 scripts/check_book.py` and read `tests/examples.rs::book_programs`,
+            Run `python3 scripts/check_book.py` and read `tests/examples.lean::book_programs`,
             `src/driver.rs:12`, `docs/guide/a.md#see-also`, `lean-kernel/` and `scripts`.
             """
         self.assertEqual(self.errors(text), ([], 5))

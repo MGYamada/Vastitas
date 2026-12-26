@@ -257,7 +257,7 @@ def retiredCall (path : Path) : Diagnostic → Diagnostic :=
 
 /-- Presentation only: the note on a call of a function of `stdlib/src/arithmetic/`
 that the module does not import. `cli/Frontend/Resolve.lean` has the same names
-for a flat program; `tests/usability.rs` compares both with the files. -/
+for a flat program; `tests/usability.lean` compares both with the files. -/
 def arithmeticNote (path : Path) (diagnostic : Diagnostic) : Diagnostic :=
   match path.path with
   | [name] =>

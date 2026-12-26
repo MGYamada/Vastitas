@@ -1050,10 +1050,10 @@ arbitrary schemes, all points/maps, or smooth geometry.
 
 | Issue / obligation | Implementation, proof and regression evidence |
 | --- | --- |
-| #58 declarations, kinds, finite domains, versioned unresolved IR | [declaration audits](#indexed-declaration-foundation) and the [source reference](../indexed-source.md), `IndexedSource` and `IndexedSourceTypes`; `tests/indexed.rs`, `IndexedRegression`, `IndexedSourceRegression`, `IndexedSourceTypeRegression` cover missing/duplicate IDs, sorts/arity, marker metadata, inheritance and order. |
-| #58/#63 no privileged library spelling | `tests/stdlib_geometry.rs`: `coherent_renaming_retains_contracts_without_privileged_geometry_names`, `legacy_profile_paths_can_be_coherently_renamed`, `missing_or_ambiguous_profiles_do_not_supply_legacy_meaning`; `tests/indexed.rs::nongeometric_indexed_family_uses_the_same_annotation_checker`. Renaming source, references and profile together preserves native results. |
+| #58 declarations, kinds, finite domains, versioned unresolved IR | [declaration audits](#indexed-declaration-foundation) and the [source reference](../indexed-source.md), `IndexedSource` and `IndexedSourceTypes`; `tests/indexed.lean`, `IndexedRegression`, `IndexedSourceRegression`, `IndexedSourceTypeRegression` cover missing/duplicate IDs, sorts/arity, marker metadata, inheritance and order. |
+| #58/#63 no privileged library spelling | `tests/stdlib_geometry.lean`: `coherent_renaming_retains_contracts_without_privileged_geometry_names`, `legacy_profile_paths_can_be_coherently_renamed`, `missing_or_ambiguous_profiles_do_not_supply_legacy_meaning`; `tests/indexed.lean::nongeometric_indexed_family_uses_the_same_annotation_checker`. Renaming source, references and profile together preserves native results. |
 | #59 nominal identities, substitutions and package association | `IndexedCore`, `IndexedSubstitution`, `IndexedPackageSemantics`, `IndexedWorld`, `IndexedCallTransport`, `IndexedArgumentSafety`; `IndexedCoreRegression` rejects reused brands, forged call substitutions, global rewriting and erased index obligations; package regressions test wrong witnesses and repeated openings. |
-| #60 explicit primitives and trust | Registry table above, `IndexedPrimitiveRegression` and actual wire mutations in `tests/stdlib_geometry.rs`; unknown bindings, false roles/capabilities, purported owner/trusted fields and invalid constructors are rejected. No arbitrary evidence registration. |
+| #60 explicit primitives and trust | Registry table above, `IndexedPrimitiveRegression` and actual wire mutations in `tests/stdlib_geometry.lean`; unknown bindings, false roles/capabilities, purported owner/trusted fields and invalid constructors are rejected. No arbitrary evidence registration. |
 | #61 existing stdlib workflows and representation freedom | Canonical scheme/smooth module directories, ordinary `pointed` functions, independent abstract annotations, dependent calls/repacking and native 42/2 examples. [Library documentation](https://github.com/MGYamada/Vastitas/blob/main/stdlib/docs/geometry.md#representation-and-future-design) describes future matrix/equation/subspace/opaque Stiefel/Grassmannian representations without mandatory stored charts. |
 | #62 exact accepted Core, typing, all-body coverage and terminating evaluation | `ResourceSource` and `IndexedReverseCore` expose exact executable Core, and `IndexedAuthority.both_passes` the typing of both passes; `IndexedFunctions`, `IndexedDispatch`, `IndexedAuthority` cover unused/lifted/nonwinning/out-of-domain/applied/unapplied bodies; `IndexedProgramSafety.checked_functions_total_and_typed` and `checked_main_total` discharge call contracts using the actual dependency order. |
 | #62 final independent codegen audit | The lowering requires a strong typed/ordered certificate. `IndexedCoreRegression` rejects forged declarations/endpoints/substitutions/packages/brand reuse before that certificate can be constructed; `TypeAuditRegression` tests that the adapter of the legacy Core rejects weaker annotation-only certificates. `scripts/check_indexed_codegen.lean` and both OS native/no-mathlib CI exercise accepted native generation. |
@@ -1061,12 +1061,12 @@ arbitrary schemes, all points/maps, or smooth geometry.
 
 ##### Public source regression matrix
 
-These named tests are in `tests/stdlib_geometry.rs`, using an actual copied
+These named tests are in `tests/stdlib_geometry.lean`, using an actual copied
 library package and the normal CLI and Lean backend. Valid fixtures run `check`,
 `build` and the executable. The rejection matrix runs both `check` and `build`,
 requires the diagnostic category, and verifies that an existing output file is
-unchanged. Tests for flat old inputs remain in `tests/compiler.rs`,
-`tests/functions.rs` and `tests/usability.rs`.
+unchanged. Tests for flat old inputs remain in `tests/compiler.lean`,
+`tests/functions.lean` and `tests/usability.lean`.
 
 | Required behavior | Test |
 | --- | --- |

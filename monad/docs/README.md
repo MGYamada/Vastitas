@@ -80,5 +80,5 @@ mathematical operations.
 
 ```sh
 lake -d lean build VastitasOracle.FloatProfileRegression
-cargo test --locked --test exact_affine_models rational_coordinates_execute_totalized_real_and_complex_inverse
+lake test -- --file exact_affine_models rational_coordinates_execute_totalized_real_and_complex_inverse
 ```

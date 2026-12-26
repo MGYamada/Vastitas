@@ -70,8 +70,8 @@ The generated site is in `target/book/`. `scripts/check_book.py` checks that:
 - every Syntax block lies in the Vastitas Reference, holds productions only,
   and uses tokens from the parser in `cli/Frontend/`. The token
   check skips productions whose name is in UPPER_CASE, which define lexical
-  forms. A separate Rust test compares the strict keywords of the parser with
-  those of the kernel;
+  forms. `tests/package_frontend.lean` compares the strict
+  keywords of the parser with those of the kernel;
 - every nonterminal of a Syntax block has one production in the Reference, or
   a name in `PENDING_NONTERMINALS`. The Syntax block of
   [Notation](../language/notation.md) is an illustration and defines nothing;
@@ -251,19 +251,19 @@ chapter.
 
 - Put every complete flat program in a file under
   `examples/book/<construct>/` and every package under `examples/packages/`,
-  or use a program that `tests/examples.rs` already builds and runs. Pull it
+  or use a program that `tests/examples.lean` already builds and runs. Pull it
   into the chapter with the mdBook
   [`include` directive](https://rust-lang.github.io/mdBook/format/mdbook.html#including-files),
   so that the book shows the tested text. Mark a part of a file with
   `// ANCHOR: name` and `// ANCHOR_END: name` comments to include only that
   part.
 - List the program in `BOOK_PROGRAMS` or `BOOK_PACKAGES` in
-  `tests/examples.rs` with the lines of `show!` that the chapter states.
+  `tests/examples.lean` with the lines of `show!` that the chapter states.
   For a program with `println!`, list its standard output in
   `book_programs_print_their_output`. Name the stream of each
   line in the paragraph after the build commands, as in
   [Printing a value](../guide/hello-vastitas.md#printing-a-value).
-  `cargo test --locked --test examples` builds and runs it, requires exit
+  `lake test -- --file examples` builds and runs it, requires exit
   status 0 and these lines, and fails on a file under `examples/book/` that
   the lists omit.
 - Put a rejected program in `examples/reject/<construct>/` and list it in
@@ -277,7 +277,7 @@ chapter.
   removed from file names. A chapter need not include the manifest.
 - List a package whose build links OpenBLAS in `BOOK_NUMERICAL_PACKAGES`.
   Its test builds and runs the package only where the pinned OpenBLAS is
-  available: `cargo test --locked --test examples -- --ignored` with
+  available: `lake test -- --file examples --ignored` with
   `VASTITAS_TEST_OPENBLAS_PREFIX`. The numerical CI jobs run it.
 - Put a package whose executable stops with a run-time diagnostic under
   `examples/packages/` and list its directory in `BOOK_RUNTIME_FAILURES`.

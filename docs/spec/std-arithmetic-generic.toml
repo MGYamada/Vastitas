@@ -29,7 +29,7 @@ For `n: Nat = 123456789012345678901234567890` and `z: Nat = 0`, `promote(n, z)`
 is `pair(n, z)` of type `Pair<Nat>`, and `promote(n, -7)` is `pair(int(n), -7)`
 of type `Pair<Int>`.
 """
-example_test = "tests/promotion.rs::promotion_values_types_reversal_and_idempotence_execute_in_both_modes"
+example_test = "tests/promotion.lean::promotion_values_types_reversal_and_idempotence_execute_in_both_modes"
 
 [property."arithmetic.promote.total".claim.oracle]
 status = "proved-oracle"
@@ -43,7 +43,7 @@ note = "The theorem concerns `VastitasKernel.IndexedPromotionFixture.checked`."
 [property."arithmetic.promote.total".claim.test]
 status = "tested"
 evidence = [
-  "tests/promotion.rs::promotion_values_types_reversal_and_idempotence_execute_in_both_modes",
+  "tests/promotion.lean::promotion_values_types_reversal_and_idempotence_execute_in_both_modes",
   "VastitasPromotion.IndexedRegression",
 ]
 
@@ -56,7 +56,7 @@ a Nat n reads as the integer n.
 """
 specified_in = "[Nat/Int promotion](stage1a.md#promotion)"
 example = "For `n: Nat = 123456789012345678901234567890`, `promote(-7, n)` is `pair(-7, int(n))`."
-example_test = "tests/promotion.rs::promotion_values_types_reversal_and_idempotence_execute_in_both_modes"
+example_test = "tests/promotion.lean::promotion_values_types_reversal_and_idempotence_execute_in_both_modes"
 
 [property."arithmetic.promote.values".claim.oracle]
 status = "proved-oracle"
@@ -70,7 +70,7 @@ note = "The theorem concerns `VastitasKernel.IndexedPromotionFixture.checked`."
 [property."arithmetic.promote.values".claim.test]
 status = "tested"
 evidence = [
-  "tests/promotion.rs::promotion_values_types_reversal_and_idempotence_execute_in_both_modes",
+  "tests/promotion.lean::promotion_values_types_reversal_and_idempotence_execute_in_both_modes",
   "VastitasPromotion.IndexedRegression",
 ]
 
@@ -80,7 +80,7 @@ subject = "std::arithmetic::generic::promote"
 statement = "Promoting two values of one type keeps that type, the two values and their order."
 specified_in = "[Nat/Int promotion](stage1a.md#promotion)"
 example = "`promote(-7, -2)` is `pair(-7, -2)` of type `Pair<Int>`."
-example_test = "tests/promotion.rs::promotion_values_types_reversal_and_idempotence_execute_in_both_modes"
+example_test = "tests/promotion.lean::promotion_values_types_reversal_and_idempotence_execute_in_both_modes"
 
 [property."arithmetic.promote.same-type".claim.oracle]
 status = "proved-oracle"
@@ -97,7 +97,7 @@ note = "The theorems concern `VastitasKernel.IndexedPromotionFixture.checked`."
 [property."arithmetic.promote.same-type".claim.test]
 status = "tested"
 evidence = [
-  "tests/promotion.rs::promotion_values_types_reversal_and_idempotence_execute_in_both_modes",
+  "tests/promotion.lean::promotion_values_types_reversal_and_idempotence_execute_in_both_modes",
   "VastitasPromotion.IndexedRegression",
 ]
 
@@ -113,7 +113,7 @@ example = """
 For `n: Nat = 123456789012345678901234567890`, `promote(n, -7)` is
 `pair(int(n), -7)` and `promote(-7, n)` is `pair(-7, int(n))`.
 """
-example_test = "tests/promotion.rs::promotion_values_types_reversal_and_idempotence_execute_in_both_modes"
+example_test = "tests/promotion.lean::promotion_values_types_reversal_and_idempotence_execute_in_both_modes"
 
 [property."arithmetic.promote.reversal".claim.oracle]
 status = "proved-oracle"
@@ -127,7 +127,7 @@ note = "The theorem concerns `VastitasKernel.IndexedPromotionFixture.checked`."
 [property."arithmetic.promote.reversal".claim.test]
 status = "tested"
 evidence = [
-  "tests/promotion.rs::promotion_values_types_reversal_and_idempotence_execute_in_both_modes",
+  "tests/promotion.lean::promotion_values_types_reversal_and_idempotence_execute_in_both_modes",
   "VastitasPromotion.IndexedRegression",
 ]
 
@@ -137,7 +137,7 @@ subject = "std::arithmetic::generic::promote"
 statement = "Promoting the components of a promoted pair again keeps its type and its values."
 specified_in = "[Nat/Int promotion](stage1a.md#promotion)"
 example = "For `ni = promote(n, -7)`, `promote(pair_first(ni), pair_second(ni))` is `ni`."
-example_test = "tests/promotion.rs::promotion_values_types_reversal_and_idempotence_execute_in_both_modes"
+example_test = "tests/promotion.lean::promotion_values_types_reversal_and_idempotence_execute_in_both_modes"
 
 [property."arithmetic.promote.idempotence".claim.oracle]
 status = "proved-oracle"
@@ -157,7 +157,7 @@ first. Both concern `VastitasKernel.IndexedPromotionFixture.checked`.
 [property."arithmetic.promote.idempotence".claim.test]
 status = "tested"
 evidence = [
-  "tests/promotion.rs::promotion_values_types_reversal_and_idempotence_execute_in_both_modes",
+  "tests/promotion.lean::promotion_values_types_reversal_and_idempotence_execute_in_both_modes",
   "VastitasPromotion.IndexedRegression",
 ]
 
@@ -192,7 +192,7 @@ inputs and Int otherwise.
 """
 specified_in = "[Nat/Int promotion](stage1a.md#promotion)"
 example = "For `n: Nat = 20`, the flat stdlib call `self::add(n, -7)` is 13 and `maximum(-7, n)` is 20."
-example_test = "tests/promotion.rs::mixed_arithmetic_delegates_to_homogeneous_kernels_in_both_modes"
+example_test = "tests/promotion.lean::mixed_arithmetic_delegates_to_homogeneous_kernels_in_both_modes"
 
 [property."arithmetic.mixed".claim.oracle]
 status = "proved-oracle"
@@ -214,7 +214,7 @@ They state the results, not this call structure.
 [property."arithmetic.mixed".claim.test]
 status = "tested"
 evidence = [
-  "tests/promotion.rs::mixed_arithmetic_delegates_to_homogeneous_kernels_in_both_modes",
+  "tests/promotion.lean::mixed_arithmetic_delegates_to_homogeneous_kernels_in_both_modes",
   "VastitasPromotion.IndexedRegression",
 ]
 
@@ -233,7 +233,7 @@ example = """
 The frontend's output for the three stdlib arithmetic files equals
 `tests/fixtures/promotion.json`.
 """
-example_test = "tests/promotion.rs::stdlib_ir_matches_proof_fixture"
+example_test = "tests/promotion.lean::stdlib_ir_matches_proof_fixture"
 
 [property."arithmetic.reflection".claim.reflection]
 status = "assumed"
@@ -242,7 +242,7 @@ evidence = ["promotion-reflection"]
 [property."arithmetic.reflection".claim.test]
 status = "tested"
 evidence = [
-  "tests/promotion.rs::stdlib_ir_matches_proof_fixture",
+  "tests/promotion.lean::stdlib_ir_matches_proof_fixture",
   "VastitasPromotion.IndexedRegression",
 ]
 note = """

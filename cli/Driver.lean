@@ -27,8 +27,8 @@ structure Request where
   deriving BEq
 
 /-- Write to the standard output. -/
-private def say (text : ByteArray) (failure : String) : IO Unit :=
-  context (Files.writeAll 1 text) fun _ => s!"E_OUTPUT: {failure}"
+private def say (text : ByteArray) (failure : String) (cancel := true) : IO Unit :=
+  context (Files.writeAll 1 text cancel) fun _ => s!"E_OUTPUT: {failure}"
 
 /-- Prove the publication of an emission and print the receipt. `head` and
 `tail` are its text around the request. -/
@@ -96,6 +96,7 @@ def run (r : Request) : IO Unit := do
       fail "E_PROTOCOL: the proof input does not carry the built LLVM module"
     verify checker r.program selected prover proof
   Build.build artifact output inputs r.nativeCC r.openblas
-  say s!"built {shown output}\n".toUTF8 s!"installed {shown output}, cannot report the build"
+  -- The program is installed, so a signal no longer interrupts the build.
+  say s!"built {shown output}\n".toUTF8 s!"installed {shown output}, cannot report the build" (cancel := false)
 
 end Vastitas.CLI

@@ -69,8 +69,8 @@ of a NaN. That statement about native code rests on the
 LLVM instructions and what they return.
 
 ```sh
-lake -d lean-kernel build
+lake build
 lake -d lean build VastitasOracle.ReaderWriter
-cargo run --locked -- build --manifest-path examples/packages/float/Vastitas.toml -o target/float
+target/lake/release/vastitas build --manifest-path examples/packages/float/Vastitas.toml -o target/float
 ./target/float
 ```

@@ -8,7 +8,7 @@ records:
 
 - `wire.raw.json` and `wire.json`: the exact protocol request the frontend
   sends to the kernel (raw, and re-serialized for reading), captured with a
-  stub backend (the pattern of `captured_wire` in `tests/common/wire.rs`);
+  stub backend (the pattern of `captured_wire` in `tests/common/Wire.lean`);
 - `cli.txt`: the exit code and output of `vastitas check` with the kernel under
   test;
 - `check.json` and `llvm-build.json`: the kernel's responses to that request in
@@ -17,7 +17,7 @@ records:
   and standard error;
 - `program.ll`: the complete LLVM assembly of the `llvm-build` response, when there is one.
 
-With `--kernel-fixtures`, it also records the generated modules of
+With `--kernel-fixtures`, it also records the LLVM modules of
 `scripts/check_indexed_codegen.lean`.
 
 The kernel rejects every package under `tests/emit_corpus/rejected/` on
@@ -30,8 +30,8 @@ two equal applications (`same`), the index pattern (a covector in the point
 slot of a pullback, which lists the operand types), and a family that
 `relative_coefficient` and `relative_pair` report before the index pattern.
 One package fails the operand shape (`E_TYPE`) and one the operand count
-(`E_ARITY`). `tests/rejected_diagnostics.rs` also pins these `cli.txt` texts in
-every `cargo test` run, against `tests/fixtures/rejected/`.
+(`E_ARITY`). `tests/rejected_diagnostics.lean` also pins these `cli.txt` texts in
+every run of `lake test`, against `tests/fixtures/rejected/`.
 
 The rejected examples of the book are the programs under
 `examples/reject/<construct>/` and the directories of
@@ -69,12 +69,13 @@ import tempfile
 from pathlib import Path
 
 from check_conformance_corpus import arguments, load_cases
+from check_indexed_native import REGRESSIONS
 
 ROOT = Path(__file__).resolve().parents[1]
 MARKER = ".capture_emit"
 # The rejected examples of the book. The frontend may reject one without a request.
 # - A program is a `.vast` file under REJECTED_EXAMPLES outside REJECTED_PACKAGES
-#   (BOOK_REJECTIONS in tests/examples.rs).
+#   (BOOK_REJECTIONS in tests/examples.lean).
 # - A package is a directory of REJECTED_PACKAGES (BOOK_REJECTED_PACKAGES).
 # A package nested in a rejected package is a dependency, and an ordinary case:
 # it must reach the kernel, and a dependency that the frontend rejects on its
@@ -82,15 +83,10 @@ MARKER = ".capture_emit"
 REJECTED_EXAMPLES = Path("examples/reject")
 REJECTED_PACKAGES = REJECTED_EXAMPLES / "packages"
 # The modules that scripts/check_indexed_codegen.lean imports, for --kernel-fixtures.
-KERNEL_FIXTURE_MODULES = [
-    "VastitasKernel.IndexedCoreRegression", "VastitasKernel.IndexedPackageSemanticRegression",
-    "VastitasKernel.IndexedSourceRegression", "VastitasKernel.IndexedSourceTypeRegression",
-    "VastitasKernel.IndexedSourceBodyRegression", "VastitasKernel.IndexedFunctionRegression",
-    "VastitasKernel.IndexedDispatchRegression", "VastitasKernel.IndexedAuthorityRegression",
-    "VastitasKernel.SmoothObjectRegression", "VastitasKernel.CotangentRegression",
-    "VastitasKernel.MetricFormRegression", "VastitasKernel.ReverseCoreRegression",
-    "VastitasKernel.FrameRegression", "VastitasKernel.SpectralRegression", "VastitasKernel.AverageRegression",
-    "VastitasKernel.IndexedCodegen"]
+KERNEL_FIXTURE_MODULES = ["VastitasKernel.LoweringSupport",
+                          *(f"VastitasKernel.{name}Regression" for name in REGRESSIONS)]
+# The fixed target of every captured module.
+TARGET = ["aarch64-apple-darwin", "e-m:o-i64:64-n32:64-S128"]
 STUB = """#!/usr/bin/env python3
 import json, os, sys
 request = sys.stdin.buffer.read()
@@ -171,9 +167,7 @@ def capture_case(name, arguments, rejected_example, out, cli, kernel, stub, work
     (directory / "wire.json").write_text(normalize(json.dumps(json.loads(wire), indent=1, ensure_ascii=False)) + "\n")
     summary = []
     for mode in ("check", "llvm-build"):
-        args = [kernel, mode]
-        if mode == "llvm-build":
-            args += ["aarch64-apple-darwin", "e-m:o-i64:64-n32:64-S128"]
+        args = [kernel, mode, *(TARGET if mode == "llvm-build" else [])]
         result = run(args, stdin=wire)
         try:
             response = json.loads(result.stdout)
@@ -193,17 +187,17 @@ def capture_case(name, arguments, rejected_example, out, cli, kernel, stub, work
 
 
 def capture_kernel_fixtures(out):
-    """The generated modules of the kernel's own codegen fixtures."""
+    """The LLVM modules of the kernel's own codegen fixtures."""
     kernel_dir = ROOT / "lean-kernel"
     subprocess.run(["lake", "build", *KERNEL_FIXTURE_MODULES], cwd=kernel_dir, check=True)
     with tempfile.TemporaryDirectory() as work:
-        subprocess.run(["lake", "env", "lean", "--run", str(ROOT / "scripts/check_indexed_codegen.lean"), work],
-                       cwd=kernel_dir, check=True)
+        program = str(ROOT / "scripts/check_indexed_codegen.lean")
+        subprocess.run(["lake", "env", "lean", "--run", program, work, *TARGET], cwd=kernel_dir, check=True)
         directory = out / "kernel-fixtures"
         if directory.exists():
             shutil.rmtree(directory)
         directory.mkdir(parents=True)
-        fixtures = sorted(Path(work).glob("*.lean"))
+        fixtures = sorted(Path(work).glob("*.ll"))
         for fixture in fixtures:
             (directory / fixture.name).write_text(normalize(fixture.read_text()))
         return len(fixtures)
@@ -260,7 +254,7 @@ def main():
     parser.add_argument("--cli", type=Path, default=ROOT / "target/lake/release/vastitas")
     parser.add_argument("--kernel", type=Path, default=ROOT / "lean-kernel/.lake/build/bin/vastitas-kernel")
     parser.add_argument("--kernel-fixtures", action="store_true",
-                        help="also capture the generated modules of scripts/check_indexed_codegen.lean")
+                        help="also capture the LLVM modules of scripts/check_indexed_codegen.lean")
     parser.add_argument("--only", help="capture only the cases whose name contains this text, keeping the rest")
     args = parser.parse_args()
     cli, kernel = args.cli.resolve(), args.kernel.resolve()
@@ -283,7 +277,7 @@ def main():
             print(f"{name}: {summary}")
     print(f"captured {len(cases)} case(s)")
     if args.kernel_fixtures:
-        print(f"kernel fixtures: {capture_kernel_fixtures(out)} generated modules")
+        print(f"kernel fixtures: {capture_kernel_fixtures(out)} LLVM modules")
     (out / MARKER).write_text("written by scripts/capture_emit.py\n")
     if args.compare:
         differences = compare(args.compare.resolve(), out)

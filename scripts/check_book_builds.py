@@ -8,10 +8,11 @@ import shlex
 import subprocess
 import sys
 import tempfile
-import tomllib
+
+from package_source import package_version
 
 ROOT = Path(__file__).resolve().parents[1]
-VERSION = tomllib.loads((ROOT / "Cargo.toml").read_text(encoding="utf-8"))["package"]["version"]
+VERSION = package_version(ROOT)
 COMMAND = "target/lake/release/vastitas build "
 SHELL = re.compile(r"^```sh\n(.*?)^```[ \t]*$", re.M | re.S)
 TEXT = re.compile(r"```text\n(.*?)\n```", re.S)

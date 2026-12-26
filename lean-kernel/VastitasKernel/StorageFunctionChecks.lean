@@ -366,12 +366,4 @@ theorem checkWithLibrary_eq_check (program : Program) {environment signatures}
       obtain ⟨rfl, rfl⟩ := Prod.mk.inj same
       rfl
 
-def generate (program : Program) (report : Bool := false) (budget : Nat := byteLimit)
-    (environment : Indexed.Environment := []) : Except Error String := do
-  let checked ← check program environment
-  if Shapes.Flow.contains checked.context.flow.toList then
-    reject "E_RUNTIME_CODEGEN" "runtime shapes require the checked mixed source generator"
-  let plan ← Native.compile checked.statements
-  Native.generate plan report budget
-
 end VastitasKernel.Storage.Functions

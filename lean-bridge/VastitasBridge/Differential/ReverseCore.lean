@@ -839,19 +839,19 @@ generates code from is the compiled pure program of the checked certificate, and
 its ledger computes `η ∘ DF(x)` there. -/
 theorem public_pure_entry_frechet {json : Lean.Json}
     {program : VastitasKernel.ResourceSource.Program}
-    {generated : VastitasKernel.ResourceSource.Codegen.Generated}
+    {header : VastitasKernel.LLVM.TargetHeader} {output : VastitasKernel.LLVM.Emission.Output json header}
     (decoded : VastitasKernel.ResourceSource.Wire.program json = .ok program)
     (found : program.entry = none)
-    (emitted : VastitasKernel.ResourceSource.Wire.emit json = .ok generated) :
+    (built : VastitasKernel.LLVM.Emission.check json header true = .ok output) :
     ∃ checked : VastitasKernel.ResourceSource.Checked program true,
       VastitasKernel.ResourceSource.check program true = .ok checked ∧
     ∃ core : Indexed.Core.Typing.CheckedModule true,
       core.module = checked.pureProgram.compiled.core.module ∧
-      Indexed.Core.Codegen.generate core checked.observations = .ok generated.source ∧
+      VastitasOracle.EmittedProgram.Emits output core.module checked.observations ∧
       ∀ entry ∈ checked.pureProgram.compiled.entries, EntryFrechet core.module entry := by
-  obtain ⟨checked, accepted, core, same, emittedCore, computes⟩ :=
-    VastitasOracle.SmoothReverseCompiled.public_pure_entry_computes decoded found emitted
-  exact ⟨checked, accepted, core, same, emittedCore,
+  obtain ⟨checked, accepted, core, same, emitted, computes⟩ :=
+    VastitasOracle.SmoothReverseCompiled.public_pure_entry_computes decoded found built
+  exact ⟨checked, accepted, core, same, emitted,
     fun entry member => entry_computes_frechet (computes entry member)⟩
 
 end VastitasBridge.Differential

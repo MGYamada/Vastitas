@@ -61,11 +61,11 @@ private def cleanup : List Functions.Statement := [
     let forged := native.instructions.map fun instruction => match instruction with
       | .pack3 source input target output i k j => .pack3 source input target output i j k
       | other => other
-    ensure "forged packing dimensions fail native regeneration" (!(Native.generate {native with instructions := forged}).isOk)
+    ensure "forged packing dimensions fail the native audit" (!(Native.audit {native with instructions := forged}).isOk)
     let forged := native.instructions.map fun instruction => match instruction with
       | .gemm a av ac b bv bc c cv mode policy alpha beta => .gemm a av (!ac) b bv bc c cv mode policy alpha beta
       | other => other
-    ensure "tensor contraction cannot inject conjugation" (!(Native.generate {native with instructions := forged}).isOk)
+    ensure "tensor contraction cannot inject conjugation" (!(Native.audit {native with instructions := forged}).isOk)
   for condition in [false, true] do
     let extra : Functions.Statement := .tensor (.view 70 32 [4, 9, 6] Tensor.unpacked)
     let body := setup .complexF64 "Complex" ++ [pack, .branch condition [extra, pack] [extra, pack], pack] ++

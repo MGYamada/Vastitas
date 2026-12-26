@@ -5,7 +5,6 @@ set -euo pipefail
 # the wire regressions exercise Main's route, ResourceSource.Wire.
 cd "$(dirname "$0")/.."
 lake -d lean-kernel build \
-  VastitasKernel.ResourceCodegen \
   VastitasPublicTest.MidIR.Regression \
   VastitasPublicTest.MidIR.ObjectRegression \
   VastitasPublicTest.LoopRegression \

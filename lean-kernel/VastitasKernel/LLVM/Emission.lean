@@ -43,6 +43,15 @@ def Output.runtime {json header} : Output json header → List String
   | .program a .. => runtimeOf a.model
   | .library a .. => runtimeOf a.model
 
+/-- A program without a storage effect links neither the storage runtime nor
+the runtime of the matrix products. -/
+theorem runtime_without_storage {json header} {main : Bool} {req : Wire.CheckedInput json main}
+    (a : ExactFlow.Program req header) (text : String) (parsed : ExactFlow.parse text.toUTF8.data.toList = some a.model)
+    (effects : a.model.effects = false) (calls : a.model.storageCalls = []) :
+    "storage" ∉ (Output.program a text parsed).runtime ∧ "gemm" ∉ (Output.program a text parsed).runtime := by
+  simp only [Output.runtime, runtimeOf, effects, calls]
+  constructor <;> (repeat' split) <;> simp_all
+
 /-- The public functions of a library without a symbol. -/
 def Output.omitted {json header} : Output json header → List String
   | .program .. => []
@@ -240,6 +249,32 @@ theorem check_library {json : Json} {header : TargetHeader} {req : Wire.CheckedI
   rw [check_of_decoded req.decoded]
   simp [checkInput, declared, accepted, library, compiled, checkedText, rendered, parseBytes, supported,
     bind, Except.bind, Option.bind]
+
+/-- A build returns the program of its accepted executable request, and that
+program is the result of `compile`. -/
+theorem check_executable {json : Json} {header : TargetHeader} {o : Output json header}
+    (built : check json header true = .ok o) :
+    ∃ (req : Wire.CheckedInput json true) (a : ExactFlow.Program req header) (text : String)
+      (parsed : ExactFlow.parse text.toUTF8.data.toList = some a.model),
+      o = .program a text parsed ∧ Wire.check json true = .ok req ∧ ExactFlow.compile req header = some a := by
+  unfold check at built
+  split at built
+  · contradiction
+  · rename_i input decoded
+    simp only [checkInput, bind, Except.bind] at built
+    split at built
+    · split at built
+      · contradiction
+      · rename_i req accepted
+        cases compiled : ExactFlow.compile req header with
+        | none => simp [app, compiled, supported, bind, Option.bind] at built
+        | some a =>
+          cases text : checkedText a.model ExactFlow.Code.print ExactFlow.parse with
+          | none => simp [app, compiled, text, supported, bind, Option.bind] at built
+          | some s =>
+            simp only [app, compiled, text, supported, bind, Option.bind, pure, Except.ok.injEq] at built
+            exact ⟨req, a, s.val, s.property, built.symm, (Wire.check_of_decoded decoded true).trans accepted, compiled⟩
+    · split at built <;> contradiction
 
 /-- Both commands apply the executable entry rule before considering any LLVM
 profile. This covers diagnostics as well as a successful source-bound output. -/

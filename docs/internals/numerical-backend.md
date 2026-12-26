@@ -111,7 +111,7 @@ evidence of numerical execution or C-level performance.
 
 ### Validation and remaining connection
 
-`tests/numerical_declarations.rs` exercises source check/build/execution,
+`tests/numerical_declarations.lean` exercises source check/build/execution,
 unused invalid bodies/profiles, wrong coefficient/base relationships,
 namespace visibility, old primitive rejection and forged wire metadata.
 `IndexedNumericalRegression` additionally checks nominal base preservation,
@@ -341,15 +341,15 @@ like C** has been achieved; equivalent-C measurements remain a completion gate.
 `VastitasStorageTest.NumericalRegression` tests actual declaration checking,
 real/complex products, distinct nominal objects/bases, fresh call identities,
 both branches, unused bodies, scalar/base mismatch, scope escape, stale loans
-and forged metadata. `scripts/check_gemm_checked.py` also executes generated
-rectangular real and complex fixtures with exact expected bit patterns and
+and forged metadata. `scripts/check_gemm_checked.py` also executes the LLVM
+modules of rectangular real and complex fixtures with exact expected bit patterns and
 allocation/copy counters, using pinned OpenBLAS 0.3.34.
-`tests/numerical_source.rs` tests the actual public source and wire boundaries,
+`tests/numerical_source.lean` tests the actual public source and wire boundaries,
 visibility and aliases, wrong bases/objects, scope/capture and forged
 fields. Direct wire mutations exercise both real and complex bodies,
 including unused definitions, equal-dimension distinct spaces, distinct bases,
 released/suspended loans and a square transpose whose dimensions do not change.
-The raw resource-GEMM rejection in `tests/resource_source.rs` preserves a valid
+The raw resource-GEMM rejection in `tests/resource_source.lean` preserves a valid
 statement span and checks the action-decoder diagnostic, so rejection cannot be
 satisfied by missing metadata before the GEMM boundary is reached.
 Both OS numerical CI jobs explicitly run the OpenBLAS-dependent
@@ -454,7 +454,7 @@ C parity.
 `OwnedPackageRegression` covers actual dependent calls and results, both branch
 receipt sets, initialization, outstanding loans, raw erasure, stale allocation,
 forged hidden provenance, reused witnesses and opaque name/owner mismatch.
-`tests/generative_packages.rs` checks source and strict raw-wire rejection and
+`tests/generative_packages.lean` checks source and strict raw-wire rejection and
 executes generated real/complex programs. The optional numerical suite feeds
 opened maps into actual real/complex GEMM with unchanged allocation counts and
 no copies. The existing resource replay, forged native-plan, cleanup and
@@ -466,7 +466,7 @@ The public route can execute real and complex GEMM from `.vast` package
 `resource fn` bodies. The [public numerical path](#numerical-values-and-typed-gemm) connects
 unresolved source names to independently checked nominal spaces, bases and live
 map views, then to the checked resource/native schedule and OpenBLAS execution.
-`lean-kernel/numerical` is its optional **internal C backend and Lean FFI package**;
+`lean-kernel/numerical` is its optional **internal C backend**;
 the internal API is distinct from the already implemented public source entry.
 
 ### Responsibilities along the implemented path
@@ -475,7 +475,7 @@ the internal API is distinct from the already implemented public source entry.
 | --- | --- | --- |
 | Public syntax and the wire protocol | The frontend parses numerical statements; `ResourceProtocol` independently decodes unresolved paths, local names, modes and coefficients in Lean. | Frontend acceptance is not semantic acceptance. Public input cannot supply checked IDs, product receipts or raw resource GEMM actions. |
 | Actual Lean checking | `ResourceSource` supplies the same declaration environment accepted by the full authority/Fn/dispatch checker. `StorageNumerical` checks nominal endpoints, bases and live map views; `StorageFunctions` checks every body and each actual call. `Storage.checkGemm` checks access, initialization, scalar/shape compatibility, coefficients and output separation. | Raw resource access or matching dimensions alone cannot authorize a mathematical map or metric. All-body probes remain separate from executable call checks. |
-| Checked native lowering | `ResourceCodegen` and `StorageCodegen` recheck the source components, exact resource schedule and native instructions, retaining actual allocation/layout, mode, coefficients and explicit transform flags. | Only a checked entry whose schedule contains GEMM requests the optional numerical runtime. |
+| Checked native lowering | `StorageCodegen` rechecks the exact resource schedule and its native instructions, and the [MidIR](../verification.md#resource-entries-in-llvm) lowering prints them as calls of the runtime. Both retain actual allocation/layout, mode, coefficients and explicit transform flags. | Only a checked entry whose schedule contains GEMM requests the optional numerical runtime. |
 | Native execution | The C adapter reconstructs physical views from the live storage arena, checks layout/alias/ABI conditions before writes, and calls pinned OpenBLAS `dgemm` or `zgemm` for nondegenerate products. | It relies on the checked caller for logical initialization, permissions and nominal authority. Empty and zero-inner operations use the explicit conventions below. |
 
 The separate `lean/` proof oracle imports the actual checker definitions and
@@ -502,10 +502,12 @@ python3 scripts/build_openblas.py --prefix /tmp/vastitas-openblas --jobs 4
 python3 scripts/check_gemm_native.py --prefix /tmp/vastitas-openblas
 ```
 
-On Linux run
-`python3 scripts/check_gemm_checked.py --prefix /tmp/vastitas-openblas --lean-cc cc`.
-On macOS run
-`python3 scripts/check_gemm_checked.py --prefix /tmp/vastitas-openblas`.
+The checked fixtures run with the same prefix on both hosts:
+
+```sh
+lake -d lean-kernel build storage-native-fixture numerical-native-fixture
+python3 scripts/check_gemm_checked.py --prefix /tmp/vastitas-openblas
+```
 
 The builder downloads the [OpenBLAS 0.3.34 release](https://github.com/OpenMathLib/OpenBLAS/releases/tag/v0.3.34)
 and verifies SHA-256
@@ -518,17 +520,12 @@ not a portable prebuilt distribution. `vastitas-openblas.json` records the sourc
 pin and build options; the prefix also contains the upstream BSD-3-Clause notice.
 Redistributing linked binaries requires retaining that notice.
 
-Linux numerical consumers select the host compiler with Lake's `LEAN_CC=cc`
-override, matching the libc used to build OpenBLAS. The regression script's
-`--lean-cc cc` applies this override only to generated consumers and adds
-`-L <lean-prefix>/lib` to their link arguments. This retains Lean's matching
-C++ ABI and support archives instead of substituting an incompatible host
-libc++ version; it does **not** add `<lean-prefix>/lib/glibc`. Lean's
+Linux numerical programs link with the host C compiler, matching the libc used
+to build OpenBLAS. The bundled linker of Lean's
 [portable toolchain](https://github.com/leanprover/lean4/blob/v4.35.0/script/prepare-llvm-linux.sh)
-bundles an older libc for linking and only minimal C headers, not a full C SDK.
+has an older libc and only minimal C headers, not a full C SDK.
 A host-built archive can reference newer libc symbols such as `__isoc23_strtol`
 that the bundled linker libraries lack.
-macOS CI tests the existing bundled Lean linker against its host-built archive.
 These are host-specific linked programs; no broader deployment ABI is claimed.
 
 The ordinary compiler, checking kernel, storage-only runtime and nonnumerical
@@ -586,8 +583,8 @@ separation checks, then their values are read before any output mutation. They
 may alias input reads and each other. Logical read rights and initialization
 come from `Storage.checkCoefficient`; physical preflight does not manufacture
 them. Coefficients use stack scalars, with no additional data allocation or
-implicit packing/copy. The Lean FFI retains the original `gemm` entry and adds
-`gemmScaled`; exact native lowering chooses the latter for explicit coefficients.
+implicit packing/copy. A module calls `vq_storage_gemm` for every product and
+passes the two coefficients or their unit values.
 
 The C adapter checks live handles, scalar representation, stored and logical
 dimensions, offsets/alignment, leading dimensions, bounds, overflow, LP64
@@ -668,18 +665,9 @@ retained mmap/malloc requests. Its paired macOS/Linux records preserve identical
 calculation objects and adapter results. They measure virtual/requested capacity,
 not actual packing bytes, residency, unchanged-backend timing or total allocation.
 
-Successful Unit results from `gemm`, `gemmScaled` and diagonal pairing use the
-storage FFI's [shared persistent result](../storage/checked-storage.md#storage-ir--native-lowering-and-execution).
-Production uses pinned Lean's `lean_obj_once`, rather than the private
-`pthread_once` prototype in the
-[original allocation record](https://github.com/MGYamada/Vastitas/blob/main/experiments/allocation_audit/results/2026-11-01-macos/RESULTS.md).
-Its one-time result retains no arena or backend data; errors remain fresh, and
-nonexclusive caller continuations can still allocate. Removing repeated FFI
-success-result construction leaves physical preflight, GEMM execution and cleanup
-unchanged; it makes no total-heap, speed or C-parity claim.
 The [production allocation record](https://github.com/MGYamada/Vastitas/blob/main/experiments/allocation_audit/results/2026-11-01-macos-production/RESULTS.md)
-counts the actual once initializer and returned uses separately from the
-remaining generated-caller constructors and physical arena costs.
+counts the result objects of the Lean FFI of earlier versions separately from
+the arena costs. An LLVM program builds no result object for a product.
 
 ASan/UBSan cover the shim and storage runtime. Linux numerical CI additionally
 uses Valgrind on the actual linked OpenBLAS machine code to detect observable
@@ -737,17 +725,11 @@ rolled back. Native backend faults remain trusted-boundary
 failures, not recoverable checked transitions.
 
 `Storage.Native` retains the exact allocation IDs, physical views, flags, mode and
-policy, and repeats original schedule/lowering comparison before generation.
-GEMM plans import `VastitasGemmNative`; other plans import only the storage runtime.
-The numerical Lake package depends solely on the sibling storage package and an
-explicit pinned OpenBLAS prefix. The archive is a transitive native dependency,
-including downstream generated executables; no system BLAS fallback is selected.
-For a direct package build use
-`lake -d lean-kernel/numerical -Kopenblas=/path/to/prefix build`;
-on Linux set `LEAN_CC=cc` for that build and each downstream executable build,
-and give the downstream package `moreLinkArgs := #["-L", "<lean-prefix>/lib"]`
-using its actual `lean --print-prefix` output.
-The regression consumer demonstrates a dependency-specific `openblas` Lake option.
+policy, and repeats the comparison with the original schedule before the MidIR
+lowering reads it. A program whose schedule holds a GEMM plan links the numerical
+runtime; any other program with storage links the storage runtime alone. The
+numerical runtime needs an explicit pinned OpenBLAS prefix; no system BLAS
+fallback is selected.
 
 `VastitasOracle.StorageGemm` imports the actual checker. It proves the exact
 accepted transition, input initialization, accumulate's old-output requirement,
@@ -763,10 +745,9 @@ results, native no-read behavior or source/native refinement.
 The shared Rust/Lean fixture executes real and complex rectangular products,
 overwrite into uninitialized output and accumulate in reused output. Native tests
 also cover all 16 complex N/T/R/C pairs on rectangular padded views through the
-actual checker, generated Lean FFI and native execution, with non-real alpha/beta
+actual checker, the LLVM module and native execution, with non-real alpha/beta
 and destination reuse. They cover T versus C on `[i]`, empty output, zero inner
-dimension, failure cleanup,
-and header dependency rebuilding. Forged native IDs/layouts/flags/modes, unavailable
+dimension and failure cleanup. Forged native IDs/layouts/flags/modes, unavailable
 or suspended loans, wrong shapes, input/output aliases, uninitialized reads and
 branch-only initialization are rejected. Numerical CI runs the actual generated
 consumer on both supported operating systems; it remains separate from no-BLAS
@@ -958,13 +939,13 @@ and transposed columns. It also covers the promise of `initializes` through a
 vector parameter, both arms of a branch, read and conjugate vectors,
 suspended, transposed and released loans, the statements that reject a
 vector, and a forged schedule that writes through the suspended loan of the
-caller. `tests/numerical_source.rs` checks, builds and runs
+caller. `tests/numerical_source.lean` checks, builds and runs
 [`examples/packages/numerical/vector-cells`](https://github.com/MGYamada/Vastitas/tree/main/examples/packages/numerical/vector-cells)
 for real and complex cells and for padded and transposed layouts of the
 caller. A changed write or a changed `expect` stops the executable with
 `E_NATIVE_EXPECT`. The tests pin the codes of the Reference rules and reject
 wire requests that name a vector where the checker refuses one.
-`tests/cached_packing.rs` checks that a write through a vector ends the
+`tests/cached_packing.lean` checks that a write through a vector ends the
 validity of a cache.
 
 ```sh
@@ -1141,7 +1122,7 @@ full source operational equivalence or native heap/toolchain refinement. They
 reuse the existing product/storage proofs rather than reimplementing those models.
 
 `NetworkRegression` checks actual internal expansion and mutated graphs/values/native
-instructions. `tests/numerical_source.rs` checks public source, strict raw-wire
+instructions. `tests/numerical_source.lean` checks public source, strict raw-wire
 rejection, unused bodies, branches, declaration-order independence, alias rejection
 and immutable reuse. Its optional native test executes real/complex rectangular
 products, `(2+3i)^2 = -5+12i` through two occurrences of one map, and nested dependent
@@ -1452,10 +1433,10 @@ dimension 0. The [two-map network profile](../linalg/networks-and-packing.md#two
 occurrences, ports, the bilinear edge and ordered boundaries before invoking
 the same product/resource path.
 
-`tests/numerical_source.rs` covers public source/wire checking and optional
+`tests/numerical_source.lean` covers public source/wire checking and optional
 generated execution for real/complex products, coefficients, nested inputs,
 owned results, typed transforms, vector evaluation and two-map networks,
-including their composition across both branch arms. `tests/resource_source.rs` checks that a
+including their composition across both branch arms. `tests/resource_source.lean` checks that a
 raw resource GEMM with otherwise valid statement metadata is rejected by the
 public action decoder. Both OS numerical CI jobs explicitly run the
 OpenBLAS-dependent tests; normal compiler checks remain BLAS-free.

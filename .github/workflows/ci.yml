@@ -55,13 +55,6 @@ jobs:
         run: python3 scripts/check_midir_coverage.py
       - name: Verify sparse source evidence retrieval
         run: python3 -m unittest discover -s experiments/source_workspace -p test_fetch.py
-      - uses: ./.github/actions/setup-rust
-        with:
-          components: rustfmt, clippy
-      - name: Rust formatting
-        run: cargo fmt --all -- --check
-      - name: Rust lint
-        run: cargo clippy --locked --all-targets -- -D warnings
       - name: Lean CLI regressions
         run: lake build cli.Tests
       - name: Dependency-boundary checker tests
@@ -141,7 +134,6 @@ jobs:
           ./target/answer || status=$?
           test "$status" -eq 42
           lake build cli.Tests vastitas-tests
-          CARGO_TARGET_DIR="$RUNNER_TEMP/test-target" cargo test --locked --all-targets --no-run
       - name: Check out the published release for CLI comparison
         uses: actions/checkout@11d5960a326750d5838078e36cf38b85af677262 # v4
         with:
@@ -167,17 +159,15 @@ jobs:
       - name: Compare the compilers with and without LLVM and test an incremental Lake rebuild
         run: |
           cd "$RUNNER_TEMP/clean source"/vastitas-*/
-          export CARGO_TARGET_DIR="$RUNNER_TEMP/test-target"
-          export VASTITAS_TEST_CLI="$PWD/target/lake/release/vastitas"
           lake build vastitas-check
-          python3 scripts/measure_cli_profiles.py target/lake/release/vastitas-check "$VASTITAS_TEST_CLI" \
+          python3 scripts/measure_cli_profiles.py target/lake/release/vastitas-check target/lake/release/vastitas \
             > "$RUNNER_TEMP/cli-profiles.json"
           # Change only this job's unpacked copy. A stale host cannot print the marker.
           python3 -c 'from pathlib import Path; p = Path("cli/Main.lean"); p.write_text(p.read_text().replace("Usage:", "Usage (rebuilt):"))'
           lake build
-          "$VASTITAS_TEST_CLI" --help | grep -F 'Usage (rebuilt):'
-          cargo test --locked --test llvm_migration
-          "$VASTITAS_TEST_CLI" --help | grep -F 'Usage (rebuilt):'
+          target/lake/release/vastitas --help | grep -F 'Usage (rebuilt):'
+          lake test -- --file llvm_migration
+          target/lake/release/vastitas --help | grep -F 'Usage (rebuilt):'
       - uses: actions/upload-artifact@ea165f8d65b6e75b540449e92b4886f43607fa02 # v4.6.2
         with:
           name: cli-migration-${{ matrix.os }}
@@ -222,20 +212,14 @@ jobs:
             /experiments/compiler_validation/reduction/
             /docs/
             /README.md
-            /Cargo.toml
-            /Cargo.lock
             /LICENSE
             /rust-toolchain.toml
             /lean-toolchain
             /.gitignore
       - uses: ./.github/actions/setup-python
       - uses: ./.github/actions/setup-rust
-        with:
-          components: clippy
       - uses: ./.github/actions/setup-elan
       - uses: ./.github/actions/setup-llvm
-      - name: Lint the native LLVM compiler and its tests
-        run: cargo clippy --locked --all-targets --features llvm-native -- -D warnings
       - name: Measure isolated 1000-operation reduction validation
         run: |
           python3 experiments/compiler_validation/reduction/run.py \
@@ -254,11 +238,7 @@ jobs:
       - name: Build the CLI with and without LLVM and the matching kernel
         run: lake build vastitas vastitas-check
       - name: Check the 20,000-function watchdog in isolation
-        env:
-          VASTITAS_TEST_CLI: ${{ github.workspace }}/target/lake/release/vastitas
-        run: cargo test --locked --target-dir target/host-tests --test compiler kernel_checks_twenty_thousand_functions_within_the_watchdog -- --ignored --exact --test-threads=1
-      - name: Processes, proof workers and audits of the compiler
-        run: lake test
+        run: lake test -- --file compiler kernel_checks_twenty_thousand_functions_within_the_watchdog --ignored --exact --test-threads 1
       - name: Compare boxed LLVM libraries and executables with generated Lean controls
         run: python3 llvm/check_exact_native.py --lean-clang
       - name: Check dependency boundary
@@ -273,12 +253,10 @@ jobs:
         run: bash scripts/check_indexed_native.sh
       - name: Checked storage native adapter and failure cleanup (no BLAS)
         run: bash scripts/check_storage_native.sh
-      - name: Rust, native compiler, and standard-library tests
-        env:
-          VASTITAS_TEST_CLI: ${{ github.workspace }}/target/lake/release/vastitas
+      - name: Compiler, native program and standard-library tests
         run: |
           python3 scripts/build_stdlib_package.py
-          cargo test --locked --target-dir target/host-tests --all-targets
+          lake test
       - name: Check long integer literals under a fixed time budget
         run: python3 scripts/check_decimal_scaling.py
       - name: Check the indexed examples and run their native witnesses
@@ -341,22 +319,18 @@ jobs:
       - name: Build the CLI and matching kernel
         run: lake build
       - name: Check the 20,000-function watchdog in isolation
-        env:
-          VASTITAS_TEST_CLI: ${{ github.workspace }}/target/lake/release/vastitas
-        run: cargo test --locked --target-dir target/host-tests --test compiler kernel_checks_twenty_thousand_functions_within_the_watchdog -- --ignored --exact --test-threads=1
+        run: lake test -- --file compiler kernel_checks_twenty_thousand_functions_within_the_watchdog --ignored --exact --test-threads 1
       - name: Check dependency boundary
         run: |
           test ! -d lean
           python3 scripts/check_boundaries.py
       - name: Check the frontend, filesystem, build identity and child processes
-        env:
-          VASTITAS_TEST_CLI: ${{ github.workspace }}/target/lake/release/vastitas
         run: |
           python3 scripts/build_stdlib_package.py
-          lake test
-          cargo test --locked --target-dir target/host-tests --test flat_frontend --test package_frontend --test resolver_scaling --test package_scaling
-          cargo test --locked --target-dir target/host-tests --test internal_lean_audit
-          cargo test --locked --target-dir target/host-tests --test driver_hardening --test native_build_identity --test native_build_concurrency
+          lake test -- --file process --file verification
+          lake test -- --file flat_frontend --file package_frontend --file resolver_scaling --file package_scaling
+          lake test -- --file internal_lean_audit
+          lake test -- --file driver_hardening --file native_build_identity --file native_build_concurrency
 
   numerical-adapter:
     name: Optional GEMM adapter (${{ matrix.os }}, OpenBLAS 0.3.34)
@@ -421,7 +395,7 @@ jobs:
       - name: Build the compiler and independent resource checker
         run: |
           lake build
-          lake -d lean-kernel build VastitasKernel.ResourceCodegen storage-native-fixture
+          lake -d lean-kernel build storage-native-fixture numerical-native-fixture
       - name: Compare scalar and fixed-order dot adapters against the Lean reference
         run: |
           lake -d lean build VastitasOracle.BinaryFloat
@@ -469,26 +443,20 @@ jobs:
           include-hidden-files: true # Complete checksum-pinned upstream source tree.
           if-no-files-found: ignore
           retention-days: 30
-      - name: Exact checked GEMM schedules and generated native cleanup
-        run: |
-          if [ "$RUNNER_OS" = Linux ]; then
-            python3 scripts/check_gemm_checked.py --prefix "$RUNNER_TEMP/vastitas-openblas" --lean-cc cc
-          else
-            python3 scripts/check_gemm_checked.py --prefix "$RUNNER_TEMP/vastitas-openblas"
-          fi
+      - name: Exact checked GEMM schedules and native cleanup
+        run: python3 scripts/check_gemm_checked.py --prefix "$RUNNER_TEMP/vastitas-openblas"
       - name: Build book examples that use OpenBLAS
         env:
           OPENBLAS_NUM_THREADS: '1'
         run: python3 scripts/check_book_builds.py --only-openblas --openblas-prefix "$RUNNER_TEMP/vastitas-openblas"
       - name: Public typed real and complex GEMM source execution
         env:
-          VASTITAS_TEST_CLI: ${{ github.workspace }}/target/lake/release/vastitas
           OPENBLAS_NUM_THREADS: '1'
           VASTITAS_TEST_OPENBLAS_PREFIX: ${{ runner.temp }}/vastitas-openblas
           VASTITAS_TEST_NATIVE_CC: ${{ runner.os == 'Linux' && 'cc' || '' }}
         run: |
-          cargo test --locked --target-dir target/host-tests --test examples --test numerical_source --test tensor_source --test tree_source \
-            --test cached_packing --test diagonal_metrics --test runtime_shape_source --test indexed_definition_source -- --ignored
+          lake test -- --file examples --file numerical_source --file tensor_source --file tree_source --file cached_packing \
+            --file diagonal_metrics --file runtime_shape_source --file indexed_definition_source --ignored
       - name: Current public numerical harness entries and native results
         if: runner.os == 'Linux' || github.event_name != 'pull_request'
         run: |
@@ -519,7 +487,6 @@ jobs:
             !/experiments/source_workspace/results/*/evidence.zip
       - uses: ./.github/actions/setup-python
       - uses: ./.github/actions/setup-elan
-      - uses: ./.github/actions/setup-rust
       - name: Build the revision-matched checker, frontend and proof imports
         id: build_tools
         run: |
@@ -535,8 +502,7 @@ jobs:
         run: python3 experiments/compiler_validation/boxed_certificate/regression.py --suite host --memory 6144 2>&1 | tee "$RUNNER_TEMP/proof-assembly.log"
       - name: Replay control flow with output and with erased values in both modes
         run: |
-          cargo test --locked --test verification_modes both_modes_replay_ \
-            -- --ignored --nocapture --test-threads=1
+          lake test -- --file verification_modes both_modes_replay_ --ignored --test-threads 1
       - name: Verify the assembled method and its operator in the published revision
         if: ${{ github.event_name != 'pull_request' && !cancelled() && steps.build_tools.outcome == 'success' }}
         run: python3 experiments/compiler_validation/boxed_certificate/regression.py --suite assembly --memory 6144 2>&1 | tee "$RUNNER_TEMP/proof-assembly.log"
@@ -551,8 +517,8 @@ jobs:
       - name: Prove flat programs of growing code size within the worker limits in both modes
         if: ${{ !cancelled() && steps.build_tools.outcome == 'success' }}
         run: |
-          cargo test --locked --test verification_modes flat_programs_prove_within_the_worker_limits_as_code_grows \
-            -- --ignored --exact --nocapture 2>&1 | tee "$RUNNER_TEMP/proof-code-size.log"
+          lake test -- --file verification_modes flat_programs_prove_within_the_worker_limits_as_code_grows \
+            --ignored --exact 2>&1 | tee "$RUNNER_TEMP/proof-code-size.log"
       - name: Replay the Lean-verified LLVM corpus
         if: ${{ github.event_name != 'pull_request' && !cancelled() && steps.build_tools.outcome == 'success' }}
         run: python3 -u llvm/check.py 2>&1 | tee "$RUNNER_TEMP/proof-corpus.log"
@@ -584,7 +550,6 @@ jobs:
             !/experiments/source_workspace/results/*/evidence.zip
       - uses: ./.github/actions/setup-python
       - uses: ./.github/actions/setup-elan
-      - uses: ./.github/actions/setup-rust
       - name: Build the revision-matched checker, frontend and proof imports
         id: build_tools
         run: |
@@ -599,19 +564,19 @@ jobs:
         if: ${{ !cancelled() && steps.build_tools.outcome == 'success' }}
         run: python3 experiments/compiler_validation/boxed_certificate/regression.py --suite boxed --memory 6144 2>&1 | tee "$RUNNER_TEMP/proof-boxed.log"
       - name: Prove one boxed program through the public CLI in both modes
-        run: cargo test --locked --test verification_modes both_modes_prove_the_same_obligations_and_name_their_checker -- --ignored --exact
+        run: lake test -- --file verification_modes both_modes_prove_the_same_obligations_and_name_their_checker --ignored --exact
       - name: Refuse an oracle that was compiled from other sources
-        run: cargo test --locked --test verification_modes an_oracle_of_other_sources_is_rejected_after_its_capture -- --ignored --exact
+        run: lake test -- --file verification_modes an_oracle_of_other_sources_is_rejected_after_its_capture --ignored --exact
       - name: Trace package manifests with the capture or alone
-        run: cargo test --locked --test verification_modes package_manifests_are_traced_with_the_capture_or_alone -- --ignored --exact
+        run: lake test -- --file verification_modes package_manifests_are_traced_with_the_capture_or_alone --ignored --exact
       - name: Seal one certificate for packages at two locations
-        run: cargo test --locked --test verification_modes packages_at_two_locations_seal_one_certificate -- --ignored --exact
+        run: lake test -- --file verification_modes packages_at_two_locations_seal_one_certificate --ignored --exact
       - name: Scan texts with decoder triggers in the kernel in both modes
-        run: cargo test --locked --test verification_modes both_modes_scan_texts_with_triggers_in_the_kernel -- --ignored --exact
+        run: lake test -- --file verification_modes both_modes_scan_texts_with_triggers_in_the_kernel --ignored --exact
       - name: Prove a std-dependent package in both modes
-        run: cargo test --locked --test verification_modes std_dependent_packages_scan_texts_with_triggers_in_the_kernel -- --ignored --exact --nocapture
+        run: lake test -- --file verification_modes std_dependent_packages_scan_texts_with_triggers_in_the_kernel --ignored --exact
       - name: Prove scanned texts up to the scan budget in both modes
-        run: cargo test --locked --test verification_modes scanned_texts_prove_in_segments_up_to_the_scan_budget -- --ignored --exact --nocapture
+        run: lake test -- --file verification_modes scanned_texts_prove_in_segments_up_to_the_scan_budget --ignored --exact
       - name: Check library and manifest revisions in both modes
         if: ${{ github.event_name != 'pull_request' && !cancelled() && steps.build_tools.outcome == 'success' }}
         run: python3 experiments/compiler_validation/boxed_certificate/regression.py --suite inputs --memory 6144 2>&1 | tee "$RUNNER_TEMP/proof-inputs.log"
@@ -648,7 +613,6 @@ jobs:
             !/experiments/source_workspace/results/*/evidence.zip
       - uses: ./.github/actions/setup-python
       - uses: ./.github/actions/setup-elan
-      - uses: ./.github/actions/setup-rust
       - name: Build the revision-matched checker, frontend and proof imports
         id: build_tools
         run: |
@@ -660,21 +624,21 @@ jobs:
           fi
           lake build vastitas-check
       - name: Prove the finite S3 and closure Monad programs in both modes
-        run: cargo test --locked --test verification_modes finite_category_programs_prove_their_modules_in_both_modes -- --ignored --exact --nocapture
+        run: lake test -- --file verification_modes finite_category_programs_prove_their_modules_in_both_modes --ignored --exact
       - name: Prove a large finite table in both modes
-        run: cargo test --locked --test verification_modes a_large_finite_table_proves_within_the_worker_limits -- --ignored --exact --nocapture
+        run: lake test -- --file verification_modes a_large_finite_table_proves_within_the_worker_limits --ignored --exact
       - name: Reject forged finite subjects in the kernel
         if: ${{ !cancelled() && steps.build_tools.outcome == 'success' }}
         run: python3 experiments/compiler_validation/boxed_certificate/regression.py --suite finite --memory 6144 2>&1 | tee "$RUNNER_TEMP/proof-finite.log"
       - name: Prove the exit-status entries and the assembled Bool dispatch in both modes
-        run: cargo test --locked --test verification_modes entry_and_dispatch_programs_prove_their_modules_in_both_modes -- --ignored --exact --nocapture
+        run: lake test -- --file verification_modes entry_and_dispatch_programs_prove_their_modules_in_both_modes --ignored --exact
       - name: Reject forged entry and dispatch subjects in the kernel
         if: ${{ !cancelled() && steps.build_tools.outcome == 'success' }}
         run: python3 experiments/compiler_validation/boxed_certificate/regression.py --suite entry --memory 6144 2>&1 | tee "$RUNNER_TEMP/proof-entry.log"
       - name: Prove the libraries without main in both modes
-        run: cargo test --locked --test verification_modes library_programs_prove_their_modules_in_both_modes -- --ignored --exact --nocapture
+        run: lake test -- --file verification_modes library_programs_prove_their_modules_in_both_modes --ignored --exact
       - name: Prove longer libraries within the worker limits in both modes
-        run: cargo test --locked --test verification_modes longer_libraries_prove_within_the_worker_limits -- --ignored --exact --nocapture
+        run: lake test -- --file verification_modes longer_libraries_prove_within_the_worker_limits --ignored --exact
       - name: Reject forged library subjects in the kernel
         if: ${{ !cancelled() && steps.build_tools.outcome == 'success' }}
         run: python3 experiments/compiler_validation/boxed_certificate/regression.py --suite library --memory 6144 2>&1 | tee "$RUNNER_TEMP/proof-library.log"
@@ -705,7 +669,6 @@ jobs:
             !/experiments/source_workspace/results/*/evidence.zip
       - uses: ./.github/actions/setup-python
       - uses: ./.github/actions/setup-elan
-      - uses: ./.github/actions/setup-rust
       - name: Build the revision-matched checker, frontend and proof imports
         id: build_tools
         run: |
@@ -717,7 +680,7 @@ jobs:
           fi
           lake build vastitas-check
       - name: Prove the storage programs of the resources and tensor rows in both modes
-        run: cargo test --locked --test verification_modes storage_programs_prove_their_modules_in_both_modes -- --ignored --exact --nocapture
+        run: lake test -- --file verification_modes storage_programs_prove_their_modules_in_both_modes --ignored --exact
       - name: Reject forged storage subjects in the kernel
         if: ${{ !cancelled() && steps.build_tools.outcome == 'success' }}
         run: python3 experiments/compiler_validation/boxed_certificate/regression.py --suite storage --memory 6144 2>&1 | tee "$RUNNER_TEMP/proof-storage.log"
@@ -746,7 +709,6 @@ jobs:
             !/experiments/source_workspace/results/*/evidence.zip
       - uses: ./.github/actions/setup-python
       - uses: ./.github/actions/setup-elan
-      - uses: ./.github/actions/setup-rust
       - name: Build the revision-matched checker, frontend and proof imports
         run: |
           lake -d lean-kernel build vastitas-kernel
@@ -757,9 +719,9 @@ jobs:
           fi
           lake build vastitas-check
       - name: Prove the four identity realizations of the numerical row in both modes
-        run: cargo test --locked --test verification_modes numerical_identity_programs_prove_their_modules_in_both_modes -- --ignored --exact --nocapture
+        run: lake test -- --file verification_modes numerical_identity_programs_prove_their_modules_in_both_modes --ignored --exact
       - name: Prove a request that fills the scan budget in both modes
-        run: cargo test --locked --test verification_modes source_requests_prove_up_to_the_scan_budget -- --ignored --exact --nocapture
+        run: lake test -- --file verification_modes source_requests_prove_up_to_the_scan_budget --ignored --exact
 
   compiler-proofs:
     name: Public compiler proof qualification (ubuntu-latest)
@@ -863,7 +825,5 @@ jobs:
       - name: Dependency boundaries
         run: |
           lake -d lean update
-          lake -d lean-kernel/native update
-          lake -d lean-kernel/numerical update
           python3 scripts/check_boundaries.py
-          git diff --exit-code -- lean/lake-manifest.json lean-kernel/lake-manifest.json lean-kernel/native/lake-manifest.json lean-kernel/numerical/lake-manifest.json
+          git diff --exit-code -- lean/lake-manifest.json lean-kernel/lake-manifest.json

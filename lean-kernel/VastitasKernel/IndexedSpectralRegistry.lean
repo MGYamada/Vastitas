@@ -15,8 +15,7 @@ The contracts are those of `IndexedSpectralContracts`.
 
 - A spectral invariant is an ordinary declared smooth map: its entry is the
   entry of `smoothConstant` with the contract `spectralInvariantValid`. It
-  evaluates with no operands to its map as one program node, shares the map
-  (`map_k`), and states the derivative rule `morphism map`, so a reverse pass
+  evaluates with no operands to its map as one program node, and states the derivative rule `morphism map`, so a reverse pass
   pulls a covector back along it by the Jacobian table of its map, as along
   any declared map.
 - The observations take a point `p : Smooth<Pt, X>` of the object `X` of
@@ -29,16 +28,11 @@ The contracts are those of `IndexedSpectralContracts`.
   cotangent family over `X`.
 
 The evaluators read the embedded data only, never the environment, and both
-apply the operations of `SpectralRuntime` that generated programs link: the
-logical evaluator to the operand values of the Core semantics, the erased one
-to their runtime structures. The lowering names the polynomials and matrices
-that a call reads as literals that a generated module declares once
-(`SharedLiteral.poly`, `SharedLiteral.rows`): the endomorphism's rows and an
-element for the module action, and `g`, `χ` and the adjugate for a branch.
-The observations state the derivative rule `none`: the eigenvalue of a branch
+apply the operations of `SpectralRuntime` that the runtime of a program holds:
+the logical evaluator to the operand values of the Core semantics, the erased
+one to their runtime structures. The observations state the derivative rule `none`: the eigenvalue of a branch
 is an operand, not a `Smooth` value, so no reverse pass opens them. -/
 namespace VastitasKernel.Indexed.SpectralRegistry
-open VastitasKernel.Indexed.Lowering (application spectral renderMap renderPolynomial renderRows arityMismatch)
 
 /-- A point of the object `object` in the smooth family `smooth`: a smooth
 map from a 0-dimensional object to `object`. -/
@@ -64,11 +58,7 @@ private abbrev branchRelations : List Relation := [.sameRef ⟨0, 0⟩ ⟨1, 0�
     (fun values => match values with
       | [] => some (.smooth (.primitive map))
       | _ => none)
-    (fun ctx args => match args with
-      | [] => .ok (application (Lowering.smooth "Program.primitive") [renderMap ctx map])
-      | _ => arityMismatch)
     (.morphism map)
-    (literals := [.map map])
 
 /-- The entry of `annihilates`: whether `element(H(p)) = 0` at a point `p` of
 the spectrum's object. -/
@@ -85,13 +75,7 @@ the spectrum's object. -/
     (fun values => match values with
       | [.smooth point] => some (.boolean (SpectralRuntime.annihilates spectrum.endomorphism.rows element point))
       | _ => none)
-    (fun ctx args => match args with
-      | [point] =>
-        .ok (application (spectral "annihilates")
-          [renderRows ctx spectrum.endomorphism.rows, renderPolynomial ctx element, point])
-      | _ => arityMismatch)
     .none
-    (literals := [.rows spectrum.endomorphism.rows, .poly element])
 
 /-- The entry of `actionEntry`: the entry in row `row` and column `column` of
 `element(H(p))` at a point `p` of the spectrum's object. -/
@@ -111,14 +95,7 @@ the spectrum's object. -/
         let (numerator, denominator) := SpectralRuntime.actionEntry spectrum.endomorphism.rows element point row column
         some (.pairInt numerator denominator)
       | _ => none)
-    (fun ctx args => match args with
-      | [point] =>
-        .ok (application (spectral "actionEntry")
-          [renderRows ctx spectrum.endomorphism.rows, renderPolynomial ctx element, point, toString row,
-            toString column])
-      | _ => arityMismatch)
     .none
-    (literals := [.rows spectrum.endomorphism.rows, .poly element])
 
 /-- The entry of `onBranch`: whether a point `p` and a value `t` lie on the
 branch: `g(p) ≠ 0` and `χ(p, t) = 0`. -/
@@ -135,13 +112,7 @@ branch: `g(p) ≠ 0` and `χ(p, t) = 0`. -/
       | [.smooth point, .smooth value] =>
         some (.boolean (SpectralRuntime.onBranch branch.localize branch.spectrum.characteristic point value))
       | _ => none)
-    (fun ctx args => match args with
-      | [point, value] =>
-        .ok (application (spectral "onBranch")
-          [renderPolynomial ctx branch.localize, renderPolynomial ctx branch.spectrum.characteristic, point, value])
-      | _ => arityMismatch)
     .none
-    (literals := [.poly branch.localize, .poly branch.spectrum.characteristic])
 
 /-- The entry of `branchDifferential`: the differential at `p` of the
 eigenvalue of the branch through `(p, t)`, a covector over the branch's
@@ -160,13 +131,7 @@ object, or the failure value off the branch. -/
       | [.smooth point, .smooth value] =>
         some (.fiber (SpectralRuntime.branchDifferential branch.localize branch.spectrum.characteristic point value))
       | _ => none)
-    (fun ctx args => match args with
-      | [point, value] =>
-        .ok (application (spectral "branchDifferential")
-          [renderPolynomial ctx branch.localize, renderPolynomial ctx branch.spectrum.characteristic, point, value])
-      | _ => arityMismatch)
     .none
-    (literals := [.poly branch.localize, .poly branch.spectrum.characteristic])
 
 /-- The entry of `branchProjector`: the entry in row `row` and column
 `column` of the eigenprojector `adj(tI − H(p)) / χ′(p, t)` of the branch at
@@ -188,14 +153,7 @@ object, or the failure value off the branch. -/
           branch.spectrum.characteristic branch.spectrum.adjugate point value row column
         some (.pairInt numerator denominator)
       | _ => none)
-    (fun ctx args => match args with
-      | [point, value] =>
-        .ok (application (spectral "projectorEntry")
-          [renderPolynomial ctx branch.localize, renderPolynomial ctx branch.spectrum.characteristic,
-            renderRows ctx branch.spectrum.adjugate, point, value, toString row, toString column])
-      | _ => arityMismatch)
     .none
-    (literals := [.poly branch.localize, .poly branch.spectrum.characteristic, .rows branch.spectrum.adjugate])
 
 /-- The entry of `averageAt` (Stage 6, #841): the exact value `N(p)/D(p)` of a
 transition average at a point `p` of its object on the chart `D(g)` of its
@@ -218,13 +176,6 @@ form (`SpectralRuntime.averageAt`). -/
           SpectralRuntime.averageAt average.branch.localize average.numerator average.denominator point
         some (.pairInt numerator denominator)
       | _ => none)
-    (fun ctx args => match args with
-      | [point] =>
-        .ok (application (spectral "averageAt")
-          [renderPolynomial ctx average.branch.localize, renderPolynomial ctx average.numerator,
-            renderPolynomial ctx average.denominator, point])
-      | _ => arityMismatch)
     .none
-    (literals := [.poly average.branch.localize, .poly average.numerator, .poly average.denominator])
 
 end VastitasKernel.Indexed.SpectralRegistry

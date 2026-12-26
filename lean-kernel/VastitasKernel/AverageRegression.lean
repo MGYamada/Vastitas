@@ -1,6 +1,6 @@
 import VastitasKernel.IndexedSourceChecker
 import VastitasKernel.IndexedDeclarationProtocol
-import VastitasKernel.IndexedCodegen
+import VastitasKernel.LoweringSupport
 import VastitasKernel.IndexedSemantics
 import VastitasKernel.RegressionSupport
 
@@ -9,7 +9,7 @@ set_option autoImplicit false
 /-! The dephased transition averages of `std::linalg::spectral` (Stage 6,
 #841; ADR 0001 §13) through the actual common source checker, the
 independent declaration and Core audits, the Core semantics and its erasure,
-and code generation. These are executable regressions, not proofs.
+and the lowering. These are executable regressions, not proofs.
 
 On `Plane = Affine(2)[delta, omega]`: the two-level field
 `H = rows((delta/2, omega/2), (omega/2, −delta/2))` on `V = basis(g, e)`,
@@ -342,19 +342,15 @@ private def agrees (name : String) (values : List Core.Semantics.Value) : Bool :
       (Core.Semantics.evalPrimitive env.indexed b [.integer 1]).isNone &&
       (Core.Semantics.evalRuntimePrimitive b []).isNone)
 
-/-! ## Generated code -/
+/-! ## The lowered calls -/
 
-private def generatedCode (function : Core.Function) : Option String := do
-  let .ok checked := Core.Typing.checkModule ⟨env, [function], some 0⟩ true | none
-  (Core.Codegen.generate checked).toOption
-private def occurrences (part : String) (source : Option String) : Option Nat :=
-  source.map fun text => (text.splitOn part).length - 1
-
-#eval check "average_at lowers to the spectral runtime and imports it"
-  (let source := generatedCode averageMain
-  (occurrences "VastitasKernel.SpectralRuntime.averageAt poly_" source).any (· > 0) &&
-    occurrences "import VastitasKernel.SpectralRuntime\n" source == some 1)
-#eval check "a lowering with the wrong operand count is the arity error"
-  ((binding "at").all fun b => !(b.contract.render (.share []) ["a", "b"]).toBool)
+#eval check "average_at lowers to one runtime call with its closed form, and the entry is 42"
+  ((LoweringSupport.compile ⟨env, [averageMain], some 0⟩).any fun code =>
+    code.entryValue == some 42 && ((binding "at").bind (·.erasedCall?)).any fun call =>
+      call matches .averageAt .. && (LoweringSupport.calls code).contains call)
+#eval check "a runtime call with the wrong operand count has no value"
+  ((binding "at").any fun b => ((Core.Semantics.erasePrimitiveValue (pointValue [1, 2])).any fun point =>
+    (Core.Semantics.evalRuntimePrimitive b [point]).isSome &&
+      (Core.Semantics.evalRuntimePrimitive b [point, point]).isNone))
 
 end VastitasKernel.Indexed.AverageRegression

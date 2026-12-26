@@ -92,9 +92,9 @@ theorem pure_value_functions_total {program : Program} (checked : Checked progra
       IndexedFunctionSafety.FunctionReturns checked.values.executable.core.module function :=
   IndexedProgramSafety.checked_functions_total_and_typed checked.values.executable.core
 
-/-- Without a resource entry, the emit path generates code from
+/-- Without a resource entry, a build lowers
 `checked.pureProgram.compiled.core`, this module with its reverse passes
-compiled into Core (see `ResourceCodegen.generated_pure_entry`). Every function
+compiled into Core (see `EmittedProgram.pure_entry`). Every function
 of this module has typed, finite evaluation. -/
 theorem pure_entry_functions_total {program : Program} (checked : Checked program requireMain) :
     ∀ function ∈ checked.pureProgram.executable.core.module.functions,

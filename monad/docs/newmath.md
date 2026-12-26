@@ -51,8 +51,8 @@ agreement at zero. This is a reference interpretation of the local choice.
 The compiler keeps module-level model declarations unchanged.
 
 ```sh
-lake -d lean-kernel build
+lake build
 lake -d lean build VastitasOracle.NewMath
-cargo run --locked -- build --manifest-path examples/packages/newmath/Vastitas.toml -o target/newmath
+target/lake/release/vastitas build --manifest-path examples/packages/newmath/Vastitas.toml -o target/newmath
 ./target/newmath
 ```

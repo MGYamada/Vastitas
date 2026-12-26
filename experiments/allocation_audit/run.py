@@ -331,8 +331,7 @@ def main():
                 shutil.copyfile(path, target)
                 inputs[str(path)] = tree.sha(path)
     for relative in ('experiments/native_cleanup.py', 'scripts/kernel_protocol.py', 'lean-kernel/VastitasKernel/Protocol.lean',
-                     'lean-kernel/VastitasKernel/StorageCodegen.lean',
-                     'lean-kernel/VastitasKernel/ResourceCodegen.lean'):
+                     'lean-kernel/VastitasKernel/StorageCodegen.lean'):
         path = ROOT / relative
         target = out / 'source' / relative
         target.parent.mkdir(parents=True, exist_ok=True)

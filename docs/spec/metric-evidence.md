@@ -25,7 +25,7 @@ The rules of an `indexed evidence` declaration, which certifies a property of th
 The path of an evidence declaration must name a metric. A path that names another indexed declaration is an error (`E_METRIC`). In a valid checked declaration environment, every evidence declaration names a declared metric on an object of known dimension.
 
 - Example: `indexed evidence SkewInvertible = nondegenerate(Plane);` names an object, not a metric, and the kernel rejects it with `E_METRIC`.
-- Run by: `metric_declarations_reject_malformed_metrics_and_evidence_with_specific_codes` in [`tests/smooth_differential.rs`](https://github.com/MGYamada/Vastitas/blob/main/tests/smooth_differential.rs)
+- Run by: `metric_declarations_reject_malformed_metrics_and_evidence_with_specific_codes` in [`tests/smooth_differential.lean`](https://github.com/MGYamada/Vastitas/blob/main/tests/smooth_differential.lean)
 
 Claims:
 
@@ -37,7 +37,7 @@ Claims:
   - Assumes: [Source parsing](assumptions.md#assumption.rust-frontend)
 - `test`: [Tested](../specifications.md#tested)
   - Evidence:
-    - `metric_declarations_reject_malformed_metrics_and_evidence_with_specific_codes` in [`tests/smooth_differential.rs`](https://github.com/MGYamada/Vastitas/blob/main/tests/smooth_differential.rs)
+    - `metric_declarations_reject_malformed_metrics_and_evidence_with_specific_codes` in [`tests/smooth_differential.lean`](https://github.com/MGYamada/Vastitas/blob/main/tests/smooth_differential.lean)
     - [`VastitasKernel.MetricFormRegression`](https://github.com/MGYamada/Vastitas/blob/main/lean-kernel/VastitasKernel/MetricFormRegression.lean), built by [`scripts/check_kernel_regressions.sh`](https://github.com/MGYamada/Vastitas/blob/main/scripts/check_kernel_regressions.sh)
   - Enforced by: `VastitasKernel.Indexed.Source.certifyEvidence` in [`VastitasKernel.IndexedMetricSource`](https://github.com/MGYamada/Vastitas/blob/main/lean-kernel/VastitasKernel/IndexedMetricSource.lean), which reports `E_METRIC`
   - Note: An unresolved path is an error (`E_NAME`), and a path that names something other than an indexed declaration is an error (`E_TYPE`), as for every declaration path.
@@ -53,7 +53,7 @@ Claims:
 The kernel accepts `nondegenerate(g)` only with an inverse B of the Gram matrix G of g, with GB = BG = I. So G is invertible. For a singular Gram matrix, such as diag(1, 0), the declaration is an error (`E_METRIC`).
 
 - Example: Let Diag10 be a metric with the Gram matrix gram((1, 0), (0, 0)). The kernel rejects `indexed evidence Bad = nondegenerate(Diag10);`, because the metric is singular.
-- Run by: `metric_declarations_reject_malformed_metrics_and_evidence_with_specific_codes` in [`tests/smooth_differential.rs`](https://github.com/MGYamada/Vastitas/blob/main/tests/smooth_differential.rs)
+- Run by: `metric_declarations_reject_malformed_metrics_and_evidence_with_specific_codes` in [`tests/smooth_differential.lean`](https://github.com/MGYamada/Vastitas/blob/main/tests/smooth_differential.lean)
 
 Claims:
 
@@ -75,7 +75,7 @@ Claims:
   - Assumes: [mathlib](assumptions.md#assumption.mathlib), [Source parsing](assumptions.md#assumption.rust-frontend)
 - `test`: [Tested](../specifications.md#tested)
   - Evidence:
-    - `metric_declarations_reject_malformed_metrics_and_evidence_with_specific_codes` in [`tests/smooth_differential.rs`](https://github.com/MGYamada/Vastitas/blob/main/tests/smooth_differential.rs)
+    - `metric_declarations_reject_malformed_metrics_and_evidence_with_specific_codes` in [`tests/smooth_differential.lean`](https://github.com/MGYamada/Vastitas/blob/main/tests/smooth_differential.lean)
     - [`VastitasKernel.MetricFormRegression`](https://github.com/MGYamada/Vastitas/blob/main/lean-kernel/VastitasKernel/MetricFormRegression.lean), built by [`scripts/check_kernel_regressions.sh`](https://github.com/MGYamada/Vastitas/blob/main/scripts/check_kernel_regressions.sh)
   - Enforced by: `VastitasKernel.Indexed.Source.certifyEvidence` in [`VastitasKernel.IndexedMetricSource`](https://github.com/MGYamada/Vastitas/blob/main/lean-kernel/VastitasKernel/IndexedMetricSource.lean), which reports `E_METRIC`
   - Enforced by: `VastitasKernel.SmoothDeclarations.certifyNondegenerate` in [`VastitasKernel.SmoothDeclarations`](https://github.com/MGYamada/Vastitas/blob/main/lean-kernel/VastitasKernel/SmoothDeclarations.lean), which reports `E_METRIC`
@@ -91,7 +91,7 @@ Claims:
 The kernel accepts `riemannian(g)` only with a factorization G = L D Lᵀ of the Gram matrix of g and an inverse of L, where L is unit lower triangular and every diagonal entry of D is positive. So G is positive definite over ℝ. For a Gram matrix that is not positive definite, such as diag(1, −1), the declaration is an error (`E_METRIC`). The matrix diag(1, −1) is its own inverse, so it passes the nondegenerate check.
 
 - Example: For the metric gram((1, 0), (0, -1)), the kernel rejects `riemannian` evidence because the metric is not positive definite, and it accepts `nondegenerate` evidence.
-- Run by: `metric_declarations_reject_malformed_metrics_and_evidence_with_specific_codes` in [`tests/smooth_differential.rs`](https://github.com/MGYamada/Vastitas/blob/main/tests/smooth_differential.rs)
+- Run by: `metric_declarations_reject_malformed_metrics_and_evidence_with_specific_codes` in [`tests/smooth_differential.lean`](https://github.com/MGYamada/Vastitas/blob/main/tests/smooth_differential.lean)
 
 Claims:
 
@@ -115,8 +115,8 @@ Claims:
   - Note: `checkNondegenerate_lorentz` shows that diag(1, −1) with itself as the inverse passes the nondegenerate check. That the kernel's search finds this inverse is tested.
 - `test`: [Tested](../specifications.md#tested)
   - Evidence:
-    - `metric_declarations_reject_malformed_metrics_and_evidence_with_specific_codes` in [`tests/smooth_differential.rs`](https://github.com/MGYamada/Vastitas/blob/main/tests/smooth_differential.rs)
-    - `smooth_example_checks_builds_and_executes` in [`tests/smooth_differential.rs`](https://github.com/MGYamada/Vastitas/blob/main/tests/smooth_differential.rs)
+    - `metric_declarations_reject_malformed_metrics_and_evidence_with_specific_codes` in [`tests/smooth_differential.lean`](https://github.com/MGYamada/Vastitas/blob/main/tests/smooth_differential.lean)
+    - `smooth_example_checks_builds_and_executes` in [`tests/smooth_differential.lean`](https://github.com/MGYamada/Vastitas/blob/main/tests/smooth_differential.lean)
     - [`VastitasKernel.MetricFormRegression`](https://github.com/MGYamada/Vastitas/blob/main/lean-kernel/VastitasKernel/MetricFormRegression.lean), built by [`scripts/check_kernel_regressions.sh`](https://github.com/MGYamada/Vastitas/blob/main/scripts/check_kernel_regressions.sh)
   - Enforced by: `VastitasKernel.Indexed.Source.certifyEvidence` in [`VastitasKernel.IndexedMetricSource`](https://github.com/MGYamada/Vastitas/blob/main/lean-kernel/VastitasKernel/IndexedMetricSource.lean), which reports `E_METRIC`
   - Enforced by: `VastitasKernel.SmoothDeclarations.certifyRiemannian` in [`VastitasKernel.SmoothDeclarations`](https://github.com/MGYamada/Vastitas/blob/main/lean-kernel/VastitasKernel/SmoothDeclarations.lean), which reports `E_METRIC`
@@ -133,13 +133,13 @@ Claims:
 An evidence kind other than `nondegenerate` or `riemannian` is an error (`E_TYPE`).
 
 - Example: The compiler rejects `indexed evidence SkewPositive = positive(Skew);` with `E_TYPE`.
-- Run by: `metric_declarations_reject_malformed_metrics_and_evidence_with_specific_codes` in [`tests/smooth_differential.rs`](https://github.com/MGYamada/Vastitas/blob/main/tests/smooth_differential.rs)
+- Run by: `metric_declarations_reject_malformed_metrics_and_evidence_with_specific_codes` in [`tests/smooth_differential.lean`](https://github.com/MGYamada/Vastitas/blob/main/tests/smooth_differential.lean)
 
 Claims:
 
 - `test`: [Tested](../specifications.md#tested)
   - Evidence:
-    - `metric_declarations_reject_malformed_metrics_and_evidence_with_specific_codes` in [`tests/smooth_differential.rs`](https://github.com/MGYamada/Vastitas/blob/main/tests/smooth_differential.rs)
+    - `metric_declarations_reject_malformed_metrics_and_evidence_with_specific_codes` in [`tests/smooth_differential.lean`](https://github.com/MGYamada/Vastitas/blob/main/tests/smooth_differential.lean)
   - Note: The frontend reports this error. No theorem states the rejection.
 
 <a id="evidence.search"></a>
@@ -153,13 +153,13 @@ Claims:
 `invert?` finds an inverse of every invertible Gram matrix, and `ldl?` finds an L D Lᵀ factorization of every positive-definite Gram matrix. Soundness does not depend on this, because the kernel checks every certificate again. An incomplete search would reject a valid metric with `E_METRIC`, and it would accept no invalid one.
 
 - Example: A dense 16 × 16 metric with L·L on the diagonal and 1/L elsewhere, for a large integer L, has both kinds of evidence. So does a dense, diagonally dominant 16 × 16 metric whose entries have pairwise distinct 19-digit denominators, which is close to the matrix bound.
-- Run by: `a_dense_metric_on_sixteen_coordinates_is_certified_within_the_bound` in [`tests/smooth_differential.rs`](https://github.com/MGYamada/Vastitas/blob/main/tests/smooth_differential.rs)
+- Run by: `a_dense_metric_on_sixteen_coordinates_is_certified_within_the_bound` in [`tests/smooth_differential.lean`](https://github.com/MGYamada/Vastitas/blob/main/tests/smooth_differential.lean)
 
 Claims:
 
 - `test`: [Tested](../specifications.md#tested)
   - Evidence:
-    - `a_dense_metric_on_sixteen_coordinates_is_certified_within_the_bound` in [`tests/smooth_differential.rs`](https://github.com/MGYamada/Vastitas/blob/main/tests/smooth_differential.rs)
+    - `a_dense_metric_on_sixteen_coordinates_is_certified_within_the_bound` in [`tests/smooth_differential.lean`](https://github.com/MGYamada/Vastitas/blob/main/tests/smooth_differential.lean)
     - [`VastitasAlgebraTest.SmoothReferenceRegression`](https://github.com/MGYamada/Vastitas/blob/main/lean-kernel/VastitasAlgebraTest/SmoothReferenceRegression.lean), built by [`scripts/check_kernel_regressions.sh`](https://github.com/MGYamada/Vastitas/blob/main/scripts/check_kernel_regressions.sh)
     - [`VastitasKernel.MetricFormRegression`](https://github.com/MGYamada/Vastitas/blob/main/lean-kernel/VastitasKernel/MetricFormRegression.lean), built by [`scripts/check_kernel_regressions.sh`](https://github.com/MGYamada/Vastitas/blob/main/scripts/check_kernel_regressions.sh)
   - Note: `SmoothReferenceRegression` compares the inverse, and whether Riemannian evidence exists, with the Python reference for the 2 × 2 Gram matrices of `tests/fixtures/smooth-differential.json`. No test covers every invertible or positive-definite matrix.

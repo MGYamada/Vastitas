@@ -21,8 +21,6 @@ on:
       - 'scripts/test_numerical_llvm.py'
       - 'scripts/check_llvm_host.py'
       - 'tests/fixtures/llvm-cli/**'
-      - 'Cargo.toml'
-      - 'Cargo.lock'
       - 'rust-toolchain.toml'
       - 'lean-toolchain'
       - 'lean-kernel/**'

@@ -1,5 +1,5 @@
 // Rejected by the kernel: the second map of `relative_pair` must end at the fiber's second factor
-// Origin (tests/affine_geometry.rs).
+// Origin (tests/affine_geometry.lean).
 indexed marker QQ;
 indexed implementation AffineQQ(QQ, presented_affine(rational)) capabilities();
 indexed classification AffineScheme { parents(); domain(AffineQQ); };

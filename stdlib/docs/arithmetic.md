@@ -73,7 +73,7 @@ states them for all arguments, with their evidence.
 
 ## Use
 
-Packages, built and run by `tests/examples.rs`:
+Packages, built and run by `tests/examples.lean`:
 
 - [`examples/packages/stdlib/stdlib-arithmetic/`](../../examples/packages/stdlib/stdlib-arithmetic)
   imports two functions of `integers`, as in
@@ -86,7 +86,7 @@ Packages, built and run by `tests/examples.rs`:
 - [`examples/packages/stdlib/stdlib-geometry/`](../../examples/packages/stdlib/stdlib-geometry)
   calls `std::arithmetic::generic::add` by its full path.
 
-Flat programs, built and run by `tests/examples.rs` with the `--lib` files
+Flat programs, built and run by `tests/examples.lean` with the `--lib` files
 that their tests name:
 
 - [`examples/book/stdlib/stdlib-arithmetic.vast`](../../examples/book/stdlib/stdlib-arithmetic.vast)
@@ -98,14 +98,14 @@ that their tests name:
   with all three files.
 
 ```sh
-cargo run -- build examples/book/stdlib/stdlib-arithmetic.vast \
+target/lake/release/vastitas build examples/book/stdlib/stdlib-arithmetic.vast \
   --lib stdlib/src/arithmetic/int.vast \
   --lib stdlib/src/arithmetic/nat.vast \
   -o target/stdlib-arithmetic
 ./target/stdlib-arithmetic
 # int_abs(int_neg(answer)) = 42
 # nat_sub(nat_add(2, 3), 8) = 0
-cargo run -- build examples/book/dispatch/dispatch-arithmetic.vast \
+target/lake/release/vastitas build examples/book/dispatch/dispatch-arithmetic.vast \
   --lib stdlib/src/arithmetic/int.vast \
   --lib stdlib/src/arithmetic/nat.vast \
   --lib stdlib/src/arithmetic/generic.vast \

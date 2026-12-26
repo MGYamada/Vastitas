@@ -38,7 +38,7 @@ and rules.
 ## Use
 
 [`examples/packages/nature/two-level/`](../../examples/packages/nature/two-level), which
-`tests/two_level.rs` and `tests/examples.rs` check, build, run and mutate,
+`tests/two_level.lean` and `tests/examples.lean` check, build, run and mutate,
 models a two-level system on the chart `P = Affine(2)[delta, omega]` of the
 detuning and the Rabi frequency. Its field is
 `H = (delta/2) sigma_z + (omega/2) sigma_x` on the basis `g, e` of

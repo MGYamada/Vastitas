@@ -10,9 +10,12 @@ from unittest.mock import patch
 import package_source
 
 
+LAKEFILE = 'package vastitas where\n  version := v!"1.2.3"\n'
+
+
 class SourceDistributionTests(unittest.TestCase):
     def test_source_files_and_exclusions(self):
-        kept = package_source.REQUIRED | {"cli/Json.lean", "tests/examples.rs",
+        kept = package_source.REQUIRED | {"cli/Json.lean", "tests/examples.lean",
                  "examples/hello/main.vast", "stdlib/src/lib.vast", "nature/lib.vast",
                  "monad/Vastitas.toml", "monad/src/kleisli/mod.vast"}
         dropped = {".env", "cli/.env", "cli/.env.local", "cli/Build/.env.example",
@@ -25,7 +28,7 @@ class SourceDistributionTests(unittest.TestCase):
             for name in kept | dropped:
                 path = root / name
                 path.parent.mkdir(parents=True, exist_ok=True)
-                path.write_text('[package]\nversion = "1.2.3"\n' if name == "Cargo.toml" else "")
+                path.write_text(LAKEFILE if name == "lakefile.lean" else "")
             listing = "\0".join(sorted(kept | dropped)).encode()
             with patch("package_source.subprocess.check_output", return_value=listing):
                 package_source.package(root, root / "source.tar.gz")
@@ -39,7 +42,7 @@ class SourceDistributionTests(unittest.TestCase):
             for name in {*package_source.REQUIRED, "lean/VastitasOracle/Capture.lean"}:
                 path = root / name
                 path.parent.mkdir(parents=True, exist_ok=True)
-                path.write_text('[package]\nversion = "1.2.3"\n' if name == "Cargo.toml" else "")
+                path.write_text(LAKEFILE if name == "lakefile.lean" else "")
             first, second = root / "one.tar.gz", root / "two.tar.gz"
             with patch("package_source.subprocess.check_output", return_value=b""):
                 for stamp, path in ((1_000_000, first), (2_000_000, second)):
@@ -56,7 +59,7 @@ class SourceDistributionTests(unittest.TestCase):
             for name in package_source.REQUIRED:
                 path = root / name
                 path.parent.mkdir(parents=True, exist_ok=True)
-                path.write_text('[package]\nversion = "1.2.3"\n' if name == "Cargo.toml" else "")
+                path.write_text(LAKEFILE if name == "lakefile.lean" else "")
             (root / "cli/Frontend.lean").write_text("import Std.Data.HashMap.Basic\nimport cli.Frontend.Packages\n")
             module = root / "cli/Frontend/Packages.lean"
             module.write_text("import cli.Frontend.Toml\n")
@@ -101,8 +104,19 @@ class SourceDistributionTests(unittest.TestCase):
         tracked = {(package_source.ROOT / "lean" / item["path"]).resolve() for item in inputs}
         self.assertEqual(tracked, {package_source.ROOT / name for name in (*directories, *files)})
 
+    def test_the_version_comes_from_the_lakefile(self):
+        self.assertRegex(package_source.package_version(package_source.ROOT), r"\A\d+\.\d+\.\d+\Z")
+        with tempfile.TemporaryDirectory() as temp:
+            lake = Path(temp) / "lakefile.lean"
+            lake.write_text(LAKEFILE)
+            self.assertEqual(package_source.package_version(Path(temp)), "1.2.3")
+            for text in ("", '-- version := v!"1.2.3"\n', LAKEFILE + LAKEFILE):
+                lake.write_text(text)
+                with self.assertRaisesRegex(ValueError, "expected one version"):
+                    package_source.package_version(Path(temp))
+
     def test_incomplete_checkout_is_rejected(self):
         with tempfile.TemporaryDirectory() as temp, patch(
-                "package_source.subprocess.check_output", return_value=b"Cargo.toml\0"):
+                "package_source.subprocess.check_output", return_value=b"lakefile.lean\0"):
             with self.assertRaisesRegex(ValueError, "missing source inputs"):
                 package_source.package(Path(temp), Path(temp) / "unused.tar.gz")

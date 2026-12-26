@@ -79,58 +79,58 @@ Claims:
 The finite public profile requires package edition 2026 and the single wire schema epoch 10. Flat input and --lib input normalize to that package envelope with protected synthesized identities and original source spans. The bundled frontend and independent Lean checker must agree on that schema. Retired versions 2 through 9, an alternate flat decoder, a missing or different edition and unsupported finite grammar forms must fail closed. The existing wire cutover and manifest-edition gate do not establish the remaining finite grammar or source-to-Core correspondence obligations. The general edition grammar and Lean-native frontend remain outside this finite profile.
 
 - Example: A flat entry with or without --lib has the same protected root span. The kernel rejects a request that moves that span.
-- Run by: `flat_and_library_inputs_share_the_synthetic_module_origin` in [`tests/protocol_epoch.rs`](https://github.com/MGYamada/Vastitas/blob/main/tests/protocol_epoch.rs)
+- Run by: `flat_and_library_inputs_share_the_synthetic_module_origin` in [`tests/protocol_epoch.lean`](https://github.com/MGYamada/Vastitas/blob/main/tests/protocol_epoch.lean)
 
 Claims:
 
 - `admission`: [Tested](../specifications.md#tested)
   - Evidence:
-    - `check_and_build_send_one_identical_flat_request_for_independent_replay` in [`tests/flat_frontend.rs`](https://github.com/MGYamada/Vastitas/blob/main/tests/flat_frontend.rs)
-    - `the_previous_function_revision_replays_through_both_commands` in [`tests/flat_frontend.rs`](https://github.com/MGYamada/Vastitas/blob/main/tests/flat_frontend.rs)
-    - `check_and_build_send_one_identical_package_request_for_independent_replay` in [`tests/package_frontend.rs`](https://github.com/MGYamada/Vastitas/blob/main/tests/package_frontend.rs)
-    - `the_previous_package_revision_replays_and_covers_every_package` in [`tests/package_frontend.rs`](https://github.com/MGYamada/Vastitas/blob/main/tests/package_frontend.rs)
-    - `recorded_programs_keep_their_requests_and_diagnostics` in [`tests/package_frontend.rs`](https://github.com/MGYamada/Vastitas/blob/main/tests/package_frontend.rs)
-    - `edition_is_explicit_and_exact_in_root_and_dependency_manifests` in [`tests/packages.rs`](https://github.com/MGYamada/Vastitas/blob/main/tests/packages.rs)
-    - `package_modules_report_the_edition_2026_migration_for_retired_functions` in [`tests/packages.rs`](https://github.com/MGYamada/Vastitas/blob/main/tests/packages.rs)
-    - `the_frontend_the_kernel_and_version_share_one_epoch` in [`tests/protocol_epoch.rs`](https://github.com/MGYamada/Vastitas/blob/main/tests/protocol_epoch.rs)
-    - `flat_and_library_inputs_share_the_synthetic_module_origin` in [`tests/protocol_epoch.rs`](https://github.com/MGYamada/Vastitas/blob/main/tests/protocol_epoch.rs)
-    - `every_version_below_the_epoch_fails_closed` in [`tests/protocol_epoch.rs`](https://github.com/MGYamada/Vastitas/blob/main/tests/protocol_epoch.rs)
-    - `unedited_package_families_bind_domains_contracts_visibility_and_bodies` in [`tests/edit_method_bodies.rs`](https://github.com/MGYamada/Vastitas/blob/main/tests/edit_method_bodies.rs)
-    - `nested_loans_and_transfer_preserve_function_identity_and_installed_methods` in [`tests/edit_authority.rs`](https://github.com/MGYamada/Vastitas/blob/main/tests/edit_authority.rs)
-    - `physical_dependency_files_reject_omitted_edits_and_retired_declarations` in [`tests/edit_authority.rs`](https://github.com/MGYamada/Vastitas/blob/main/tests/edit_authority.rs)
-    - `affine_forms_are_accepted_in_the_current_envelope` in [`tests/affine_geometry.rs`](https://github.com/MGYamada/Vastitas/blob/main/tests/affine_geometry.rs)
-    - `morphism_declarations_reject_relation_variance_base_and_type_errors` in [`tests/affine_geometry.rs`](https://github.com/MGYamada/Vastitas/blob/main/tests/affine_geometry.rs)
-    - `affine_wrappers_run_the_same_identity_bytes_at_all_four_representations` in [`tests/numerical_realization.rs`](https://github.com/MGYamada/Vastitas/blob/main/tests/numerical_realization.rs)
-    - `realization_rejects_wrong_chart_graph_precision_policy_or_live_point` in [`tests/numerical_realization.rs`](https://github.com/MGYamada/Vastitas/blob/main/tests/numerical_realization.rs)
-    - `edition_2026_storage_requires_an_explicit_supported_representation` in [`tests/resource_source.rs`](https://github.com/MGYamada/Vastitas/blob/main/tests/resource_source.rs)
-    - `concrete_hom_rejects_wrong_endpoints_raw_tags_and_identical_graph_clones` in [`tests/finite_categories.rs`](https://github.com/MGYamada/Vastitas/blob/main/tests/finite_categories.rs)
-    - `object_and_arrow_projections_cross_distinct_nominal_categories` in [`tests/finite_functors.rs`](https://github.com/MGYamada/Vastitas/blob/main/tests/finite_functors.rs)
-    - `conjugation_in_s3_distinguishes_both_sides_of_the_naturality_equation` in [`tests/finite_natural_transformations.rs`](https://github.com/MGYamada/Vastitas/blob/main/tests/finite_natural_transformations.rs)
-    - `the_wire_rechecks_the_named_inverse_and_rejects_supplied_law_evidence` in [`tests/finite_iso.rs`](https://github.com/MGYamada/Vastitas/blob/main/tests/finite_iso.rs)
-    - `opposite_monad_reverses_s3_products_and_preserves_the_category_owner` in [`tests/finite_monads.rs`](https://github.com/MGYamada/Vastitas/blob/main/tests/finite_monads.rs)
+    - `check_and_build_send_one_identical_flat_request_for_independent_replay` in [`tests/flat_frontend.lean`](https://github.com/MGYamada/Vastitas/blob/main/tests/flat_frontend.lean)
+    - `the_previous_function_revision_replays_through_both_commands` in [`tests/flat_frontend.lean`](https://github.com/MGYamada/Vastitas/blob/main/tests/flat_frontend.lean)
+    - `check_and_build_send_one_identical_package_request_for_independent_replay` in [`tests/package_frontend.lean`](https://github.com/MGYamada/Vastitas/blob/main/tests/package_frontend.lean)
+    - `the_previous_package_revision_replays_and_covers_every_package` in [`tests/package_frontend.lean`](https://github.com/MGYamada/Vastitas/blob/main/tests/package_frontend.lean)
+    - `recorded_programs_keep_their_requests_and_diagnostics` in [`tests/package_frontend.lean`](https://github.com/MGYamada/Vastitas/blob/main/tests/package_frontend.lean)
+    - `edition_is_explicit_and_exact_in_root_and_dependency_manifests` in [`tests/packages.lean`](https://github.com/MGYamada/Vastitas/blob/main/tests/packages.lean)
+    - `package_modules_report_the_edition_2026_migration_for_retired_functions` in [`tests/packages.lean`](https://github.com/MGYamada/Vastitas/blob/main/tests/packages.lean)
+    - `the_frontend_the_kernel_and_version_share_one_epoch` in [`tests/protocol_epoch.lean`](https://github.com/MGYamada/Vastitas/blob/main/tests/protocol_epoch.lean)
+    - `flat_and_library_inputs_share_the_synthetic_module_origin` in [`tests/protocol_epoch.lean`](https://github.com/MGYamada/Vastitas/blob/main/tests/protocol_epoch.lean)
+    - `every_version_below_the_epoch_fails_closed` in [`tests/protocol_epoch.lean`](https://github.com/MGYamada/Vastitas/blob/main/tests/protocol_epoch.lean)
+    - `unedited_package_families_bind_domains_contracts_visibility_and_bodies` in [`tests/edit_method_bodies.lean`](https://github.com/MGYamada/Vastitas/blob/main/tests/edit_method_bodies.lean)
+    - `nested_loans_and_transfer_preserve_function_identity_and_installed_methods` in [`tests/edit_authority.lean`](https://github.com/MGYamada/Vastitas/blob/main/tests/edit_authority.lean)
+    - `physical_dependency_files_reject_omitted_edits_and_retired_declarations` in [`tests/edit_authority.lean`](https://github.com/MGYamada/Vastitas/blob/main/tests/edit_authority.lean)
+    - `affine_forms_are_accepted_in_the_current_envelope` in [`tests/affine_geometry.lean`](https://github.com/MGYamada/Vastitas/blob/main/tests/affine_geometry.lean)
+    - `morphism_declarations_reject_relation_variance_base_and_type_errors` in [`tests/affine_geometry.lean`](https://github.com/MGYamada/Vastitas/blob/main/tests/affine_geometry.lean)
+    - `affine_wrappers_run_the_same_identity_bytes_at_all_four_representations` in [`tests/numerical_realization.lean`](https://github.com/MGYamada/Vastitas/blob/main/tests/numerical_realization.lean)
+    - `realization_rejects_wrong_chart_graph_precision_policy_or_live_point` in [`tests/numerical_realization.lean`](https://github.com/MGYamada/Vastitas/blob/main/tests/numerical_realization.lean)
+    - `edition_2026_storage_requires_an_explicit_supported_representation` in [`tests/resource_source.lean`](https://github.com/MGYamada/Vastitas/blob/main/tests/resource_source.lean)
+    - `concrete_hom_rejects_wrong_endpoints_raw_tags_and_identical_graph_clones` in [`tests/finite_categories.lean`](https://github.com/MGYamada/Vastitas/blob/main/tests/finite_categories.lean)
+    - `object_and_arrow_projections_cross_distinct_nominal_categories` in [`tests/finite_functors.lean`](https://github.com/MGYamada/Vastitas/blob/main/tests/finite_functors.lean)
+    - `conjugation_in_s3_distinguishes_both_sides_of_the_naturality_equation` in [`tests/finite_natural_transformations.lean`](https://github.com/MGYamada/Vastitas/blob/main/tests/finite_natural_transformations.lean)
+    - `the_wire_rechecks_the_named_inverse_and_rejects_supplied_law_evidence` in [`tests/finite_iso.lean`](https://github.com/MGYamada/Vastitas/blob/main/tests/finite_iso.lean)
+    - `opposite_monad_reverses_s3_products_and_preserves_the_category_owner` in [`tests/finite_monads.lean`](https://github.com/MGYamada/Vastitas/blob/main/tests/finite_monads.lean)
   - Note: The package and flat frontends use the same protocol-10 source envelope. The public path admits static families and contracts, named edit authority, finite models and their associated paths, bounded affine declarations and all four chart representations. The frontend diagnoses retired declarations and invalid manifest editions. The independent checker rejects retired envelopes, altered physical declarations, foreign Hom endpoints and incorrect chart or representation choices.
 - `selected-reverse-source`: [Tested](../specifications.md#tested)
   - Evidence:
-    - `acceptance_sites_compile_to_generated_backward_functions` in [`tests/reverse_core.rs`](https://github.com/MGYamada/Vastitas/blob/main/tests/reverse_core.rs)
-    - `the_wire_cannot_name_the_compiled_declarations` in [`tests/reverse_core.rs`](https://github.com/MGYamada/Vastitas/blob/main/tests/reverse_core.rs)
-    - `a_branch_chooses_the_map_of_a_reverse_pass` in [`tests/reverse_core.rs`](https://github.com/MGYamada/Vastitas/blob/main/tests/reverse_core.rs)
-    - `each_pullback_binding_compiles_to_its_own_residual_policy` in [`tests/smooth_differential.rs`](https://github.com/MGYamada/Vastitas/blob/main/tests/smooth_differential.rs)
-    - `mutated_cotangent_observations_change_the_native_result` in [`tests/smooth_differential.rs`](https://github.com/MGYamada/Vastitas/blob/main/tests/smooth_differential.rs)
+    - `acceptance_sites_compile_to_generated_backward_functions` in [`tests/reverse_core.lean`](https://github.com/MGYamada/Vastitas/blob/main/tests/reverse_core.lean)
+    - `the_wire_cannot_name_the_compiled_declarations` in [`tests/reverse_core.lean`](https://github.com/MGYamada/Vastitas/blob/main/tests/reverse_core.lean)
+    - `a_branch_chooses_the_map_of_a_reverse_pass` in [`tests/reverse_core.lean`](https://github.com/MGYamada/Vastitas/blob/main/tests/reverse_core.lean)
+    - `each_pullback_binding_compiles_to_its_own_residual_policy` in [`tests/smooth_differential.lean`](https://github.com/MGYamada/Vastitas/blob/main/tests/smooth_differential.lean)
+    - `mutated_cotangent_observations_change_the_native_result` in [`tests/smooth_differential.lean`](https://github.com/MGYamada/Vastitas/blob/main/tests/smooth_differential.lean)
   - Note: The public source admits saved and recomputed pullbacks and an explicit tape for selected smooth maps. Both policies retain their own residual arguments. The wire rejects names reserved for generated functions and declarations. Source regressions distinguish the chosen map, the seed's base point and the pullbacks of two compositions with the same endpoints and different order.
 - `manifest`: [Tested](../specifications.md#tested)
   - Evidence:
-    - `edition_is_explicit_and_exact_in_root_and_dependency_manifests` in [`tests/packages.rs`](https://github.com/MGYamada/Vastitas/blob/main/tests/packages.rs)
-    - `every_package_carries_the_edition_including_flat_library_inputs` in [`tests/protocol_epoch.rs`](https://github.com/MGYamada/Vastitas/blob/main/tests/protocol_epoch.rs)
-    - `physical_manifest_editions_bind_the_root_and_unused_dependencies` in [`tests/protocol_epoch.rs`](https://github.com/MGYamada/Vastitas/blob/main/tests/protocol_epoch.rs)
-    - `manifest_table_ownership_is_checked_before_revision_or_llvm_output` in [`tests/protocol_epoch.rs`](https://github.com/MGYamada/Vastitas/blob/main/tests/protocol_epoch.rs)
-    - `physical_edition_accepts_equivalent_toml_and_ignores_decoys` in [`tests/protocol_epoch.rs`](https://github.com/MGYamada/Vastitas/blob/main/tests/protocol_epoch.rs)
-    - `each_physical_dependency_alias_belongs_to_the_manifest_that_declares_it` in [`tests/protocol_epoch.rs`](https://github.com/MGYamada/Vastitas/blob/main/tests/protocol_epoch.rs)
-    - `implicit_package_roots_match_the_first_physical_token_or_eof` in [`tests/protocol_epoch.rs`](https://github.com/MGYamada/Vastitas/blob/main/tests/protocol_epoch.rs)
-    - `flat_and_library_inputs_share_the_synthetic_module_origin` in [`tests/protocol_epoch.rs`](https://github.com/MGYamada/Vastitas/blob/main/tests/protocol_epoch.rs)
-    - `legacy_geometry_exports_replay_the_physical_manifest_roles_and_presence` in [`tests/protocol_epoch.rs`](https://github.com/MGYamada/Vastitas/blob/main/tests/protocol_epoch.rs)
-    - `the_frontend_the_kernel_and_version_share_one_epoch` in [`tests/protocol_epoch.rs`](https://github.com/MGYamada/Vastitas/blob/main/tests/protocol_epoch.rs)
-    - `every_version_below_the_epoch_fails_closed` in [`tests/protocol_epoch.rs`](https://github.com/MGYamada/Vastitas/blob/main/tests/protocol_epoch.rs)
-  - Note: This claim covers implicit root module locations, manifest dependency aliases, the physical legacy geometry export, the required manifest string edition = "2026", a single nonempty package.root string, TOML table definitions, the fixed edition of protected flat and --lib envelopes, and independent Lean rejection of missing, different or non-string wire editions in every package. Source check/build reject before a backend runs; raw-wire check/emit use the real kernel. Package identities and wire epoch 10 are unchanged. CI builds the kernel before `cargo test --locked --all-targets`. This is regression evidence, not a source-to-Core theorem or acceptance of the planned fn, assemble, finite-indexed and numerical-realization grammar.
+    - `edition_is_explicit_and_exact_in_root_and_dependency_manifests` in [`tests/packages.lean`](https://github.com/MGYamada/Vastitas/blob/main/tests/packages.lean)
+    - `every_package_carries_the_edition_including_flat_library_inputs` in [`tests/protocol_epoch.lean`](https://github.com/MGYamada/Vastitas/blob/main/tests/protocol_epoch.lean)
+    - `physical_manifest_editions_bind_the_root_and_unused_dependencies` in [`tests/protocol_epoch.lean`](https://github.com/MGYamada/Vastitas/blob/main/tests/protocol_epoch.lean)
+    - `manifest_table_ownership_is_checked_before_revision_or_llvm_output` in [`tests/protocol_epoch.lean`](https://github.com/MGYamada/Vastitas/blob/main/tests/protocol_epoch.lean)
+    - `physical_edition_accepts_equivalent_toml_and_ignores_decoys` in [`tests/protocol_epoch.lean`](https://github.com/MGYamada/Vastitas/blob/main/tests/protocol_epoch.lean)
+    - `each_physical_dependency_alias_belongs_to_the_manifest_that_declares_it` in [`tests/protocol_epoch.lean`](https://github.com/MGYamada/Vastitas/blob/main/tests/protocol_epoch.lean)
+    - `implicit_package_roots_match_the_first_physical_token_or_eof` in [`tests/protocol_epoch.lean`](https://github.com/MGYamada/Vastitas/blob/main/tests/protocol_epoch.lean)
+    - `flat_and_library_inputs_share_the_synthetic_module_origin` in [`tests/protocol_epoch.lean`](https://github.com/MGYamada/Vastitas/blob/main/tests/protocol_epoch.lean)
+    - `legacy_geometry_exports_replay_the_physical_manifest_roles_and_presence` in [`tests/protocol_epoch.lean`](https://github.com/MGYamada/Vastitas/blob/main/tests/protocol_epoch.lean)
+    - `the_frontend_the_kernel_and_version_share_one_epoch` in [`tests/protocol_epoch.lean`](https://github.com/MGYamada/Vastitas/blob/main/tests/protocol_epoch.lean)
+    - `every_version_below_the_epoch_fails_closed` in [`tests/protocol_epoch.lean`](https://github.com/MGYamada/Vastitas/blob/main/tests/protocol_epoch.lean)
+  - Note: This claim covers implicit root module locations, manifest dependency aliases, the physical legacy geometry export, the required manifest string edition = "2026", a single nonempty package.root string, TOML table definitions, the fixed edition of protected flat and --lib envelopes, and independent Lean rejection of missing, different or non-string wire editions in every package. Source check/build reject before a backend runs; raw-wire check/emit use the real kernel. Package identities and wire epoch 10 are unchanged. CI builds the kernel before `lake test`. This is regression evidence, not a source-to-Core theorem or acceptance of the planned fn, assemble, finite-indexed and numerical-realization grammar.
 - `manifest-source`: [Proved (oracle)](../specifications.md#proved-oracle)
   - Evidence:
     - [`VastitasOracle.ResourceSource`](https://github.com/MGYamada/Vastitas/blob/main/lean/VastitasOracle/ResourceSource.lean): `VastitasOracle.ResourceSource.physical_manifest_metadata`, `VastitasOracle.ResourceSource.physical_manifest_bindings`
@@ -141,27 +141,27 @@ Claims:
   - Note: Each accepted package has a manifest record at its own path among the physical inputs. Reading package.name and package.version from its text yields the nominal owner recorded in the wire. Reading package.edition yields the current edition. The same manifest declares each admitted dependency alias exactly once. Its optional geometry_compat export agrees with the wire on presence and on all 21 role paths, including the separate scheme and smooth settings. This covers root and unused dependency manifests. For a program, the publication witness and valid stage certificate identify the same manifest in the certificate's physical files. The loader supplies the file contents and checks the rest of the TOML manifest schema. Flat inputs carry their edition in the protected package envelope.
 - `finite-tables`: [Tested](../specifications.md#tested)
   - Evidence:
-    - `forward_references_and_degenerate_products_are_checked_on_wire` in [`tests/finite_tables.rs`](https://github.com/MGYamada/Vastitas/blob/main/tests/finite_tables.rs)
-    - `unknown_output_points_to_original_tag` in [`tests/finite_tables.rs`](https://github.com/MGYamada/Vastitas/blob/main/tests/finite_tables.rs)
-    - `finite_declarations_match_their_files_even_when_the_other_table_is_valid` in [`tests/finite_tables.rs`](https://github.com/MGYamada/Vastitas/blob/main/tests/finite_tables.rs)
-    - `category_and_monad_fields_match_the_selected_source_operands` in [`tests/finite_tables.rs`](https://github.com/MGYamada/Vastitas/blob/main/tests/finite_tables.rs)
-    - `changing_a_physical_nullary_table_changes_the_llvm_case_and_revision` in [`tests/finite_tables.rs`](https://github.com/MGYamada/Vastitas/blob/main/tests/finite_tables.rs)
-    - `native_branch_compares_members_of_a_visible_carrier` in [`tests/finite_values.rs`](https://github.com/MGYamada/Vastitas/blob/main/tests/finite_values.rs)
-    - `finite_value_has_no_integer_or_cross_owner_conversion` in [`tests/finite_values.rs`](https://github.com/MGYamada/Vastitas/blob/main/tests/finite_values.rs)
-    - `changing_a_member_in_the_wire_reaches_the_independent_checker` in [`tests/finite_values.rs`](https://github.com/MGYamada/Vastitas/blob/main/tests/finite_values.rs)
+    - `forward_references_and_degenerate_products_are_checked_on_wire` in [`tests/finite_tables.lean`](https://github.com/MGYamada/Vastitas/blob/main/tests/finite_tables.lean)
+    - `unknown_output_points_to_original_tag` in [`tests/finite_tables.lean`](https://github.com/MGYamada/Vastitas/blob/main/tests/finite_tables.lean)
+    - `finite_declarations_match_their_files_even_when_the_other_table_is_valid` in [`tests/finite_tables.lean`](https://github.com/MGYamada/Vastitas/blob/main/tests/finite_tables.lean)
+    - `category_and_monad_fields_match_the_selected_source_operands` in [`tests/finite_tables.lean`](https://github.com/MGYamada/Vastitas/blob/main/tests/finite_tables.lean)
+    - `changing_a_physical_nullary_table_changes_the_llvm_case_and_revision` in [`tests/finite_tables.lean`](https://github.com/MGYamada/Vastitas/blob/main/tests/finite_tables.lean)
+    - `native_branch_compares_members_of_a_visible_carrier` in [`tests/finite_values.lean`](https://github.com/MGYamada/Vastitas/blob/main/tests/finite_values.lean)
+    - `finite_value_has_no_integer_or_cross_owner_conversion` in [`tests/finite_values.lean`](https://github.com/MGYamada/Vastitas/blob/main/tests/finite_values.lean)
+    - `changing_a_member_in_the_wire_reaches_the_independent_checker` in [`tests/finite_values.lean`](https://github.com/MGYamada/Vastitas/blob/main/tests/finite_values.lean)
   - Note: Protocol 10 resolves nominal carriers and checks totality over bounded products, including empty factors and nullary tables. Ordinary first-order functions can accept, return and compare tags of a nominal carrier. The public native branch test uses the existing checked Lean backend. The finite-binder claims below describe concrete Hom and the implemented static category, object and Monad parameters.
 - `definition-replay`: [Tested](../specifications.md#tested)
   - Evidence:
-    - `implementation_and_classification_edits_bind_the_source_revision_and_complete_bytes` in [`tests/indexed_definition_source.rs`](https://github.com/MGYamada/Vastitas/blob/main/tests/indexed_definition_source.rs)
-    - `a_dependency_alias_resolves_definition_fields_in_their_declaring_package` in [`tests/indexed_definition_source.rs`](https://github.com/MGYamada/Vastitas/blob/main/tests/indexed_definition_source.rs)
-    - `scalar_and_affine_representation_tokens_and_reference_spans_are_checked` in [`tests/indexed_definition_source.rs`](https://github.com/MGYamada/Vastitas/blob/main/tests/indexed_definition_source.rs)
-    - `used_linear_implementation_and_tensor_buffers_agree_on_the_gemm_abi` in [`tests/indexed_definition_source.rs`](https://github.com/MGYamada/Vastitas/blob/main/tests/indexed_definition_source.rs)
-    - `ordered_family_parameters_constraints_and_representation_bind_the_revision` in [`tests/indexed_definition_source.rs`](https://github.com/MGYamada/Vastitas/blob/main/tests/indexed_definition_source.rs)
-    - `family_replay_checks_empty_lists_nested_punctuation_and_decimal_slots` in [`tests/indexed_definition_source.rs`](https://github.com/MGYamada/Vastitas/blob/main/tests/indexed_definition_source.rs)
-    - `package_cases_replay_witness_types_and_ordered_bound_fields` in [`tests/indexed_definition_source.rs`](https://github.com/MGYamada/Vastitas/blob/main/tests/indexed_definition_source.rs)
-    - `an_uncalled_pack_body_requires_the_written_field_index` in [`tests/indexed_definition_source.rs`](https://github.com/MGYamada/Vastitas/blob/main/tests/indexed_definition_source.rs)
-    - `the_written_index_kinds_check_an_uncalled_function_signature` in [`tests/indexed_definition_source.rs`](https://github.com/MGYamada/Vastitas/blob/main/tests/indexed_definition_source.rs)
-    - `native_cells_follow_the_written_linear_implementation` in [`tests/indexed_definition_source.rs`](https://github.com/MGYamada/Vastitas/blob/main/tests/indexed_definition_source.rs)
+    - `implementation_and_classification_edits_bind_the_source_revision_and_complete_bytes` in [`tests/indexed_definition_source.lean`](https://github.com/MGYamada/Vastitas/blob/main/tests/indexed_definition_source.lean)
+    - `a_dependency_alias_resolves_definition_fields_in_their_declaring_package` in [`tests/indexed_definition_source.lean`](https://github.com/MGYamada/Vastitas/blob/main/tests/indexed_definition_source.lean)
+    - `scalar_and_affine_representation_tokens_and_reference_spans_are_checked` in [`tests/indexed_definition_source.lean`](https://github.com/MGYamada/Vastitas/blob/main/tests/indexed_definition_source.lean)
+    - `used_linear_implementation_and_tensor_buffers_agree_on_the_gemm_abi` in [`tests/indexed_definition_source.lean`](https://github.com/MGYamada/Vastitas/blob/main/tests/indexed_definition_source.lean)
+    - `ordered_family_parameters_constraints_and_representation_bind_the_revision` in [`tests/indexed_definition_source.lean`](https://github.com/MGYamada/Vastitas/blob/main/tests/indexed_definition_source.lean)
+    - `family_replay_checks_empty_lists_nested_punctuation_and_decimal_slots` in [`tests/indexed_definition_source.lean`](https://github.com/MGYamada/Vastitas/blob/main/tests/indexed_definition_source.lean)
+    - `package_cases_replay_witness_types_and_ordered_bound_fields` in [`tests/indexed_definition_source.lean`](https://github.com/MGYamada/Vastitas/blob/main/tests/indexed_definition_source.lean)
+    - `an_uncalled_pack_body_requires_the_written_field_index` in [`tests/indexed_definition_source.lean`](https://github.com/MGYamada/Vastitas/blob/main/tests/indexed_definition_source.lean)
+    - `the_written_index_kinds_check_an_uncalled_function_signature` in [`tests/indexed_definition_source.lean`](https://github.com/MGYamada/Vastitas/blob/main/tests/indexed_definition_source.lean)
+    - `native_cells_follow_the_written_linear_implementation` in [`tests/indexed_definition_source.lean`](https://github.com/MGYamada/Vastitas/blob/main/tests/indexed_definition_source.lean)
   - Note: A changed declaration in an unused dependency preserves the complete folded module and invalidates the earlier revision. Swapping the marker and natural parameters of an indexed family requires swapping the arguments in a signature that uses it, even in an uncalled function. Changing the natural index in an indexed package field requires the corresponding argument type in a function that packs the witness, including an uncalled function. A used linear implementation selects the real or complex GEMM representation. Mismatched buffers fail before emission. Native execution checks both cells. With a false expectation for the second cell, the diagnostic identifies its observed real or complex component bits.
 - `finite-declaration-source`: [Proved (oracle)](../specifications.md#proved-oracle)
   - Evidence:
@@ -183,12 +183,12 @@ Claims:
   - Note: The declaring package and module own the completed value under the same name in elaboration, returned Core and both linked MidIR environments. Each admitted indexed constructor has a physical operand grammar. The proof binds the written declaration, LLVM bytes and revision of a published program.
 - `indexed-record-replay`: [Tested](../specifications.md#tested)
   - Evidence:
-    - `physical_dimensions_replay_scales_exponents_and_readings` in [`tests/indexed_definition_source.rs`](https://github.com/MGYamada/Vastitas/blob/main/tests/indexed_definition_source.rs)
-    - `spectral_models_and_measurements_replay_their_written_fields` in [`tests/indexed_definition_source.rs`](https://github.com/MGYamada/Vastitas/blob/main/tests/indexed_definition_source.rs)
-    - `gluing_witnesses_bind_each_ordered_chart_and_polynomial` in [`tests/indexed_definition_source.rs`](https://github.com/MGYamada/Vastitas/blob/main/tests/indexed_definition_source.rs)
-    - `the_written_matrix_and_ordered_basis_select_the_action_entry` in [`tests/indexed_definition_source.rs`](https://github.com/MGYamada/Vastitas/blob/main/tests/indexed_definition_source.rs)
-    - `exact_affines_select_named_carriers_and_meadows_in_the_public_revision` in [`tests/exact_affine_models.rs`](https://github.com/MGYamada/Vastitas/blob/main/tests/exact_affine_models.rs)
-    - `affine_wrappers_run_the_same_identity_bytes_at_all_four_representations` in [`tests/numerical_realization.rs`](https://github.com/MGYamada/Vastitas/blob/main/tests/numerical_realization.rs)
+    - `physical_dimensions_replay_scales_exponents_and_readings` in [`tests/indexed_definition_source.lean`](https://github.com/MGYamada/Vastitas/blob/main/tests/indexed_definition_source.lean)
+    - `spectral_models_and_measurements_replay_their_written_fields` in [`tests/indexed_definition_source.lean`](https://github.com/MGYamada/Vastitas/blob/main/tests/indexed_definition_source.lean)
+    - `gluing_witnesses_bind_each_ordered_chart_and_polynomial` in [`tests/indexed_definition_source.lean`](https://github.com/MGYamada/Vastitas/blob/main/tests/indexed_definition_source.lean)
+    - `the_written_matrix_and_ordered_basis_select_the_action_entry` in [`tests/indexed_definition_source.lean`](https://github.com/MGYamada/Vastitas/blob/main/tests/indexed_definition_source.lean)
+    - `exact_affines_select_named_carriers_and_meadows_in_the_public_revision` in [`tests/exact_affine_models.lean`](https://github.com/MGYamada/Vastitas/blob/main/tests/exact_affine_models.lean)
+    - `affine_wrappers_run_the_same_identity_bytes_at_all_four_representations` in [`tests/numerical_realization.lean`](https://github.com/MGYamada/Vastitas/blob/main/tests/numerical_realization.lean)
   - Note: Twenty-three changes to the physical files for dimensional quantities, the two-level model and projective gluing are rejected by every kernel entry point. All nineteen record constructors are represented. The six exact mathematical forms share their operand grammar with the exact-model checker. Tests follow the revision through a change of meadow and exercise the affine wrappers in all four representations. The original declarations pass the public checker. The spectral action and edits to its Jordan block and basis names check but fail LLVM generation. Their historical exit values were 1, 7 and 0.
 - `metric-frame-source`: [Proved (oracle)](../specifications.md#proved-oracle)
   - Evidence:
@@ -201,8 +201,8 @@ Claims:
   - Note: The file supplies the requested evidence kind and metric, each Gram row, each frame column and each optional inverse column. Paths replay at their original spans and polynomials before normalization. In a published program the same owner selects the completed declaration in the source elaborator, returned Core and both MidIR environments. Its certificate includes the full LLVM bytes and the checked function revision.
 - `metric-frame-regressions`: [Tested](../specifications.md#tested)
   - Evidence:
-    - `metric_evidence_and_frame_declarations_replay_all_physical_operands` in [`tests/indexed_definition_source.rs`](https://github.com/MGYamada/Vastitas/blob/main/tests/indexed_definition_source.rs)
-    - `a_written_metric_and_frame_column_determine_the_native_gram_entry` in [`tests/indexed_definition_source.rs`](https://github.com/MGYamada/Vastitas/blob/main/tests/indexed_definition_source.rs)
+    - `metric_evidence_and_frame_declarations_replay_all_physical_operands` in [`tests/indexed_definition_source.lean`](https://github.com/MGYamada/Vastitas/blob/main/tests/indexed_definition_source.lean)
+    - `a_written_metric_and_frame_column_determine_the_native_gram_entry` in [`tests/indexed_definition_source.lean`](https://github.com/MGYamada/Vastitas/blob/main/tests/indexed_definition_source.lean)
   - Note: Each stale operand is rejected at the edited token in all five kernel modes. In the executable frame example, changing the metric changes the first Gram entry from 2 to 3. Changing the first frame vector instead gives 5. The LLVM executable supplies these results.
 - `affine-source`: [Proved (oracle)](../specifications.md#proved-oracle)
   - Evidence:
@@ -220,9 +220,9 @@ Claims:
   - Note: Every static fill, store or expect and every runtime fill or expect in a resource statement list replays at its physical span with its package, module, function, branch path and statement index. The physical and decoded inventories have the same counts. Each literal has the declared precision and carrier. The checker compares raw components as unsigned integers and exact decimal or hexadecimal spellings with the dyadic value of each component. For every binary32 and binary64 bit pattern, the finite classification and signed dyadic fields used in that comparison have the independent binary-float Oracle’s rational denotation. The loader supplies the source files. Contraction plans admit borrow and release as nested storage actions; the resource source inventory replays these in plan order.
 - `resource-cell-replay`: [Tested](../specifications.md#tested)
   - Evidence:
-    - `cell_payloads_and_coordinates_match_the_physical_source_before_llvm` in [`tests/numerical_realization.rs`](https://github.com/MGYamada/Vastitas/blob/main/tests/numerical_realization.rs)
-    - `even_uncalled_cell_statements_keep_their_physical_branch_and_inventory` in [`tests/numerical_realization.rs`](https://github.com/MGYamada/Vastitas/blob/main/tests/numerical_realization.rs)
-    - `exact_payload_spellings_emit_identical_bits_and_execute_without_blas` in [`tests/resource_source.rs`](https://github.com/MGYamada/Vastitas/blob/main/tests/resource_source.rs)
+    - `cell_payloads_and_coordinates_match_the_physical_source_before_llvm` in [`tests/numerical_realization.lean`](https://github.com/MGYamada/Vastitas/blob/main/tests/numerical_realization.lean)
+    - `even_uncalled_cell_statements_keep_their_physical_branch_and_inventory` in [`tests/numerical_realization.lean`](https://github.com/MGYamada/Vastitas/blob/main/tests/numerical_realization.lean)
+    - `exact_payload_spellings_emit_identical_bits_and_execute_without_blas` in [`tests/resource_source.lean`](https://github.com/MGYamada/Vastitas/blob/main/tests/resource_source.lean)
   - Note: The LLVM check and build paths reject source-only changes to signed zero, a NaN payload and a coordinate at all four representations. A genuine change to both stores and expectations changes the emitted shim operands. Decimal, hexadecimal and runtime-extent cell operations also replay against their original bits.
 - `resource-value-source`: [Proved (oracle)](../specifications.md#proved-oracle)
   - Evidence:
@@ -233,18 +233,18 @@ Claims:
   - Note: The physical inventory includes every resource signature with its ordered parameters, port types, source spans and results. Each conditional guard replays at its branch position. Both arms have their independently scanned statement counts, even when empty or nested. The inventory checks tensor rank, axis grouping, packing and cached contraction. Named graph occurrences and edges, ordered boundary ports and every explicit plan step replay inside the enclosing function. The same inventory binds static and runtime numerical spaces, bases, nominal vector and map views, signed Gram entries, transformed endpoints, and the operands of adjoint and diagonal evaluation calls to their physical source. It includes each function's final value block at its last statement position and each typed value binding and resource call. The body parser checks the original tokens and expression spans. Calls retain the written callee components, ordered arguments, result names and the enclosing statement span.
 - `resource-value-replay`: [Tested](../specifications.md#tested)
   - Evidence:
-    - `tensor_axes_groupings_and_contraction_operands_replay_the_written_view` in [`tests/tensor_source.rs`](https://github.com/MGYamada/Vastitas/blob/main/tests/tensor_source.rs)
-    - `the_physical_tree_binds_its_graph_ports_and_every_ordered_plan_step` in [`tests/tree_source.rs`](https://github.com/MGYamada/Vastitas/blob/main/tests/tree_source.rs)
-    - `finite_network_declarations_replay_their_physical_occurrences_and_port_roles` in [`tests/numerical_source.rs`](https://github.com/MGYamada/Vastitas/blob/main/tests/numerical_source.rs)
-    - `physical_spaces_bases_and_map_views_precede_storage_llvm` in [`tests/numerical_source.rs`](https://github.com/MGYamada/Vastitas/blob/main/tests/numerical_source.rs)
-    - `physical_metric_entries_and_transformed_views_keep_their_module_and_role` in [`tests/numerical_source.rs`](https://github.com/MGYamada/Vastitas/blob/main/tests/numerical_source.rs)
-    - `runtime_spaces_and_views_replay_their_physical_extent_and_endpoints` in [`tests/runtime_shape_source.rs`](https://github.com/MGYamada/Vastitas/blob/main/tests/runtime_shape_source.rs)
-    - `resource_signatures_match_the_physical_parameters_and_return_ports` in [`tests/resource_value_source.rs`](https://github.com/MGYamada/Vastitas/blob/main/tests/resource_value_source.rs)
-    - `resource_branch_lengths_include_trailing_source_statements_in_each_arm` in [`tests/resource_value_source.rs`](https://github.com/MGYamada/Vastitas/blob/main/tests/resource_value_source.rs)
-    - `even_empty_resource_branches_replay_their_guard_and_position` in [`tests/resource_value_source.rs`](https://github.com/MGYamada/Vastitas/blob/main/tests/resource_value_source.rs)
-    - `runtime_function_ports_replay_paths_extents_access_and_initialization` in [`tests/runtime_shape_source.rs`](https://github.com/MGYamada/Vastitas/blob/main/tests/runtime_shape_source.rs)
-    - `resource_values_calls_and_final_blocks_replay_in_their_owning_function` in [`tests/resource_value_source.rs`](https://github.com/MGYamada/Vastitas/blob/main/tests/resource_value_source.rs)
-    - `changing_the_storage_entry_result_requires_new_checked_bytes` in [`tests/resource_value_source.rs`](https://github.com/MGYamada/Vastitas/blob/main/tests/resource_value_source.rs)
+    - `tensor_axes_groupings_and_contraction_operands_replay_the_written_view` in [`tests/tensor_source.lean`](https://github.com/MGYamada/Vastitas/blob/main/tests/tensor_source.lean)
+    - `the_physical_tree_binds_its_graph_ports_and_every_ordered_plan_step` in [`tests/tree_source.lean`](https://github.com/MGYamada/Vastitas/blob/main/tests/tree_source.lean)
+    - `finite_network_declarations_replay_their_physical_occurrences_and_port_roles` in [`tests/numerical_source.lean`](https://github.com/MGYamada/Vastitas/blob/main/tests/numerical_source.lean)
+    - `physical_spaces_bases_and_map_views_precede_storage_llvm` in [`tests/numerical_source.lean`](https://github.com/MGYamada/Vastitas/blob/main/tests/numerical_source.lean)
+    - `physical_metric_entries_and_transformed_views_keep_their_module_and_role` in [`tests/numerical_source.lean`](https://github.com/MGYamada/Vastitas/blob/main/tests/numerical_source.lean)
+    - `runtime_spaces_and_views_replay_their_physical_extent_and_endpoints` in [`tests/runtime_shape_source.lean`](https://github.com/MGYamada/Vastitas/blob/main/tests/runtime_shape_source.lean)
+    - `resource_signatures_match_the_physical_parameters_and_return_ports` in [`tests/resource_value_source.lean`](https://github.com/MGYamada/Vastitas/blob/main/tests/resource_value_source.lean)
+    - `resource_branch_lengths_include_trailing_source_statements_in_each_arm` in [`tests/resource_value_source.lean`](https://github.com/MGYamada/Vastitas/blob/main/tests/resource_value_source.lean)
+    - `even_empty_resource_branches_replay_their_guard_and_position` in [`tests/resource_value_source.lean`](https://github.com/MGYamada/Vastitas/blob/main/tests/resource_value_source.lean)
+    - `runtime_function_ports_replay_paths_extents_access_and_initialization` in [`tests/runtime_shape_source.lean`](https://github.com/MGYamada/Vastitas/blob/main/tests/runtime_shape_source.lean)
+    - `resource_values_calls_and_final_blocks_replay_in_their_owning_function` in [`tests/resource_value_source.lean`](https://github.com/MGYamada/Vastitas/blob/main/tests/resource_value_source.lean)
+    - `changing_the_storage_entry_result_requires_new_checked_bytes` in [`tests/resource_value_source.lean`](https://github.com/MGYamada/Vastitas/blob/main/tests/resource_value_source.lean)
   - Note: A changed initializer, function result, callee or port fails at the physical statement. Changing a storage entry result from 0 to 7 and regenerating the request changes the successful LLVM return and preserves every other byte. A stale request produces no LLVM module.
 - `resource-ownership-source`: [Proved (oracle)](../specifications.md#proved-oracle)
   - Evidence:
@@ -255,9 +255,9 @@ Claims:
   - Note: The physical inventory covers allocation, borrow, move, release, drop, transpose and copy, including borrowing an owned map. For runtime allocation, each extent is checked as its literal or named slot. Each operand, access mode, representation and layout replays in the declaring file at the original function, branch, index and span. The storage checker supplies the ownership judgments.
 - `resource-ownership-replay`: [Tested](../specifications.md#tested)
   - Evidence:
-    - `storage_owners_and_layouts_match_the_source_before_llvm` in [`tests/numerical_source.rs`](https://github.com/MGYamada/Vastitas/blob/main/tests/numerical_source.rs)
-    - `runtime_ownership_checks_physical_slots_layout_and_cleanup` in [`tests/runtime_shape_source.rs`](https://github.com/MGYamada/Vastitas/blob/main/tests/runtime_shape_source.rs)
-    - `moves_and_borrowed_views_replay_in_both_resource_branches` in [`tests/resource_source.rs`](https://github.com/MGYamada/Vastitas/blob/main/tests/resource_source.rs)
+    - `storage_owners_and_layouts_match_the_source_before_llvm` in [`tests/numerical_source.lean`](https://github.com/MGYamada/Vastitas/blob/main/tests/numerical_source.lean)
+    - `runtime_ownership_checks_physical_slots_layout_and_cleanup` in [`tests/runtime_shape_source.lean`](https://github.com/MGYamada/Vastitas/blob/main/tests/runtime_shape_source.lean)
+    - `moves_and_borrowed_views_replay_in_both_resource_branches` in [`tests/resource_source.lean`](https://github.com/MGYamada/Vastitas/blob/main/tests/resource_source.lean)
   - Note: A stale source request fails before LLVM publication when the owner, loan, access mode, precision, capacity, stride or transpose changes. Runtime shapes retain their ordered slot names. Both branches of a checked storage program retain their moves and views.
 - `resource-product-source`: [Proved (oracle)](../specifications.md#proved-oracle)
   - Evidence:
@@ -268,19 +268,19 @@ Claims:
   - Note: For static and runtime GEMM, dual evaluation and Hermitian evaluation, the physical and decoded inventories agree. Each operation replays in its owning file, function and branch, at its statement index and span. Replay matches ordered operands, metric, write mode, NativeFast policy and the complete set of named coefficients. Each coefficient preserves the written literal payload or the loan name used by the storage checker.
 - `resource-product-replay`: [Tested](../specifications.md#tested)
   - Evidence:
-    - `product_coefficients_and_operands_match_the_physical_source_before_llvm` in [`tests/numerical_source.rs`](https://github.com/MGYamada/Vastitas/blob/main/tests/numerical_source.rs)
-    - `dual_and_hermitian_evaluation_replay_physical_operands_and_metric` in [`tests/numerical_source.rs`](https://github.com/MGYamada/Vastitas/blob/main/tests/numerical_source.rs)
-    - `runtime_product_coefficient_matches_the_literal_in_the_declaring_function` in [`tests/runtime_shape_source.rs`](https://github.com/MGYamada/Vastitas/blob/main/tests/runtime_shape_source.rs)
-    - `physical_gemm_alpha_changes_the_computed_cells` in [`tests/numerical_source.rs`](https://github.com/MGYamada/Vastitas/blob/main/tests/numerical_source.rs)
+    - `product_coefficients_and_operands_match_the_physical_source_before_llvm` in [`tests/numerical_source.lean`](https://github.com/MGYamada/Vastitas/blob/main/tests/numerical_source.lean)
+    - `dual_and_hermitian_evaluation_replay_physical_operands_and_metric` in [`tests/numerical_source.lean`](https://github.com/MGYamada/Vastitas/blob/main/tests/numerical_source.lean)
+    - `runtime_product_coefficient_matches_the_literal_in_the_declaring_function` in [`tests/runtime_shape_source.lean`](https://github.com/MGYamada/Vastitas/blob/main/tests/runtime_shape_source.lean)
+    - `physical_gemm_alpha_changes_the_computed_cells` in [`tests/numerical_source.lean`](https://github.com/MGYamada/Vastitas/blob/main/tests/numerical_source.lean)
   - Note: A changed physical coefficient, argument or metric rejects in an otherwise valid request. Both named-coefficient orders give identical LLVM bytes. Reparsing a changed hexadecimal alpha changes the literal bits in the storage call. The native control computes 1.5 and 27 after changing alpha to one quarter. Its first comparison reports the observed 1.5 when the original expectation of 3 is retained.
 - `affine-replay`: [Tested](../specifications.md#tested)
   - Evidence:
-    - `physical_affine_relations_and_substitutions_match_before_normalization` in [`tests/affine_geometry.rs`](https://github.com/MGYamada/Vastitas/blob/main/tests/affine_geometry.rs)
-    - `even_an_unused_affine_object_must_match_its_declaring_module` in [`tests/affine_geometry.rs`](https://github.com/MGYamada/Vastitas/blob/main/tests/affine_geometry.rs)
-    - `valid_geometry_witnesses_reject_each_others_physical_inputs` in [`tests/affine_geometry.rs`](https://github.com/MGYamada/Vastitas/blob/main/tests/affine_geometry.rs)
-    - `standard_chart_coordinates_are_checked_before_emitting_identity_llvm` in [`tests/numerical_realization.rs`](https://github.com/MGYamada/Vastitas/blob/main/tests/numerical_realization.rs)
-    - `a_coordinate_pullback_cannot_impersonate_the_declared_identity_in_llvm` in [`tests/numerical_realization.rs`](https://github.com/MGYamada/Vastitas/blob/main/tests/numerical_realization.rs)
-    - `invariant_morphisms_preserve_the_written_subject_and_index` in [`tests/spectral_declarations.rs`](https://github.com/MGYamada/Vastitas/blob/main/tests/spectral_declarations.rs)
+    - `physical_affine_relations_and_substitutions_match_before_normalization` in [`tests/affine_geometry.lean`](https://github.com/MGYamada/Vastitas/blob/main/tests/affine_geometry.lean)
+    - `even_an_unused_affine_object_must_match_its_declaring_module` in [`tests/affine_geometry.lean`](https://github.com/MGYamada/Vastitas/blob/main/tests/affine_geometry.lean)
+    - `valid_geometry_witnesses_reject_each_others_physical_inputs` in [`tests/affine_geometry.lean`](https://github.com/MGYamada/Vastitas/blob/main/tests/affine_geometry.lean)
+    - `standard_chart_coordinates_are_checked_before_emitting_identity_llvm` in [`tests/numerical_realization.lean`](https://github.com/MGYamada/Vastitas/blob/main/tests/numerical_realization.lean)
+    - `a_coordinate_pullback_cannot_impersonate_the_declared_identity_in_llvm` in [`tests/numerical_realization.lean`](https://github.com/MGYamada/Vastitas/blob/main/tests/numerical_realization.lean)
+    - `invariant_morphisms_preserve_the_written_subject_and_index` in [`tests/spectral_declarations.lean`](https://github.com/MGYamada/Vastitas/blob/main/tests/spectral_declarations.lean)
   - Note: Changing only the physical exponent, sign, fraction, substitution image, smooth chart dimension or coordinate order rejects the request at the original expression or token. The check includes unused declarations in imported modules.
 - `namespace-source`: [Proved (oracle)](../specifications.md#proved-oracle)
   - Evidence:
@@ -306,7 +306,7 @@ Claims:
 Every named function has one owned static FunctionId, a complete method set and a checked assembly revision. A singleton function, a multi-method family and a bodyless coverage contract use the same public fn model. Static calls and function values retain their selected target and specialization key. Expected return types, import order and runtime values must not choose a method. Every body, including an unused, nonwinning or out-of-domain body, remains subject to the independent checks. Structured assemble blocks lower to edit events with statement and closing-brace spans; generated loan names are deterministic and collision-free. The migration removes public generic, method and flat assembly declarations without a permanent alternate parser.
 
 - Example: Adding a Bool overload to an Int singleton preserves its FunctionId. Reversing the two libraries moves the Int body to a different offset and still selects it. Each change invalidates the earlier revision.
-- Run by: `adding_and_reordering_flat_methods_preserves_the_singleton_owner_and_selected_body` in [`tests/function_revision.rs`](https://github.com/MGYamada/Vastitas/blob/main/tests/function_revision.rs)
+- Run by: `adding_and_reordering_flat_methods_preserves_the_singleton_owner_and_selected_body` in [`tests/function_revision.lean`](https://github.com/MGYamada/Vastitas/blob/main/tests/function_revision.lean)
 
 Claims:
 
@@ -325,48 +325,48 @@ Claims:
   - Note: More fuel preserves the worklist result and its entire compiler state. The exact component equations reconstruct the pass returned by the ordinary checker. The executable and all-body passes, the prepared authority and the reverse compilation likewise reconstruct the returned authority stage.
 - `family`: [Tested](../specifications.md#tested)
   - Evidence:
-    - `adding_and_reordering_flat_methods_preserves_the_singleton_owner_and_selected_body` in [`tests/function_revision.rs`](https://github.com/MGYamada/Vastitas/blob/main/tests/function_revision.rs)
-    - `assembled_owners_come_from_their_physical_package_manifests` in [`tests/function_revision.rs`](https://github.com/MGYamada/Vastitas/blob/main/tests/function_revision.rs)
-    - `selected_contribution_and_core_symbol_share_one_exact_revision` in [`tests/function_revision.rs`](https://github.com/MGYamada/Vastitas/blob/main/tests/function_revision.rs)
-    - `all_prelude_calls_and_values_select_the_canonical_owner` in [`tests/exact_operators.rs`](https://github.com/MGYamada/Vastitas/blob/main/tests/exact_operators.rs)
-    - `aliases_reexports_and_reordered_imports_keep_the_same_family` in [`tests/promotion.rs`](https://github.com/MGYamada/Vastitas/blob/main/tests/promotion.rs)
-    - `inferred_family_alias_selects_by_arguments_and_can_pass_or_return_at_one_key` in [`tests/functions.rs`](https://github.com/MGYamada/Vastitas/blob/main/tests/functions.rs)
-    - `invalid_function_contracts_and_unresolved_targets_are_rejected` in [`tests/functions.rs`](https://github.com/MGYamada/Vastitas/blob/main/tests/functions.rs)
-    - `native_nominal_and_capability_selection_is_declaration_order_independent` in [`tests/dispatch.rs`](https://github.com/MGYamada/Vastitas/blob/main/tests/dispatch.rs)
-    - `expected_result_types_do_not_select_a_different_overload` in [`tests/dispatch.rs`](https://github.com/MGYamada/Vastitas/blob/main/tests/dispatch.rs)
-    - `every_applicable_body_is_checked_including_nonwinners_and_unexported_keys` in [`tests/dispatch.rs`](https://github.com/MGYamada/Vastitas/blob/main/tests/dispatch.rs)
-    - `contracts_never_supply_candidates_or_select_by_result_type` in [`tests/abstract_contracts.rs`](https://github.com/MGYamada/Vastitas/blob/main/tests/abstract_contracts.rs)
+    - `adding_and_reordering_flat_methods_preserves_the_singleton_owner_and_selected_body` in [`tests/function_revision.lean`](https://github.com/MGYamada/Vastitas/blob/main/tests/function_revision.lean)
+    - `assembled_owners_come_from_their_physical_package_manifests` in [`tests/function_revision.lean`](https://github.com/MGYamada/Vastitas/blob/main/tests/function_revision.lean)
+    - `selected_contribution_and_core_symbol_share_one_exact_revision` in [`tests/function_revision.lean`](https://github.com/MGYamada/Vastitas/blob/main/tests/function_revision.lean)
+    - `all_prelude_calls_and_values_select_the_canonical_owner` in [`tests/exact_operators.lean`](https://github.com/MGYamada/Vastitas/blob/main/tests/exact_operators.lean)
+    - `aliases_reexports_and_reordered_imports_keep_the_same_family` in [`tests/promotion.lean`](https://github.com/MGYamada/Vastitas/blob/main/tests/promotion.lean)
+    - `inferred_family_alias_selects_by_arguments_and_can_pass_or_return_at_one_key` in [`tests/functions.lean`](https://github.com/MGYamada/Vastitas/blob/main/tests/functions.lean)
+    - `invalid_function_contracts_and_unresolved_targets_are_rejected` in [`tests/functions.lean`](https://github.com/MGYamada/Vastitas/blob/main/tests/functions.lean)
+    - `native_nominal_and_capability_selection_is_declaration_order_independent` in [`tests/dispatch.lean`](https://github.com/MGYamada/Vastitas/blob/main/tests/dispatch.lean)
+    - `expected_result_types_do_not_select_a_different_overload` in [`tests/dispatch.lean`](https://github.com/MGYamada/Vastitas/blob/main/tests/dispatch.lean)
+    - `every_applicable_body_is_checked_including_nonwinners_and_unexported_keys` in [`tests/dispatch.lean`](https://github.com/MGYamada/Vastitas/blob/main/tests/dispatch.lean)
+    - `contracts_never_supply_candidates_or_select_by_result_type` in [`tests/abstract_contracts.lean`](https://github.com/MGYamada/Vastitas/blob/main/tests/abstract_contracts.lean)
   - Note: The defining package, module and name identify a function across singleton and overloaded declarations. The public checker selects the method for the static argument key. A change to an unselected body or to physical input order requires a fresh revision. These tests cover finite source selection and authority.
 - `public-syntax`: [Tested](../specifications.md#tested)
   - Evidence:
-    - `implicit_overloads_select_static_targets_in_both_branches` in [`tests/edition_families.rs`](https://github.com/MGYamada/Vastitas/blob/main/tests/edition_families.rs)
-    - `static_family_values_are_selected_by_argument_key` in [`tests/edition_families.rs`](https://github.com/MGYamada/Vastitas/blob/main/tests/edition_families.rs)
-    - `retired_spellings_do_not_silently_register_a_family` in [`tests/edition_families.rs`](https://github.com/MGYamada/Vastitas/blob/main/tests/edition_families.rs)
-    - `published_examples_lower_to_their_original_authority_traces` in [`tests/structured_assemble.rs`](https://github.com/MGYamada/Vastitas/blob/main/tests/structured_assemble.rs)
-    - `assembly_binds_the_resolved_family_even_without_installing_a_method` in [`tests/structured_assemble.rs`](https://github.com/MGYamada/Vastitas/blob/main/tests/structured_assemble.rs)
-    - `a_reexport_preserves_the_unedited_singleton_family_identity` in [`tests/structured_assemble.rs`](https://github.com/MGYamada/Vastitas/blob/main/tests/structured_assemble.rs)
-    - `independently_replays_source_operands_labels_and_closing_braces` in [`tests/structured_assemble.rs`](https://github.com/MGYamada/Vastitas/blob/main/tests/structured_assemble.rs)
-    - `physical_declarations_bind_unused_authority_and_contributed_signatures` in [`tests/edit_authority.rs`](https://github.com/MGYamada/Vastitas/blob/main/tests/edit_authority.rs)
-    - `physical_dependency_files_reject_omitted_edits_and_retired_declarations` in [`tests/edit_authority.rs`](https://github.com/MGYamada/Vastitas/blob/main/tests/edit_authority.rs)
-    - `flat_library_bytes_cannot_supply_an_unreported_assembly` in [`tests/edit_authority.rs`](https://github.com/MGYamada/Vastitas/blob/main/tests/edit_authority.rs)
-    - `edits_bind_the_selected_fallback_and_unapplied_method_bodies` in [`tests/edit_method_bodies.rs`](https://github.com/MGYamada/Vastitas/blob/main/tests/edit_method_bodies.rs)
-    - `unedited_package_families_bind_domains_contracts_visibility_and_bodies` in [`tests/edit_method_bodies.rs`](https://github.com/MGYamada/Vastitas/blob/main/tests/edit_method_bodies.rs)
-    - `flat_libraries_bind_inferred_methods_to_their_own_file` in [`tests/edit_method_bodies.rs`](https://github.com/MGYamada/Vastitas/blob/main/tests/edit_method_bodies.rs)
-    - `omitting_a_whole_dispatch_family_cannot_turn_its_bodies_into_singletons` in [`tests/edit_method_bodies.rs`](https://github.com/MGYamada/Vastitas/blob/main/tests/edit_method_bodies.rs)
-    - `unused_selector_parents_and_memberships_replay_at_their_physical_tokens` in [`tests/abstract_types.rs`](https://github.com/MGYamada/Vastitas/blob/main/tests/abstract_types.rs)
-    - `assembled_selector_hierarchy_binds_the_winner_on_every_kernel_route` in [`tests/llvm_preview.rs`](https://github.com/MGYamada/Vastitas/blob/main/tests/llvm_preview.rs)
-    - `promotion_policy_mutations_are_real_frontend_requests` in [`tests/promotion.rs`](https://github.com/MGYamada/Vastitas/blob/main/tests/promotion.rs)
-    - `contributed_method_reads_indexed_pack_unpack_and_nominal_types` in [`tests/edit_method_bodies.rs`](https://github.com/MGYamada/Vastitas/blob/main/tests/edit_method_bodies.rs)
-    - `contributed_finite_calls_keep_index_paths_and_lookup_operands` in [`tests/edit_method_bodies.rs`](https://github.com/MGYamada/Vastitas/blob/main/tests/edit_method_bodies.rs)
-    - `a_defining_method_checks_legacy_pack_pairs_and_static_function_values` in [`tests/edit_method_bodies.rs`](https://github.com/MGYamada/Vastitas/blob/main/tests/edit_method_bodies.rs)
-    - `entry_bytes_bind_every_assembly_even_if_the_entire_trace_is_removed` in [`tests/structured_assemble.rs`](https://github.com/MGYamada/Vastitas/blob/main/tests/structured_assemble.rs)
-    - `unused_singletons_replay_bodies_signatures_visibility_and_spans_in_their_module` in [`tests/singleton_source.rs`](https://github.com/MGYamada/Vastitas/blob/main/tests/singleton_source.rs)
-    - `raw_flat_singletons_require_the_physical_show_initializer_and_the_same_expression` in [`tests/singleton_source.rs`](https://github.com/MGYamada/Vastitas/blob/main/tests/singleton_source.rs)
-    - `empty_singleton_requirements_replay_on_each_side_of_the_arrow` in [`tests/singleton_source.rs`](https://github.com/MGYamada/Vastitas/blob/main/tests/singleton_source.rs)
-    - `flat_main_belongs_to_the_entry_file_on_every_kernel_route` in [`tests/singleton_source.rs`](https://github.com/MGYamada/Vastitas/blob/main/tests/singleton_source.rs)
-    - `complete_llvm_requires_valid_physical_item_boundaries` in [`tests/singleton_source.rs`](https://github.com/MGYamada/Vastitas/blob/main/tests/singleton_source.rs)
-    - `physical_indexed_headers_include_unreferenced_external_declarations` in [`tests/singleton_source.rs`](https://github.com/MGYamada/Vastitas/blob/main/tests/singleton_source.rs)
-    - `inline_modules_and_empty_flat_libraries_check_item_boundaries` in [`tests/singleton_source.rs`](https://github.com/MGYamada/Vastitas/blob/main/tests/singleton_source.rs)
+    - `implicit_overloads_select_static_targets_in_both_branches` in [`tests/edition_families.lean`](https://github.com/MGYamada/Vastitas/blob/main/tests/edition_families.lean)
+    - `static_family_values_are_selected_by_argument_key` in [`tests/edition_families.lean`](https://github.com/MGYamada/Vastitas/blob/main/tests/edition_families.lean)
+    - `retired_spellings_do_not_silently_register_a_family` in [`tests/edition_families.lean`](https://github.com/MGYamada/Vastitas/blob/main/tests/edition_families.lean)
+    - `published_examples_lower_to_their_original_authority_traces` in [`tests/structured_assemble.lean`](https://github.com/MGYamada/Vastitas/blob/main/tests/structured_assemble.lean)
+    - `assembly_binds_the_resolved_family_even_without_installing_a_method` in [`tests/structured_assemble.lean`](https://github.com/MGYamada/Vastitas/blob/main/tests/structured_assemble.lean)
+    - `a_reexport_preserves_the_unedited_singleton_family_identity` in [`tests/structured_assemble.lean`](https://github.com/MGYamada/Vastitas/blob/main/tests/structured_assemble.lean)
+    - `independently_replays_source_operands_labels_and_closing_braces` in [`tests/structured_assemble.lean`](https://github.com/MGYamada/Vastitas/blob/main/tests/structured_assemble.lean)
+    - `physical_declarations_bind_unused_authority_and_contributed_signatures` in [`tests/edit_authority.lean`](https://github.com/MGYamada/Vastitas/blob/main/tests/edit_authority.lean)
+    - `physical_dependency_files_reject_omitted_edits_and_retired_declarations` in [`tests/edit_authority.lean`](https://github.com/MGYamada/Vastitas/blob/main/tests/edit_authority.lean)
+    - `flat_library_bytes_cannot_supply_an_unreported_assembly` in [`tests/edit_authority.lean`](https://github.com/MGYamada/Vastitas/blob/main/tests/edit_authority.lean)
+    - `edits_bind_the_selected_fallback_and_unapplied_method_bodies` in [`tests/edit_method_bodies.lean`](https://github.com/MGYamada/Vastitas/blob/main/tests/edit_method_bodies.lean)
+    - `unedited_package_families_bind_domains_contracts_visibility_and_bodies` in [`tests/edit_method_bodies.lean`](https://github.com/MGYamada/Vastitas/blob/main/tests/edit_method_bodies.lean)
+    - `flat_libraries_bind_inferred_methods_to_their_own_file` in [`tests/edit_method_bodies.lean`](https://github.com/MGYamada/Vastitas/blob/main/tests/edit_method_bodies.lean)
+    - `omitting_a_whole_dispatch_family_cannot_turn_its_bodies_into_singletons` in [`tests/edit_method_bodies.lean`](https://github.com/MGYamada/Vastitas/blob/main/tests/edit_method_bodies.lean)
+    - `unused_selector_parents_and_memberships_replay_at_their_physical_tokens` in [`tests/abstract_types.lean`](https://github.com/MGYamada/Vastitas/blob/main/tests/abstract_types.lean)
+    - `assembled_selector_hierarchy_binds_the_winner_on_every_kernel_route` in [`tests/llvm_preview.lean`](https://github.com/MGYamada/Vastitas/blob/main/tests/llvm_preview.lean)
+    - `promotion_policy_mutations_are_real_frontend_requests` in [`tests/promotion.lean`](https://github.com/MGYamada/Vastitas/blob/main/tests/promotion.lean)
+    - `contributed_method_reads_indexed_pack_unpack_and_nominal_types` in [`tests/edit_method_bodies.lean`](https://github.com/MGYamada/Vastitas/blob/main/tests/edit_method_bodies.lean)
+    - `contributed_finite_calls_keep_index_paths_and_lookup_operands` in [`tests/edit_method_bodies.lean`](https://github.com/MGYamada/Vastitas/blob/main/tests/edit_method_bodies.lean)
+    - `a_defining_method_checks_legacy_pack_pairs_and_static_function_values` in [`tests/edit_method_bodies.lean`](https://github.com/MGYamada/Vastitas/blob/main/tests/edit_method_bodies.lean)
+    - `entry_bytes_bind_every_assembly_even_if_the_entire_trace_is_removed` in [`tests/structured_assemble.lean`](https://github.com/MGYamada/Vastitas/blob/main/tests/structured_assemble.lean)
+    - `unused_singletons_replay_bodies_signatures_visibility_and_spans_in_their_module` in [`tests/singleton_source.lean`](https://github.com/MGYamada/Vastitas/blob/main/tests/singleton_source.lean)
+    - `raw_flat_singletons_require_the_physical_show_initializer_and_the_same_expression` in [`tests/singleton_source.lean`](https://github.com/MGYamada/Vastitas/blob/main/tests/singleton_source.lean)
+    - `empty_singleton_requirements_replay_on_each_side_of_the_arrow` in [`tests/singleton_source.lean`](https://github.com/MGYamada/Vastitas/blob/main/tests/singleton_source.lean)
+    - `flat_main_belongs_to_the_entry_file_on_every_kernel_route` in [`tests/singleton_source.lean`](https://github.com/MGYamada/Vastitas/blob/main/tests/singleton_source.lean)
+    - `complete_llvm_requires_valid_physical_item_boundaries` in [`tests/singleton_source.lean`](https://github.com/MGYamada/Vastitas/blob/main/tests/singleton_source.lean)
+    - `physical_indexed_headers_include_unreferenced_external_declarations` in [`tests/singleton_source.lean`](https://github.com/MGYamada/Vastitas/blob/main/tests/singleton_source.lean)
+    - `inline_modules_and_empty_flat_libraries_check_item_boundaries` in [`tests/singleton_source.lean`](https://github.com/MGYamada/Vastitas/blob/main/tests/singleton_source.lean)
   - Note: Public syntax, native behavior on the current backend, and independently rejected tampered edit events. These tests do not establish a universal family revision or LLVM correspondence.
 - `singleton-source`: [Proved (oracle)](../specifications.md#proved-oracle)
   - Evidence:
@@ -377,11 +377,11 @@ Claims:
   - Note: Every ordinary singleton in the accepted program has a defining package, lexical module and physical declaration site. Lean replays its name, visibility, parameters, return type, body and spans there. The observation indices select the top-level initializers wrapped in show! and the standalone println! statements. In a flat program main belongs to the entry file, including when its libraries share the protected package identity. The loader supplies the physical files and their global offsets.
 - `revision-replay`: [Tested](../specifications.md#tested)
   - Evidence:
-    - `selected_contribution_and_core_symbol_share_one_exact_revision` in [`tests/function_revision.rs`](https://github.com/MGYamada/Vastitas/blob/main/tests/function_revision.rs)
-    - `resource_values_cannot_replay_another_specialization_table` in [`tests/function_revision.rs`](https://github.com/MGYamada/Vastitas/blob/main/tests/function_revision.rs)
-    - `build_rechecks_the_captured_assembly_and_preserves_output_on_mismatch` in [`tests/function_revision_cli.rs`](https://github.com/MGYamada/Vastitas/blob/main/tests/function_revision_cli.rs)
-    - `unchanged_llvm_bytes_do_not_authorize_an_edited_library_or_manifest` in [`tests/function_revision_cli.rs`](https://github.com/MGYamada/Vastitas/blob/main/tests/function_revision_cli.rs)
-    - `assembled_owners_come_from_their_physical_package_manifests` in [`tests/function_revision.rs`](https://github.com/MGYamada/Vastitas/blob/main/tests/function_revision.rs)
+    - `selected_contribution_and_core_symbol_share_one_exact_revision` in [`tests/function_revision.lean`](https://github.com/MGYamada/Vastitas/blob/main/tests/function_revision.lean)
+    - `resource_values_cannot_replay_another_specialization_table` in [`tests/function_revision.lean`](https://github.com/MGYamada/Vastitas/blob/main/tests/function_revision.lean)
+    - `build_rechecks_the_captured_assembly_and_preserves_output_on_mismatch` in [`tests/function_revision_cli.lean`](https://github.com/MGYamada/Vastitas/blob/main/tests/function_revision_cli.lean)
+    - `unchanged_llvm_bytes_do_not_authorize_an_edited_library_or_manifest` in [`tests/function_revision_cli.lean`](https://github.com/MGYamada/Vastitas/blob/main/tests/function_revision_cli.lean)
+    - `assembled_owners_come_from_their_physical_package_manifests` in [`tests/function_revision.lean`](https://github.com/MGYamada/Vastitas/blob/main/tests/function_revision.lean)
   - Note: The optional receipt binds a whole protocol-10 input to its kernel-reconstructed families, selected ordinary or contributed methods and emitted Core symbols. The physical inputs include each loaded manifest, module and flat library. A byte edit in an unused comment invalidates replay even when all LLVM bytes match. Changing a grant to permit delegation also invalidates replay. The CLI regressions check that a stale revision produces no preview bytes and that a failed build preserves the installed executable. The edited library and manifest cases compare preview text. These tests do not establish object digest equality.
 - `selector-source`: [Proved (oracle)](../specifications.md#proved-oracle)
   - Evidence:
@@ -401,16 +401,16 @@ Claims:
   - Note: Lean recovers the structured commands from the entry text and byte offset supplied by the loader. Their expansion equals the accepted authority trace, including grouped applies, implicit returns and single-byte closing-brace spans. The scan consumes the declared edit permissions, explicit domains, bodyless contracts and defining method signatures. An inferred family header uses the span and parameters of its first declaration. Each contributed method and each defining family method has a checked replay of its full body in the physical file, bound to its package, module, family path, contribution and declaration span. At a pinned revision the selected method has the recorded callable key and emitted Core symbol. The body of that method is the one of an ordinary method of the source, or of a contribution that the assembly applied with its authority. In a published program each retained dispatch callee at its remapped address has the selected method definition, Core owner and specialization key in both MidIR phases and lowers to that exact printed function. Each direct LLVM call to a dispatch definition recovers a call record for its Core caller, the resolved source path and the selected definition at the printed target. File acquisition, non-edit source grammar and the native handoff remain separate premises.
 - `assembly`: [Tested](../specifications.md#tested)
   - Evidence:
-    - `published_examples_lower_to_their_original_authority_traces` in [`tests/structured_assemble.rs`](https://github.com/MGYamada/Vastitas/blob/main/tests/structured_assemble.rs)
-    - `an_implicit_loan_skips_an_explicit_label_in_a_later_family` in [`tests/structured_assemble.rs`](https://github.com/MGYamada/Vastitas/blob/main/tests/structured_assemble.rs)
-    - `independently_replays_source_operands_labels_and_closing_braces` in [`tests/structured_assemble.rs`](https://github.com/MGYamada/Vastitas/blob/main/tests/structured_assemble.rs)
-    - `a_granted_singleton_can_be_extended_through_its_alias` in [`tests/structured_assemble.rs`](https://github.com/MGYamada/Vastitas/blob/main/tests/structured_assemble.rs)
-    - `a_reexport_preserves_the_unedited_singleton_family_identity` in [`tests/structured_assemble.rs`](https://github.com/MGYamada/Vastitas/blob/main/tests/structured_assemble.rs)
-    - `nested_loans_and_transfer_preserve_function_identity_and_installed_methods` in [`tests/edit_authority.rs`](https://github.com/MGYamada/Vastitas/blob/main/tests/edit_authority.rs)
-    - `the_wire_reconstructs_authority_and_checks_all_bodies` in [`tests/edit_authority.rs`](https://github.com/MGYamada/Vastitas/blob/main/tests/edit_authority.rs)
-    - `nonwinning_applied_body_is_checked_even_with_an_empty_footprint` in [`tests/edit_borrowing.rs`](https://github.com/MGYamada/Vastitas/blob/main/tests/edit_borrowing.rs)
-    - `hierarchy_and_contract_changes_revalidate_the_entire_assembly` in [`tests/edit_borrowing.rs`](https://github.com/MGYamada/Vastitas/blob/main/tests/edit_borrowing.rs)
-    - `selected_contribution_and_core_symbol_share_one_exact_revision` in [`tests/function_revision.rs`](https://github.com/MGYamada/Vastitas/blob/main/tests/function_revision.rs)
+    - `published_examples_lower_to_their_original_authority_traces` in [`tests/structured_assemble.lean`](https://github.com/MGYamada/Vastitas/blob/main/tests/structured_assemble.lean)
+    - `an_implicit_loan_skips_an_explicit_label_in_a_later_family` in [`tests/structured_assemble.lean`](https://github.com/MGYamada/Vastitas/blob/main/tests/structured_assemble.lean)
+    - `independently_replays_source_operands_labels_and_closing_braces` in [`tests/structured_assemble.lean`](https://github.com/MGYamada/Vastitas/blob/main/tests/structured_assemble.lean)
+    - `a_granted_singleton_can_be_extended_through_its_alias` in [`tests/structured_assemble.lean`](https://github.com/MGYamada/Vastitas/blob/main/tests/structured_assemble.lean)
+    - `a_reexport_preserves_the_unedited_singleton_family_identity` in [`tests/structured_assemble.lean`](https://github.com/MGYamada/Vastitas/blob/main/tests/structured_assemble.lean)
+    - `nested_loans_and_transfer_preserve_function_identity_and_installed_methods` in [`tests/edit_authority.lean`](https://github.com/MGYamada/Vastitas/blob/main/tests/edit_authority.lean)
+    - `the_wire_reconstructs_authority_and_checks_all_bodies` in [`tests/edit_authority.lean`](https://github.com/MGYamada/Vastitas/blob/main/tests/edit_authority.lean)
+    - `nonwinning_applied_body_is_checked_even_with_an_empty_footprint` in [`tests/edit_borrowing.lean`](https://github.com/MGYamada/Vastitas/blob/main/tests/edit_borrowing.lean)
+    - `hierarchy_and_contract_changes_revalidate_the_entire_assembly` in [`tests/edit_borrowing.lean`](https://github.com/MGYamada/Vastitas/blob/main/tests/edit_borrowing.lean)
+    - `selected_contribution_and_core_symbol_share_one_exact_revision` in [`tests/function_revision.lean`](https://github.com/MGYamada/Vastitas/blob/main/tests/function_revision.lean)
   - Note: The public checker expands each block at its source spans and validates the authority trace. The fixtures exercise singleton extension, delegated contributions, owner repair, transfer and the selected Core symbol. A consistent rename of an implicit loan in both emitted events still fails source replay.
 - `static-retention`: [Proved (oracle)](../specifications.md#proved-oracle)
   - Evidence:
@@ -448,16 +448,16 @@ Claims:
   - Note: For each exact arithmetic site in that module, the revision records the unique method of the protected family at the ordered argument key. Its ordinal is local to the family. Its result is the type specified by that method. The proof covers operations inside branches, function arguments and scoped bindings.
 - `exact-integers`: [Tested](../specifications.md#tested)
   - Evidence:
-    - `named_and_glyph_exact_methods_agree_on_all_integer_keys` in [`tests/exact_operators.rs`](https://github.com/MGYamada/Vastitas/blob/main/tests/exact_operators.rs)
-    - `imported_operator_alias_and_same_spelling_local_family_are_distinct` in [`tests/exact_operators.rs`](https://github.com/MGYamada/Vastitas/blob/main/tests/exact_operators.rs)
-    - `division_promotion_does_not_admit_other_mixed_keys_or_nat_negation` in [`tests/exact_operators.rs`](https://github.com/MGYamada/Vastitas/blob/main/tests/exact_operators.rs)
-    - `returned_revision_binds_spelling_and_both_mixed_division_keys` in [`tests/exact_operators.rs`](https://github.com/MGYamada/Vastitas/blob/main/tests/exact_operators.rs)
-    - `the_revision_names_the_sole_method_and_result_at_every_integer_key` in [`tests/exact_operators.rs`](https://github.com/MGYamada/Vastitas/blob/main/tests/exact_operators.rs)
-    - `exact_operator_families_are_static_values_with_checked_method_bodies` in [`tests/exact_operators.rs`](https://github.com/MGYamada/Vastitas/blob/main/tests/exact_operators.rs)
-    - `a_lifted_lambda_cannot_capture_or_reinterpret_a_div_binding` in [`tests/exact_operators.rs`](https://github.com/MGYamada/Vastitas/blob/main/tests/exact_operators.rs)
-    - `short_qualified_and_glyph_spelling_record_the_same_checked_site` in [`tests/exact_operators.rs`](https://github.com/MGYamada/Vastitas/blob/main/tests/exact_operators.rs)
-    - `all_prelude_calls_and_values_select_the_canonical_owner` in [`tests/exact_operators.rs`](https://github.com/MGYamada/Vastitas/blob/main/tests/exact_operators.rs)
-    - `a_short_name_cannot_select_a_conflicting_function_import_or_local_value` in [`tests/exact_operators.rs`](https://github.com/MGYamada/Vastitas/blob/main/tests/exact_operators.rs)
+    - `named_and_glyph_exact_methods_agree_on_all_integer_keys` in [`tests/exact_operators.lean`](https://github.com/MGYamada/Vastitas/blob/main/tests/exact_operators.lean)
+    - `imported_operator_alias_and_same_spelling_local_family_are_distinct` in [`tests/exact_operators.lean`](https://github.com/MGYamada/Vastitas/blob/main/tests/exact_operators.lean)
+    - `division_promotion_does_not_admit_other_mixed_keys_or_nat_negation` in [`tests/exact_operators.lean`](https://github.com/MGYamada/Vastitas/blob/main/tests/exact_operators.lean)
+    - `returned_revision_binds_spelling_and_both_mixed_division_keys` in [`tests/exact_operators.lean`](https://github.com/MGYamada/Vastitas/blob/main/tests/exact_operators.lean)
+    - `the_revision_names_the_sole_method_and_result_at_every_integer_key` in [`tests/exact_operators.lean`](https://github.com/MGYamada/Vastitas/blob/main/tests/exact_operators.lean)
+    - `exact_operator_families_are_static_values_with_checked_method_bodies` in [`tests/exact_operators.lean`](https://github.com/MGYamada/Vastitas/blob/main/tests/exact_operators.lean)
+    - `a_lifted_lambda_cannot_capture_or_reinterpret_a_div_binding` in [`tests/exact_operators.lean`](https://github.com/MGYamada/Vastitas/blob/main/tests/exact_operators.lean)
+    - `short_qualified_and_glyph_spelling_record_the_same_checked_site` in [`tests/exact_operators.lean`](https://github.com/MGYamada/Vastitas/blob/main/tests/exact_operators.lean)
+    - `all_prelude_calls_and_values_select_the_canonical_owner` in [`tests/exact_operators.lean`](https://github.com/MGYamada/Vastitas/blob/main/tests/exact_operators.lean)
+    - `a_short_name_cannot_select_a_conflicting_function_import_or_local_value` in [`tests/exact_operators.lean`](https://github.com/MGYamada/Vastitas/blob/main/tests/exact_operators.lean)
   - Note: Public exact Nat and Int expressions and calls use the checked operator family. No floating operation, machine integer or optimization is admitted by this test.
 - `typed-profile`: [Proved (oracle)](../specifications.md#proved-oracle)
   - Evidence:
@@ -486,8 +486,8 @@ Claims:
     - `RepositoryTests.test_complete_cli_rejects_a_pending_row` in [`scripts/test_check_midir_coverage.py`](https://github.com/MGYamada/Vastitas/blob/main/scripts/test_check_midir_coverage.py)
     - `RepositoryTests.test_repository_ledger_matches_all_current_origins` in [`scripts/test_check_midir_coverage.py`](https://github.com/MGYamada/Vastitas/blob/main/scripts/test_check_midir_coverage.py)
     - `CoverageTests.test_a_checked_constructor_has_no_refusal` in [`scripts/test_check_midir_coverage.py`](https://github.com/MGYamada/Vastitas/blob/main/scripts/test_check_midir_coverage.py)
-    - `admitted_rows_lower_their_fixtures_to_their_registered_opcodes` in [`tests/midir_coverage.rs`](https://github.com/MGYamada/Vastitas/blob/main/tests/midir_coverage.rs)
-    - `no_row_is_refused_or_pending` in [`tests/midir_coverage.rs`](https://github.com/MGYamada/Vastitas/blob/main/tests/midir_coverage.rs)
+    - `admitted_rows_lower_their_fixtures_to_their_registered_opcodes` in [`tests/midir_coverage.lean`](https://github.com/MGYamada/Vastitas/blob/main/tests/midir_coverage.lean)
+    - `no_row_is_refused_or_pending` in [`tests/midir_coverage.lean`](https://github.com/MGYamada/Vastitas/blob/main/tests/midir_coverage.lean)
   - Note: The ledger at config/midir-coverage.json gives every one of the 681 constructors a disposition and has no pending row; CI runs the coverage check with `--require-complete`, which also compares every row with the compiled Lean export. An admitted row names its fixtures, its opcode, whose registry entry gives the family, phases, effect, typing rule and lowering, and its checked theorem. No disposition refuses a constructor of a checked input. The other dispositions rest on compiled evidence: the registry closure of MidIR's own declarations, carriers, the type closures of held, unreachable and erased rows, and the exclusion theorem of the native diagonal scale. Whole-module acceptance of each admitted row remains a separate obligation.
 - `inventory`: [Tested](../specifications.md#tested)
   - Evidence:
@@ -508,12 +508,12 @@ Claims:
     - `CoverageTests.test_held_and_unreachable_rows_follow_the_compiled_closures` in [`scripts/test_check_midir_coverage.py`](https://github.com/MGYamada/Vastitas/blob/main/scripts/test_check_midir_coverage.py)
     - `CoverageTests.test_erased_rows_are_checked_data_that_the_lowering_never_names` in [`scripts/test_check_midir_coverage.py`](https://github.com/MGYamada/Vastitas/blob/main/scripts/test_check_midir_coverage.py)
     - `CoverageTests.test_excluded_rows_keep_their_compiled_lowering_and_cite_the_exclusion` in [`scripts/test_check_midir_coverage.py`](https://github.com/MGYamada/Vastitas/blob/main/scripts/test_check_midir_coverage.py)
-    - `admitted_rows_lower_their_fixtures_to_their_registered_opcodes` in [`tests/midir_coverage.rs`](https://github.com/MGYamada/Vastitas/blob/main/tests/midir_coverage.rs)
-    - `the_dump_reports_the_tags_of_both_phases` in [`tests/midir_coverage.rs`](https://github.com/MGYamada/Vastitas/blob/main/tests/midir_coverage.rs)
-    - `the_census_reports_the_constructors_of_the_checked_input` in [`tests/midir_coverage.rs`](https://github.com/MGYamada/Vastitas/blob/main/tests/midir_coverage.rs)
-    - `no_row_is_refused_or_pending` in [`tests/midir_coverage.rs`](https://github.com/MGYamada/Vastitas/blob/main/tests/midir_coverage.rs)
-    - `the_checked_census_needs_no_lowering` in [`tests/midir_coverage.rs`](https://github.com/MGYamada/Vastitas/blob/main/tests/midir_coverage.rs)
-    - `storage_coverage_fixtures_check_and_execute_their_expectations` in [`tests/llvm_preview.rs`](https://github.com/MGYamada/Vastitas/blob/main/tests/llvm_preview.rs)
+    - `admitted_rows_lower_their_fixtures_to_their_registered_opcodes` in [`tests/midir_coverage.lean`](https://github.com/MGYamada/Vastitas/blob/main/tests/midir_coverage.lean)
+    - `the_dump_reports_the_tags_of_both_phases` in [`tests/midir_coverage.lean`](https://github.com/MGYamada/Vastitas/blob/main/tests/midir_coverage.lean)
+    - `the_census_reports_the_constructors_of_the_checked_input` in [`tests/midir_coverage.lean`](https://github.com/MGYamada/Vastitas/blob/main/tests/midir_coverage.lean)
+    - `no_row_is_refused_or_pending` in [`tests/midir_coverage.lean`](https://github.com/MGYamada/Vastitas/blob/main/tests/midir_coverage.lean)
+    - `the_checked_census_needs_no_lowering` in [`tests/midir_coverage.lean`](https://github.com/MGYamada/Vastitas/blob/main/tests/midir_coverage.lean)
+    - `storage_coverage_fixtures_check_and_execute_their_expectations` in [`tests/llvm_preview.lean`](https://github.com/MGYamada/Vastitas/blob/main/tests/llvm_preview.lean)
     - `CoverageTests.test_storage_constructors_take_the_compiled_storage_path` in [`scripts/test_check_midir_coverage.py`](https://github.com/MGYamada/Vastitas/blob/main/scripts/test_check_midir_coverage.py)
     - `RegistryTests.test_storage_rows_need_the_registered_storage_correspondence` in [`scripts/test_check_midir_coverage.py`](https://github.com/MGYamada/Vastitas/blob/main/scripts/test_check_midir_coverage.py)
   - Note: This claim covers the reviewed constructor signatures, referenced record schemas and runtime manifest closure in config/midir-coverage.json. The guard rejects source drift, incomplete inventories and JSON-only promotion to admission. Four ground literals, represented literals, finite tags, finite lookups, explicit Nat-to-Int conversion, homogeneous pairs and projections, unary Boolean, integer and represented operations, binary operators, first-order static calls and indexed primitive calls have local lowering proofs. Variable references, scopes, typed ascriptions, let bindings, conditionals, regions and the five forms of structured control flow have structural mappings without an opcode. A constructor with several opcodes names every alternative in registry order. The two physical storage packing instructions preserve source and destination layouts, dimensions and, for regrouping, both axis orders and splits in the execution call. The storage registry also covers allocation, release, cell operations, copy, GEMM and the diagonal adjoint and pairing calls, and the effect whose operands read extents of the run. CI compares each admitted origin, opcode or alternatives, and theorem with the compiled Lean registry. Each admitted row names LLVM preview fixtures or accepting corpus packages; the dumps of its fixtures use every opcode it names. The constructors of MidIR itself cite the registry theorem that closes their declaration. A carried row names an admitted or registry row whose constructor payload holds its type, with no cycle. Payload names resolve in the carrier's namespace, innermost first, so a type never stands in for another of the same short name. A carrier of the carried constructor's own declaration is a recursive payload and carries nothing. Each carried row also cites the compiled theorem that its carrier's lowering accepts it, and CI compares the carried rows with the compiled list. A constructor of the 43 declarations of the checked storage path is admitted with `storage.statement.v1` and `ResourceProgram.correspondence`. That theorem holds for every program with a resource entry that the LLVM preview accepts: the storage checker accepts its plan, and the entry of the module has the calls of the plan in order, with both arms of each branch. A constructor of a storage or numerical plan whose extents are values of the running program is admitted with `storage.shaped.v1` and `ResourceProgram.source_run`: the calls of a run are those of the plan with the extents and arms of that run. 52 constructors take this path. The constructor must occur in the census that `midir-dump` reports for one of its accepted fixtures; 244 occur in plans with constant extents. The census reads the plain data of the checker's receipts, and fixtures cover transposition, `F32<CC>` payloads, owned calls, fresh `F32` affines and the scaled diagonal step of a pairing. The lone native diagonal-scale instruction is excluded: it keeps its compiled lowering and operand theorem and cites the theorem that the native plan of every accepted program with a resource entry holds none. No dump of an admitted fixture contains it or uses its opcode. The census includes the functions of the returned Core. A held row names a MidIR place that holds checked data verbatim and that place's theorem. The 111 constructors of the checked environment are held by the module's environment, which both MidIR phases of every preview output take verbatim from the checked Core. The 7 index and object-reference constructors are held by indexed MidIR types, which keep each family application. An unreachable row's declaration lies outside the type closure of a checked public request and of a MidIR module of either phase: 73 diagnostics, binding kinds, realization metadata, profiles, a text layout and retired Stage-0 Core forms. The compiled export computes both closures over the data fields of constructors, and CI compares every held and unreachable row with them; no census of a fixture contains an unreachable row. An erased row's declaration lies in the type closure of a checked public request but outside that of MidIR, and no definition of the MidIR, LLVM or native storage lowering, private helpers included, names it or any of its constructors, fields, recursors or matchers; the census observation is not part of the lowering. The 20 raw syntax constructors of dispatch families, the 3 forms of the bound of a loop, the 3 initialization states of an allocation and the raw returned payload of an owned call are erased. `Indexed.Core.DataType.indexed` is carried by ascriptions with the indexed type lowering. No row is pending. Whole-module acceptance remains a separate obligation for every row. The release coverage check enforces that distinction.
@@ -593,9 +593,9 @@ Claims:
 - `primitive-calls`: [Tested](../specifications.md#tested)
   - Evidence:
     - [`VastitasAlgebraTest.PrimitiveCallRegression`](https://github.com/MGYamada/Vastitas/blob/main/lean-kernel/VastitasAlgebraTest/PrimitiveCallRegression.lean), built by [`scripts/check_kernel_regressions.sh`](https://github.com/MGYamada/Vastitas/blob/main/scripts/check_kernel_regressions.sh)
-    - `primitive_calls_link_their_runtime_and_return_the_exact_values` in [`tests/llvm_preview.rs`](https://github.com/MGYamada/Vastitas/blob/main/tests/llvm_preview.rs)
-    - `the_work_of_primitive_calls_is_bounded_before_the_build` in [`tests/llvm_preview.rs`](https://github.com/MGYamada/Vastitas/blob/main/tests/llvm_preview.rs)
-    - `build_modes_install_nothing_outside_the_certified_fragment` in [`tests/verification_modes.rs`](https://github.com/MGYamada/Vastitas/blob/main/tests/verification_modes.rs)
+    - `primitive_calls_link_their_runtime_and_return_the_exact_values` in [`tests/llvm_preview.lean`](https://github.com/MGYamada/Vastitas/blob/main/tests/llvm_preview.lean)
+    - `the_work_of_primitive_calls_is_bounded_before_the_build` in [`tests/llvm_preview.lean`](https://github.com/MGYamada/Vastitas/blob/main/tests/llvm_preview.lean)
+    - `build_modes_install_nothing_outside_the_certified_fragment` in [`tests/verification_modes.lean`](https://github.com/MGYamada/Vastitas/blob/main/tests/verification_modes.lean)
   - Note: The encoding of each runtime call reads back to the same call, and the reader refuses changed tables, kinds, operands and symbols. Native programs return the recorded values of affine, smooth, glued and physical examples, and a changed point or map changes the result. The build record names the adapter and the archives. A composition whose degree is beyond the work budget is `E_LIMIT` before any object exists. The proof modes refuse a program that calls a primitive.
 - `binding-lowering`: [Proved (oracle)](../specifications.md#proved-oracle)
   - Evidence:
@@ -638,9 +638,9 @@ Claims:
     - [`VastitasPublicTest.MidIR.Regression`](https://github.com/MGYamada/Vastitas/blob/main/lean-kernel/VastitasPublicTest/MidIR/Regression.lean), built by [`scripts/check_kernel_regressions.sh`](https://github.com/MGYamada/Vastitas/blob/main/scripts/check_kernel_regressions.sh)
     - [`VastitasAlgebraTest.ReverseMidIRRegression`](https://github.com/MGYamada/Vastitas/blob/main/lean-kernel/VastitasAlgebraTest/ReverseMidIRRegression.lean), built by [`scripts/check_kernel_regressions.sh`](https://github.com/MGYamada/Vastitas/blob/main/scripts/check_kernel_regressions.sh)
     - [`VastitasAlgebraTest.MidIRDumpRegression`](https://github.com/MGYamada/Vastitas/blob/main/lean-kernel/VastitasAlgebraTest/MidIRDumpRegression.lean), built by [`scripts/check_kernel_regressions.sh`](https://github.com/MGYamada/Vastitas/blob/main/scripts/check_kernel_regressions.sh)
-    - `preview_programs_dump_both_midir_phases_and_read_back` in [`tests/midir_dump.rs`](https://github.com/MGYamada/Vastitas/blob/main/tests/midir_dump.rs)
-    - `a_dump_accepts_exactly_what_the_llvm_preview_accepts` in [`tests/midir_dump.rs`](https://github.com/MGYamada/Vastitas/blob/main/tests/midir_dump.rs)
-    - `the_midir_pullback_wire_fixture_is_current_and_its_program_passes` in [`tests/reverse_core.rs`](https://github.com/MGYamada/Vastitas/blob/main/tests/reverse_core.rs)
+    - `preview_programs_dump_both_midir_phases_and_read_back` in [`tests/midir_dump.lean`](https://github.com/MGYamada/Vastitas/blob/main/tests/midir_dump.lean)
+    - `a_dump_accepts_exactly_what_the_llvm_preview_accepts` in [`tests/midir_dump.lean`](https://github.com/MGYamada/Vastitas/blob/main/tests/midir_dump.lean)
+    - `the_midir_pullback_wire_fixture_is_current_and_its_program_passes` in [`tests/reverse_core.lean`](https://github.com/MGYamada/Vastitas/blob/main/tests/reverse_core.lean)
   - Note: Pure, finite, storage and reverse modules share the one phase-indexed representation. Regressions reject invalid dominance, absent blocks, duplicate keys and symbols, incompatible joins, stale tokens, a nominal mismatch of equal dimension and a pullback of another site. The dump regression covers a fixed corpus of 22 packages and four single-file sources. For each, the kernel dumps both phases, reads the dumps back and validates the same module again. A reader rejects another phase, kind, version or format, a noncanonical text, an operation of the other phase, a nesting or size beyond the bound and a nonnegative number exponent before it parses. A dump carries no acceptance authority: `midir-dump` fails exactly as `llvm-check` does. Lowering of every accepted Core constructor remains with the registry (#751).
 - `pure-cfg`: [Tested](../specifications.md#tested)
   - Evidence:
@@ -784,35 +784,35 @@ Claims:
   - Note: An extent is a Nat or Int value of the entry. Before the operation that first needs it, the entry tests that it lies between 0 and 2^63 - 1, and before each operation it tests the guards that the symbolic storage checker recorded: the bound of a dimension, equal extents, a cell inside its view and a layout inside its allocation. The tests compute with unbounded integers, and they give the value of the guard at every valuation of the extents. The effect of the operation at the extents of a run is the action of that checker. In a run, the calls are those that the storage checker resolves for the plan with the extents and arms of the run, and that plan is memory safe. A run that meets a false guard performs a prefix of the calls of the source, releases the arena and returns 1. The compiler decides a guard whose extents are all constant and emits no test for it.
 - `runtime-extents-native`: [Tested](../specifications.md#tested)
   - Evidence:
-    - `an_extent_of_the_run_is_tested_before_the_operation_that_needs_it` in [`tests/runtime_shape_source.rs`](https://github.com/MGYamada/Vastitas/blob/main/tests/runtime_shape_source.rs)
-    - `runtime_shapes_build_and_run_with_padded_empty_and_invalid_extents` in [`tests/runtime_shape_source.rs`](https://github.com/MGYamada/Vastitas/blob/main/tests/runtime_shape_source.rs)
-    - `literal_runtime_guards_reject_contradictions_and_erase_true_checks` in [`tests/runtime_shape_source.rs`](https://github.com/MGYamada/Vastitas/blob/main/tests/runtime_shape_source.rs)
-    - `proof_modes_refuse_only_the_runs_that_stop_at_a_test_of_an_extent` in [`tests/runtime_shape_source.rs`](https://github.com/MGYamada/Vastitas/blob/main/tests/runtime_shape_source.rs)
-    - `the_runtime_shapes_package_builds_and_runs` in [`tests/examples.rs`](https://github.com/MGYamada/Vastitas/blob/main/tests/examples.rs)
+    - `an_extent_of_the_run_is_tested_before_the_operation_that_needs_it` in [`tests/runtime_shape_source.lean`](https://github.com/MGYamada/Vastitas/blob/main/tests/runtime_shape_source.lean)
+    - `runtime_shapes_build_and_run_with_padded_empty_and_invalid_extents` in [`tests/runtime_shape_source.lean`](https://github.com/MGYamada/Vastitas/blob/main/tests/runtime_shape_source.lean)
+    - `literal_runtime_guards_reject_contradictions_and_erase_true_checks` in [`tests/runtime_shape_source.lean`](https://github.com/MGYamada/Vastitas/blob/main/tests/runtime_shape_source.lean)
+    - `proof_modes_refuse_only_the_runs_that_stop_at_a_test_of_an_extent` in [`tests/runtime_shape_source.lean`](https://github.com/MGYamada/Vastitas/blob/main/tests/runtime_shape_source.lean)
+    - `the_runtime_shapes_package_builds_and_runs` in [`tests/examples.lean`](https://github.com/MGYamada/Vastitas/blob/main/tests/examples.lean)
     - [`VastitasPublicTest.LLVM.StorageRegression`](https://github.com/MGYamada/Vastitas/blob/main/lean-kernel/VastitasPublicTest/LLVM/StorageRegression.lean), built by [`scripts/check_kernel_regressions.sh`](https://github.com/MGYamada/Vastitas/blob/main/scripts/check_kernel_regressions.sh)
   - Note: Native programs run at padded, empty and transposed shapes of their own values, in both domains and at both precisions, and call one resource function at two shapes. A negative extent and one above 2^63 - 1 end the program with `E_RUNTIME_EXTENT`, and a layout, dimension or cell outside its bounds with `E_RUNTIME_GUARD`, before the operation that needs it and with status 1. `scripts/check_resource_cleanup.py` fails each storage call in turn and stops at both kinds of test, and the arena is released each time. The proof modes certify a program whose run ends and refuse one whose run stops at a guard.
 - `static-native`: [Tested](../specifications.md#tested)
   - Evidence:
     - [`VastitasPublicTest.LLVM.StorageRegression`](https://github.com/MGYamada/Vastitas/blob/main/lean-kernel/VastitasPublicTest/LLVM/StorageRegression.lean), built by [`scripts/check_kernel_regressions.sh`](https://github.com/MGYamada/Vastitas/blob/main/scripts/check_kernel_regressions.sh)
-    - `storage_entry_returns_the_checked_literal_after_its_effects` in [`tests/llvm_preview.rs`](https://github.com/MGYamada/Vastitas/blob/main/tests/llvm_preview.rs)
-    - `storage_entry_folds_the_resource_value_pass_after_checked_effects` in [`tests/llvm_preview.rs`](https://github.com/MGYamada/Vastitas/blob/main/tests/llvm_preview.rs)
-    - `storage_branch_preserves_both_arms_and_executes_the_selected_path` in [`tests/llvm_preview.rs`](https://github.com/MGYamada/Vastitas/blob/main/tests/llvm_preview.rs)
-    - `storage_branch_checks_the_cold_arm_and_decides_by_the_computed_value` in [`tests/llvm_preview.rs`](https://github.com/MGYamada/Vastitas/blob/main/tests/llvm_preview.rs)
-    - `canonical_realization_runs_into_existing_storage_and_replays_its_revision` in [`tests/numerical_realization.rs`](https://github.com/MGYamada/Vastitas/blob/main/tests/numerical_realization.rs)
-    - `real32_identity_preserves_payloads_and_replays_its_precision` in [`tests/numerical_realization.rs`](https://github.com/MGYamada/Vastitas/blob/main/tests/numerical_realization.rs)
-    - `complex_charts_copy_both_components_and_bind_the_full_model_chain` in [`tests/numerical_realization.rs`](https://github.com/MGYamada/Vastitas/blob/main/tests/numerical_realization.rs)
+    - `storage_entry_returns_the_checked_literal_after_its_effects` in [`tests/llvm_preview.lean`](https://github.com/MGYamada/Vastitas/blob/main/tests/llvm_preview.lean)
+    - `storage_entry_folds_the_resource_value_pass_after_checked_effects` in [`tests/llvm_preview.lean`](https://github.com/MGYamada/Vastitas/blob/main/tests/llvm_preview.lean)
+    - `storage_branch_preserves_both_arms_and_executes_the_selected_path` in [`tests/llvm_preview.lean`](https://github.com/MGYamada/Vastitas/blob/main/tests/llvm_preview.lean)
+    - `storage_branch_checks_the_cold_arm_and_decides_by_the_computed_value` in [`tests/llvm_preview.lean`](https://github.com/MGYamada/Vastitas/blob/main/tests/llvm_preview.lean)
+    - `canonical_realization_runs_into_existing_storage_and_replays_its_revision` in [`tests/numerical_realization.lean`](https://github.com/MGYamada/Vastitas/blob/main/tests/numerical_realization.lean)
+    - `real32_identity_preserves_payloads_and_replays_its_precision` in [`tests/numerical_realization.lean`](https://github.com/MGYamada/Vastitas/blob/main/tests/numerical_realization.lean)
+    - `complex_charts_copy_both_components_and_bind_the_full_model_chain` in [`tests/numerical_realization.lean`](https://github.com/MGYamada/Vastitas/blob/main/tests/numerical_realization.lean)
   - Note: Checked allocation, fill, store, expect, copy and drop have a fixed external storage ABI. Native LLVM builds exercise the four standard-chart identity representations, branches on computed conditions, calls of pure functions between storage calls, failure reporting and the process status.
 - `resource-source`: [Tested](../specifications.md#tested)
   - Evidence:
-    - `resource_source_enforces_move_borrow_initialization_and_name_scopes` in [`tests/resource_source.rs`](https://github.com/MGYamada/Vastitas/blob/main/tests/resource_source.rs)
-    - `raw_resource_wire_cannot_supply_checked_owners_targets_or_alias_evidence` in [`tests/resource_source.rs`](https://github.com/MGYamada/Vastitas/blob/main/tests/resource_source.rs)
-    - `moves_and_borrowed_views_replay_in_both_resource_branches` in [`tests/resource_source.rs`](https://github.com/MGYamada/Vastitas/blob/main/tests/resource_source.rs)
-    - `checker_preserves_runtime_call_identity_permissions_and_static_separation` in [`tests/runtime_shape_source.rs`](https://github.com/MGYamada/Vastitas/blob/main/tests/runtime_shape_source.rs)
-    - `source_rejects_implicit_layouts_inline_extent_arithmetic_and_duplicate_coefficients` in [`tests/runtime_shape_source.rs`](https://github.com/MGYamada/Vastitas/blob/main/tests/runtime_shape_source.rs)
-    - `kernel_rejects_forged_runtime_metadata` in [`tests/runtime_shape_source.rs`](https://github.com/MGYamada/Vastitas/blob/main/tests/runtime_shape_source.rs)
-    - `runtime_ownership_checks_physical_slots_layout_and_cleanup` in [`tests/runtime_shape_source.rs`](https://github.com/MGYamada/Vastitas/blob/main/tests/runtime_shape_source.rs)
-    - `runtime_function_ports_replay_paths_extents_access_and_initialization` in [`tests/runtime_shape_source.rs`](https://github.com/MGYamada/Vastitas/blob/main/tests/runtime_shape_source.rs)
-    - `runtime_spaces_and_views_replay_their_physical_extent_and_endpoints` in [`tests/runtime_shape_source.rs`](https://github.com/MGYamada/Vastitas/blob/main/tests/runtime_shape_source.rs)
+    - `resource_source_enforces_move_borrow_initialization_and_name_scopes` in [`tests/resource_source.lean`](https://github.com/MGYamada/Vastitas/blob/main/tests/resource_source.lean)
+    - `raw_resource_wire_cannot_supply_checked_owners_targets_or_alias_evidence` in [`tests/resource_source.lean`](https://github.com/MGYamada/Vastitas/blob/main/tests/resource_source.lean)
+    - `moves_and_borrowed_views_replay_in_both_resource_branches` in [`tests/resource_source.lean`](https://github.com/MGYamada/Vastitas/blob/main/tests/resource_source.lean)
+    - `checker_preserves_runtime_call_identity_permissions_and_static_separation` in [`tests/runtime_shape_source.lean`](https://github.com/MGYamada/Vastitas/blob/main/tests/runtime_shape_source.lean)
+    - `source_rejects_implicit_layouts_inline_extent_arithmetic_and_duplicate_coefficients` in [`tests/runtime_shape_source.lean`](https://github.com/MGYamada/Vastitas/blob/main/tests/runtime_shape_source.lean)
+    - `kernel_rejects_forged_runtime_metadata` in [`tests/runtime_shape_source.lean`](https://github.com/MGYamada/Vastitas/blob/main/tests/runtime_shape_source.lean)
+    - `runtime_ownership_checks_physical_slots_layout_and_cleanup` in [`tests/runtime_shape_source.lean`](https://github.com/MGYamada/Vastitas/blob/main/tests/runtime_shape_source.lean)
+    - `runtime_function_ports_replay_paths_extents_access_and_initialization` in [`tests/runtime_shape_source.lean`](https://github.com/MGYamada/Vastitas/blob/main/tests/runtime_shape_source.lean)
+    - `runtime_spaces_and_views_replay_their_physical_extent_and_endpoints` in [`tests/runtime_shape_source.lean`](https://github.com/MGYamada/Vastitas/blob/main/tests/runtime_shape_source.lean)
   - Note: The public checker validates ownership, loans and their scopes in both resource branches. The runtime-shape route admits values in named extent slots, explicit layouts and checked function ports. The independent wire checker rejects altered capacities, layout slots, bases, map endpoints, access, initialization and cleanup operands.
 - `gemm-abi`: [Proved (oracle)](../specifications.md#proved-oracle)
   - Evidence:
@@ -835,10 +835,10 @@ Claims:
 - `gemm-native`: [Tested](../specifications.md#tested)
   - Evidence:
     - [`VastitasPublicTest.LLVM.StorageRegression`](https://github.com/MGYamada/Vastitas/blob/main/lean-kernel/VastitasPublicTest/LLVM/StorageRegression.lean), built by [`scripts/check_kernel_regressions.sh`](https://github.com/MGYamada/Vastitas/blob/main/scripts/check_kernel_regressions.sh)
-    - `resource_values_and_calls_use_the_same_module_as_pure_functions` in [`tests/llvm_preview.rs`](https://github.com/MGYamada/Vastitas/blob/main/tests/llvm_preview.rs)
-    - `public_maps_check_domain_and_precision_before_emitting_gemm` in [`tests/numerical_source.rs`](https://github.com/MGYamada/Vastitas/blob/main/tests/numerical_source.rs)
-    - `four_representations_execute_through_forwarded_public_maps` in [`tests/numerical_source.rs`](https://github.com/MGYamada/Vastitas/blob/main/tests/numerical_source.rs)
-    - `tensor_column_contraction_executes_without_implicit_conjugation` in [`tests/tree_source.rs`](https://github.com/MGYamada/Vastitas/blob/main/tests/tree_source.rs)
+    - `resource_values_and_calls_use_the_same_module_as_pure_functions` in [`tests/llvm_preview.lean`](https://github.com/MGYamada/Vastitas/blob/main/tests/llvm_preview.lean)
+    - `public_maps_check_domain_and_precision_before_emitting_gemm` in [`tests/numerical_source.lean`](https://github.com/MGYamada/Vastitas/blob/main/tests/numerical_source.lean)
+    - `four_representations_execute_through_forwarded_public_maps` in [`tests/numerical_source.lean`](https://github.com/MGYamada/Vastitas/blob/main/tests/numerical_source.lean)
+    - `tensor_column_contraction_executes_without_implicit_conjugation` in [`tests/tree_source.lean`](https://github.com/MGYamada/Vastitas/blob/main/tests/tree_source.lean)
   - Note: The public compiler emits a typed storage call from fixed-layout maps. The native suite exercises overwrite and accumulate for all four representations with the pinned OpenBLAS adapter.
 
 <a id="compiler-ir.runtime"></a>
@@ -878,14 +878,14 @@ Claims:
   - Issue: [#686](https://github.com/MGYamada/Vastitas/issues/686)
 - `binary64-storage`: [Tested](../specifications.md#tested)
   - Evidence:
-    - `edition_2026_storage_requires_an_explicit_supported_representation` in [`tests/resource_source.rs`](https://github.com/MGYamada/Vastitas/blob/main/tests/resource_source.rs)
-    - `binary32_payloads_preserve_bits_and_use_the_selected_element_width` in [`tests/resource_source.rs`](https://github.com/MGYamada/Vastitas/blob/main/tests/resource_source.rs)
+    - `edition_2026_storage_requires_an_explicit_supported_representation` in [`tests/resource_source.lean`](https://github.com/MGYamada/Vastitas/blob/main/tests/resource_source.lean)
+    - `binary32_payloads_preserve_bits_and_use_the_selected_element_width` in [`tests/resource_source.lean`](https://github.com/MGYamada/Vastitas/blob/main/tests/resource_source.lean)
   - Note: Both precisions of RR and CC have typed buffers and exact component payloads. Storage rejects cross-representation access, unknown tags and oversized binary32 payloads.
 - `scalar-values`: [Tested](../specifications.md#tested)
   - Evidence:
-    - `operators_need_the_block_and_operands_of_one_type` in [`tests/scalar_float.rs`](https://github.com/MGYamada/Vastitas/blob/main/tests/scalar_float.rs)
-    - `a_changed_literal_operator_or_block_does_not_match_its_source` in [`tests/scalar_float.rs`](https://github.com/MGYamada/Vastitas/blob/main/tests/scalar_float.rs)
-    - `an_integer_of_the_source_is_no_floating_point_literal` in [`tests/scalar_float.rs`](https://github.com/MGYamada/Vastitas/blob/main/tests/scalar_float.rs)
+    - `operators_need_the_block_and_operands_of_one_type` in [`tests/scalar_float.lean`](https://github.com/MGYamada/Vastitas/blob/main/tests/scalar_float.lean)
+    - `a_changed_literal_operator_or_block_does_not_match_its_source` in [`tests/scalar_float.lean`](https://github.com/MGYamada/Vastitas/blob/main/tests/scalar_float.lean)
+    - `an_integer_of_the_source_is_no_floating_point_literal` in [`tests/scalar_float.lean`](https://github.com/MGYamada/Vastitas/blob/main/tests/scalar_float.lean)
     - [`VastitasPublicTest.ScalarFloatRegression`](https://github.com/MGYamada/Vastitas/blob/main/lean-kernel/VastitasPublicTest/ScalarFloatRegression.lean), built by [`scripts/check_kernel_regressions.sh`](https://github.com/MGYamada/Vastitas/blob/main/scripts/check_kernel_regressions.sh)
   - Note: Functions compute with F32&lt;RR&gt; and F64&lt;RR&gt; inside a `float NativeFast` block. Mixed widths, integers and operators outside the block are rejected in the source and in Core. A literal is rounded once when the program is checked, and the kernel reads it again from the source text. The two CC types remain buffer types only.
 - `complex-scalars`: [Planned](../specifications.md#planned)
@@ -922,11 +922,11 @@ Claims:
   - Issue: [#757](https://github.com/MGYamada/Vastitas/issues/757)
 - `exact-chart-source`: [Tested](../specifications.md#tested)
   - Evidence:
-    - `exact_affines_select_named_carriers_and_meadows_in_the_public_revision` in [`tests/exact_affine_models.rs`](https://github.com/MGYamada/Vastitas/blob/main/tests/exact_affine_models.rs)
-    - `exact_affines_reject_wrong_kinds_dimensions_and_nominal_components` in [`tests/exact_affine_models.rs`](https://github.com/MGYamada/Vastitas/blob/main/tests/exact_affine_models.rs)
-    - `static_model_selection_preserves_the_complete_constant_entry_module` in [`tests/exact_affine_models.rs`](https://github.com/MGYamada/Vastitas/blob/main/tests/exact_affine_models.rs)
-    - `public_check_matches_physical_model_declarations_and_qualified_operand_spans` in [`tests/exact_affine_models.rs`](https://github.com/MGYamada/Vastitas/blob/main/tests/exact_affine_models.rs)
-    - `exact_declarations_keep_their_physical_package_and_module` in [`tests/exact_affine_models.rs`](https://github.com/MGYamada/Vastitas/blob/main/tests/exact_affine_models.rs)
+    - `exact_affines_select_named_carriers_and_meadows_in_the_public_revision` in [`tests/exact_affine_models.lean`](https://github.com/MGYamada/Vastitas/blob/main/tests/exact_affine_models.lean)
+    - `exact_affines_reject_wrong_kinds_dimensions_and_nominal_components` in [`tests/exact_affine_models.lean`](https://github.com/MGYamada/Vastitas/blob/main/tests/exact_affine_models.lean)
+    - `static_model_selection_preserves_the_complete_constant_entry_module` in [`tests/exact_affine_models.lean`](https://github.com/MGYamada/Vastitas/blob/main/tests/exact_affine_models.lean)
+    - `public_check_matches_physical_model_declarations_and_qualified_operand_spans` in [`tests/exact_affine_models.lean`](https://github.com/MGYamada/Vastitas/blob/main/tests/exact_affine_models.lean)
+    - `exact_declarations_keep_their_physical_package_and_module` in [`tests/exact_affine_models.lean`](https://github.com/MGYamada/Vastitas/blob/main/tests/exact_affine_models.lean)
   - Note: A nominal affine declaration selects its real or complex mathematical meadow. Changing to another model with the same carrier changes the revision. The kernel matches every mathematical declaration, its declaring package and module, path spans, visibility and coordinates with the submitted files.
 - `exact-chart-selection`: [Proved (oracle)](../specifications.md#proved-oracle)
   - Evidence:
@@ -967,8 +967,8 @@ Claims:
   - Issue: [#686](https://github.com/MGYamada/Vastitas/issues/686)
 - `affine-wrappers`: [Tested](../specifications.md#tested)
   - Evidence:
-    - `affine_wrappers_run_the_same_identity_bytes_at_all_four_representations` in [`tests/numerical_realization.rs`](https://github.com/MGYamada/Vastitas/blob/main/tests/numerical_realization.rs)
-    - `affine_wrappers_bind_fresh_subjects_constructor_dimension_and_physical_source` in [`tests/numerical_realization.rs`](https://github.com/MGYamada/Vastitas/blob/main/tests/numerical_realization.rs)
+    - `affine_wrappers_run_the_same_identity_bytes_at_all_four_representations` in [`tests/numerical_realization.lean`](https://github.com/MGYamada/Vastitas/blob/main/tests/numerical_realization.lean)
+    - `affine_wrappers_bind_fresh_subjects_constructor_dimension_and_physical_source` in [`tests/numerical_realization.lean`](https://github.com/MGYamada/Vastitas/blob/main/tests/numerical_realization.lean)
   - Note: Each fresh standard-chart identity produces the same complete LLVM bytes as the explicit identity at that representation. The revision binds both the constructor and realize family. Regressions change the subject, lexical constructor, representation, dimension and revision.
 - `affine-expansion`: [Proved (oracle)](../specifications.md#proved-oracle)
   - Evidence:
@@ -978,20 +978,20 @@ Claims:
   - Note: The site selects the protected realize family and the canonical descriptor of its generated subject. The checked chart has the written dimension. Different physical occurrences produce distinct nominal owners.
 - `identity-source`: [Tested](../specifications.md#tested)
   - Evidence:
-    - `canonical_realization_runs_into_existing_storage_and_replays_its_revision` in [`tests/numerical_realization.rs`](https://github.com/MGYamada/Vastitas/blob/main/tests/numerical_realization.rs)
-    - `real32_identity_preserves_payloads_and_replays_its_precision` in [`tests/numerical_realization.rs`](https://github.com/MGYamada/Vastitas/blob/main/tests/numerical_realization.rs)
-    - `complex_charts_copy_both_components_and_bind_the_full_model_chain` in [`tests/numerical_realization.rs`](https://github.com/MGYamada/Vastitas/blob/main/tests/numerical_realization.rs)
-    - `complex_identity_rejects_other_objects_models_charts_and_precisions` in [`tests/numerical_realization.rs`](https://github.com/MGYamada/Vastitas/blob/main/tests/numerical_realization.rs)
-    - `realization_rejects_wrong_chart_graph_precision_policy_or_live_point` in [`tests/numerical_realization.rs`](https://github.com/MGYamada/Vastitas/blob/main/tests/numerical_realization.rs)
-    - `realization_wire_recomputes_authority_and_rejects_untrusted_targets` in [`tests/numerical_realization.rs`](https://github.com/MGYamada/Vastitas/blob/main/tests/numerical_realization.rs)
-    - `unused_realization_functions_still_check_point_layout_and_liveness` in [`tests/numerical_realization.rs`](https://github.com/MGYamada/Vastitas/blob/main/tests/numerical_realization.rs)
-    - `dependency_names_do_not_grant_the_protected_float_identity` in [`tests/numerical_realization.rs`](https://github.com/MGYamada/Vastitas/blob/main/tests/numerical_realization.rs)
-    - `realization_paths_keep_argument_diagnostics_and_reject_misplaced_spans` in [`tests/numerical_realization.rs`](https://github.com/MGYamada/Vastitas/blob/main/tests/numerical_realization.rs)
+    - `canonical_realization_runs_into_existing_storage_and_replays_its_revision` in [`tests/numerical_realization.lean`](https://github.com/MGYamada/Vastitas/blob/main/tests/numerical_realization.lean)
+    - `real32_identity_preserves_payloads_and_replays_its_precision` in [`tests/numerical_realization.lean`](https://github.com/MGYamada/Vastitas/blob/main/tests/numerical_realization.lean)
+    - `complex_charts_copy_both_components_and_bind_the_full_model_chain` in [`tests/numerical_realization.lean`](https://github.com/MGYamada/Vastitas/blob/main/tests/numerical_realization.lean)
+    - `complex_identity_rejects_other_objects_models_charts_and_precisions` in [`tests/numerical_realization.lean`](https://github.com/MGYamada/Vastitas/blob/main/tests/numerical_realization.lean)
+    - `realization_rejects_wrong_chart_graph_precision_policy_or_live_point` in [`tests/numerical_realization.lean`](https://github.com/MGYamada/Vastitas/blob/main/tests/numerical_realization.lean)
+    - `realization_wire_recomputes_authority_and_rejects_untrusted_targets` in [`tests/numerical_realization.lean`](https://github.com/MGYamada/Vastitas/blob/main/tests/numerical_realization.lean)
+    - `unused_realization_functions_still_check_point_layout_and_liveness` in [`tests/numerical_realization.lean`](https://github.com/MGYamada/Vastitas/blob/main/tests/numerical_realization.lean)
+    - `dependency_names_do_not_grant_the_protected_float_identity` in [`tests/numerical_realization.lean`](https://github.com/MGYamada/Vastitas/blob/main/tests/numerical_realization.lean)
+    - `realization_paths_keep_argument_diagnostics_and_reject_misplaced_spans` in [`tests/numerical_realization.lean`](https://github.com/MGYamada/Vastitas/blob/main/tests/numerical_realization.lean)
   - Note: Edition 2026 resolves the protected float module through its namespace, selects a smooth real affine or a named exact complex affine and its own standard chart at either supported precision, interprets its declared identity under NativeFast and binds both point loans explicitly. The checked function revision records the sites, coordinates, graph, representation, policy and executed copy.
 - `physical-calls`: [Tested](../specifications.md#tested)
   - Evidence:
-    - `physical_source_binds_realizations_even_when_the_descriptor_is_unused` in [`tests/numerical_realization.rs`](https://github.com/MGYamada/Vastitas/blob/main/tests/numerical_realization.rs)
-    - `realization_calls_in_an_external_module_keep_their_owner_and_order` in [`tests/numerical_realization.rs`](https://github.com/MGYamada/Vastitas/blob/main/tests/numerical_realization.rs)
+    - `physical_source_binds_realizations_even_when_the_descriptor_is_unused` in [`tests/numerical_realization.lean`](https://github.com/MGYamada/Vastitas/blob/main/tests/numerical_realization.lean)
+    - `realization_calls_in_an_external_module_keep_their_owner_and_order` in [`tests/numerical_realization.lean`](https://github.com/MGYamada/Vastitas/blob/main/tests/numerical_realization.lean)
   - Note: The kernel compares calls with the submitted physical files, including an unused descriptor in a branch and a pair of unused calls in an external module. Regressions cover a changed precision, namespace alias, result name, argument column, function, visibility, branch condition or arm, swapped calls and omissions.
 - `identity-origin`: [Proved (oracle)](../specifications.md#proved-oracle)
   - Evidence:
@@ -1018,10 +1018,10 @@ Claims:
 
 - `scalar-run`: [Tested](../specifications.md#tested)
   - Evidence:
-    - `binary64_operations_equal_the_host_on_every_sampled_pair` in [`tests/scalar_float.rs`](https://github.com/MGYamada/Vastitas/blob/main/tests/scalar_float.rs)
-    - `binary32_operations_equal_the_host_on_every_sampled_pair` in [`tests/scalar_float.rs`](https://github.com/MGYamada/Vastitas/blob/main/tests/scalar_float.rs)
-    - `a_product_is_rounded_before_the_sum` in [`tests/scalar_float.rs`](https://github.com/MGYamada/Vastitas/blob/main/tests/scalar_float.rs)
-    - `the_module_holds_only_the_admitted_floating_instructions` in [`tests/scalar_float.rs`](https://github.com/MGYamada/Vastitas/blob/main/tests/scalar_float.rs)
+    - `binary64_operations_equal_the_host_on_every_sampled_pair` in [`tests/scalar_float.lean`](https://github.com/MGYamada/Vastitas/blob/main/tests/scalar_float.lean)
+    - `binary32_operations_equal_the_host_on_every_sampled_pair` in [`tests/scalar_float.lean`](https://github.com/MGYamada/Vastitas/blob/main/tests/scalar_float.lean)
+    - `a_product_is_rounded_before_the_sum` in [`tests/scalar_float.lean`](https://github.com/MGYamada/Vastitas/blob/main/tests/scalar_float.lean)
+    - `the_module_holds_only_the_admitted_floating_instructions` in [`tests/scalar_float.lean`](https://github.com/MGYamada/Vastitas/blob/main/tests/scalar_float.lean)
     - [`VastitasPublicTest.ScalarFloatRegression`](https://github.com/MGYamada/Vastitas/blob/main/lean-kernel/VastitasPublicTest/ScalarFloatRegression.lean), built by [`scripts/check_kernel_regressions.sh`](https://github.com/MGYamada/Vastitas/blob/main/scripts/check_kernel_regressions.sh)
   - Assumes: [Source parsing](assumptions.md#assumption.rust-frontend), [Scalar floating-point instructions](assumptions.md#assumption.scalar-float-instructions)
   - Note: Executables compare the four operations and the six comparisons with the arithmetic of the host on 288 pairs for each width, among them zeros, subnormal and extreme values. A product whose exact value lies below the last place shows that no operation is fused, and the disassembled functions hold no fused instruction. The kernel regression changes the emitted text: each fast-math flag, another instruction, an intrinsic, a changed literal bit, exchanged operands and a missing zero test are rejected.
@@ -1029,10 +1029,10 @@ Claims:
   - Issue: [#318](https://github.com/MGYamada/Vastitas/issues/318)
 - `identity-run`: [Tested](../specifications.md#tested)
   - Evidence:
-    - `canonical_realization_runs_into_existing_storage_and_replays_its_revision` in [`tests/numerical_realization.rs`](https://github.com/MGYamada/Vastitas/blob/main/tests/numerical_realization.rs)
-    - `real32_identity_preserves_payloads_and_replays_its_precision` in [`tests/numerical_realization.rs`](https://github.com/MGYamada/Vastitas/blob/main/tests/numerical_realization.rs)
-    - `complex_charts_copy_both_components_and_bind_the_full_model_chain` in [`tests/numerical_realization.rs`](https://github.com/MGYamada/Vastitas/blob/main/tests/numerical_realization.rs)
-    - `reborrowed_point_restores_its_parent_only_after_release` in [`tests/numerical_realization.rs`](https://github.com/MGYamada/Vastitas/blob/main/tests/numerical_realization.rs)
+    - `canonical_realization_runs_into_existing_storage_and_replays_its_revision` in [`tests/numerical_realization.lean`](https://github.com/MGYamada/Vastitas/blob/main/tests/numerical_realization.lean)
+    - `real32_identity_preserves_payloads_and_replays_its_precision` in [`tests/numerical_realization.lean`](https://github.com/MGYamada/Vastitas/blob/main/tests/numerical_realization.lean)
+    - `complex_charts_copy_both_components_and_bind_the_full_model_chain` in [`tests/numerical_realization.lean`](https://github.com/MGYamada/Vastitas/blob/main/tests/numerical_realization.lean)
+    - `reborrowed_point_restores_its_parent_only_after_release` in [`tests/numerical_realization.lean`](https://github.com/MGYamada/Vastitas/blob/main/tests/numerical_realization.lean)
   - Assumes: [Source parsing](assumptions.md#assumption.rust-frontend), [Lean-to-C toolchain and C compiler](assumptions.md#assumption.lean-to-c)
   - Note: Public check/build/run tests execute smooth real and exact complex identities at both widths through the LLVM executable. The receipt reports NativeFast and Unavailable flags. The source and wire tests reject a conflicting policy, precision or revision. The static LLVM resource claim covers the same four identities. Public numerical arithmetic remains pending.
 
@@ -1116,17 +1116,17 @@ Claims:
   - Note: Algebra maps from Sym(W^∨) to S correspond to tensors in W ⊗ S, and the point of w ⊗ s sends a covector f to f(w) s. The R-points are the values in W. In the coordinate ring R[X] of the real line, (X^2 + 1) is a maximal ideal with no real point. The coordinate ring of the fibre product of A^l, A^m and A^n has Krull dimension l + m + n, and that of V(K^l ⊗ K^m ⊗ K^n) has dimension lmn. The two rings are not isomorphic when these differ, as for l = m = n = 2.
 - `native`: [Tested](../specifications.md#tested)
   - Evidence:
-    - `four_representations_execute_through_forwarded_public_maps` in [`tests/numerical_source.rs`](https://github.com/MGYamada/Vastitas/blob/main/tests/numerical_source.rs)
-    - `tensor_column_contraction_executes_without_implicit_conjugation` in [`tests/tree_source.rs`](https://github.com/MGYamada/Vastitas/blob/main/tests/tree_source.rs)
-    - `packed_tree_preserves_axis_order_through_llvm` in [`tests/tree_source.rs`](https://github.com/MGYamada/Vastitas/blob/main/tests/tree_source.rs)
+    - `four_representations_execute_through_forwarded_public_maps` in [`tests/numerical_source.lean`](https://github.com/MGYamada/Vastitas/blob/main/tests/numerical_source.lean)
+    - `tensor_column_contraction_executes_without_implicit_conjugation` in [`tests/tree_source.lean`](https://github.com/MGYamada/Vastitas/blob/main/tests/tree_source.lean)
+    - `packed_tree_preserves_axis_order_through_llvm` in [`tests/tree_source.lean`](https://github.com/MGYamada/Vastitas/blob/main/tests/tree_source.lean)
   - Note: The LLVM native qualification workflow (`llvm-linux.yml`) runs the forwarded 2 by 3 and 3 by 2 map product with LLVM 23.1.4 and pinned OpenBLAS 0.3.34 on Linux x86-64 and macOS arm64. The tests cover overwrite and accumulation at both precisions and in both coefficient domains. On Linux x86-64 the matrix-column test observes both complex output cells. On that same host the rank-three tree checks the physical packing order and executes at all four representations.
 - `public-views`: [Tested](../specifications.md#tested)
   - Evidence:
-    - `public_maps_check_domain_and_precision_before_emitting_gemm` in [`tests/numerical_source.rs`](https://github.com/MGYamada/Vastitas/blob/main/tests/numerical_source.rs)
-    - `rank_one_tensor_uses_the_same_named_basis_and_live_column_as_a_vector` in [`tests/tensor_source.rs`](https://github.com/MGYamada/Vastitas/blob/main/tests/tensor_source.rs)
-    - `cached_tensor_operands_keep_their_coefficient_and_component_width` in [`tests/tensor_source.rs`](https://github.com/MGYamada/Vastitas/blob/main/tests/tensor_source.rs)
-    - `tensor_column_contraction_requires_the_selected_dual_and_surviving_basis` in [`tests/tree_source.rs`](https://github.com/MGYamada/Vastitas/blob/main/tests/tree_source.rs)
-    - `rank_two_tensor_and_explicit_map_share_cells_without_sharing_map_authority` in [`tests/numerical_source.rs`](https://github.com/MGYamada/Vastitas/blob/main/tests/numerical_source.rs)
+    - `public_maps_check_domain_and_precision_before_emitting_gemm` in [`tests/numerical_source.lean`](https://github.com/MGYamada/Vastitas/blob/main/tests/numerical_source.lean)
+    - `rank_one_tensor_uses_the_same_named_basis_and_live_column_as_a_vector` in [`tests/tensor_source.lean`](https://github.com/MGYamada/Vastitas/blob/main/tests/tensor_source.lean)
+    - `cached_tensor_operands_keep_their_coefficient_and_component_width` in [`tests/tensor_source.lean`](https://github.com/MGYamada/Vastitas/blob/main/tests/tensor_source.lean)
+    - `tensor_column_contraction_requires_the_selected_dual_and_surviving_basis` in [`tests/tree_source.lean`](https://github.com/MGYamada/Vastitas/blob/main/tests/tree_source.lean)
+    - `rank_two_tensor_and_explicit_map_share_cells_without_sharing_map_authority` in [`tests/numerical_source.lean`](https://github.com/MGYamada/Vastitas/blob/main/tests/numerical_source.lean)
   - Note: Public resource functions construct maps and rank-one tensor columns from live allocations. Replaying a wire request with a different precision or coefficient domain fails before emission. A rank-two tensor view and a map view may share the cells of one loan, but GEMM rejects the tensor as an operand (`E_NUMERICAL_TYPE`). Matrix-column contraction checks the dual basis on the contracted axis and the basis of the surviving port. The dual of another space of the same dimension fails (`E_TENSOR_TREE`).
 - `coordinate-storage`: [Proved (oracle)](../specifications.md#proved-oracle)
   - Evidence:
@@ -1138,10 +1138,10 @@ Claims:
   - Note: A rank-one tensor shares its named basis, precision and live column loan with a vector, with coordinate i at (i, 0). All three maps in an accepted product have the physical scalar selected by checked GEMM. Rank-three packing preserves the scalar of its two allocations and the precision of both tensor views. Each tensor contraction port has the coefficient domain and component precision of the GEMM input. For a matrix-column join, the surviving basis indexes the initialized output. The GEMM reference at each row is the ordered dot product over the contracted axis, including dimension zero.
 - `storage-native`: [Tested](../specifications.md#tested)
   - Evidence:
-    - `four_representations_execute_through_forwarded_public_maps` in [`tests/numerical_source.rs`](https://github.com/MGYamada/Vastitas/blob/main/tests/numerical_source.rs)
-    - `runtime_shapes_build_and_run_with_padded_empty_and_invalid_extents` in [`tests/runtime_shape_source.rs`](https://github.com/MGYamada/Vastitas/blob/main/tests/runtime_shape_source.rs)
-    - `tensor_native_executes_rank_three_permutation_bilinear_products_and_empty_axes` in [`tests/tensor_source.rs`](https://github.com/MGYamada/Vastitas/blob/main/tests/tensor_source.rs)
-    - `tensor_column_contraction_executes_without_implicit_conjugation` in [`tests/tree_source.rs`](https://github.com/MGYamada/Vastitas/blob/main/tests/tree_source.rs)
+    - `four_representations_execute_through_forwarded_public_maps` in [`tests/numerical_source.lean`](https://github.com/MGYamada/Vastitas/blob/main/tests/numerical_source.lean)
+    - `runtime_shapes_build_and_run_with_padded_empty_and_invalid_extents` in [`tests/runtime_shape_source.lean`](https://github.com/MGYamada/Vastitas/blob/main/tests/runtime_shape_source.lean)
+    - `tensor_native_executes_rank_three_permutation_bilinear_products_and_empty_axes` in [`tests/tensor_source.lean`](https://github.com/MGYamada/Vastitas/blob/main/tests/tensor_source.lean)
+    - `tensor_column_contraction_executes_without_implicit_conjugation` in [`tests/tree_source.lean`](https://github.com/MGYamada/Vastitas/blob/main/tests/tree_source.lean)
   - Note: The LLVM build executes static maps and tensor products at both precisions in both domains, and products of maps whose dimensions are values of the run. Real and complex binary32 rank-three products reuse one packed allocation for two contractions with padded layouts. A separate complex binary32 matrix-column product exercises a single surviving port.
 
 <a id="compiler-ir.finite-models"></a>
@@ -1155,27 +1155,27 @@ Claims:
 Reusable finite carriers and tables are static data. Named category, functor, natural-transformation and Monad instances bind those data and their revisions to independently checked law evidence. Category composition covers all and only composable arrow pairs; a functor has both object and arrow maps. A selected Monad identity includes C, T, eta and mu, distinct from its proof-irrelevant IsMonad certificate. Opposite reverses endpoints and composition without duplicating the carrier. Generic finite schema checking, not the spelling std::category or a hard-coded example, supplies admission. S3 supplies a noncommuting category fixture, and the closure T(0)=T(1)=1 on 0&lt;1 supplies a nonidentity lawful Monad fixture. Derived Kleisli laws come from that same Monad evidence; its optional execution adapter owns no second mathematical semantics. The std::category::Monad schema owns the mathematical structure. The optional monad package depends on its category package. For a selected Monad M, monad::kleisli::unit at X returns eta_X. Given p from S to T X and f from X to T Y, bind(p,f) returns (mu_Y after T f) after p. The optional package exports Kleisli and KleisliTriple views of that named M. Hom&lt;K,X,Y&gt; uses the base fiber from X to T Y. extend(f) returns mu_Y after T f. compose(g,f) returns bind(f,g). lift(f) follows an ordinary arrow f by the unit at its target. Every arrow belongs to the selected category. Static object arguments select eta and mu, and the two runtime arrows of bind and compose are explicit parameters.
 
 - Example: Two Monad structures on the same endofunctor remain different named structures when their eta or mu differs.
-- Run by: `two_structures_on_one_endofunctor_select_distinct_units_and_multiplications` in [`tests/finite_monads.rs`](https://github.com/MGYamada/Vastitas/blob/main/tests/finite_monads.rs)
+- Run by: `two_structures_on_one_endofunctor_select_distinct_units_and_multiplications` in [`tests/finite_monads.lean`](https://github.com/MGYamada/Vastitas/blob/main/tests/finite_monads.lean)
 
 Claims:
 
 - `source-core`: [Tested](../specifications.md#tested)
   - Evidence:
-    - `finite_declarations_match_their_files_even_when_the_other_table_is_valid` in [`tests/finite_tables.rs`](https://github.com/MGYamada/Vastitas/blob/main/tests/finite_tables.rs)
-    - `category_and_monad_fields_match_the_selected_source_operands` in [`tests/finite_tables.rs`](https://github.com/MGYamada/Vastitas/blob/main/tests/finite_tables.rs)
-    - `object_and_arrow_projections_cross_distinct_nominal_categories` in [`tests/finite_functors.rs`](https://github.com/MGYamada/Vastitas/blob/main/tests/finite_functors.rs)
-    - `the_wire_rechecks_the_named_inverse_and_rejects_supplied_law_evidence` in [`tests/finite_iso.rs`](https://github.com/MGYamada/Vastitas/blob/main/tests/finite_iso.rs)
-    - `the_opposite_swaps_endpoints_and_keeps_the_selected_category_nominal` in [`tests/finite_opposite.rs`](https://github.com/MGYamada/Vastitas/blob/main/tests/finite_opposite.rs)
-    - `closure_kleisli_operations_bind_to_the_selected_revision` in [`tests/finite_monads.rs`](https://github.com/MGYamada/Vastitas/blob/main/tests/finite_monads.rs)
-    - `kleisli_bind_and_compose_preserve_noncommuting_s3_order` in [`tests/finite_monads.rs`](https://github.com/MGYamada/Vastitas/blob/main/tests/finite_monads.rs)
+    - `finite_declarations_match_their_files_even_when_the_other_table_is_valid` in [`tests/finite_tables.lean`](https://github.com/MGYamada/Vastitas/blob/main/tests/finite_tables.lean)
+    - `category_and_monad_fields_match_the_selected_source_operands` in [`tests/finite_tables.lean`](https://github.com/MGYamada/Vastitas/blob/main/tests/finite_tables.lean)
+    - `object_and_arrow_projections_cross_distinct_nominal_categories` in [`tests/finite_functors.lean`](https://github.com/MGYamada/Vastitas/blob/main/tests/finite_functors.lean)
+    - `the_wire_rechecks_the_named_inverse_and_rejects_supplied_law_evidence` in [`tests/finite_iso.lean`](https://github.com/MGYamada/Vastitas/blob/main/tests/finite_iso.lean)
+    - `the_opposite_swaps_endpoints_and_keeps_the_selected_category_nominal` in [`tests/finite_opposite.lean`](https://github.com/MGYamada/Vastitas/blob/main/tests/finite_opposite.lean)
+    - `closure_kleisli_operations_bind_to_the_selected_revision` in [`tests/finite_monads.lean`](https://github.com/MGYamada/Vastitas/blob/main/tests/finite_monads.lean)
+    - `kleisli_bind_and_compose_preserve_noncommuting_s3_order` in [`tests/finite_monads.lean`](https://github.com/MGYamada/Vastitas/blob/main/tests/finite_monads.lean)
   - Note: The public checker reads finite carriers, tables, schemas and selected model operands from their physical declarations. A changed shape or swapped transformation fails even when the submitted table or Monad is otherwise valid. Executed Core lookups preserve nominal Hom endpoints across a functor and an opposite. The closure Monad and noncommuting S3 fixtures exercise the specialized calls. The finite declaration inventory and operation equations have separate oracle evidence.
 - `category-check`: [Tested](../specifications.md#tested)
   - Evidence:
-    - `s3_and_partial_composition_check_independently` in [`tests/finite_categories.rs`](https://github.com/MGYamada/Vastitas/blob/main/tests/finite_categories.rs)
-    - `wrong_composition_law_and_wrong_sparse_domain_reject` in [`tests/finite_categories.rs`](https://github.com/MGYamada/Vastitas/blob/main/tests/finite_categories.rs)
-    - `category_projections_follow_the_instance_owner_and_remain_checked` in [`tests/finite_categories.rs`](https://github.com/MGYamada/Vastitas/blob/main/tests/finite_categories.rs)
-    - `a_projection_can_refer_to_a_later_instance` in [`tests/finite_categories.rs`](https://github.com/MGYamada/Vastitas/blob/main/tests/finite_categories.rs)
-    - `concrete_hom_checks_category_and_endpoints_on_the_native_path` in [`tests/finite_categories.rs`](https://github.com/MGYamada/Vastitas/blob/main/tests/finite_categories.rs)
+    - `s3_and_partial_composition_check_independently` in [`tests/finite_categories.lean`](https://github.com/MGYamada/Vastitas/blob/main/tests/finite_categories.lean)
+    - `wrong_composition_law_and_wrong_sparse_domain_reject` in [`tests/finite_categories.lean`](https://github.com/MGYamada/Vastitas/blob/main/tests/finite_categories.lean)
+    - `category_projections_follow_the_instance_owner_and_remain_checked` in [`tests/finite_categories.lean`](https://github.com/MGYamada/Vastitas/blob/main/tests/finite_categories.lean)
+    - `a_projection_can_refer_to_a_later_instance` in [`tests/finite_categories.lean`](https://github.com/MGYamada/Vastitas/blob/main/tests/finite_categories.lean)
+    - `concrete_hom_checks_category_and_endpoints_on_the_native_path` in [`tests/finite_categories.lean`](https://github.com/MGYamada/Vastitas/blob/main/tests/finite_categories.lean)
   - Note: Covers a noncommutative group and a two-object directed category on the public protocol. A public Hom value crosses a function boundary in the two-object fixture. Further lookup and composition tests appear below.
 - `category-equations`: [Proved (oracle)](../specifications.md#proved-oracle)
   - Evidence:
@@ -1198,21 +1198,21 @@ Claims:
   - Note: Both endpoints, each identity and each composable pair give equal, defined table results in the selected categories. The public theorem uses the declaration environment of the returned program. For a named functor's Core lookup on a Hom value, the returned tag is the arrow-map image and both ends are the object-map images in the nominal target category. The Rust parse, native execution and Monad laws have separate obligations.
 - `functor-source`: [Tested](../specifications.md#tested)
   - Evidence:
-    - `closure_endofunctor_checks_executes_and_preserves_all_path_spans` in [`tests/finite_functors.rs`](https://github.com/MGYamada/Vastitas/blob/main/tests/finite_functors.rs)
-    - `object_and_arrow_projections_cross_distinct_nominal_categories` in [`tests/finite_functors.rs`](https://github.com/MGYamada/Vastitas/blob/main/tests/finite_functors.rs)
-    - `unused_functor_checks_signatures_endpoints_identity_and_composition` in [`tests/finite_functors.rs`](https://github.com/MGYamada/Vastitas/blob/main/tests/finite_functors.rs)
-    - `changing_to_an_equivalent_category_instance_invalidates_the_functor_revision` in [`tests/finite_functors.rs`](https://github.com/MGYamada/Vastitas/blob/main/tests/finite_functors.rs)
+    - `closure_endofunctor_checks_executes_and_preserves_all_path_spans` in [`tests/finite_functors.lean`](https://github.com/MGYamada/Vastitas/blob/main/tests/finite_functors.lean)
+    - `object_and_arrow_projections_cross_distinct_nominal_categories` in [`tests/finite_functors.lean`](https://github.com/MGYamada/Vastitas/blob/main/tests/finite_functors.lean)
+    - `unused_functor_checks_signatures_endpoints_identity_and_composition` in [`tests/finite_functors.lean`](https://github.com/MGYamada/Vastitas/blob/main/tests/finite_functors.lean)
+    - `changing_to_an_equivalent_category_instance_invalidates_the_functor_revision` in [`tests/finite_functors.lean`](https://github.com/MGYamada/Vastitas/blob/main/tests/finite_functors.lean)
   - Note: The two total unary maps retain the nominal source and target carriers. Ordinary functions read F::objects and F::arrows. The closure endofunctor maps both objects of the chain to its upper object and every arrow to its identity. Inversion on S3 fails composition preservation.
 - `transformation-monad-source`: [Tested](../specifications.md#tested)
   - Evidence:
-    - `conjugation_in_s3_distinguishes_both_sides_of_the_naturality_equation` in [`tests/finite_natural_transformations.rs`](https://github.com/MGYamada/Vastitas/blob/main/tests/finite_natural_transformations.rs)
-    - `replay_rejects_an_equal_component_table_with_a_new_nominal_owner` in [`tests/finite_natural_transformations.rs`](https://github.com/MGYamada/Vastitas/blob/main/tests/finite_natural_transformations.rs)
-    - `closure_monad_exercises_both_projections_and_preserves_four_named_paths` in [`tests/finite_monads.rs`](https://github.com/MGYamada/Vastitas/blob/main/tests/finite_monads.rs)
-    - `two_structures_on_one_endofunctor_select_distinct_units_and_multiplications` in [`tests/finite_monads.rs`](https://github.com/MGYamada/Vastitas/blob/main/tests/finite_monads.rs)
-    - `a_natural_multiplication_can_fail_the_associativity_diagram` in [`tests/finite_monads.rs`](https://github.com/MGYamada/Vastitas/blob/main/tests/finite_monads.rs)
-    - `forged_fields_and_stale_revisions_cannot_select_a_different_monad` in [`tests/finite_monads.rs`](https://github.com/MGYamada/Vastitas/blob/main/tests/finite_monads.rs)
-    - `opposite_monad_reverses_s3_products_and_preserves_the_category_owner` in [`tests/finite_monads.rs`](https://github.com/MGYamada/Vastitas/blob/main/tests/finite_monads.rs)
-    - `opposite_monad_uses_reversed_hom_endpoints` in [`tests/finite_monads.rs`](https://github.com/MGYamada/Vastitas/blob/main/tests/finite_monads.rs)
+    - `conjugation_in_s3_distinguishes_both_sides_of_the_naturality_equation` in [`tests/finite_natural_transformations.lean`](https://github.com/MGYamada/Vastitas/blob/main/tests/finite_natural_transformations.lean)
+    - `replay_rejects_an_equal_component_table_with_a_new_nominal_owner` in [`tests/finite_natural_transformations.lean`](https://github.com/MGYamada/Vastitas/blob/main/tests/finite_natural_transformations.lean)
+    - `closure_monad_exercises_both_projections_and_preserves_four_named_paths` in [`tests/finite_monads.lean`](https://github.com/MGYamada/Vastitas/blob/main/tests/finite_monads.lean)
+    - `two_structures_on_one_endofunctor_select_distinct_units_and_multiplications` in [`tests/finite_monads.lean`](https://github.com/MGYamada/Vastitas/blob/main/tests/finite_monads.lean)
+    - `a_natural_multiplication_can_fail_the_associativity_diagram` in [`tests/finite_monads.lean`](https://github.com/MGYamada/Vastitas/blob/main/tests/finite_monads.lean)
+    - `forged_fields_and_stale_revisions_cannot_select_a_different_monad` in [`tests/finite_monads.lean`](https://github.com/MGYamada/Vastitas/blob/main/tests/finite_monads.lean)
+    - `opposite_monad_reverses_s3_products_and_preserves_the_category_owner` in [`tests/finite_monads.lean`](https://github.com/MGYamada/Vastitas/blob/main/tests/finite_monads.lean)
+    - `opposite_monad_uses_reversed_hom_endpoints` in [`tests/finite_monads.lean`](https://github.com/MGYamada/Vastitas/blob/main/tests/finite_monads.lean)
   - Note: The public closure Monad executes its unit and multiplication on both objects of the chain. S3 conjugation tests the order of naturality and two structures on the same endofunctor have distinct component maps and revisions. A Monad on a named opposite reverses noncommuting S3 products and the endpoints of the two-object chain. The original owner and stale revision are rejected.
 - `transformation-monad-equations`: [Proved (oracle)](../specifications.md#proved-oracle)
   - Evidence:
@@ -1224,9 +1224,9 @@ Claims:
   - Note: Component endpoints and naturality hold for every object and arrow of the selected functors. The selected Monad has an identity source for its unit, the squared action for its multiplication, and equal defined results on both sides of the unit and associativity diagrams.
 - `opposite-source`: [Tested](../specifications.md#tested)
   - Evidence:
-    - `inversion_uses_the_covariant_functor_checker_on_the_opposite_of_s3` in [`tests/finite_opposite.rs`](https://github.com/MGYamada/Vastitas/blob/main/tests/finite_opposite.rs)
-    - `the_opposite_swaps_endpoints_and_keeps_the_selected_category_nominal` in [`tests/finite_opposite.rs`](https://github.com/MGYamada/Vastitas/blob/main/tests/finite_opposite.rs)
-    - `nested_opposites_select_the_composition_order_at_the_named_depth` in [`tests/finite_opposite.rs`](https://github.com/MGYamada/Vastitas/blob/main/tests/finite_opposite.rs)
+    - `inversion_uses_the_covariant_functor_checker_on_the_opposite_of_s3` in [`tests/finite_opposite.lean`](https://github.com/MGYamada/Vastitas/blob/main/tests/finite_opposite.lean)
+    - `the_opposite_swaps_endpoints_and_keeps_the_selected_category_nominal` in [`tests/finite_opposite.lean`](https://github.com/MGYamada/Vastitas/blob/main/tests/finite_opposite.lean)
+    - `nested_opposites_select_the_composition_order_at_the_named_depth` in [`tests/finite_opposite.lean`](https://github.com/MGYamada/Vastitas/blob/main/tests/finite_opposite.lean)
   - Note: A named Opposite shares its graph and swaps endpoints and composition order. Two applications restore the original order. Inversion on S3 passes the ordinary covariant functor equations on the opposite; switching its source to the original category fails on composition. The two-object test checks object fibers and refuses a cross-category argument.
 - `opposite-equations`: [Proved (oracle)](../specifications.md#proved-oracle)
   - Evidence:
@@ -1239,9 +1239,9 @@ Claims:
   - Note: Identity and associativity transport from the checked base Hom operations. The Core lookup reads the reversed base row. For every in-domain pair the emitted instructions load the ordinal of the mathematical opposite composite. The covariant functor law in the returned public declaration environment gives the reversed composition diagram for each composable pair in the base graph.
 - `isomorphism-source`: [Tested](../specifications.md#tested)
   - Evidence:
-    - `both_isomorphism_projections_are_executable_in_their_own_hom_fibers` in [`tests/finite_iso.rs`](https://github.com/MGYamada/Vastitas/blob/main/tests/finite_iso.rs)
-    - `a_one_sided_inverse_is_rejected_even_when_the_instance_is_unused` in [`tests/finite_iso.rs`](https://github.com/MGYamada/Vastitas/blob/main/tests/finite_iso.rs)
-    - `the_wire_rechecks_the_named_inverse_and_rejects_supplied_law_evidence` in [`tests/finite_iso.rs`](https://github.com/MGYamada/Vastitas/blob/main/tests/finite_iso.rs)
+    - `both_isomorphism_projections_are_executable_in_their_own_hom_fibers` in [`tests/finite_iso.lean`](https://github.com/MGYamada/Vastitas/blob/main/tests/finite_iso.lean)
+    - `a_one_sided_inverse_is_rejected_even_when_the_instance_is_unused` in [`tests/finite_iso.lean`](https://github.com/MGYamada/Vastitas/blob/main/tests/finite_iso.lean)
+    - `the_wire_rechecks_the_named_inverse_and_rejects_supplied_law_evidence` in [`tests/finite_iso.lean`](https://github.com/MGYamada/Vastitas/blob/main/tests/finite_iso.lean)
   - Note: The two-object groupoid executes both inverse compositions. A split retraction fails a different equation in each orientation. Projections retain the exact category of their Hom results and edits invalidate the module revision.
 - `isomorphism-equations`: [Proved (oracle)](../specifications.md#proved-oracle)
   - Evidence:
@@ -1277,25 +1277,25 @@ Claims:
   - Note: The public theorem derives the two Kleisli unit equations and associativity from the selected category, endofunctor, unit and multiplication. The derived extension triple recovers the selected arrow map and multiplication, and both data round trips preserve the structures. The bind result uses their arrow map, multiplication component and two category compositions. The generic laws give lift's preservation of composition. Both public view kinds recover the exact named Monad, its laws and its table rows in the same revision. For all five canonical templates, successful specialization yields Core with the mathematical result at the selected indices. Bind and compose recover their arrow map, multiplication and both compositions from the same successful specialization.
 - `execution`: [Tested](../specifications.md#tested)
   - Evidence:
-    - `both_isomorphism_projections_are_executable_in_their_own_hom_fibers` in [`tests/finite_iso.rs`](https://github.com/MGYamada/Vastitas/blob/main/tests/finite_iso.rs)
-    - `linked_closure_program_preserves_kleisli_calls_and_both_exit_edges` in [`tests/llvm_preview.rs`](https://github.com/MGYamada/Vastitas/blob/main/tests/llvm_preview.rs)
-    - `kleisli_callback_and_forwarded_operand_execute_both_producer_results` in [`tests/finite_monads.rs`](https://github.com/MGYamada/Vastitas/blob/main/tests/finite_monads.rs)
+    - `both_isomorphism_projections_are_executable_in_their_own_hom_fibers` in [`tests/finite_iso.lean`](https://github.com/MGYamada/Vastitas/blob/main/tests/finite_iso.lean)
+    - `linked_closure_program_preserves_kleisli_calls_and_both_exit_edges` in [`tests/llvm_preview.lean`](https://github.com/MGYamada/Vastitas/blob/main/tests/llvm_preview.lean)
+    - `kleisli_callback_and_forwarded_operand_execute_both_producer_results` in [`tests/finite_monads.lean`](https://github.com/MGYamada/Vastitas/blob/main/tests/finite_monads.lean)
   - Note: In the Linux tests of the LLVM native qualification workflow (`llvm-linux.yml`), the two-object groupoid executes both inverse compositions in their selected Hom fibers. The S3 C caller checks 36 valid pairs and 45 rejected pairs in each order against linked LLVM objects. The native Kleisli fixtures exercise both producer results and reject a saved revision after the producer changes. The [Linux x86-64 job](https://github.com/MGYamada/Vastitas/actions/runs/47511629177/job/145647992122) and [macOS arm64 job](https://github.com/MGYamada/Vastitas/actions/runs/47511629177/job/145647992319) record the host runs. The current macOS job checks the Kleisli callback with both producer results.
 - `kleisli-run`: [Tested](../specifications.md#tested)
   - Evidence:
-    - `only_category_exports_the_schema_and_only_kleisli_exports_the_operations` in [`tests/finite_monads.rs`](https://github.com/MGYamada/Vastitas/blob/main/tests/finite_monads.rs)
-    - `kleisli_bind_and_compose_preserve_noncommuting_s3_order` in [`tests/finite_monads.rs`](https://github.com/MGYamada/Vastitas/blob/main/tests/finite_monads.rs)
-    - `closure_kleisli_operations_bind_to_the_selected_revision` in [`tests/finite_monads.rs`](https://github.com/MGYamada/Vastitas/blob/main/tests/finite_monads.rs)
-    - `kleisli_specializations_distinguish_two_monads_on_one_functor` in [`tests/finite_monads.rs`](https://github.com/MGYamada/Vastitas/blob/main/tests/finite_monads.rs)
-    - `concrete_kleisli_hom_pulls_back_the_target_along_the_selected_object_map` in [`tests/finite_monads.rs`](https://github.com/MGYamada/Vastitas/blob/main/tests/finite_monads.rs)
-    - `derived_view_declarations_require_the_exact_kind_schema_and_direct_monad` in [`tests/finite_monads.rs`](https://github.com/MGYamada/Vastitas/blob/main/tests/finite_monads.rs)
-    - `distinct_views_of_one_monad_share_specialization_and_reject_stale_public_revision` in [`tests/finite_monads.rs`](https://github.com/MGYamada/Vastitas/blob/main/tests/finite_monads.rs)
-    - `direct_function_producing_a_represented_arrow_precedes_bind_and_compose_in_llvm` in [`tests/finite_monads.rs`](https://github.com/MGYamada/Vastitas/blob/main/tests/finite_monads.rs)
-    - `kleisli_callback_and_forwarded_operand_execute_both_producer_results` in [`tests/finite_monads.rs`](https://github.com/MGYamada/Vastitas/blob/main/tests/finite_monads.rs)
-    - `static_hom_callables_keep_their_declaring_package_and_fiber` in [`tests/finite_monads.rs`](https://github.com/MGYamada/Vastitas/blob/main/tests/finite_monads.rs)
-    - `finite_callable_methods_are_audited_before_selection` in [`tests/finite_monads.rs`](https://github.com/MGYamada/Vastitas/blob/main/tests/finite_monads.rs)
-    - `kleisli_forwarding_requires_declared_positions_and_exact_producer_fibers` in [`tests/finite_monads.rs`](https://github.com/MGYamada/Vastitas/blob/main/tests/finite_monads.rs)
-    - `nested_callbacks_with_an_empty_hom_result_are_audited_without_a_sample_arrow` in [`tests/finite_monads.rs`](https://github.com/MGYamada/Vastitas/blob/main/tests/finite_monads.rs)
+    - `only_category_exports_the_schema_and_only_kleisli_exports_the_operations` in [`tests/finite_monads.lean`](https://github.com/MGYamada/Vastitas/blob/main/tests/finite_monads.lean)
+    - `kleisli_bind_and_compose_preserve_noncommuting_s3_order` in [`tests/finite_monads.lean`](https://github.com/MGYamada/Vastitas/blob/main/tests/finite_monads.lean)
+    - `closure_kleisli_operations_bind_to_the_selected_revision` in [`tests/finite_monads.lean`](https://github.com/MGYamada/Vastitas/blob/main/tests/finite_monads.lean)
+    - `kleisli_specializations_distinguish_two_monads_on_one_functor` in [`tests/finite_monads.lean`](https://github.com/MGYamada/Vastitas/blob/main/tests/finite_monads.lean)
+    - `concrete_kleisli_hom_pulls_back_the_target_along_the_selected_object_map` in [`tests/finite_monads.lean`](https://github.com/MGYamada/Vastitas/blob/main/tests/finite_monads.lean)
+    - `derived_view_declarations_require_the_exact_kind_schema_and_direct_monad` in [`tests/finite_monads.lean`](https://github.com/MGYamada/Vastitas/blob/main/tests/finite_monads.lean)
+    - `distinct_views_of_one_monad_share_specialization_and_reject_stale_public_revision` in [`tests/finite_monads.lean`](https://github.com/MGYamada/Vastitas/blob/main/tests/finite_monads.lean)
+    - `direct_function_producing_a_represented_arrow_precedes_bind_and_compose_in_llvm` in [`tests/finite_monads.lean`](https://github.com/MGYamada/Vastitas/blob/main/tests/finite_monads.lean)
+    - `kleisli_callback_and_forwarded_operand_execute_both_producer_results` in [`tests/finite_monads.lean`](https://github.com/MGYamada/Vastitas/blob/main/tests/finite_monads.lean)
+    - `static_hom_callables_keep_their_declaring_package_and_fiber` in [`tests/finite_monads.lean`](https://github.com/MGYamada/Vastitas/blob/main/tests/finite_monads.lean)
+    - `finite_callable_methods_are_audited_before_selection` in [`tests/finite_monads.lean`](https://github.com/MGYamada/Vastitas/blob/main/tests/finite_monads.lean)
+    - `kleisli_forwarding_requires_declared_positions_and_exact_producer_fibers` in [`tests/finite_monads.lean`](https://github.com/MGYamada/Vastitas/blob/main/tests/finite_monads.lean)
+    - `nested_callbacks_with_an_empty_hom_result_are_audited_without_a_sample_arrow` in [`tests/finite_monads.lean`](https://github.com/MGYamada/Vastitas/blob/main/tests/finite_monads.lean)
   - Assumes: [Source parsing](assumptions.md#assumption.rust-frontend), [Lean-to-C toolchain and C compiler](assumptions.md#assumption.lean-to-c)
   - Note: The closure example selects unit, bind, compose and lift through its two named views. The checked LLVM executable also distinguishes both orders of two S3 arrows for bind and compose. On a one-object group two structures with the same endofunctor produce distinct extensions and specialized symbols. Changing the view while keeping its underlying Monad preserves the specialization key and invalidates the saved source revision. The native callback fixtures execute both possible results of the same producer. Passing it to bind and calling it explicitly both give exit 42 or 7 under the selected Monad. Both forms reject a stale revision after the producer changes.
 
@@ -1310,43 +1310,43 @@ Claims:
 The finite public forms are indexed finite carrier declarations, indexed table declarations, indexed instance declarations and ordinary fn operations. Function binders range only over statically selected finite model, object, functor, transformation, Monad and table schemas. Hom indices and associated table projections are checked independently. Input types may determine a unique binder; otherwise the call supplies it explicitly with turbofish. For M bound to a Monad schema, Obj&lt;M::category&gt; selects its objects. Hom&lt;M::category,X,M::T&lt;Y&gt;&gt; uses the selected object action. A Hom value records its category and concrete endpoints. A caller supplies the Monad explicitly because several structures can share a category and endofunctor. Checking applies T to an explicit object argument, including when T maps several inputs to the same object. Expected result types must not choose it. A dependent table signature and checked coverage preserve Hom fibers during lookup. A raw tag has no implicit cast to Hom. Runtime arrows are finite tags and lookup lowers to validated finite branches; evidence and model selection have no runtime dictionary. The 4096-key and specialization bounds remain, and finite-law work is bounded before enumeration. General type parameters, arbitrary const computation, higher-rank forms and runtime model selection remain outside this profile.
 
 - Example: The projected composition table takes Hom(C,Y,Z) and Hom(C,X,Y) and returns Hom(C,X,Z) under the same selected C revision.
-- Run by: `inferred_and_explicit_indices_select_the_same_nominal_specialization` in [`tests/finite_binders.rs`](https://github.com/MGYamada/Vastitas/blob/main/tests/finite_binders.rs)
+- Run by: `inferred_and_explicit_indices_select_the_same_nominal_specialization` in [`tests/finite_binders.lean`](https://github.com/MGYamada/Vastitas/blob/main/tests/finite_binders.lean)
 
 Claims:
 
 - `admission`: [Tested](../specifications.md#tested)
   - Evidence:
-    - `the_finite_profile_rejects_type_const_higher_rank_and_runtime_model_binders` in [`tests/finite_binders.rs`](https://github.com/MGYamada/Vastitas/blob/main/tests/finite_binders.rs)
-    - `inference_rejects_foreign_models_ambiguous_indices_and_conflicting_endpoints` in [`tests/finite_binders.rs`](https://github.com/MGYamada/Vastitas/blob/main/tests/finite_binders.rs)
-    - `finite_fn_specializations_admit_the_limit_and_reject_the_next_call_site` in [`tests/finite_binders.rs`](https://github.com/MGYamada/Vastitas/blob/main/tests/finite_binders.rs)
-    - `law_work_is_bounded_before_the_laws_are_enumerated` in [`tests/finite_categories.rs`](https://github.com/MGYamada/Vastitas/blob/main/tests/finite_categories.rs)
+    - `the_finite_profile_rejects_type_const_higher_rank_and_runtime_model_binders` in [`tests/finite_binders.lean`](https://github.com/MGYamada/Vastitas/blob/main/tests/finite_binders.lean)
+    - `inference_rejects_foreign_models_ambiguous_indices_and_conflicting_endpoints` in [`tests/finite_binders.lean`](https://github.com/MGYamada/Vastitas/blob/main/tests/finite_binders.lean)
+    - `finite_fn_specializations_admit_the_limit_and_reject_the_next_call_site` in [`tests/finite_binders.lean`](https://github.com/MGYamada/Vastitas/blob/main/tests/finite_binders.lean)
+    - `law_work_is_bounded_before_the_laws_are_enumerated` in [`tests/finite_categories.lean`](https://github.com/MGYamada/Vastitas/blob/main/tests/finite_categories.lean)
   - Note: Public checking rejects type and const parameters, computed or runtime static arguments, binder-quantified function types, finite templates used as Fn values and results that would choose a model. The kernel rejects the same forms in forged requests in both modes. The 4096th finite specialization is accepted and the next call site fails with E_LIMIT. Category law work is compared with the elaboration budget at its exact boundary before any law is enumerated.
 - `concrete-lookup`: [Tested](../specifications.md#tested)
   - Evidence:
-    - `concrete_hom_checks_category_and_endpoints_on_the_native_path` in [`tests/finite_categories.rs`](https://github.com/MGYamada/Vastitas/blob/main/tests/finite_categories.rs)
-    - `concrete_hom_rejects_wrong_endpoints_raw_tags_and_identical_graph_clones` in [`tests/finite_categories.rs`](https://github.com/MGYamada/Vastitas/blob/main/tests/finite_categories.rs)
-    - `imported_total_tables_execute_in_cartesian_order` in [`tests/finite_lookup.rs`](https://github.com/MGYamada/Vastitas/blob/main/tests/finite_lookup.rs)
-    - `lookup_checks_argument_arity_and_nominal_owner_in_both_kernel_modes` in [`tests/finite_lookup.rs`](https://github.com/MGYamada/Vastitas/blob/main/tests/finite_lookup.rs)
-    - `noncommuting_homs_execute_only_through_the_selected_composition` in [`tests/finite_lookup.rs`](https://github.com/MGYamada/Vastitas/blob/main/tests/finite_lookup.rs)
+    - `concrete_hom_checks_category_and_endpoints_on_the_native_path` in [`tests/finite_categories.lean`](https://github.com/MGYamada/Vastitas/blob/main/tests/finite_categories.lean)
+    - `concrete_hom_rejects_wrong_endpoints_raw_tags_and_identical_graph_clones` in [`tests/finite_categories.lean`](https://github.com/MGYamada/Vastitas/blob/main/tests/finite_categories.lean)
+    - `imported_total_tables_execute_in_cartesian_order` in [`tests/finite_lookup.lean`](https://github.com/MGYamada/Vastitas/blob/main/tests/finite_lookup.lean)
+    - `lookup_checks_argument_arity_and_nominal_owner_in_both_kernel_modes` in [`tests/finite_lookup.lean`](https://github.com/MGYamada/Vastitas/blob/main/tests/finite_lookup.lean)
+    - `noncommuting_homs_execute_only_through_the_selected_composition` in [`tests/finite_lookup.lean`](https://github.com/MGYamada/Vastitas/blob/main/tests/finite_lookup.lean)
   - Note: Ordinary functions use concrete endpoint-indexed Hom, total table lookup and the selected category's composition projection. The public native comparison runs the checked Lean backend.
 - `category-functions`: [Tested](../specifications.md#tested)
   - Evidence:
-    - `inferred_and_explicit_indices_select_the_same_nominal_specialization` in [`tests/finite_binders.rs`](https://github.com/MGYamada/Vastitas/blob/main/tests/finite_binders.rs)
-    - `symbolic_composition_preserves_noncommuting_order` in [`tests/finite_binders.rs`](https://github.com/MGYamada/Vastitas/blob/main/tests/finite_binders.rs)
-    - `category_identity_uses_the_named_object_and_opposite_owner` in [`tests/finite_binders.rs`](https://github.com/MGYamada/Vastitas/blob/main/tests/finite_binders.rs)
-    - `opposite_monad_uses_reversed_hom_endpoints` in [`tests/finite_monads.rs`](https://github.com/MGYamada/Vastitas/blob/main/tests/finite_monads.rs)
-    - `an_unused_template_is_checked_without_any_inhabited_model` in [`tests/finite_binders.rs`](https://github.com/MGYamada/Vastitas/blob/main/tests/finite_binders.rs)
-    - `unused_finite_functions_bind_their_schema_signature_and_body_to_the_original_file` in [`tests/finite_binders.rs`](https://github.com/MGYamada/Vastitas/blob/main/tests/finite_binders.rs)
-    - `changing_a_finite_function_result_changes_its_ssa_operand_and_revision` in [`tests/finite_binders.rs`](https://github.com/MGYamada/Vastitas/blob/main/tests/finite_binders.rs)
-    - `inference_rejects_foreign_models_ambiguous_indices_and_conflicting_endpoints` in [`tests/finite_binders.rs`](https://github.com/MGYamada/Vastitas/blob/main/tests/finite_binders.rs)
-    - `standard_category_composes_an_applications_noncommuting_arrows` in [`tests/finite_lookup.rs`](https://github.com/MGYamada/Vastitas/blob/main/tests/finite_lookup.rs)
+    - `inferred_and_explicit_indices_select_the_same_nominal_specialization` in [`tests/finite_binders.lean`](https://github.com/MGYamada/Vastitas/blob/main/tests/finite_binders.lean)
+    - `symbolic_composition_preserves_noncommuting_order` in [`tests/finite_binders.lean`](https://github.com/MGYamada/Vastitas/blob/main/tests/finite_binders.lean)
+    - `category_identity_uses_the_named_object_and_opposite_owner` in [`tests/finite_binders.lean`](https://github.com/MGYamada/Vastitas/blob/main/tests/finite_binders.lean)
+    - `opposite_monad_uses_reversed_hom_endpoints` in [`tests/finite_monads.lean`](https://github.com/MGYamada/Vastitas/blob/main/tests/finite_monads.lean)
+    - `an_unused_template_is_checked_without_any_inhabited_model` in [`tests/finite_binders.lean`](https://github.com/MGYamada/Vastitas/blob/main/tests/finite_binders.lean)
+    - `unused_finite_functions_bind_their_schema_signature_and_body_to_the_original_file` in [`tests/finite_binders.lean`](https://github.com/MGYamada/Vastitas/blob/main/tests/finite_binders.lean)
+    - `changing_a_finite_function_result_changes_its_ssa_operand_and_revision` in [`tests/finite_binders.lean`](https://github.com/MGYamada/Vastitas/blob/main/tests/finite_binders.lean)
+    - `inference_rejects_foreign_models_ambiguous_indices_and_conflicting_endpoints` in [`tests/finite_binders.lean`](https://github.com/MGYamada/Vastitas/blob/main/tests/finite_binders.lean)
+    - `standard_category_composes_an_applications_noncommuting_arrows` in [`tests/finite_lookup.lean`](https://github.com/MGYamada/Vastitas/blob/main/tests/finite_lookup.lean)
   - Note: A category schema and its objects can index an ordinary named function over Hom and Bool. The checked Lean backend executes noncommuting composition, and the receipt binds each specialized symbol to its model and endpoints. Identity selects the table row for its static object. Direct and opposite owners remain distinct, including when a Monad selects the opposite.
 - `monad-functions`: [Tested](../specifications.md#tested)
   - Evidence:
-    - `closure_kleisli_operations_bind_to_the_selected_revision` in [`tests/finite_monads.rs`](https://github.com/MGYamada/Vastitas/blob/main/tests/finite_monads.rs)
-    - `kleisli_specializations_distinguish_two_monads_on_one_functor` in [`tests/finite_monads.rs`](https://github.com/MGYamada/Vastitas/blob/main/tests/finite_monads.rs)
-    - `kleisli_projections_use_the_visible_monad_and_its_private_maps` in [`tests/finite_monads.rs`](https://github.com/MGYamada/Vastitas/blob/main/tests/finite_monads.rs)
-    - `kleisli_inference_cannot_recover_a_monad_from_a_hom_or_an_expected_type` in [`tests/finite_monads.rs`](https://github.com/MGYamada/Vastitas/blob/main/tests/finite_monads.rs)
+    - `closure_kleisli_operations_bind_to_the_selected_revision` in [`tests/finite_monads.lean`](https://github.com/MGYamada/Vastitas/blob/main/tests/finite_monads.lean)
+    - `kleisli_specializations_distinguish_two_monads_on_one_functor` in [`tests/finite_monads.lean`](https://github.com/MGYamada/Vastitas/blob/main/tests/finite_monads.lean)
+    - `kleisli_projections_use_the_visible_monad_and_its_private_maps` in [`tests/finite_monads.lean`](https://github.com/MGYamada/Vastitas/blob/main/tests/finite_monads.lean)
+    - `kleisli_inference_cannot_recover_a_monad_from_a_hom_or_an_expected_type` in [`tests/finite_monads.lean`](https://github.com/MGYamada/Vastitas/blob/main/tests/finite_monads.lean)
   - Note: Ordinary functions specialize on the exact nominal Monad. Each object in the key retains its category. A public instance selects private fields of its defining package, a private instance fails visibility checks, and changing a Monad in the returned revision prevents replay.
 - `typed-substitution`: [Proved (oracle)](../specifications.md#proved-oracle)
   - Evidence:
@@ -1495,7 +1495,7 @@ Claims:
 Typed CS_fin, MS_fin and CF_fin statements range over one pinned accepted U, P, E, Q, C and evidence interface. CS_fin relates the public accepted source AST, environment and returned Core with their applicable checks. The fidelity of both source parsers remains an explicit assumption. MS_fin relates checked storage and its initialized values, loans, aliases, cleanup and failures through the modeled lowering. CF_fin connects an admitted contravariant construction to an independent mathematical denotation, including a same-endpoint noncommuting example and reversed composition. Stage refinement alone does not establish that mathematical correspondence. Official Lean proofs and axiom closure are required before finite release acceptance; broader constitutional, Spec and CInfSpec claims remain outside this statement. These are not machine-code or foreign-runtime safety proofs.
 
 - Example: S3 arrows with different composition orders distinguish the admitted opposite interpretation from a mistaken covariant implementation.
-- Run by: `inversion_uses_the_covariant_functor_checker_on_the_opposite_of_s3` in [`tests/finite_opposite.rs`](https://github.com/MGYamada/Vastitas/blob/main/tests/finite_opposite.rs)
+- Run by: `inversion_uses_the_covariant_functor_checker_on_the_opposite_of_s3` in [`tests/finite_opposite.lean`](https://github.com/MGYamada/Vastitas/blob/main/tests/finite_opposite.lean)
 
 Claims:
 
@@ -1586,7 +1586,7 @@ Claims:
   - Note: All in-domain pairs yield the selected named result under both nominal ordinal encodings, in Core at every sufficient fuel and in the model at every call depth. The two axis checks reject foreign coordinates before unsigned i32 address arithmetic. Reversing the operands in Core changes their order in SSA. The instructions of the read load the cell of the row-major index, or the last cell for a pair outside the table.
 - `binary-source`: [Tested](../specifications.md#tested)
   - Evidence:
-    - `binary_lookup_preserves_nominal_axes_and_composition_order` in [`tests/llvm_preview.rs`](https://github.com/MGYamada/Vastitas/blob/main/tests/llvm_preview.rs)
+    - `binary_lookup_preserves_nominal_axes_and_composition_order` in [`tests/llvm_preview.lean`](https://github.com/MGYamada/Vastitas/blob/main/tests/llvm_preview.lean)
   - Note: The public LLVM preview checks both orders of S3 composition, a non-square total table and an empty carrier axis. The macOS LLVM 23.1.4 qualification ran 36 valid and 45 invalid ordinal pairs for each operand order. Synthetic tables with one to six axes, without rows and with 4,096 rows, also replayed and executed through the native adapter.
 - `finite-entry`: [Proved (oracle)](../specifications.md#proved-oracle)
   - Evidence:
@@ -1602,33 +1602,33 @@ Claims:
   - Note: The claim covers the finite values of every program, beside integers and floating-point values too. The original Core entry has the same integer at all sufficient fuel, and both MidIR phases and the model agree on it. Every physical finite declaration of the packages, called or not, resolves to the same entry in Core and both MidIR environments under the revision of these complete bytes. Each finite lookup of each published function reads the module's table at the same position with the same operands. That table is the function of all nominal rows of the lookup, and its owner is a physical declaration: for a projection, the selected isomorphism, Monad, category or Opposite. For every number of axes, the printed instructions load the cell of the mathematical row-major index when all coordinates are in range, and any other word gives UINT32_MAX. Each printed direct call of a dispatch family has a recorded Core call, and the callee is the method that assembly selects for its key. The body of that method is the one of an ordinary method of the source, or of a contribution that the assembly applied with its authority. The external LLVM implementation and native linker are tested separately.
 - `finite-package-source`: [Tested](../specifications.md#tested)
   - Evidence:
-    - `linked_closure_program_preserves_kleisli_calls_and_both_exit_edges` in [`tests/llvm_preview.rs`](https://github.com/MGYamada/Vastitas/blob/main/tests/llvm_preview.rs)
-    - `kleisli_bind_and_compose_preserve_noncommuting_s3_order` in [`tests/finite_monads.rs`](https://github.com/MGYamada/Vastitas/blob/main/tests/finite_monads.rs)
-    - `repeated_direct_calls_pay_for_each_finite_table_lookup` in [`tests/llvm_preview.rs`](https://github.com/MGYamada/Vastitas/blob/main/tests/llvm_preview.rs)
-    - `uncalled_root_contribution_and_its_foreign_family_sibling_are_linked` in [`tests/llvm_package_roots.rs`](https://github.com/MGYamada/Vastitas/blob/main/tests/llvm_package_roots.rs)
-    - `a_unit_comparison_beside_a_pair_reaches_the_preview_from_either_side` in [`tests/llvm_package_roots.rs`](https://github.com/MGYamada/Vastitas/blob/main/tests/llvm_package_roots.rs)
-    - `root_borrow_and_apply_retains_a_wholly_foreign_family_and_implementation` in [`tests/llvm_package_roots.rs`](https://github.com/MGYamada/Vastitas/blob/main/tests/llvm_package_roots.rs)
-    - `explicit_seal_without_a_concrete_specialization_adds_no_function` in [`tests/llvm_package_roots.rs`](https://github.com/MGYamada/Vastitas/blob/main/tests/llvm_package_roots.rs)
-    - `assembled_predicate_and_nominal_multi_axis_lookup_share_the_checked_module` in [`tests/llvm_package_roots.rs`](https://github.com/MGYamada/Vastitas/blob/main/tests/llvm_package_roots.rs)
-    - `all_admitted_lookup_arities_reach_llvm_in_declared_axis_order` in [`tests/llvm_package_roots.rs`](https://github.com/MGYamada/Vastitas/blob/main/tests/llvm_package_roots.rs)
+    - `linked_closure_program_preserves_kleisli_calls_and_both_exit_edges` in [`tests/llvm_preview.lean`](https://github.com/MGYamada/Vastitas/blob/main/tests/llvm_preview.lean)
+    - `kleisli_bind_and_compose_preserve_noncommuting_s3_order` in [`tests/finite_monads.lean`](https://github.com/MGYamada/Vastitas/blob/main/tests/finite_monads.lean)
+    - `repeated_direct_calls_pay_for_each_finite_table_lookup` in [`tests/llvm_preview.lean`](https://github.com/MGYamada/Vastitas/blob/main/tests/llvm_preview.lean)
+    - `uncalled_root_contribution_and_its_foreign_family_sibling_are_linked` in [`tests/llvm_package_roots.lean`](https://github.com/MGYamada/Vastitas/blob/main/tests/llvm_package_roots.lean)
+    - `a_unit_comparison_beside_a_pair_reaches_the_preview_from_either_side` in [`tests/llvm_package_roots.lean`](https://github.com/MGYamada/Vastitas/blob/main/tests/llvm_package_roots.lean)
+    - `root_borrow_and_apply_retains_a_wholly_foreign_family_and_implementation` in [`tests/llvm_package_roots.lean`](https://github.com/MGYamada/Vastitas/blob/main/tests/llvm_package_roots.lean)
+    - `explicit_seal_without_a_concrete_specialization_adds_no_function` in [`tests/llvm_package_roots.lean`](https://github.com/MGYamada/Vastitas/blob/main/tests/llvm_package_roots.lean)
+    - `assembled_predicate_and_nominal_multi_axis_lookup_share_the_checked_module` in [`tests/llvm_package_roots.lean`](https://github.com/MGYamada/Vastitas/blob/main/tests/llvm_package_roots.lean)
+    - `all_admitted_lookup_arities_reach_llvm_in_declared_axis_order` in [`tests/llvm_package_roots.lean`](https://github.com/MGYamada/Vastitas/blob/main/tests/llvm_package_roots.lean)
   - Note: The complete closure Monad program checks four named operations against its revision. Changing the compared arrow relation exercises the other exit edge. The S3 program distinguishes both operand orders using independently computed permutation products. Independent changes to a three-axis table row and its assembled predicate change the result and invalidate the saved revision. Source fixtures exercise all seven admitted arities with reversed row declarations.
 - `mixed-values`: [Tested](../specifications.md#tested)
   - Evidence:
-    - `finite_values_meet_integers_in_arguments_results_and_branches` in [`tests/mixed_values.rs`](https://github.com/MGYamada/Vastitas/blob/main/tests/mixed_values.rs)
-    - `a_loop_reads_and_makes_finite_values` in [`tests/mixed_values.rs`](https://github.com/MGYamada/Vastitas/blob/main/tests/mixed_values.rs)
-    - `finite_values_select_floating_point_scalars` in [`tests/mixed_values.rs`](https://github.com/MGYamada/Vastitas/blob/main/tests/mixed_values.rs)
-    - `the_module_follows_its_checked_table` in [`tests/mixed_values.rs`](https://github.com/MGYamada/Vastitas/blob/main/tests/mixed_values.rs)
-    - `a_function_returns_a_package_and_its_caller_opens_it` in [`tests/mixed_values.rs`](https://github.com/MGYamada/Vastitas/blob/main/tests/mixed_values.rs)
-    - `output_statements_print_beside_finite_values` in [`tests/show.rs`](https://github.com/MGYamada/Vastitas/blob/main/tests/show.rs)
-    - `book_programs_print_their_output` in [`tests/examples.rs`](https://github.com/MGYamada/Vastitas/blob/main/tests/examples.rs)
+    - `finite_values_meet_integers_in_arguments_results_and_branches` in [`tests/mixed_values.lean`](https://github.com/MGYamada/Vastitas/blob/main/tests/mixed_values.lean)
+    - `a_loop_reads_and_makes_finite_values` in [`tests/mixed_values.lean`](https://github.com/MGYamada/Vastitas/blob/main/tests/mixed_values.lean)
+    - `finite_values_select_floating_point_scalars` in [`tests/mixed_values.lean`](https://github.com/MGYamada/Vastitas/blob/main/tests/mixed_values.lean)
+    - `the_module_follows_its_checked_table` in [`tests/mixed_values.lean`](https://github.com/MGYamada/Vastitas/blob/main/tests/mixed_values.lean)
+    - `a_function_returns_a_package_and_its_caller_opens_it` in [`tests/mixed_values.lean`](https://github.com/MGYamada/Vastitas/blob/main/tests/mixed_values.lean)
+    - `output_statements_print_beside_finite_values` in [`tests/show.lean`](https://github.com/MGYamada/Vastitas/blob/main/tests/show.lean)
+    - `book_programs_print_their_output` in [`tests/examples.lean`](https://github.com/MGYamada/Vastitas/blob/main/tests/examples.lean)
   - Note: One module holds finite values together with unbounded integers, F64&lt;RR&gt; values, loops, output statements, objects and packages. Native programs print the values of their source for each combination. A changed table row changes the printed table and the result, and an altered request has no module. Each example of the book with a pure main builds and writes its documented lines.
 - `reverse-functions`: [Tested](../specifications.md#tested)
   - Evidence:
-    - `mutated_observations_change_the_native_result` in [`tests/smooth_differential.rs`](https://github.com/MGYamada/Vastitas/blob/main/tests/smooth_differential.rs)
-    - `a_chain_of_two_to_the_eighteen_nodes_checks_and_a_short_chain_runs` in [`tests/smooth_differential.rs`](https://github.com/MGYamada/Vastitas/blob/main/tests/smooth_differential.rs)
-    - `a_loop_beside_a_pullback_keeps_its_variables` in [`tests/stdlib_differential.rs`](https://github.com/MGYamada/Vastitas/blob/main/tests/stdlib_differential.rs)
-    - `frame_program_checks_builds_and_exits_with_42` in [`tests/frame_primitives.rs`](https://github.com/MGYamada/Vastitas/blob/main/tests/frame_primitives.rs)
-    - `mutated_spectral_observations_change_the_native_result` in [`tests/stdlib_spectral.rs`](https://github.com/MGYamada/Vastitas/blob/main/tests/stdlib_spectral.rs)
+    - `mutated_observations_change_the_native_result` in [`tests/smooth_differential.lean`](https://github.com/MGYamada/Vastitas/blob/main/tests/smooth_differential.lean)
+    - `a_chain_of_two_to_the_eighteen_nodes_checks_and_a_short_chain_runs` in [`tests/smooth_differential.lean`](https://github.com/MGYamada/Vastitas/blob/main/tests/smooth_differential.lean)
+    - `a_loop_beside_a_pullback_keeps_its_variables` in [`tests/stdlib_differential.lean`](https://github.com/MGYamada/Vastitas/blob/main/tests/stdlib_differential.lean)
+    - `frame_program_checks_builds_and_exits_with_42` in [`tests/frame_primitives.lean`](https://github.com/MGYamada/Vastitas/blob/main/tests/frame_primitives.lean)
+    - `mutated_spectral_observations_change_the_native_result` in [`tests/stdlib_spectral.lean`](https://github.com/MGYamada/Vastitas/blob/main/tests/stdlib_spectral.lean)
   - Note: A boxed module defines each reverse function that the kernel generated, and a pullback calls the function of its own site. Native programs of the smooth, metric, frame and spectral profiles write the recorded values, and each mutated observation changes the failure mask that they show. A chain of maps that needs more work than the build evaluates is E_LIMIT.
 - `static-call`: [Proved (oracle)](../specifications.md#proved-oracle)
   - Evidence:
@@ -1673,7 +1673,7 @@ Claims:
 - `status-literals`: [Tested](../specifications.md#tested)
   - Evidence:
     - [`VastitasPublicTest.StatusRegression`](https://github.com/MGYamada/Vastitas/blob/main/lean-kernel/VastitasPublicTest/StatusRegression.lean), built by [`scripts/check_kernel_regressions.sh`](https://github.com/MGYamada/Vastitas/blob/main/scripts/check_kernel_regressions.sh)
-    - `a_program_that_returns_literals_links_no_runtime` in [`tests/llvm_preview.rs`](https://github.com/MGYamada/Vastitas/blob/main/tests/llvm_preview.rs)
+    - `a_program_that_returns_literals_links_no_runtime` in [`tests/llvm_preview.lean`](https://github.com/MGYamada/Vastitas/blob/main/tests/llvm_preview.lean)
   - Note: When every integer of the entry function is a literal that it returns, the control-flow module holds the status of each literal in an i32 and the literal in a comment. The reader refuses a status that is not the one of its literal, and another literal gives another model. The native program links no Lean runtime. An integer that an operation or an output reads stays boxed.
 - `boxed-loop-structure`: [Proved (oracle)](../specifications.md#proved-oracle)
   - Evidence:
@@ -1686,24 +1686,24 @@ Claims:
 - `boxed-loops`: [Tested](../specifications.md#tested)
   - Evidence:
     - [`VastitasPublicTest.LoopRegression`](https://github.com/MGYamada/Vastitas/blob/main/lean-kernel/VastitasPublicTest/LoopRegression.lean), built by [`scripts/check_kernel_regressions.sh`](https://github.com/MGYamada/Vastitas/blob/main/scripts/check_kernel_regressions.sh)
-    - `ranges_run_in_order_over_every_integer_and_evaluate_their_bounds_once` in [`tests/loops.rs`](https://github.com/MGYamada/Vastitas/blob/main/tests/loops.rs)
-    - `while_and_loop_count_up_or_down_and_loop_gives_a_value` in [`tests/loops.rs`](https://github.com/MGYamada/Vastitas/blob/main/tests/loops.rs)
-    - `continue_break_and_nested_loops_leave_the_named_iteration` in [`tests/loops.rs`](https://github.com/MGYamada/Vastitas/blob/main/tests/loops.rs)
-    - `pairs_and_function_values_change_in_a_loop` in [`tests/loops.rs`](https://github.com/MGYamada/Vastitas/blob/main/tests/loops.rs)
-    - `a_long_loop_builds_like_a_short_one_and_runs_on_a_small_stack` in [`tests/loops.rs`](https://github.com/MGYamada/Vastitas/blob/main/tests/loops.rs)
-    - `a_changed_loop_in_the_request_does_not_match_its_source` in [`tests/loops.rs`](https://github.com/MGYamada/Vastitas/blob/main/tests/loops.rs)
-    - `verification_modes_refuse_a_loop_before_any_proof` in [`tests/loops.rs`](https://github.com/MGYamada/Vastitas/blob/main/tests/loops.rs)
-    - `only_a_loop_that_can_repeat_is_published_as_a_loop` in [`tests/loops.rs`](https://github.com/MGYamada/Vastitas/blob/main/tests/loops.rs)
+    - `ranges_run_in_order_over_every_integer_and_evaluate_their_bounds_once` in [`tests/loops.lean`](https://github.com/MGYamada/Vastitas/blob/main/tests/loops.lean)
+    - `while_and_loop_count_up_or_down_and_loop_gives_a_value` in [`tests/loops.lean`](https://github.com/MGYamada/Vastitas/blob/main/tests/loops.lean)
+    - `continue_break_and_nested_loops_leave_the_named_iteration` in [`tests/loops.lean`](https://github.com/MGYamada/Vastitas/blob/main/tests/loops.lean)
+    - `pairs_and_function_values_change_in_a_loop` in [`tests/loops.lean`](https://github.com/MGYamada/Vastitas/blob/main/tests/loops.lean)
+    - `a_long_loop_builds_like_a_short_one_and_runs_on_a_small_stack` in [`tests/loops.lean`](https://github.com/MGYamada/Vastitas/blob/main/tests/loops.lean)
+    - `a_changed_loop_in_the_request_does_not_match_its_source` in [`tests/loops.lean`](https://github.com/MGYamada/Vastitas/blob/main/tests/loops.lean)
+    - `verification_modes_refuse_a_loop_before_any_proof` in [`tests/loops.lean`](https://github.com/MGYamada/Vastitas/blob/main/tests/loops.lean)
+    - `only_a_loop_that_can_repeat_is_published_as_a_loop` in [`tests/loops.lean`](https://github.com/MGYamada/Vastitas/blob/main/tests/loops.lean)
   - Note: Programs with for, while and loop statements return their known values as native executables. A loop of three million iterations builds in the time of a short loop and runs on a stack of 256 KiB. The Lean regression changes ranks, jump targets, block arguments and phi nodes of a loop one at a time, and the checks reject each change. Both verification modes refuse a module with a backward edge (#1200). A loop that never repeats and a loop that main does not reach leave none.
 - `boxed-regression`: [Tested](../specifications.md#tested)
   - Evidence:
     - [`VastitasPublicTest.LLVM.Regression`](https://github.com/MGYamada/Vastitas/blob/main/lean-kernel/VastitasPublicTest/LLVM/Regression.lean), built by [`scripts/check_kernel_regressions.sh`](https://github.com/MGYamada/Vastitas/blob/main/scripts/check_kernel_regressions.sh)
-    - `boxed_integer_exports_bind_their_argument_order_and_full_revision` in [`tests/llvm_preview.rs`](https://github.com/MGYamada/Vastitas/blob/main/tests/llvm_preview.rs)
-    - `integer_predicate_binds_operand_order_and_scalar_result_to_its_revision` in [`tests/llvm_preview.rs`](https://github.com/MGYamada/Vastitas/blob/main/tests/llvm_preview.rs)
-    - `boxed_program_preserves_call_targets_and_borrowed_returns` in [`tests/llvm_preview.rs`](https://github.com/MGYamada/Vastitas/blob/main/tests/llvm_preview.rs)
-    - `singleton_uses_boxed_runtime_when_a_closed_fold_exceeds_its_budget` in [`tests/llvm_preview.rs`](https://github.com/MGYamada/Vastitas/blob/main/tests/llvm_preview.rs)
-    - `boxed_pair_results_bind_both_methods_to_the_revision` in [`tests/llvm_preview.rs`](https://github.com/MGYamada/Vastitas/blob/main/tests/llvm_preview.rs)
-    - `typed_forwarding_preserves_the_llvm_module_for_singleton_and_assembled_methods` in [`tests/llvm_preview.rs`](https://github.com/MGYamada/Vastitas/blob/main/tests/llvm_preview.rs)
+    - `boxed_integer_exports_bind_their_argument_order_and_full_revision` in [`tests/llvm_preview.lean`](https://github.com/MGYamada/Vastitas/blob/main/tests/llvm_preview.lean)
+    - `integer_predicate_binds_operand_order_and_scalar_result_to_its_revision` in [`tests/llvm_preview.lean`](https://github.com/MGYamada/Vastitas/blob/main/tests/llvm_preview.lean)
+    - `boxed_program_preserves_call_targets_and_borrowed_returns` in [`tests/llvm_preview.lean`](https://github.com/MGYamada/Vastitas/blob/main/tests/llvm_preview.lean)
+    - `singleton_uses_boxed_runtime_when_a_closed_fold_exceeds_its_budget` in [`tests/llvm_preview.lean`](https://github.com/MGYamada/Vastitas/blob/main/tests/llvm_preview.lean)
+    - `boxed_pair_results_bind_both_methods_to_the_revision` in [`tests/llvm_preview.lean`](https://github.com/MGYamada/Vastitas/blob/main/tests/llvm_preview.lean)
+    - `typed_forwarding_preserves_the_llvm_module_for_singleton_and_assembled_methods` in [`tests/llvm_preview.lean`](https://github.com/MGYamada/Vastitas/blob/main/tests/llvm_preview.lean)
   - Note: The public preview distinguishes the two mixed divisions and rejects stale revisions. A private function of a library stays internal. The parser of a library checks operand kinds, dominance, RC calls, declarations and the last byte. The hosted program keeps its direct calls and borrowed identity return, rejects the old operator revision after a body edit and bounds repeated squaring across calls. A singleton entry uses the same checked runtime operations when its intermediate squares exceed the folding budget. Named and symbolic multiplication produce the same bytes and retain their source revisions. A linked pair-valued family retains both methods. Editing its unselected body or removing the applied contribution invalidates the saved revision.
 
 <a id="compiler-ir.verification-modes"></a>
@@ -1723,29 +1723,29 @@ Claims:
 
 - `modes`: [Tested](../specifications.md#tested)
   - Evidence:
-    - `both_modes_prove_the_same_obligations_and_name_their_checker` in [`tests/verification_modes.rs`](https://github.com/MGYamada/Vastitas/blob/main/tests/verification_modes.rs)
-    - `both_modes_replay_the_module_with_output_calls` in [`tests/verification_modes.rs`](https://github.com/MGYamada/Vastitas/blob/main/tests/verification_modes.rs)
-    - `build_modes_prove_the_linked_llvm_bytes_before_installing` in [`tests/verification_modes.rs`](https://github.com/MGYamada/Vastitas/blob/main/tests/verification_modes.rs)
-    - `build_modes_prove_finite_programs_before_installing` in [`tests/verification_modes.rs`](https://github.com/MGYamada/Vastitas/blob/main/tests/verification_modes.rs)
-    - `mode_flags_require_check_a_target_and_one_known_verifier` in [`tests/verification_modes.rs`](https://github.com/MGYamada/Vastitas/blob/main/tests/verification_modes.rs)
-    - `both_modes_fail_closed_outside_the_llvm_preview` in [`tests/verification_modes.rs`](https://github.com/MGYamada/Vastitas/blob/main/tests/verification_modes.rs)
-    - `source_texts_with_triggers_beyond_the_scan_budget_fail_closed_before_any_proof` in [`tests/verification_modes.rs`](https://github.com/MGYamada/Vastitas/blob/main/tests/verification_modes.rs)
-    - `source_requests_beyond_the_scan_budget_fail_closed_before_any_proof` in [`tests/verification_modes.rs`](https://github.com/MGYamada/Vastitas/blob/main/tests/verification_modes.rs)
-    - `both_modes_scan_texts_with_triggers_in_the_kernel` in [`tests/verification_modes.rs`](https://github.com/MGYamada/Vastitas/blob/main/tests/verification_modes.rs)
-    - `scanned_texts_prove_in_segments_up_to_the_scan_budget` in [`tests/verification_modes.rs`](https://github.com/MGYamada/Vastitas/blob/main/tests/verification_modes.rs)
-    - `std_dependent_packages_scan_texts_with_triggers_in_the_kernel` in [`tests/verification_modes.rs`](https://github.com/MGYamada/Vastitas/blob/main/tests/verification_modes.rs)
-    - `finite_category_programs_prove_their_modules_in_both_modes` in [`tests/verification_modes.rs`](https://github.com/MGYamada/Vastitas/blob/main/tests/verification_modes.rs)
-    - `a_large_finite_table_proves_within_the_worker_limits` in [`tests/verification_modes.rs`](https://github.com/MGYamada/Vastitas/blob/main/tests/verification_modes.rs)
-    - `declarations_beyond_the_kernel_bound_fail_before_any_proof` in [`tests/verification_modes.rs`](https://github.com/MGYamada/Vastitas/blob/main/tests/verification_modes.rs)
-    - `entry_and_dispatch_programs_prove_their_modules_in_both_modes` in [`tests/verification_modes.rs`](https://github.com/MGYamada/Vastitas/blob/main/tests/verification_modes.rs)
-    - `library_programs_prove_their_modules_in_both_modes` in [`tests/verification_modes.rs`](https://github.com/MGYamada/Vastitas/blob/main/tests/verification_modes.rs)
-    - `longer_libraries_prove_within_the_worker_limits` in [`tests/verification_modes.rs`](https://github.com/MGYamada/Vastitas/blob/main/tests/verification_modes.rs)
-    - `storage_programs_prove_their_modules_in_both_modes` in [`tests/verification_modes.rs`](https://github.com/MGYamada/Vastitas/blob/main/tests/verification_modes.rs)
-    - `numerical_identity_programs_prove_their_modules_in_both_modes` in [`tests/verification_modes.rs`](https://github.com/MGYamada/Vastitas/blob/main/tests/verification_modes.rs)
-    - `source_requests_prove_up_to_the_scan_budget` in [`tests/verification_modes.rs`](https://github.com/MGYamada/Vastitas/blob/main/tests/verification_modes.rs)
-    - `an_unbuilt_oracle_is_rejected_before_any_proof_worker` in [`tests/verification_modes.rs`](https://github.com/MGYamada/Vastitas/blob/main/tests/verification_modes.rs)
-    - `packages_at_two_locations_give_one_proof_input` in [`tests/verification_modes.rs`](https://github.com/MGYamada/Vastitas/blob/main/tests/verification_modes.rs)
-    - `packages_at_two_locations_seal_one_certificate` in [`tests/verification_modes.rs`](https://github.com/MGYamada/Vastitas/blob/main/tests/verification_modes.rs)
+    - `both_modes_prove_the_same_obligations_and_name_their_checker` in [`tests/verification_modes.lean`](https://github.com/MGYamada/Vastitas/blob/main/tests/verification_modes.lean)
+    - `both_modes_replay_the_module_with_output_calls` in [`tests/verification_modes.lean`](https://github.com/MGYamada/Vastitas/blob/main/tests/verification_modes.lean)
+    - `build_modes_prove_the_linked_llvm_bytes_before_installing` in [`tests/verification_modes.lean`](https://github.com/MGYamada/Vastitas/blob/main/tests/verification_modes.lean)
+    - `build_modes_prove_finite_programs_before_installing` in [`tests/verification_modes.lean`](https://github.com/MGYamada/Vastitas/blob/main/tests/verification_modes.lean)
+    - `mode_flags_require_check_a_target_and_one_known_verifier` in [`tests/verification_modes.lean`](https://github.com/MGYamada/Vastitas/blob/main/tests/verification_modes.lean)
+    - `both_modes_fail_closed_outside_the_llvm_preview` in [`tests/verification_modes.lean`](https://github.com/MGYamada/Vastitas/blob/main/tests/verification_modes.lean)
+    - `source_texts_with_triggers_beyond_the_scan_budget_fail_closed_before_any_proof` in [`tests/verification_modes.lean`](https://github.com/MGYamada/Vastitas/blob/main/tests/verification_modes.lean)
+    - `source_requests_beyond_the_scan_budget_fail_closed_before_any_proof` in [`tests/verification_modes.lean`](https://github.com/MGYamada/Vastitas/blob/main/tests/verification_modes.lean)
+    - `both_modes_scan_texts_with_triggers_in_the_kernel` in [`tests/verification_modes.lean`](https://github.com/MGYamada/Vastitas/blob/main/tests/verification_modes.lean)
+    - `scanned_texts_prove_in_segments_up_to_the_scan_budget` in [`tests/verification_modes.lean`](https://github.com/MGYamada/Vastitas/blob/main/tests/verification_modes.lean)
+    - `std_dependent_packages_scan_texts_with_triggers_in_the_kernel` in [`tests/verification_modes.lean`](https://github.com/MGYamada/Vastitas/blob/main/tests/verification_modes.lean)
+    - `finite_category_programs_prove_their_modules_in_both_modes` in [`tests/verification_modes.lean`](https://github.com/MGYamada/Vastitas/blob/main/tests/verification_modes.lean)
+    - `a_large_finite_table_proves_within_the_worker_limits` in [`tests/verification_modes.lean`](https://github.com/MGYamada/Vastitas/blob/main/tests/verification_modes.lean)
+    - `declarations_beyond_the_kernel_bound_fail_before_any_proof` in [`tests/verification_modes.lean`](https://github.com/MGYamada/Vastitas/blob/main/tests/verification_modes.lean)
+    - `entry_and_dispatch_programs_prove_their_modules_in_both_modes` in [`tests/verification_modes.lean`](https://github.com/MGYamada/Vastitas/blob/main/tests/verification_modes.lean)
+    - `library_programs_prove_their_modules_in_both_modes` in [`tests/verification_modes.lean`](https://github.com/MGYamada/Vastitas/blob/main/tests/verification_modes.lean)
+    - `longer_libraries_prove_within_the_worker_limits` in [`tests/verification_modes.lean`](https://github.com/MGYamada/Vastitas/blob/main/tests/verification_modes.lean)
+    - `storage_programs_prove_their_modules_in_both_modes` in [`tests/verification_modes.lean`](https://github.com/MGYamada/Vastitas/blob/main/tests/verification_modes.lean)
+    - `numerical_identity_programs_prove_their_modules_in_both_modes` in [`tests/verification_modes.lean`](https://github.com/MGYamada/Vastitas/blob/main/tests/verification_modes.lean)
+    - `source_requests_prove_up_to_the_scan_budget` in [`tests/verification_modes.lean`](https://github.com/MGYamada/Vastitas/blob/main/tests/verification_modes.lean)
+    - `an_unbuilt_oracle_is_rejected_before_any_proof_worker` in [`tests/verification_modes.lean`](https://github.com/MGYamada/Vastitas/blob/main/tests/verification_modes.lean)
+    - `packages_at_two_locations_give_one_proof_input` in [`tests/verification_modes.lean`](https://github.com/MGYamada/Vastitas/blob/main/tests/verification_modes.lean)
+    - `packages_at_two_locations_seal_one_certificate` in [`tests/verification_modes.lean`](https://github.com/MGYamada/Vastitas/blob/main/tests/verification_modes.lean)
   - Note: For one program over integers, check --mode=fast and check --mode=official seal the same certificate for the same LLVM bytes, revision and physical input. Both modes also check a `program` publication with calls to `show!` and `println!` and return the integer 42. Fast reports nanoda 0.4.19 and official_kernel_checked=false; Official reports the Lean 4.35.0 leanchecker and official_kernel_checked=true. The certified fragment holds every program and library without a backward edge or a call of an indexed primitive; the other two fail with E_VERIFY before any proof (#1200, #1176). A program beyond a [limit of LLVM builds](../language/limits.md#limits-of-llvm-builds) fails with E_LIMIT before any proof. A module whose declarations without its functions need more than 524,288 bytes of Lean text, such as a finite table of 26 × 26 rows, source texts with a decoder trigger of more than 24,576 bytes in all (all source texts of a program with exact declarations or realizations), and an unbuilt oracle fail with E_VERIFY before any proof, and neither mode falls back to the other. The kernel scans each source text with a trigger, such as a module of the standard library, in segments of about 1 KiB that the capture proposes. A segment spans at most 8,192 bytes with the module path at its start. A scan step reads one token with the comments and whitespace before it, so a longer step, such as a run of comment lines, fails with E_VERIFY before any proof module is checked. CI proves a flat entry and library with triggers, and texts of 6, 12 and 24 KiB, in both modes; texts up to the file limit wait for a cheaper scan (#1062). CI also proves a package that depends on the standard library in both modes, on Linux for every pull request and on macOS every week, with an entry that fills the scan budget, each proof worker within its limit. Each proof worker has 120 seconds of wall time, and the Official replay by `leanchecker` has 240 (#1073). With the standard library, both modes seal one certificate each for the S3 opposite program and the closure Monad. The Lean kernel checks, runs and prints each complete module. Both modes also prove a program with a finite table of 22 × 22 rows, just below the bound on the declarations of a module, with each proof worker within its limit; larger tables wait for a cheaper decoder (#1050). Both modes also seal one certificate each for owned F64 and complex payloads, a nested branch with a shared join, a real diagonal adjoint, the complex binary32 matrix-column contraction and the real rank-three packing and contraction of the book's packing example. The Lean kernel checks each storage call as the exit of a block and prints its lines in the same chunks as the other blocks of a module. Both modes also seal one certificate each for a signed literal exit status beyond 64 bits from a flat file, a folded entry and an assembled Bool method from packages. The Lean kernel compares each status with the integer result and prints every byte of the module. Both modes also seal one certificate each for libraries without main, which have no integer result: a flat Int function, boxed Nat and Int arithmetic, an Int predicate, a unary table lookup on an empty carrier, the binary composition table of S3 and a function that calls a unary lookup. The Lean kernel compares the printed lines of each library with the lines of its bytes, as for a program. Both modes also prove a library of one function with 80 additions and the composition table of the cyclic group of order 20, with each proof worker within its limit. A package with exact declarations or realizations gives `ExactModelSource.check` a nonempty request, so the kernel scans every source text of the package walk with it, and each declaration and realization statement must meet its physical source. With the standard library, both modes seal one certificate each for the four identity realizations of the numerical row, in `F32` and `F64` over `RR` and `CC`, and for a complex identity whose exact declarations fill the scan budget with the standard library. CI also requires the receipts to match the reference verifier. The LLVM native qualification workflow (`llvm-linux.yml`) runs `build --llvm-preview` in both modes on Linux x86-64 for a program over integers and a finite program. A request names each file of a package by the package's name and version and the file's path in the package, so the same packages in two directories give the same proof input, and CI checks that they seal the same certificate, revision and declarations (#1046). Certificates for the other profiles are separate per-row requirements.
 - `boxed-stage`: [Proved (oracle)](../specifications.md#proved-oracle)
   - Evidence:
@@ -1781,16 +1781,16 @@ Claims:
 
 - `authentication`: [Tested](../specifications.md#tested)
   - Evidence:
-    - `both_modes_prove_the_same_obligations_and_name_their_checker` in [`tests/verification_modes.rs`](https://github.com/MGYamada/Vastitas/blob/main/tests/verification_modes.rs)
-    - `both_modes_fail_closed_outside_the_llvm_preview` in [`tests/verification_modes.rs`](https://github.com/MGYamada/Vastitas/blob/main/tests/verification_modes.rs)
-    - `packages_at_two_locations_seal_one_certificate` in [`tests/verification_modes.rs`](https://github.com/MGYamada/Vastitas/blob/main/tests/verification_modes.rs)
-    - `an_unbuilt_oracle_is_rejected_before_any_proof_worker` in [`tests/verification_modes.rs`](https://github.com/MGYamada/Vastitas/blob/main/tests/verification_modes.rs)
-    - `checked_export_returns_conditional_receipt_with_checker_identity` in [`tests/internal_lean_audit.rs`](https://github.com/MGYamada/Vastitas/blob/main/tests/internal_lean_audit.rs)
-    - `standard_axiom_names_cannot_authenticate_arbitrary_statements` in [`tests/internal_lean_audit.rs`](https://github.com/MGYamada/Vastitas/blob/main/tests/internal_lean_audit.rs)
-    - `unauthorized_axioms_are_hard_errors_even_if_unused` in [`tests/internal_lean_audit.rs`](https://github.com/MGYamada/Vastitas/blob/main/tests/internal_lean_audit.rs)
-    - `spoofed_axiom_environments_are_rejected` in [`tests/internal_lean_audit.rs`](https://github.com/MGYamada/Vastitas/blob/main/tests/internal_lean_audit.rs)
-    - `malformed_empty_and_missing_exports_are_rejected` in [`tests/internal_lean_audit.rs`](https://github.com/MGYamada/Vastitas/blob/main/tests/internal_lean_audit.rs)
-    - `mismatched_toolchain_or_checker_identity_fails_closed` in [`tests/internal_lean_audit.rs`](https://github.com/MGYamada/Vastitas/blob/main/tests/internal_lean_audit.rs)
+    - `both_modes_prove_the_same_obligations_and_name_their_checker` in [`tests/verification_modes.lean`](https://github.com/MGYamada/Vastitas/blob/main/tests/verification_modes.lean)
+    - `both_modes_fail_closed_outside_the_llvm_preview` in [`tests/verification_modes.lean`](https://github.com/MGYamada/Vastitas/blob/main/tests/verification_modes.lean)
+    - `packages_at_two_locations_seal_one_certificate` in [`tests/verification_modes.lean`](https://github.com/MGYamada/Vastitas/blob/main/tests/verification_modes.lean)
+    - `an_unbuilt_oracle_is_rejected_before_any_proof_worker` in [`tests/verification_modes.lean`](https://github.com/MGYamada/Vastitas/blob/main/tests/verification_modes.lean)
+    - `checked_export_returns_conditional_receipt_with_checker_identity` in [`tests/internal_lean_audit.lean`](https://github.com/MGYamada/Vastitas/blob/main/tests/internal_lean_audit.lean)
+    - `standard_axiom_names_cannot_authenticate_arbitrary_statements` in [`tests/internal_lean_audit.lean`](https://github.com/MGYamada/Vastitas/blob/main/tests/internal_lean_audit.lean)
+    - `unauthorized_axioms_are_hard_errors_even_if_unused` in [`tests/internal_lean_audit.lean`](https://github.com/MGYamada/Vastitas/blob/main/tests/internal_lean_audit.lean)
+    - `spoofed_axiom_environments_are_rejected` in [`tests/internal_lean_audit.lean`](https://github.com/MGYamada/Vastitas/blob/main/tests/internal_lean_audit.lean)
+    - `malformed_empty_and_missing_exports_are_rejected` in [`tests/internal_lean_audit.lean`](https://github.com/MGYamada/Vastitas/blob/main/tests/internal_lean_audit.lean)
+    - `mismatched_toolchain_or_checker_identity_fails_closed` in [`tests/internal_lean_audit.lean`](https://github.com/MGYamada/Vastitas/blob/main/tests/internal_lean_audit.lean)
     - `ExportFormTests.test_the_ledger_names_the_admitted_forms` in [`experiments/compiler_validation/official_exit/test_fast_check.py`](https://github.com/MGYamada/Vastitas/blob/main/experiments/compiler_validation/official_exit/test_fast_check.py)
     - `ExportFormTests.test_unsupported_forms_are_rejected` in [`experiments/compiler_validation/official_exit/test_fast_check.py`](https://github.com/MGYamada/Vastitas/blob/main/experiments/compiler_validation/official_exit/test_fast_check.py)
     - `ExportFormTests.test_truncated_and_ambiguous_records_are_rejected` in [`experiments/compiler_validation/official_exit/test_fast_check.py`](https://github.com/MGYamada/Vastitas/blob/main/experiments/compiler_validation/official_exit/test_fast_check.py)
@@ -1830,16 +1830,16 @@ Claims:
   - Note: At a fixed target header, check and build return the same dependent artifact or diagnostic for a declared entry. For every successful build, check returns its exact artifact and the model parser accepts a readback precisely when every UTF-8 byte equals the published text. The native backend and host execution are outside these theorems.
 - `preview`: [Tested](../specifications.md#tested)
   - Evidence:
-    - `exact_exit_status_and_library_bytes_come_from_checked_public_core` in [`tests/llvm_preview.rs`](https://github.com/MGYamada/Vastitas/blob/main/tests/llvm_preview.rs)
-    - `executable_actions_return_one_artifact_for_the_same_wire_and_target` in [`tests/llvm_preview.rs`](https://github.com/MGYamada/Vastitas/blob/main/tests/llvm_preview.rs)
-    - `only_a_root_main_selects_a_program` in [`tests/llvm_preview.rs`](https://github.com/MGYamada/Vastitas/blob/main/tests/llvm_preview.rs)
-    - `llvm_preview_rejects_unsupported_bodies_and_stale_revisions_before_printing` in [`tests/llvm_preview.rs`](https://github.com/MGYamada/Vastitas/blob/main/tests/llvm_preview.rs)
-    - `target_choice_and_output_form_are_explicit` in [`tests/llvm_preview.rs`](https://github.com/MGYamada/Vastitas/blob/main/tests/llvm_preview.rs)
-    - `a_library_contains_every_pure_function_and_no_resource_function` in [`tests/llvm_preview.rs`](https://github.com/MGYamada/Vastitas/blob/main/tests/llvm_preview.rs)
-    - `a_declaration_without_an_instance_adds_no_function` in [`tests/llvm_preview.rs`](https://github.com/MGYamada/Vastitas/blob/main/tests/llvm_preview.rs)
-    - `sealed_library_revision_is_checked_on_the_complete_module` in [`tests/llvm_preview.rs`](https://github.com/MGYamada/Vastitas/blob/main/tests/llvm_preview.rs)
-    - `closed_exact_operators_retain_method_keys_and_unbounded_values` in [`tests/llvm_preview.rs`](https://github.com/MGYamada/Vastitas/blob/main/tests/llvm_preview.rs)
-    - `closed_constant_folding_limits_expansion_through_bindings` in [`tests/llvm_preview.rs`](https://github.com/MGYamada/Vastitas/blob/main/tests/llvm_preview.rs)
+    - `exact_exit_status_and_library_bytes_come_from_checked_public_core` in [`tests/llvm_preview.lean`](https://github.com/MGYamada/Vastitas/blob/main/tests/llvm_preview.lean)
+    - `executable_actions_return_one_artifact_for_the_same_wire_and_target` in [`tests/llvm_preview.lean`](https://github.com/MGYamada/Vastitas/blob/main/tests/llvm_preview.lean)
+    - `only_a_root_main_selects_a_program` in [`tests/llvm_preview.lean`](https://github.com/MGYamada/Vastitas/blob/main/tests/llvm_preview.lean)
+    - `llvm_preview_rejects_unsupported_bodies_and_stale_revisions_before_printing` in [`tests/llvm_preview.lean`](https://github.com/MGYamada/Vastitas/blob/main/tests/llvm_preview.lean)
+    - `target_choice_and_output_form_are_explicit` in [`tests/llvm_preview.lean`](https://github.com/MGYamada/Vastitas/blob/main/tests/llvm_preview.lean)
+    - `a_library_contains_every_pure_function_and_no_resource_function` in [`tests/llvm_preview.lean`](https://github.com/MGYamada/Vastitas/blob/main/tests/llvm_preview.lean)
+    - `a_declaration_without_an_instance_adds_no_function` in [`tests/llvm_preview.lean`](https://github.com/MGYamada/Vastitas/blob/main/tests/llvm_preview.lean)
+    - `sealed_library_revision_is_checked_on_the_complete_module` in [`tests/llvm_preview.lean`](https://github.com/MGYamada/Vastitas/blob/main/tests/llvm_preview.lean)
+    - `closed_exact_operators_retain_method_keys_and_unbounded_values` in [`tests/llvm_preview.lean`](https://github.com/MGYamada/Vastitas/blob/main/tests/llvm_preview.lean)
+    - `closed_constant_folding_limits_expansion_through_bindings` in [`tests/llvm_preview.lean`](https://github.com/MGYamada/Vastitas/blob/main/tests/llvm_preview.lean)
   - Assumes: [Source parsing](assumptions.md#assumption.rust-frontend), [Lean-to-C toolchain and C compiler](assumptions.md#assumption.lean-to-c)
   - Note: The public check --llvm-preview command accepts an explicit triple and data layout. Its whole-module output covers a literal or folded integer main, a branch on a contributed Boolean method, closed finite applications with zero to six ordered lookup inputs, and a forwarding library. The checker accounts for all source functions. A sealed forwarding library checks the assembly revision and call target even when another alias yields identical bytes. The protocol records modeled-llvm-bytes, compiled-lean-checker, official_kernel_checked=false and native_generated=false. Without `--mode` the preview proves nothing about the artifact; the opt-in modes belong to `compiler-ir.verification-modes`, and verification by default stays open (#991).
 
@@ -1860,15 +1860,15 @@ Claims:
 
 - `openblas-headers`: [Tested](../specifications.md#tested)
   - Evidence:
-    - `mismatched_openblas_header_preserves_the_installed_executable` in [`tests/numerical_source.rs`](https://github.com/MGYamada/Vastitas/blob/main/tests/numerical_source.rs)
+    - `mismatched_openblas_header_preserves_the_installed_executable` in [`tests/numerical_source.lean`](https://github.com/MGYamada/Vastitas/blob/main/tests/numerical_source.lean)
   - Note: The host C compiler compares the provider header version while compiling the shared GEMM adapter. The public build regression gives the compiler an earlier header, a matching-width 0.3.34 archive and a pre-existing program that returns 73. The build reports the required header version and the saved program retains its bytes and exit status. The linked archive has a separate run-time profile check.
 - `bundled-provider`: [Tested](../specifications.md#tested)
   - Evidence:
-    - `bundled_openblas_archive_mismatch_preserves_the_installed_executable` in [`tests/numerical_source.rs`](https://github.com/MGYamada/Vastitas/blob/main/tests/numerical_source.rs)
+    - `bundled_openblas_archive_mismatch_preserves_the_installed_executable` in [`tests/numerical_source.lean`](https://github.com/MGYamada/Vastitas/blob/main/tests/numerical_source.lean)
   - Note: For a packaged numerical build, the driver copies the two headers and the static archive to a private directory. It compares each copy with the SHA-256 digest supplied by the packaged launcher before the host compiler or linker reads it. A changed archive gives a build diagnostic and preserves the previously installed executable.
 - `build-record`: [Tested](../specifications.md#tested)
   - Evidence:
-    - `physical_gemm_alpha_changes_the_computed_cells` in [`tests/numerical_source.rs`](https://github.com/MGYamada/Vastitas/blob/main/tests/numerical_source.rs)
+    - `physical_gemm_alpha_changes_the_computed_cells` in [`tests/numerical_source.lean`](https://github.com/MGYamada/Vastitas/blob/main/tests/numerical_source.lean)
   - Assumes: [Source parsing](assumptions.md#assumption.rust-frontend), [Lean-to-C toolchain and C compiler](assumptions.md#assumption.lean-to-c)
   - Note: In the LLVM host run of the GEMM coefficient regression, the installed program carries the checked LLVM text and identifies its storage library, OpenBLAS headers and archive. Each explicit OpenBLAS input digest matches an independent read. The LLVM record identifies the static SDK archives in llvm-config order. Each archive contributes its name length, name, file length and bytes to SHA-256. Lengths are unsigned little-endian 64-bit values. Host toolchains and implicitly selected system libraries remain premises.
 - `native`: [Tested](../specifications.md#tested)
@@ -1887,15 +1887,15 @@ Claims:
 Qualified prebuilt distributions statically link LLVM where supported and include the pinned Lean checker and runtime files, the toolchain-shipped nanoda_bin, and sequential LP64 OpenBLAS 0.3.34. Numerical executables alone link OpenBLAS. Ordinary check and build use no network download or separately installed elan, Cargo or LLVM. A smaller official-checker bundle requires loader, ABI, statement, export and axiom-authenticity tests first; otherwise the required pinned toolchain subset is shipped. Source builds keep explicit LLVM development-toolchain and OpenBLAS prefix requirements. Components retain their licenses and notices. A missing or mismatched component fails explicitly; no claim of a fully static operating-system runtime follows.
 
 - Example: After the installation moves, its launcher checks a source file and audits a Lean export with its pinned tools. Removing the kernel produces a missing-executable diagnostic.
-- Run by: `relocated_launcher_checks_with_its_kernel_and_audits_with_its_toolchain` in [`tests/driver_issues.rs`](https://github.com/MGYamada/Vastitas/blob/main/tests/driver_issues.rs)
+- Run by: `relocated_launcher_checks_with_its_kernel_and_audits_with_its_toolchain` in [`tests/driver_issues.lean`](https://github.com/MGYamada/Vastitas/blob/main/tests/driver_issues.lean)
 
 Claims:
 
 - `packaging`: [Tested](../specifications.md#tested)
   - Evidence:
-    - `relocated_launcher_checks_with_its_kernel_and_audits_with_its_toolchain` in [`tests/driver_issues.rs`](https://github.com/MGYamada/Vastitas/blob/main/tests/driver_issues.rs)
-    - `mismatched_toolchain_or_checker_identity_fails_closed` in [`tests/internal_lean_audit.rs`](https://github.com/MGYamada/Vastitas/blob/main/tests/internal_lean_audit.rs)
-    - `public_numerical_check_and_emit_do_not_require_openblas` in [`tests/numerical_source.rs`](https://github.com/MGYamada/Vastitas/blob/main/tests/numerical_source.rs)
+    - `relocated_launcher_checks_with_its_kernel_and_audits_with_its_toolchain` in [`tests/driver_issues.lean`](https://github.com/MGYamada/Vastitas/blob/main/tests/driver_issues.lean)
+    - `mismatched_toolchain_or_checker_identity_fails_closed` in [`tests/internal_lean_audit.lean`](https://github.com/MGYamada/Vastitas/blob/main/tests/internal_lean_audit.lean)
+    - `public_numerical_check_and_emit_do_not_require_openblas` in [`tests/numerical_source.lean`](https://github.com/MGYamada/Vastitas/blob/main/tests/numerical_source.lean)
     - `DistributionInputsTests.test_extracted_headers_and_archive_match_the_recorded_bytes` in [`scripts/test_native_distribution.py`](https://github.com/MGYamada/Vastitas/blob/main/scripts/test_native_distribution.py)
   - Note: The packager runs the OpenBLAS profile probe on the staged provider and records SHA-256 digests of its two headers and static archive. The extraction check verifies all three files before running the native programs. At commit 274e4926, each host unpacked its archive at a different path and ran the compiler with network access disabled. With OpenBLAS removed, the Lean/C and static LLVM backends both built a pure program that returned 42. With the bundled sequential LP64 OpenBLAS 0.3.34 restored, both backends ran the matrix coefficient checks. The launcher also selected the shipped nanoda for the export audit. Invalid input and a missing numerical provider preserved the earlier executable. The host C toolchain and operating-system libraries remain runtime dependencies. [Linux x86-64](https://github.com/MGYamada/Vastitas/actions/runs/46423682010/job/141865063268) and [macOS arm64](https://github.com/MGYamada/Vastitas/actions/runs/46423682010/job/141865062475).
 

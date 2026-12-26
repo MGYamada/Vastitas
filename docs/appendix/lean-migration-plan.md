@@ -4,7 +4,7 @@ v0.1.1 から v0.1.9 までの9版で、Vastitas のコンパイラと自前の 
 **移行を終えた機能の旧実装は、その版で削除する。**
 v0.1.9 では自前の手書き Rust をゼロにし、Rust の直接依存を `llvm-sys` だけにする。
 
-v0.1.1 の Lake と LLVM 経路、v0.1.2 のホスト操作、v0.1.3 の単一ファイルと `--lib` の処理、v0.1.4 のパッケージの処理、v0.1.5 の純粋関数のループと Fast・Official の検証処理は、実装と検証を終えた。v0.1.6 は実装中で、v0.1.7 以降の状態は **Planned**。移行方針は確定している。版ごとの完了条件は各版で求める証拠を示す。
+v0.1.1 の Lake と LLVM 経路、v0.1.2 のホスト操作、v0.1.3 の単一ファイルと `--lib` の処理、v0.1.4 のパッケージの処理、v0.1.5 の純粋関数のループと Fast・Official の検証処理、v0.1.6 の LLVM ビルドは、実装と検証を終えた。v0.1.7 以降の状態は **Planned**。移行方針は確定している。版ごとの完了条件は各版で求める証拠を示す。
 [従来のロードマップ](../guide/historical-roadmap.md#release-gates-and-performance)で
 v0.4.0 に置いた [フロントエンドと CLI の Lean 化](https://github.com/MGYamada/Vastitas/issues/152)を前倒しする。
 この期間は `llvm-sys` を維持する。
@@ -117,7 +117,7 @@ Rust に残るソース解析とビルド処理には必要な入力と操作だ
 独立したカーネルに送る要求を受け取る。
 
 `lake build cli.Tests` でファイル境界、スコープ、位置と要求サイズの上限を検査する。
-`tests/flat_frontend.rs` は [移行前の実装](https://github.com/MGYamada/Vastitas/tree/2371a5c2baae56fd467da80628d851cd2ba2c3de)
+`tests/flat_frontend.lean` は [移行前の実装](https://github.com/MGYamada/Vastitas/tree/2371a5c2baae56fd467da80628d851cd2ba2c3de)
 で採取した要求と関数リビジョンを `tests/fixtures/flat-v012/` に固定し、公開 CLI の出力と比較する。
 独立したカーネルに要求を再投入し、ライブラリの原文、開始位置、式の改変を個別に検出することも確かめる。
 ファイル数の上限である 8,192 個にまたがる呼び出しと、最後のファイルでのエラー位置も確認する。
@@ -147,7 +147,7 @@ Rust には、入力表からの診断位置の検索、JSON の読み取り、�
 証明の直前には、同じ読み込みと解析をディスクからやり直し、カーネルに送った要求とのバイト単位の一致を求める。
 依存先のすり替え、モジュールの追加、原文やマニフェストの変更を同じ一つの比較で検出する。
 
-`tests/package_frontend.rs` は[移行前の実装](https://github.com/MGYamada/Vastitas/tree/38f89d9a)で採取した
+`tests/package_frontend.lean` は[移行前の実装](https://github.com/MGYamada/Vastitas/tree/38f89d9a)で採取した
 3 パッケージの要求と関数リビジョン、および 497 個の小さなプログラムの結果を `tests/fixtures/packages-v013/` に固定する。
 移行時には、テストが読み込んだ 2,668 個のパッケージと、乱数で生成したパッケージについて、
 公開コマンドの要求と診断が旧版と一致することを確認した。
@@ -155,7 +155,7 @@ Rust には、入力表からの診断位置の検索、JSON の読み取り、�
 
 実装を 4 つの領域に分けたレビューで、診断の変化、入力の 2 乗の時間がかかる形、余分なメモリ使用が見つかり、修正した。
 修正後に、乱数で作ったマニフェスト約 24,000 件とプログラム約 20,000 件をもう一度比較した。
-`tests/package_scaling.rs` は、入力を増やしたときの時間を検査する。
+`tests/package_scaling.lean` は、入力を増やしたときの時間を検査する。
 
 旧版との違いは次のとおり。初めの項目だけが、受け入れるプログラムを変える。
 
@@ -270,8 +270,9 @@ v0.1.4 で移した入力再照合を利用し、ファイルの再確認は維�
 
 **実装状況。** コンパイラの処理はすべて Lean にあり、[`llvm-sys` への接続](../internals/driver.md#the-connection-generated-from-lean)は Lean の宣言から生成する。
 ターゲットの選択、検査済みバイト列の引き渡し、リンク、[ビルド記録](../internals/driver.md#the-native-build)を移し、Rust のドライバー、`build.rs`、移行用の接続、[実験][experiment]の Rust を削除した。
-子プロセスと検証モードの単体テストは、`lake test` で動く Lean のテストに置き換えた。仕様はこれらのテストを引用していない。
-Rust で残るのは結合テストと、それだけを含む Cargo パッケージである。[仕様検査][spec-check]が Lean のテストと CI での実行を追えるようにしてから、領域ごとに移す。
+結合テストは同じ名前の Lean のテストに移し、`lake test` で実行する。移行の前後で、`vastitas` とカーネルに渡す引数、環境変数、標準入力の記録を比べた。
+[仕様検査][spec-check]は、仕様が引用する Lean のテストと CI での実行を追う。ルートの Cargo パッケージも削除した。
+CI は `scripts/check_boundaries.py` で、追跡ファイルに Rust のソースがないことと、Cargo パッケージが `llvm/connection` だけであることを確認する。
 
 **実装。** LLVM ターゲットの選択、検査済みバイト列の引き渡し、リンク、ビルド記録を Lean に移す。
 v0.1.2 で試した方式で、`llvm-sys` の呼び出しに必要な引数・戻り値の変換だけをビルド時に生成する。

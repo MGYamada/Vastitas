@@ -8,7 +8,7 @@ set_option autoImplicit false
 
 `tests/fixtures/reverse-midir.wire.json` is the wire of
 `tests/emit_corpus/reverse-midir`, with the checkout root written as
-`/vastitas`; `tests/reverse_core.rs` keeps it current and runs the native
+`/vastitas`; `tests/reverse_core.lean` keeps it current and runs the native
 program. The public checker accepts it and reverse compilation compiles its
 five sites. The package link lowers the compiled Core: each site keeps
 one pullback, in the function that holds it, to the generated backward function

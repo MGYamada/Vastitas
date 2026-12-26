@@ -63,7 +63,7 @@ declares:
 
 At `omega = 5/2` the prediction at `delta` is `25/(8·delta² + 50)`, and each
 measured value lies within twice its uncertainty of it, so the kernel
-computes the verdict `consistent`. `tests/two_level.rs` changes the
+computes the verdict `consistent`. `tests/two_level.lean` changes the
 calibration, which makes the comparison stale (`E_STALE`, naming the current
 fingerprint), removes the comparison, which leaves the generated code byte
 identical, and records it again. The rejected packages

@@ -95,7 +95,7 @@ unchanged, in the `saved` and in the `recomputed` mode.
 """
 specified_in = "[ADR 0001 §10, Laws](adr/0001-mathematics-first-stdlib.md#laws)"
 example = "The identity of the plane pulls the covector (5, 7) at (1, 2) back to itself."
-example_test = "tests/smooth_differential.rs::smooth_example_checks_builds_and_executes"
+example_test = "tests/smooth_differential.lean::smooth_example_checks_builds_and_executes"
 
 [property."differential.pullback.identity".claim.oracle]
 status = "proved-oracle"
@@ -112,8 +112,8 @@ premises = [
 [property."differential.pullback.identity".claim.test]
 status = "tested"
 evidence = [
-  "tests/smooth_differential.rs::smooth_example_checks_builds_and_executes",
-  "tests/smooth_differential.rs::mutated_observations_change_the_native_result",
+  "tests/smooth_differential.lean::smooth_example_checks_builds_and_executes",
+  "tests/smooth_differential.lean::mutated_observations_change_the_native_result",
 ]
 note = """
 Observation 15 of the [acceptance example](../stage3-acceptance.md#acceptance-conditions)
@@ -147,7 +147,7 @@ Take f(t) = (t, t²) and g(x, y) = x² + y. The seed dt at g(f(3)) = 18 pulls ba
 along g at (3, 9), then along f at 3, to 12 dt. That is its pullback along
 g ∘ f at 3.
 """
-example_test = "tests/stdlib_differential.rs::library_profile_checks_builds_and_runs_from_a_path_package"
+example_test = "tests/stdlib_differential.lean::library_profile_checks_builds_and_runs_from_a_path_package"
 
 [property."differential.pullback.composition".claim.oracle]
 status = "proved-oracle"
@@ -196,9 +196,9 @@ Kähler differentials, independently of `cot_compose`.
 [property."differential.pullback.composition".claim.test]
 status = "tested"
 evidence = [
-  "tests/smooth_differential.rs::smooth_example_checks_builds_and_executes",
-  "tests/smooth_differential.rs::mutated_observations_change_the_native_result",
-  "tests/stdlib_differential.rs::library_profile_checks_builds_and_runs_from_a_path_package",
+  "tests/smooth_differential.lean::smooth_example_checks_builds_and_executes",
+  "tests/smooth_differential.lean::mutated_observations_change_the_native_result",
+  "tests/stdlib_differential.lean::library_profile_checks_builds_and_runs_from_a_path_package",
   "VastitasAlgebraTest.SmoothReferenceRegression",
 ]
 note = """

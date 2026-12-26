@@ -6,9 +6,8 @@ set_option autoImplicit false
 representation. These internal audits do not accept arbitrary native primitives
 or attest mathematical geometry. Core typing and primitive runtime semantics
 use these exact contracts. The public checker `ResourceSource.Wire.check`
-resolves their declaration syntax and sends the returned Core to
-`IndexedCodegen`. Native
-refinement remains unproved.
+resolves their declaration syntax, and `MidIR` lowers the returned Core. The
+refinement of the runtime calls in native code remains unproved.
 
 Every table here reads a binding through its registry entry
 (`PrimitiveBinding.contract`): the validity contract from the entry's `Bool`

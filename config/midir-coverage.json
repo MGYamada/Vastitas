@@ -3,7 +3,7 @@
   "scope": "constructor coverage only; no compiler admission",
   "snapshot": {
     "base_commit": "6c62fdc950a6a8d6d29ea9ecabc8a155e7e9f5e4",
-    "schema_sha256": "dce28d8b212e7239ae7b71ac09a740622ff20a69009d0cc1f6b84a51e2e6b1fa"
+    "schema_sha256": "cacf93a374b6ed18cbe1e6e67379594a0fb91dc3da6e4e7d91552333f5029bb4"
   },
   "schema": {
     "sources": [
@@ -4978,7 +4978,7 @@
     ],
     "runtime": {
       "manifest": "config/midir-runtime.toml",
-      "manifest_sha256": "6f1fffe4ecf0b7000d847bbee4246aca05ea96ef62cc19f48d3053150d8253f4",
+      "manifest_sha256": "382c39d993e3f8a5421f052498843586412dd6a9fec46e5226beed6cfc911153",
       "packages": [
         {
           "id": "KERNEL",
@@ -5006,46 +5006,35 @@
           "name": "storage runtime",
           "directory": "native",
           "files": [
-            "lakefile.lean",
-            "lake-manifest.json",
-            "lean-toolchain",
             "storage.h",
             "storage.c",
-            "ffi.c",
-            "ffi_result.h",
             "diagonal.c",
             "diagonal.h",
             "diagonal_kernels.inc"
           ],
           "forbidden": [
-            "lakefile.toml"
+            "lakefile.toml",
+            "lakefile.lean"
           ],
-          "modules": [
-            "VastitasStorageNative"
-          ]
+          "modules": []
         },
         {
           "id": "NUMERICAL",
           "name": "numerical runtime",
           "directory": "numerical",
           "files": [
-            "lakefile.lean",
-            "lake-manifest.json",
-            "lean-toolchain",
             "gemm.h",
             "gemm.c",
             "gemm_kernels.inc",
             "scalar.c",
             "scalar.h",
-            "scalar_kernels.inc",
-            "ffi.c"
+            "scalar_kernels.inc"
           ],
           "forbidden": [
-            "lakefile.toml"
+            "lakefile.toml",
+            "lakefile.lean"
           ],
-          "modules": [
-            "VastitasGemmNative"
-          ]
+          "modules": []
         }
       ],
       "toolchain_libraries": [
@@ -5055,15 +5044,6 @@
         "Lake"
       ],
       "modules": [
-        {
-          "module": "VastitasGemmNative",
-          "package": "NUMERICAL",
-          "source": "lean-kernel/numerical/VastitasGemmNative.lean",
-          "imports": [
-            "VastitasStorageNative"
-          ],
-          "sha256": "794a6b5407ad6d982bb2421b7d9a9420419f64aa955cc0f278733b7beefdc0b3"
-        },
         {
           "module": "VastitasKernel.AlgebraRuntime",
           "package": "KERNEL",
@@ -5078,7 +5058,7 @@
           "imports": [
             "VastitasKernel.SmoothRuntime"
           ],
-          "sha256": "f95e4264354cc37e4a3c99ddaac519fe16b4f599d6db1d9624094e855264559f"
+          "sha256": "c440b7ea1478221498e879e474e8e49ad45d412ef9317a42c933578a6b3464c5"
         },
         {
           "module": "VastitasKernel.IndexedRuntime",
@@ -5104,7 +5084,7 @@
           "imports": [
             "VastitasKernel.AlgebraRuntime"
           ],
-          "sha256": "87182ffad6f001b6d318fff54d2af91f2b37f5eb2a21163486025b9fdb044b44"
+          "sha256": "c854c99d0c0bccb5c485c86606e8d9a53ba8376d00775702d062176dc0c15056"
         },
         {
           "module": "VastitasKernel.SpectralRuntime",
@@ -5113,23 +5093,7 @@
           "imports": [
             "VastitasKernel.FrameRuntime"
           ],
-          "sha256": "8dc64fbcf795e4b02bb216ff0c27996388ed13b91b6ede9982d508681d69149b"
-        },
-        {
-          "module": "VastitasStorageNative",
-          "package": "STORAGE",
-          "source": "lean-kernel/native/VastitasStorageNative.lean",
-          "imports": [
-            "VastitasStorageNative.Runtime"
-          ],
-          "sha256": "899223074496d14d2bacb83fd1ea8ff34406df2f751b5de0c0beeb604487b0f9"
-        },
-        {
-          "module": "VastitasStorageNative.Runtime",
-          "package": "STORAGE",
-          "source": "lean-kernel/native/VastitasStorageNative/Runtime.lean",
-          "imports": [],
-          "sha256": "69e5ca03b0c0efa7e6b8ba7daa1dcacaebd8a01b81ef0d340324f01f1899c2e2"
+          "sha256": "7d1ad4995571b86746d1e83217f57d786410473357876d9f0abd13d158ce737e"
         }
       ],
       "files": [
@@ -5143,7 +5107,7 @@
         },
         {
           "source": "lean-kernel/lakefile.toml",
-          "sha256": "973e38078747c33ea42334dd8deea0e56fed71736641a8a68cdf89bad36507fd"
+          "sha256": "b8ae635bdd7144bcba526d4262c9058c80d1b77a3df99a4254285721e5fa1095"
         },
         {
           "source": "lean-kernel/native/diagonal.c",
@@ -5158,36 +5122,12 @@
           "sha256": "f0402bb4d80cc4d57aaaa66416654bb96f4001eaaba1b900a3f36075807a7b42"
         },
         {
-          "source": "lean-kernel/native/ffi.c",
-          "sha256": "507fc0a5374d4c8b8bbfdb17dd8a52f6e920df706083a93466ad370d871d6878"
-        },
-        {
-          "source": "lean-kernel/native/ffi_result.h",
-          "sha256": "bc00cba6ba123cc3a8a81a4522e22264d39046338013ac9e27b920ede3597b18"
-        },
-        {
-          "source": "lean-kernel/native/lake-manifest.json",
-          "sha256": "6b5cb98586007067a3951a1a3e7c8ec0bc12380ea480609410cccb470ae921c6"
-        },
-        {
-          "source": "lean-kernel/native/lakefile.lean",
-          "sha256": "82d3724e70c2017c99dba11b0eccbcfd2791039b835297ef1b99b054bb89542a"
-        },
-        {
-          "source": "lean-kernel/native/lean-toolchain",
-          "sha256": "ca5f1f601d34c49079e38d7e7041eb0f2a9c227fbc1df0f404820069a052330c"
-        },
-        {
           "source": "lean-kernel/native/storage.c",
           "sha256": "a9e885687ca42856495fb544a72c9eebe1f55b75b7d6590318363cd152f0d7e0"
         },
         {
           "source": "lean-kernel/native/storage.h",
           "sha256": "d251d912170970322ee6068d408e48c0e15f57607699cb8f60ec7337101ae944"
-        },
-        {
-          "source": "lean-kernel/numerical/ffi.c",
-          "sha256": "92e7a41552521d6ae5e0a3752edb02ba9829c5de5bf36ef93b05ee53ccd3e899"
         },
         {
           "source": "lean-kernel/numerical/gemm.c",
@@ -5200,18 +5140,6 @@
         {
           "source": "lean-kernel/numerical/gemm_kernels.inc",
           "sha256": "2eaa540c8785388aa7410105d551e0a7c01208573a9174c16ee5847df0fbc36e"
-        },
-        {
-          "source": "lean-kernel/numerical/lake-manifest.json",
-          "sha256": "41ef6f3ea7140e79478ee8acb8d3aa499b1d59386f23884120eff2c034632557"
-        },
-        {
-          "source": "lean-kernel/numerical/lakefile.lean",
-          "sha256": "28e743aee5328036e4adb31ab6cc3eecdca2a26d55584e5fb61e4fd699fa7ea8"
-        },
-        {
-          "source": "lean-kernel/numerical/lean-toolchain",
-          "sha256": "ca5f1f601d34c49079e38d7e7041eb0f2a9c227fbc1df0f404820069a052330c"
         },
         {
           "source": "lean-kernel/numerical/scalar.c",

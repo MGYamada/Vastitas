@@ -1,5 +1,5 @@
 import VastitasStorageTest.SourceRegression
-import VastitasKernel.ResourceCodegen
+import VastitasKernel.MidIR.StorageEntry
 
 namespace VastitasKernel.Storage.ValueFlow.Regression
 open ResourceSource
@@ -25,7 +25,7 @@ private def fixture : ResourceSource.Program := changeMain fun f => {f with
   valueBody := .mk [] (.variable "answerInput" {}) {}}
 
 /-- The scalar statements of `fixture` alone. The entry has no operation on an
-arena: its plan holds the markers of one branch (#681). -/
+arena (#681). -/
 private def scalarOnly : ResourceSource.Program := changeMain fun f => {f with
   body :=
   [.value "decision" .bool boolBlock {},
@@ -33,6 +33,29 @@ private def scalarOnly : ResourceSource.Program := changeMain fun f => {f with
      [.value "rightOnly" .int (intBlock "19") {}] {},
    .value "answerInput" .int (intBlock "42") {}]
   valueBody := .mk [] (.variable "answerInput" {}) {}}
+
+/-- The blocks of the entry of a program, with a call of the Core function of
+each fragment (`MidIR.StorageEntry.blocks`). No program here has a nominal
+operation or a product. -/
+private def entryBlocks (program : ResourceSource.Program) : Option (Array (MidIR.Block .optimization)) := do
+  let checked ← (ResourceSource.check program true).toOption
+  let entry ← program.entry
+  if selected : program.entry = some entry then
+    let context := (checked.execution entry selected).checked.context
+    let value (fragment : Nat) : Option (MidIR.Opcode .optimization) := do
+      let target ← checked.targets.entries[fragment]?
+      let function ← checked.values.compiled.core.module.functions.find? (·.id == target.function)
+      return .call (← MidIR.CallTarget.ofCore function ⟨fragment, []⟩)
+    MidIR.StorageEntry.blocks value [] [] context.flow.toList (← context.returnedValue).1
+  else none
+
+private def valueCalls (blocks : Array (MidIR.Block .optimization)) : Nat :=
+  (blocks.toList.flatMap (·.ops.toList)).countP (·.code matches .call _)
+private def callees (blocks : Array (MidIR.Block .optimization)) : List MidIR.StorageEffects.Callee :=
+  blocks.toList.flatMap MidIR.StorageEntry.Block.callees
+private def codeAt (blocks : Array (MidIR.Block .optimization)) (ref : MidIR.Ref) :
+    Option (MidIR.Opcode .optimization) := do
+  return (← (← blocks[ref.block]?).ops[ref.slot]?).code
 
 #eval show IO Unit from do
   let code : List ValueFlow.Statement := [.value 0 0 [], .branch (.slot 0)
@@ -64,47 +87,41 @@ private def scalarOnly : ResourceSource.Program := changeMain fun f => {f with
   -- no parameter (#797), and the branch-local scalars are out of scope.
   require "terminal signature takes the one scalar it names, and no branch-local one"
     (target.signature.parameters == [.int] && arguments.length == 1)
-  let .ok generated := ResourceSource.Codegen.generate fixture
-    | throw (IO.userError "mixed code generation rejected")
-  require "runtime condition rendered from actual slot" ((generated.source.splitOn "if resourceValue_").length > 1)
-  -- The terminal call is the exit status of the program, which writes nothing (#836).
-  require "terminal checked Core call is the exit status once"
-    ((generated.source.splitOn "    status := (UInt32.ofNat (Int.toNat (Int.emod (VastitasGenerated.").length == 2 &&
-     !(generated.source.splitOn "Int.emod (resourceValue_").length > 1 &&
-     (generated.source.splitOn "IO.println").length == 1)
-  let .ok staticGenerated := ResourceSource.Codegen.generate ResourceSource.Regression.fixture
-    | throw (IO.userError "legacy static resource code generation rejected")
-  require "legacy static resource envelope has no scalar lets"
-    ((staticGenerated.source.splitOn "let resourceValue_").length == 1 &&
-     (staticGenerated.source.splitOn "    status := (UInt32.ofNat (Int.toNat (Int.emod (VastitasGenerated.").length == 2)
-  -- The storage runtime follows from the checked operations on an arena (#681).
-  require "entries with storage operations select the storage runtime and one arena"
-    (generated.storageRuntime && staticGenerated.storageRuntime &&
-     (generated.source.splitOn "  let arena ← newArena ").length == 2 &&
-     (staticGenerated.source.splitOn "  let arena ← newArena ").length == 2)
-  let .ok scalarGenerated := ResourceSource.Codegen.generate scalarOnly
-    | throw (IO.userError "scalar-only resource code generation rejected")
-  let absent (text : String) : Bool := (scalarGenerated.source.splitOn text).length == 1
-  require "scalar-only entry selects no optional runtime"
-    (!scalarGenerated.storageRuntime && !scalarGenerated.numericalRuntime)
-  require "scalar-only entry creates no arena and imports no storage runtime"
-    (absent "newArena" && absent "VastitasStorageNative" && absent "cleanupError")
-  require "scalar-only entry keeps its value flow, runtime condition and terminal call"
-    ((scalarGenerated.source.splitOn "\n  let resourceValue_").length == 3 &&
-     (scalarGenerated.source.splitOn "\n  if resourceValue_").length == 2 &&
-     (scalarGenerated.source.splitOn "\n  pure (UInt32.ofNat (Int.toNat (Int.emod (VastitasGenerated.").length == 2)
-  -- The classification behind it: the markers of a branch name no arena, and
-  -- an operation needs the arena even when it stands under a branch.
+  let some blocks := entryBlocks fixture | throw (IO.userError "mixed lowering rejected")
+  let some head := blocks[0]? | throw (IO.userError "mixed lowering has no block")
+  require "the runtime condition is the value of the actual slot" (match head.term with
+    | .branch choice .. => (codeAt blocks choice).any (· matches .call _)
+    | _ => false)
+  let returned (blocks : Array (MidIR.Block .optimization)) : Bool := blocks.back?.any fun block =>
+    match block.term with
+    | .ret _ value => (codeAt blocks value).any fun
+      | .call function => function.result == .int
+      | _ => false
+    | _ => false
+  require "the entry calls each checked Core function once and returns the last value"
+    (blocks.size == 4 && valueCalls blocks == 5 && returned blocks)
+  let some static := entryBlocks ResourceSource.Regression.fixture
+    | throw (IO.userError "static resource lowering rejected")
+  require "a static resource entry has one value call and no branch"
+    (static.size == 1 && valueCalls static == 1 && returned static)
+  -- Only a checked operation on an arena becomes a storage call (#681).
+  require "both entries perform the storage calls of the schedule in order"
+    ([blocks, static].all fun blocks => callees blocks == [.allocate, .fill, .expect, .drop])
+  let some scalar := entryBlocks scalarOnly | throw (IO.userError "scalar-only resource lowering rejected")
+  require "a scalar-only entry keeps its value flow, runtime condition and returned value, and calls no storage"
+    (scalar.size == 4 && valueCalls scalar == 5 && returned scalar && callees scalar == [] &&
+      scalar.all fun block => block.ops.all fun op => op.code matches .call _)
   let .ok markers := Native.compile [.branch true [] [.branch false [] []]]
     | throw (IO.userError "branch-only schedule rejected")
-  require "branch markers alone need no arena"
-    (markers.instructions.length == 10 && !markers.needsArena)
+  require "branch markers alone are no storage call"
+    (markers.instructions.length == 10 && MidIR.StorageEffects.resolveArms markers.instructions == some [])
   let lifecycle : List Storage.Statement := [.action (.allocate 0 .f64 1), .action (.drop 0)]
   let .ok allocated := Native.compile [.branch true lifecycle lifecycle]
     | throw (IO.userError "allocating schedule rejected")
-  require "an operation under a branch needs the arena"
-    (allocated.needsArena && allocated.instructions.length == 9 &&
-     (allocated.instructions.filter Native.Instruction.usesArena).length == 4)
+  require "the operations under a branch are storage calls"
+    (allocated.instructions.length == 9 &&
+      (MidIR.StorageEffects.resolveArms allocated.instructions).map (·.map (·.target)) ==
+        some [.allocate, .drop, .allocate, .drop])
   let raw : Functions.Program := ⟨source.lowered.functions, entry⟩
   for (name, mutate) in [
     ("forged return fragment", fun (f : Functions.Function) => {f with valueResult := some (999999, arguments, .int)}),
@@ -119,6 +136,6 @@ private def scalarOnly : ResourceSource.Program := changeMain fun f => {f with
   require "discarded Pair result still audits fragment signature"
     (!(Functions.check {raw with functions := raw.functions ++ [unusedBad]}
       (ResourceSource.numericalEnvironment source.pureProgram) source.targets.signatures).isOk)
-  IO.println "Resource value flow: both-arm scalar scope, fresh slots, actual Core target signatures, source positions, runtime branch extraction, arena and storage runtime selection and forged return IR passed"
+  IO.println "Resource value flow: both-arm scalar scope, fresh slots, actual Core target signatures, source positions, runtime branch extraction, storage calls and forged return IR passed"
 
 end VastitasKernel.Storage.ValueFlow.Regression

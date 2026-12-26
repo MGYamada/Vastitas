@@ -1,5 +1,5 @@
 // Rejected by the kernel: a covector on the line takes one point and one component (E_ARITY)
-// (tests/smooth_differential.rs).
+// (tests/smooth_differential.lean).
 indexed marker CInfReal;
 indexed implementation SmoothR(CInfReal, smooth_affine) capabilities();
 indexed classification CInfAffine { parents(); domain(SmoothR); };

@@ -2,7 +2,7 @@ import Lake
 open Lake DSL System
 
 package vastitas where
-  version := v!"0.1.5"
+  version := v!"0.1.6"
   -- One step writes both halves of the connection to LLVM. A cache would restore only one.
   enableArtifactCache := false
 
@@ -226,7 +226,9 @@ private def buildNative (mod : Module) (probes : Bool) : FetchM (Job FilePath) :
     writeText source (prologue ++ String.join (units.toList.map (s!"#include \"{·}\"\n")))
     buildC (nativeDir pkg / s!"{stem}.o") source
       (#["-D_GNU_SOURCE", "-D_DARWIN_C_SOURCE", "-I", (pkg.dir / "cli").toString,
-        "-I", (nativeDir pkg).toString] ++ if probes then #["-DVASTITAS_TEST_PROBES"] else #[])
+        "-I", (nativeDir pkg).toString] ++ (if probes then #["-DVASTITAS_TEST_PROBES"] else #[]) ++
+        -- The tests run other programs. Optimizing them costs more time than it saves.
+        if mod.name.getRoot == `tests then #["-O0"] else #[])
       (inputs.push (← inputTextFile code))
 
 module_facet nativeObject mod : FilePath := buildNative mod false
@@ -302,7 +304,8 @@ target «vastitas-tests» pkg : FilePath := do
     let env ← nativeEnv
     addEnvTrace env
     let lean ← getLeanInstall
-    let options := lean.sharedDynlibs.map (·.path.toString) ++ #[s!"-Wl,-rpath,{lean.leanLibDir}"]
+    -- On Linux the functions of `Float` are in a library of their own.
+    let options := lean.sharedDynlibs.map (·.path.toString) ++ #[s!"-Wl,-rpath,{lean.leanLibDir}", "-lm"]
     addPureTrace options "options"
     let art ← buildArtifactUnlessUpToDate file (restore := true) (exe := true) do
       createParentDirs file
@@ -314,7 +317,7 @@ target «vastitas-tests» pkg : FilePath := do
 /-- Build the test program and run it. -/
 @[test_driver]
 script test (arguments) do
-  let build ← IO.Process.spawn { cmd := "lake", args := #["-q", "build", "vastitas-tests"] }
+  let build ← IO.Process.spawn { cmd := "lake", args := #["-q", "build", "vastitas-tests", "vastitas-check"] }
   let status ← build.wait
   if status != 0 then return status
   let tests ← IO.Process.spawn { cmd := "target/lake/release/vastitas-tests", args := arguments.toArray }

@@ -44,7 +44,7 @@ and v is an error (`E_SPECTRAL`), although both planes have the dimension 2.
 An observation of the spectrum of the field 2I on the point, applied to a
 point of the plane, is an error (`E_ENDPOINT`).
 """
-example_test = "tests/spectral_observations.rs::spectral_mismatches_are_rejected_statically"
+example_test = "tests/spectral_observations.lean::spectral_mismatches_are_rejected_statically"
 
 [property."spectral.static-identity".claim.binding]
 status = "proved-oracle"
@@ -79,12 +79,12 @@ relates them to source declarations.
 [property."spectral.static-identity".claim.test]
 status = "tested"
 evidence = [
-  "tests/spectral_observations.rs::spectral_mismatches_are_rejected_statically",
-  "tests/spectral_observations.rs::tampered_spectral_bindings_and_bodies_are_rejected_by_the_kernel",
-  "tests/spectral_observations.rs::tampered_spectral_declarations_are_rejected_by_the_kernel",
-  "tests/spectral_observations.rs::rejected_stage5_packages_print_their_diagnostics",
-  "tests/spectral_primitives.rs::spectral_operands_are_checked_at_their_declaration_and_call",
-  "tests/stdlib_spectral.rs::a_free_module_of_an_object_outside_cinf_affine_is_rejected",
+  "tests/spectral_observations.lean::spectral_mismatches_are_rejected_statically",
+  "tests/spectral_observations.lean::tampered_spectral_bindings_and_bodies_are_rejected_by_the_kernel",
+  "tests/spectral_observations.lean::tampered_spectral_declarations_are_rejected_by_the_kernel",
+  "tests/spectral_observations.lean::rejected_stage5_packages_print_their_diagnostics",
+  "tests/spectral_primitives.lean::spectral_operands_are_checked_at_their_declaration_and_call",
+  "tests/stdlib_spectral.lean::a_free_module_of_an_object_outside_cinf_affine_is_rejected",
 ]
 note = """
 The rejected package `spectral-other-object` declares a field of a second
@@ -112,13 +112,13 @@ For H = rows((x, y), (y, −x)) the kernel computes χ = t² − x² − y² and
 adj(tI − H) = tI + H. A spectrum record with a field `characteristic`,
 `adjugate` or `quotient` is an error (`E_PROTOCOL`).
 """
-example_test = "tests/spectral_observations.rs::raw_wire_rejects_spectral_certificates_and_forged_maps"
+example_test = "tests/spectral_observations.lean::raw_wire_rejects_spectral_certificates_and_forged_maps"
 
 [property."spectral.pair".claim.test]
 status = "tested"
 evidence = [
-  "tests/spectral_observations.rs::raw_wire_rejects_spectral_certificates_and_forged_maps",
-  "tests/spectral_declarations.rs::raw_wire_rejects_certificates_and_forged_spectral_fields",
+  "tests/spectral_observations.lean::raw_wire_rejects_spectral_certificates_and_forged_maps",
+  "tests/spectral_declarations.lean::raw_wire_rejects_certificates_and_forged_spectral_fields",
   "VastitasKernel.SpectralDeclarationRegression",
   "VastitasKernel.SpectralRegression",
 ]
@@ -201,15 +201,15 @@ the entry (f1, f2) of J − 2I is 1, that of 2I − 2I is 0. (t − 2)² annihil
 both (Cayley–Hamilton). The fields 0 and N = [[0, 1], [0, 0]] differ in the
 same way.
 """
-example_test = "tests/spectral_observations.rs::the_example_checks_builds_and_shows_no_failures_in_place"
+example_test = "tests/spectral_observations.lean::the_example_checks_builds_and_shows_no_failures_in_place"
 
 [property."spectral.module-action".claim.test]
 status = "tested"
 evidence = [
-  "tests/spectral_observations.rs::the_example_checks_builds_and_shows_no_failures_in_place",
-  "tests/spectral_observations.rs::mutated_observations_change_the_native_result",
-  "tests/spectral_primitives.rs::spectral_program_checks_builds_and_shows_no_failure",
-  "tests/stdlib_spectral.rs::spectral_families_from_the_library_check_build_and_run_from_a_path_package",
+  "tests/spectral_observations.lean::the_example_checks_builds_and_shows_no_failures_in_place",
+  "tests/spectral_observations.lean::mutated_observations_change_the_native_result",
+  "tests/spectral_primitives.lean::spectral_program_checks_builds_and_shows_no_failure",
+  "tests/stdlib_spectral.lean::spectral_families_from_the_library_check_build_and_run_from_a_path_package",
   "VastitasKernel.SpectralRegression",
 ]
 note = """
@@ -272,15 +272,15 @@ Euclidean chart is (4x, 4y): (4, 8) at (1, 2) and (0, 0) at the origin. tr(H)
 is 0, whose differential is the zero covector over the point and not ⊥, and
 the coefficient of t⁰ is −x² − y², whose gradient is −1/2 that of tr(H²).
 """
-example_test = "tests/spectral_observations.rs::the_example_checks_builds_and_shows_no_failures_in_place"
+example_test = "tests/spectral_observations.lean::the_example_checks_builds_and_shows_no_failures_in_place"
 
 [property."spectral.invariants".claim.test]
 status = "tested"
 evidence = [
-  "tests/spectral_observations.rs::the_example_checks_builds_and_shows_no_failures_in_place",
-  "tests/spectral_observations.rs::mutated_observations_change_the_native_result",
-  "tests/stdlib_spectral.rs::spectral_families_from_the_library_check_build_and_run_from_a_path_package",
-  "tests/stdlib_spectral.rs::mutated_spectral_observations_change_the_native_result",
+  "tests/spectral_observations.lean::the_example_checks_builds_and_shows_no_failures_in_place",
+  "tests/spectral_observations.lean::mutated_observations_change_the_native_result",
+  "tests/stdlib_spectral.lean::spectral_families_from_the_library_check_build_and_run_from_a_path_package",
+  "tests/stdlib_spectral.lean::mutated_spectral_observations_change_the_native_result",
   "VastitasKernel.SpectralRegression",
 ]
 note = """
@@ -386,14 +386,14 @@ eigenvalues meet at the origin, and so is the witness (1/2 + 10⁻²⁰)t. The
 Jordan block [[2, 1], [0, 2]] has no chart, because χ′ = 2(t − 2) is
 nilpotent modulo χ = (t − 2)².
 """
-example_test = "tests/spectral_observations.rs::rejected_stage5_packages_print_their_diagnostics"
+example_test = "tests/spectral_observations.lean::rejected_stage5_packages_print_their_diagnostics"
 
 [property."spectral.branch-chart".claim.test]
 status = "tested"
 evidence = [
-  "tests/spectral_observations.rs::rejected_stage5_packages_print_their_diagnostics",
-  "tests/spectral_observations.rs::tampered_spectral_declarations_are_rejected_by_the_kernel",
-  "tests/spectral_limits.rs::powers_and_exponents_are_bounded",
+  "tests/spectral_observations.lean::rejected_stage5_packages_print_their_diagnostics",
+  "tests/spectral_observations.lean::tampered_spectral_declarations_are_rejected_by_the_kernel",
+  "tests/spectral_limits.lean::powers_and_exponents_are_bounded",
   "VastitasKernel.SpectralDeclarationRegression",
 ]
 note = """
@@ -458,14 +458,14 @@ differentials are (3/5, 4/5) and (−3/5, −4/5), unit covectors under the
 Euclidean metric, and the eigenprojectors are (1/5)[[4, 2], [2, 1]] and
 (1/5)[[1, −2], [−2, 4]].
 """
-example_test = "tests/spectral_observations.rs::the_example_checks_builds_and_shows_no_failures_in_place"
+example_test = "tests/spectral_observations.lean::the_example_checks_builds_and_shows_no_failures_in_place"
 
 [property."spectral.branch-observations".claim.test]
 status = "tested"
 evidence = [
-  "tests/spectral_observations.rs::the_example_checks_builds_and_shows_no_failures_in_place",
-  "tests/spectral_observations.rs::mutated_observations_change_the_native_result",
-  "tests/stdlib_spectral.rs::spectral_families_from_the_library_check_build_and_run_from_a_path_package",
+  "tests/spectral_observations.lean::the_example_checks_builds_and_shows_no_failures_in_place",
+  "tests/spectral_observations.lean::mutated_observations_change_the_native_result",
+  "tests/stdlib_spectral.lean::spectral_families_from_the_library_check_build_and_run_from_a_path_package",
   "VastitasKernel.SpectralRuntimeRegression",
   "VastitasKernel.SpectralRegression",
 ]
@@ -564,7 +564,7 @@ A free module with the basis e1, …, e5 is an error (`E_LIMIT`), and so is
 polynomial (1 + x0 + … + x11)³ stops on the work budget while its spectral
 pair is computed.
 """
-example_test = "tests/spectral_limits.rs::the_rank_is_bounded_at_the_free_module"
+example_test = "tests/spectral_limits.lean::the_rank_is_bounded_at_the_free_module"
 
 [property."spectral.limits".claim.oracle]
 status = "proved-oracle"
@@ -594,14 +594,14 @@ program, not at each call of it (#812).
 [property."spectral.limits".claim.test]
 status = "tested"
 evidence = [
-  "tests/spectral_limits.rs::the_rank_is_bounded_at_the_free_module",
-  "tests/spectral_limits.rs::powers_and_exponents_are_bounded",
-  "tests/spectral_limits.rs::terms_are_bounded_before_any_comparison",
-  "tests/spectral_limits.rs::the_spectral_pair_is_bounded_by_the_work_budget",
-  "tests/spectral_observations.rs::rejected_stage5_packages_print_their_diagnostics",
+  "tests/spectral_limits.lean::the_rank_is_bounded_at_the_free_module",
+  "tests/spectral_limits.lean::powers_and_exponents_are_bounded",
+  "tests/spectral_limits.lean::terms_are_bounded_before_any_comparison",
+  "tests/spectral_limits.lean::the_spectral_pair_is_bounded_by_the_work_budget",
+  "tests/spectral_observations.lean::rejected_stage5_packages_print_their_diagnostics",
 ]
 note = """
-Each check of `tests/spectral_limits.rs` ends within 30 seconds, and each
+Each check of `tests/spectral_limits.lean` ends within 30 seconds, and each
 rejected one reports its `E_LIMIT` instead of the error of the comparison
 that the limit guards.
 """
@@ -696,16 +696,16 @@ For the two-level field (Δ/2)σ_z + (Ω/2)σ_x on D(Δ² + Ω²), with the witn
 −1 and 5/2. The closed form `ratio(omega^2, delta^2 + omega^2)`, which misses
 the factor 1/2, is an error (`E_SPECTRAL`).
 """
-example_test = "tests/two_level.rs::the_acceptance_program_checks_builds_and_shows_the_exact_predictions"
+example_test = "tests/two_level.lean::the_acceptance_program_checks_builds_and_shows_the_exact_predictions"
 
 [property."spectral.transition-average".claim.test]
 status = "tested"
 evidence = [
-  "tests/two_level.rs::the_acceptance_program_checks_builds_and_shows_the_exact_predictions",
-  "tests/examples.rs::book_programs_print_their_output",
-  "tests/examples.rs::book_rejected_packages_print_their_diagnostics",
-  "tests/physical_models.rs::the_two_level_model_checks_builds_and_runs",
-  "tests/physical_models.rs::forged_stage6_records_are_rejected_by_the_kernel",
+  "tests/two_level.lean::the_acceptance_program_checks_builds_and_shows_the_exact_predictions",
+  "tests/examples.lean::book_programs_print_their_output",
+  "tests/examples.lean::book_rejected_packages_print_their_diagnostics",
+  "tests/physical_models.lean::the_two_level_model_checks_builds_and_runs",
+  "tests/physical_models.lean::forged_stage6_records_are_rejected_by_the_kernel",
   "VastitasKernel.AverageRegression",
 ]
 note = """

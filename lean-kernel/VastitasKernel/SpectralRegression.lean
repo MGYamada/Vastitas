@@ -1,6 +1,6 @@
 import VastitasKernel.IndexedSourceChecker
 import VastitasKernel.IndexedDeclarationProtocol
-import VastitasKernel.IndexedCodegen
+import VastitasKernel.LoweringSupport
 import VastitasKernel.IndexedReverse
 import VastitasKernel.IndexedSemantics
 import VastitasKernel.RegressionSupport
@@ -9,7 +9,7 @@ set_option autoImplicit false
 
 /-! The spectral bindings (Stage 5, #806) through the actual common source
 checker, the independent declaration and Core audits, the role table of a
-rejected call, the Core semantics and its erasure, code generation and the
+rejected call, the Core semantics and its erasure, the lowering and the
 protocol decoder. These are executable regressions, not proofs.
 
 On the plane `Plane = Affine(2)[x, y]`: `H = rows((x, y), (y, −x))` on
@@ -515,47 +515,42 @@ private def diagonal : PolyMatrix := [[x, []], [[], y]]
     tamper (.branchDifferential (id "Smooth") (id "Tangent") (id "Line") B) &&
     tamper (.branchDifferential (id "Smooth") (id "Cotangent") (id "Pt") B))
 
-/-! ## Generated code declares each polynomial and matrix once -/
+/-! ## The lowered module holds the data of each declared observation once -/
 
-private def generatedCode (function : Core.Function) : Option String := do
-  let .ok checked := Core.Typing.checkModule ⟨env, [function], some 0⟩ true | none
-  (Core.Codegen.generate checked).toOption
-private def generatedChecks (checks : List Core.Term) : Option String :=
-  generatedCode { spectralMain with body := checks.foldr (fun condition rest => guarded condition 1 rest) (.integer 42) }
-private def occurrences (part : String) (source : Option String) : Option Nat :=
-  source.map fun text => (text.splitOn part).length - 1
+private def call (name : String) : Core.Semantics.PrimitiveCall := ((binding name).bind (·.erasedCall?)).getD .pack
+private def lowered (checks : List Core.Term) : Option LLVM.ExactFlow.Code :=
+  LoweringSupport.compile ⟨env, [{ spectralMain with
+    body := checks.foldr (fun condition rest => guarded condition 1 rest) (.integer 42) }], some 0⟩
+private def held (name : String) (code : Option LLVM.ExactFlow.Code) : Nat :=
+  (code.map fun c => c.primitives.toList.count (call name)).getD 0
+private def called (name : String) (code : Option LLVM.ExactFlow.Code) : Nat :=
+  (code.map fun c => (LoweringSupport.calls c).count (call name)).getD 0
+private def onBranches (n : Nat) : Option LLVM.ExactFlow.Code := lowered (List.replicate n (onB p34 (lineAt 5)))
 
-private def polyType : String := "def poly_0 : VastitasKernel.AlgebraRuntime.Poly :=\n"
-private def rowsType : String := "def rows_0 : List (List VastitasKernel.AlgebraRuntime.Poly) :=\n"
-private def oneBranch : Option String := generatedChecks [onB p34 (lineAt 5)]
-private def fourBranches : Option String := generatedChecks (List.replicate 4 (onB p34 (lineAt 5)))
-
-#eval check "one call and four calls of on_branch declare g and χ once"
-  ([oneBranch, fourBranches].map (occurrences polyType) == [some 1, some 1] &&
-    [oneBranch, fourBranches].map (occurrences "def poly_1 ") == [some 1, some 1] &&
-    [oneBranch, fourBranches].map (occurrences "(VastitasKernel.SpectralRuntime.onBranch poly_0 poly_1 ") ==
-      [some 1, some 4] &&
-    occurrences "poly_2" oneBranch == some 0)
-#eval check "the module action declares the rows of the endomorphism once"
-  (occurrences rowsType (generatedChecks [observe "annI" ptAt bool, isFraction (observe "actI" ptAt pairType) 0 1]) ==
-      some 1 &&
-    occurrences "rows_1" (generatedChecks [observe "annI" ptAt bool, isFraction (observe "actI" ptAt pairType) 0 1]) ==
-      some 0)
-#eval check "a module with spectral calls imports the spectral runtime, and only then"
-  (occurrences "import VastitasKernel.SpectralRuntime\n" (generatedCode spectralMain) == some 1 &&
-    occurrences "import VastitasKernel.SpectralRuntime\n"
-      (generatedChecks [sameSmooth (smoothMap "tr2") (smoothMap "ref2")]) == some 0)
+#eval check "one call and four calls of on_branch hold g and χ once"
+  (call "on" == .onBranch B.localize B.spectrum.characteristic && [1, 4].all fun n =>
+    (onBranches n).any (·.entryValue == some 42) && held "on" (onBranches n) == 1 && called "on" (onBranches n) == n)
+#eval check "the observations of the module action hold the rows of its endomorphism"
+  (let code := lowered [observe "annI" ptAt bool, isFraction (observe "actI" ptAt pairType) 0 1]
+  code.any (·.entryValue == some 42) && ["annI", "actI"].all fun name =>
+    held name code == 1 && called name code > 0 && match call name with
+      | .annihilates rows _ | .actionEntry rows .. => rows == (spectrumRef "SI").endomorphism.rows && !rows.isEmpty
+      | _ => false)
 #eval check "an invariant lowers as a declared smooth map"
-  (occurrences "(VastitasKernel.SmoothRuntime.Program.primitive map_" (generatedChecks
-    [sameSmooth (smoothMap "tr2") (smoothMap "ref2")]) == some 2)
-#eval check "the observations lower to the spectral runtime"
-  (let source := generatedCode spectralMain
-  ["VastitasKernel.SpectralRuntime.annihilates rows_", "VastitasKernel.SpectralRuntime.actionEntry rows_",
-    "VastitasKernel.SpectralRuntime.onBranch poly_", "VastitasKernel.SpectralRuntime.branchDifferential poly_",
-    "VastitasKernel.SpectralRuntime.projectorEntry poly_"].all fun call => (occurrences call source).any (· > 0))
-#eval check "a lowering with the wrong operand count is the arity error"
-  (["tr2", "annI", "on", "dl", "p12"].all fun name =>
-    (binding name).all fun b => !(b.contract.render (.share []) ["a", "b", "c"]).toBool)
+  (let code := lowered [sameSmooth (smoothMap "tr2") (smoothMap "ref2")]
+  code.any (·.entryValue == some 42) && ["tr2", "ref2"].all fun name =>
+    call name matches .smoothMap _ && called name code > 0)
+#eval check "the observations lower to their runtime calls, and the entry is 42"
+  ((LoweringSupport.compile ⟨env, [spectralMain], some 0⟩).any fun code =>
+    code.entryValue == some 42 &&
+    let made := LoweringSupport.calls code
+    [(· matches .annihilates ..), (· matches .actionEntry ..), (· matches .onBranch ..),
+      (· matches .branchDifferential ..), (· matches .branchProjector ..)].all
+      fun (kind : Core.Semantics.PrimitiveCall → Bool) => made.any kind)
+#eval check "a runtime call with the wrong operand count has no value"
+  (["tr2", "annI", "on", "dl", "p12"].all fun name => (binding name).any fun b =>
+    let point := Core.Semantics.PrimitiveRuntimeValue.smooth (SmoothRuntime.intPoint [3, 4])
+    (Core.Semantics.evalRuntimePrimitive b [point, point, point]).isNone)
 
 /-! ## Compiled reverse Core pulls back along the invariants' maps -/
 

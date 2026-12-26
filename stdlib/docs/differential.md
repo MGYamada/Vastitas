@@ -55,7 +55,7 @@ the two matrices agree.
 ## Use
 
 - [`examples/packages/stdlib/stdlib-differential/`](../../examples/packages/stdlib/stdlib-differential)
-  (`tests/examples.rs`, `tests/stdlib_differential.rs`, `tests/emit_golden.rs`)
+  (`tests/examples.lean`, `tests/stdlib_differential.lean`, `tests/emit_golden.lean`)
   imports all five operations, as in `use std::differential::pullback;`. It
   pulls the seed `dt` at 18 back along g after f to 12 `dt` at 3, compares
   the saved, recomputed and tape pullbacks, gives the failure value for a
@@ -63,10 +63,10 @@ the two matrices agree.
   The test reads exit value 0 on both sides of reverse compilation.
 - [`examples/packages/stdlib/stdlib-frames/`](../../examples/packages/stdlib/stdlib-frames)
   and [`examples/packages/nature/physical-dimensions/`](../../examples/packages/nature/physical-dimensions)
-  (`tests/examples.rs`) compute gradients under their metrics from
+  (`tests/examples.lean`) compute gradients under their metrics from
   `differential`.
 - [`examples/packages/nature/frames-and-dimensions/`](../../examples/packages/nature/frames-and-dimensions)
-  (`tests/frames_dimensions.rs`) uses `pullback` and `differential` with
+  (`tests/frames_dimensions.lean`) uses `pullback` and `differential` with
   frames.
 
 The book chapter

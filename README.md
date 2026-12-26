@@ -66,7 +66,7 @@ executable. Cargo builds the pinned `llvm-sys` only. If you previously installed
 [Upgrade instructions](https://github.com/MGYamada/Vastitas/blob/main/docs/guide/installation.md#upgrading-from-v010)
 
 Without a source build, use an archive of the
-[v0.1.5 release](https://github.com/MGYamada/Vastitas/releases/tag/v0.1.5).
+[v0.1.6 release](https://github.com/MGYamada/Vastitas/releases/tag/v0.1.6).
 It has a Linux x86-64 archive, tested on Ubuntu 24.04 with glibc 2.39, and a
 macOS arm64 archive, tested on macOS 15.
 [Install a release archive](https://github.com/MGYamada/Vastitas/blob/main/docs/guide/installation.md#install-a-release-archive)
@@ -164,7 +164,7 @@ entry needs them. [Compiler architecture](https://github.com/MGYamada/Vastitas/b
 
 ## Validation
 
-The [validation guide](https://github.com/MGYamada/Vastitas/blob/main/docs/development/validation.md) lists Rust, kernel,
+The [validation guide](https://github.com/MGYamada/Vastitas/blob/main/docs/development/validation.md) lists compiler, kernel,
 oracle, native and CI checks. The [proof reference](https://github.com/MGYamada/Vastitas/blob/main/docs/verification.md)
 identifies the exact accepted inputs, conclusions and assumptions.
 The [LLVM IR corpus](llvm/docs/README.md) contains complete Lean-checked modules and instructions for replaying each one from its Vastitas source.

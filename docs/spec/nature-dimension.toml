@@ -31,7 +31,7 @@ l0 = 3 of Length and t0 = 2 of Time interpret G = diag(1/9, 1/4) as
 gram((l0^-2, 0), (0, t0^-2)), which is dimensionless. Its gradient of
 x + t at (1, 2) is (9, 4).
 """
-example_test = "tests/nature_dimension.rs::the_scaled_metric_is_accepted_and_its_gradient_is_nine_four"
+example_test = "tests/nature_dimension.lean::the_scaled_metric_is_accepted_and_its_gradient_is_nine_four"
 
 [property."dimension.consistent".claim.oracle]
 status = "proved-oracle"
@@ -52,8 +52,8 @@ to the Gram matrix and the one dimension of the nonzero terms.
 [property."dimension.consistent".claim.test]
 status = "tested"
 evidence = [
-  "tests/nature_dimension.rs::the_scaled_metric_is_accepted_and_its_gradient_is_nine_four",
-  "tests/nature_dimension.rs::scaled_interpretations_must_match_the_metric_and_its_dimensions",
+  "tests/nature_dimension.lean::the_scaled_metric_is_accepted_and_its_gradient_is_nine_four",
+  "tests/nature_dimension.lean::scaled_interpretations_must_match_the_metric_and_its_dimensions",
   "VastitasPublicTest.NatureRegression",
 ]
 
@@ -72,7 +72,7 @@ example = """
 chart C read as (x: Length, t: Time) is an error (`E_DIMENSION`) that names
 L^2 and T^2.
 """
-example_test = "tests/nature_dimension.rs::euclid_under_length_and_time_is_rejected_naming_l2_and_t2"
+example_test = "tests/nature_dimension.lean::euclid_under_length_and_time_is_rejected_naming_l2_and_t2"
 
 [property."dimension.euclid-rejected".claim.oracle]
 status = "proved-oracle"
@@ -88,7 +88,7 @@ assumes = ["rust-frontend"]
 [property."dimension.euclid-rejected".claim.test]
 status = "tested"
 evidence = [
-  "tests/nature_dimension.rs::euclid_under_length_and_time_is_rejected_naming_l2_and_t2",
+  "tests/nature_dimension.lean::euclid_under_length_and_time_is_rejected_naming_l2_and_t2",
   "VastitasPublicTest.NatureRegression",
 ]
 
@@ -107,7 +107,7 @@ coordinate x is an error (`E_DIMENSION`), and so is `normalized(e: tau)` with
 a Torque scale on an Energy coordinate. `normalized(x: l0, t: t0)` is
 accepted.
 """
-example_test = "tests/nature_dimension.rs::normalized_needs_the_kind_of_each_coordinate"
+example_test = "tests/nature_dimension.lean::normalized_needs_the_kind_of_each_coordinate"
 
 [property."dimension.kinds".claim.oracle]
 status = "proved-oracle"
@@ -120,7 +120,7 @@ assumes = ["rust-frontend"]
 [property."dimension.kinds".claim.test]
 status = "tested"
 evidence = [
-  "tests/nature_dimension.rs::normalized_needs_the_kind_of_each_coordinate",
+  "tests/nature_dimension.lean::normalized_needs_the_kind_of_each_coordinate",
   "VastitasPublicTest.NatureRegression",
 ]
 
@@ -138,7 +138,7 @@ The program that computes the gradient (9, 4) under G generates the same Lean
 source with its reading, scales and interpretation, without them, and
 without the nature package.
 """
-example_test = "tests/nature_dimension.rs::generated_code_is_byte_identical_without_the_nature_declarations"
+example_test = "tests/nature_dimension.lean::generated_code_is_byte_identical_without_the_nature_declarations"
 
 [property."dimension.std-independent".claim.oracle]
 status = "proved-oracle"
@@ -158,6 +158,6 @@ identical is tested, not proved.
 [property."dimension.std-independent".claim.test]
 status = "tested"
 evidence = [
-  "tests/nature_dimension.rs::generated_code_is_byte_identical_without_the_nature_declarations",
-  "tests/nature_dimension.rs::euclid_under_length_and_time_is_rejected_naming_l2_and_t2",
+  "tests/nature_dimension.lean::generated_code_is_byte_identical_without_the_nature_declarations",
+  "tests/nature_dimension.lean::euclid_under_length_and_time_is_rejected_naming_l2_and_t2",
 ]

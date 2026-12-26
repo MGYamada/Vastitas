@@ -359,14 +359,9 @@ def check_library_theorems(frontend):
 
 
 def build_frontend():
-    result = subprocess.check_output(["cargo", "build", "--locked", "--bin", "vastitas",
-                                      "--message-format=json-render-diagnostics"], cwd=ROOT, text=True)
-    for line in result.splitlines():
-        message = json.loads(line)
-        if (message["reason"] == "compiler-artifact" and message["target"]["name"] == "vastitas"
-                and message["target"]["kind"] == ["bin"] and message.get("executable")):
-            return Path(message["executable"])
-    raise RuntimeError("Cargo did not report the Vastitas frontend executable")
+    # The checks below read the LLVM text that the compiler prints, so they need no LLVM SDK.
+    subprocess.run(["lake", "build", "vastitas-check"], cwd=ROOT, check=True)
+    return ROOT / "target/lake/release/vastitas-check"
 
 
 def main():

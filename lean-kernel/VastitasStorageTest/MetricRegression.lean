@@ -37,7 +37,9 @@ private def cleanup : List Functions.Statement := [
     | throw (IO.userError "materialized adjoint rejected")
   ensure "real actual receipt retained" (checked.context.adjoints.size == 1)
   let .ok native := Native.compile checked.statements | throw (IO.userError "native lowering rejected")
-  ensure "standalone adjoint has no GEMM dependency" (!native.needsNumerical)
+  ensure "standalone adjoint has no GEMM call" (!native.instructions.any fun
+    | .gemm .. | .diagonalPair .. => true
+    | _ => false)
   ensure "one direct pass, no extra allocation/copy" (native.instructions.countP (fun op => match op with
     | .allocate .. => true | _ => false) == 2 && native.instructions.countP (fun op => match op with
     | .diagonalAdjoint .. => true | _ => false) == 1 && !native.instructions.any (fun op => match op with
@@ -46,12 +48,12 @@ private def cleanup : List Functions.Statement := [
     | .diagonalAdjoint input inputView output outputView source target flag policy =>
       .diagonalAdjoint input inputView output outputView source target (!flag) policy
     | other => other
-  ensure "forged native conjugation rejected" (!(Native.generate {native with instructions := forged}).isOk)
+  ensure "forged native conjugation rejected" (!(Native.audit {native with instructions := forged}).isOk)
   let forged := native.instructions.map fun instruction => match instruction with
     | .diagonalAdjoint input inputView output outputView _ target flag policy =>
       .diagonalAdjoint input inputView output outputView Diagonal.one target flag policy
     | other => other
-  ensure "forged native Gram coefficients rejected" (!(Native.generate {native with instructions := forged}).isOk)
+  ensure "forged native Gram coefficients rejected" (!(Native.audit {native with instructions := forged}).isOk)
   let .ok branched := Functions.check (program (setup ++ [.branch false [adjoint] [adjoint]] ++ cleanup)) env
     | throw (IO.userError "adjoint branches rejected")
   ensure "both original branch receipts retained" (branched.context.adjoints.size == 2)

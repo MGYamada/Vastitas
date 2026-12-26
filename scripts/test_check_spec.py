@@ -2,15 +2,15 @@
 import json
 import os
 from pathlib import Path, PurePosixPath
+import re
 import stat
 import tempfile
 import unittest
 from unittest import mock
 
 import check_spec
-from spec_tests import RustTest
-from check_spec import cargo_run, discover_run, every_pull_request, plain_commands, plain_set, python_tests, \
-    run_steps, rust_tests
+from check_spec import discover_run, every_pull_request, lake_run, lean_tests, plain_commands, plain_set, python_tests, \
+    run_steps
 
 
 HASH = "sha256:" + "a" * 64
@@ -29,7 +29,7 @@ subject = "std::demo::id"
 statement = "id(x) = x for every x."
 specified_in = "[Identity](rules.md#identity)"
 example = "id(3) = 3"
-example_test = "tests/demo.rs::identity_runs"
+example_test = "tests/demo.lean::identity_runs"
 
 [property."demo.identity".claim.oracle]
 status = "proved-oracle"
@@ -45,12 +45,12 @@ premises = ["x is a real number"]
 
 [property."demo.identity".claim.test]
 status = "tested"
-evidence = ["tests/demo.rs::identity_runs", "scripts/test_demo.py::DemoTests::test_identity",
+evidence = ["tests/demo.lean::identity_runs", "scripts/test_demo.py::DemoTests::test_identity",
             "VastitasKernel.DemoRegression"]
 
 [property."demo.identity".claim.ignored]
 status = "tested"
-evidence = ["tests/demo.rs::ignored_but_run"]
+evidence = ["tests/demo.lean::ignored_but_run"]
 
 [property."demo.identity".claim.trust]
 status = "assumed"
@@ -93,27 +93,36 @@ jobs:
   test:
     runs-on: ubuntu-latest
     steps:
-      - run: cargo test --locked --all-targets
+      - run: lake test
       - name: Ignored tests
         run: |
-          cargo test --locked --test demo ignored_but_run -- --ignored
+          lake test -- --file demo ignored_but_run --ignored
       - name: Python tests
         run: python3 -m unittest discover -s scripts -p 'test_*.py'
       - run: bash scripts/check_kernel_regressions.sh
 '''
 
-RUST = '''#[test]
-fn identity_runs() {}
+LEAN = '''import tests.common
 
-#[test]
-#[ignore = "needs a tool"]
-fn ignored_but_run() {}
+@[test] def identity_runs : IO Unit := do
+  pure ()
 
-#[test]
-#[ignore]
-fn ignored_never_run() {}
+@[test ignore "needs a tool"]
+def ignored_but_run : IO Unit := do
+  pure ()
 
-fn helper() {}
+@[test ignore "never" limit 9]
+def ignored_never_run : IO Unit := do
+  pure ()
+
+def helper : IO Unit := pure ()
+'''
+
+LAKEFILE = '''import Lake
+
+@[test_driver]
+script test (arguments) do
+  return 0
 '''
 
 PYTHON = '''import unittest
@@ -161,8 +170,9 @@ FILES = {
     "docs/rules.md": "# Rules\n\n## Identity\n",
     "docs/appendix/diagnostics.md": "| `E_DEMO` | A demonstration code |\n",
     "docs/SUMMARY.md": "- [std::demo](spec/demo.md)\n- [Assumptions](spec/assumptions.md)\n",
-    "Cargo.toml": '[package]\nname = "vastitas"\n',
-    "tests/demo.rs": RUST,
+    "lakefile.lean": LAKEFILE,
+    "tests/Main.lean": "import tests.common\nimport tests.demo\n",
+    "tests/demo.lean": LEAN,
     "scripts/test_demo.py": PYTHON,
     "scripts/test_skipped.py": SKIPPED_PYTHON,
     "scripts/check_kernel_regressions.sh": "#!/usr/bin/env bash\nset -euo pipefail\n"
@@ -235,29 +245,29 @@ class FixtureTests(unittest.TestCase):
         self.assertRejected("`VastitasBridge.Demo.old` is pinned but no claim cites it")
 
     def test_missing_test_function(self):
-        self.edit("docs/spec/demo.toml", '"tests/demo.rs::identity_runs", "scripts',
-                  '"tests/demo.rs::absent", "scripts')
-        self.assertRejected("tests/demo.rs has no #[test] function `absent`")
+        self.edit("docs/spec/demo.toml", '"tests/demo.lean::identity_runs", "scripts',
+                  '"tests/demo.lean::absent", "scripts')
+        self.assertRejected("tests/demo.lean has no @[test] declaration `absent`")
 
     def test_helper_function_is_not_a_test(self):
-        self.edit("docs/spec/demo.toml", '"tests/demo.rs::identity_runs", "scripts',
-                  '"tests/demo.rs::helper", "scripts')
-        self.assertRejected("tests/demo.rs has no #[test] function `helper`")
+        self.edit("docs/spec/demo.toml", '"tests/demo.lean::identity_runs", "scripts',
+                  '"tests/demo.lean::helper", "scripts')
+        self.assertRejected("tests/demo.lean has no @[test] declaration `helper`")
 
     def test_cli_module_needs_source_and_an_unconditional_lake_build(self):
         self.edit("docs/spec/demo.toml", '"VastitasKernel.DemoRegression"', '"cli.Tests"')
         self.put("cli/Tests.lean", "#guard true\n")
         self.assertRejected("no CI step runs `lake build cli.Tests`")
-        self.edit(".github/workflows/ci.yml", "      - run: cargo test",
-                  "      - run: lake build cli.Tests\n      - run: cargo test")
+        self.edit(".github/workflows/ci.yml", "      - run: lake test\n",
+                  "      - run: lake build cli.Tests\n      - run: lake test\n")
         self.assertEqual(self.errors(), [])
         (self.root / "cli/Tests.lean").unlink()
         self.assertRejected("CLI test module `cli.Tests` has no regular source file")
 
     def test_missing_test_file(self):
-        self.edit("docs/spec/demo.toml", '"tests/demo.rs::identity_runs", "scripts',
-                  '"tests/missing.rs::identity_runs", "scripts')
-        self.assertRejected("the test file tests/missing.rs does not exist")
+        self.edit("docs/spec/demo.toml", '"tests/demo.lean::identity_runs", "scripts',
+                  '"tests/missing.lean::identity_runs", "scripts')
+        self.assertRejected("the test file tests/missing.lean does not exist")
 
     def test_missing_python_test(self):
         self.edit("docs/spec/demo.toml", "test_demo.py::DemoTests::test_identity",
@@ -320,18 +330,18 @@ class FixtureTests(unittest.TestCase):
         self.assertRejected("no CI step runs `tools/test_extra.py::DemoTests::test_identity`")
 
     def test_ignored_test_that_no_step_runs(self):
-        self.edit("docs/spec/demo.toml", '["tests/demo.rs::ignored_but_run"]',
-                  '["tests/demo.rs::ignored_never_run"]')
-        self.assertRejected("`tests/demo.rs::ignored_never_run` is #[ignore]d, and no CI step passes "
+        self.edit("docs/spec/demo.toml", '["tests/demo.lean::ignored_but_run"]',
+                  '["tests/demo.lean::ignored_never_run"]')
+        self.assertRejected("`tests/demo.lean::ignored_never_run` runs only on request, and no CI step passes "
                             "--ignored for it")
 
     def test_ignored_step_must_select_the_test(self):
-        self.edit(".github/workflows/ci.yml", "--test demo ignored_but_run", "--test other ignored_but_run")
-        self.assertRejected("`tests/demo.rs::ignored_but_run` is #[ignore]d")
+        self.edit(".github/workflows/ci.yml", "--file demo ignored_but_run", "--file other ignored_but_run")
+        self.assertRejected("`tests/demo.lean::ignored_but_run` runs only on request")
 
     def test_steps_of_workflows_without_pull_requests_do_not_count(self):
         self.edit(".github/workflows/ci.yml", "  pull_request:\n", "")
-        self.assertRejected("no CI step runs `tests/demo.rs::identity_runs`",
+        self.assertRejected("no CI step runs `tests/demo.lean::identity_runs`",
                             "no CI step runs scripts/check_kernel_regressions.sh")
 
     def test_regression_module_that_the_script_does_not_build(self):
@@ -344,14 +354,14 @@ class FixtureTests(unittest.TestCase):
         self.assertRejected('[property."demo.linear"]: give exactly one of `example_test`')
 
     def test_example_with_test_and_mark(self):
-        self.edit("docs/spec/demo.toml", 'example_test = "tests/demo.rs::identity_runs"',
-                  'example_test = "tests/demo.rs::identity_runs"\nexample_not_executed = "both"')
+        self.edit("docs/spec/demo.toml", 'example_test = "tests/demo.lean::identity_runs"',
+                  'example_test = "tests/demo.lean::identity_runs"\nexample_not_executed = "both"')
         self.assertRejected('[property."demo.identity"]: give exactly one of `example_test`')
 
     def test_example_test_must_resolve(self):
-        self.edit("docs/spec/demo.toml", 'example_test = "tests/demo.rs::identity_runs"',
-                  'example_test = "tests/demo.rs::ignored_never_run"')
-        self.assertRejected("example_test: `tests/demo.rs::ignored_never_run` is #[ignore]d")
+        self.edit("docs/spec/demo.toml", 'example_test = "tests/demo.lean::identity_runs"',
+                  'example_test = "tests/demo.lean::ignored_never_run"')
+        self.assertRejected("example_test: `tests/demo.lean::ignored_never_run` runs only on request")
 
     def test_unknown_diagnostic_code(self):
         self.edit("docs/spec/demo.toml", 'code = "E_DEMO"', 'code = "E_UNKNOWN"')
@@ -368,8 +378,8 @@ class FixtureTests(unittest.TestCase):
 
     def test_tested_evidence_under_proved(self):
         self.edit("docs/spec/demo.toml", 'evidence = ["VastitasOracle.Demo.id_eq"]',
-                  'evidence = ["VastitasOracle.Demo.id_eq", "tests/demo.rs::identity_runs"]')
-        self.assertRejected("`tests/demo.rs::identity_runs` is Tested evidence; a Proved (oracle) claim "
+                  'evidence = ["VastitasOracle.Demo.id_eq", "tests/demo.lean::identity_runs"]')
+        self.assertRejected("`tests/demo.lean::identity_runs` is Tested evidence; a Proved (oracle) claim "
                             "cites theorems under VastitasOracle")
 
     def test_regression_module_under_proved(self):
@@ -406,7 +416,7 @@ class FixtureTests(unittest.TestCase):
         self.assertRejected("claim.oracle: missing `premises`")
 
     def test_evidence_on_a_planned_claim(self):
-        self.edit("docs/spec/demo.toml", "issue = 1\n", 'issue = 1\nevidence = ["tests/demo.rs::identity_runs"]\n')
+        self.edit("docs/spec/demo.toml", "issue = 1\n", 'issue = 1\nevidence = ["tests/demo.lean::identity_runs"]\n')
         self.assertRejected("claim.proof: unknown key `evidence`")
 
     def test_unknown_status(self):
@@ -491,91 +501,91 @@ class FixtureTests(unittest.TestCase):
         self.assertFalse((self.root / "docs/spec/extra.md").exists())
         self.assertTrue((self.root / "docs/spec/notes.md").exists())
 
-    def rejects_with_step(self, step, fragment="no CI step runs `tests/demo.rs::identity_runs`"):
-        """Replace the step that runs every Rust test, then expect `fragment`."""
-        self.edit(".github/workflows/ci.yml", "      - run: cargo test --locked --all-targets\n", step)
+    def rejects_with_step(self, step, fragment="no CI step runs `tests/demo.lean::identity_runs`"):
+        """Replace the step that runs every Lean test, then expect `fragment`."""
+        self.edit(".github/workflows/ci.yml", "      - run: lake test\n", step)
         self.assertRejected(fragment)
 
     def test_folded_run_values_do_not_count(self):
-        self.rejects_with_step("      - run: >\n          cargo test --locked\n          --all-targets\n")
+        self.rejects_with_step("      - run: >\n          lake\n          test\n")
 
     def test_run_values_over_several_plain_lines_do_not_count(self):
-        self.rejects_with_step("      - run: cargo test --locked\n          --all-targets\n")
+        self.rejects_with_step("      - run: lake\n          test\n")
 
     def test_commented_and_echoed_commands_do_not_run(self):
-        self.rejects_with_step("      - run: |\n          echo skipped; # cargo test --locked --all-targets\n"
-                               "          echo cargo test --locked --all-targets\n")
+        self.rejects_with_step("      - run: |\n          echo skipped; # lake test\n"
+                               "          echo lake test\n")
 
     def test_here_document_bodies_do_not_run(self):
-        self.rejects_with_step("      - run: |\n          cat <<'EOF'\n          cargo test --locked --all-targets\n"
+        self.rejects_with_step("      - run: |\n          cat <<'EOF'\n          lake test\n"
                                "          EOF\n")
 
     def test_commands_whose_failure_is_ignored_do_not_count(self):
-        self.rejects_with_step("      - run: cargo test --locked --all-targets || true\n")
-        self.edit(".github/workflows/ci.yml", "cargo test --locked --all-targets || true",
-                  "if cargo test --locked --all-targets; then echo ok; fi")
-        self.assertRejected("no CI step runs `tests/demo.rs::identity_runs`")
+        self.rejects_with_step("      - run: lake test || true\n")
+        self.edit(".github/workflows/ci.yml", "lake test || true",
+                  "if lake test; then echo ok; fi")
+        self.assertRejected("no CI step runs `tests/demo.lean::identity_runs`")
 
     def test_commands_that_may_not_run_or_whose_failure_may_pass_do_not_count(self):
         # The reviews of #655 found shell forms in which a command may not run,
         # or bash ignores its failure. A step counts only up to its first line
         # that is not plain.
         for script in (
-                "if false; then cargo test --locked --all-targets; fi",
-                "while false; do cargo test --locked --all-targets; done",
-                "for x in a; do cargo test --locked --all-targets; done",
-                "case $x in a) cargo test --locked --all-targets;; esac",
-                "cargo() (:)\ncargo test --locked --all-targets",
-                "true && cargo test --locked --all-targets",
-                "cargo test --locked --all-targets || true",
-                "cargo test --locked --all-targets &",
-                "! cargo test --locked --all-targets",
-                "{ cargo test --locked --all-targets; } || true",
-                "(cargo test --locked --all-targets) || true",
-                "cargo test --locked --all-targets 2>&1 | tee log",
-                "echo $(cargo test --locked --all-targets)",
-                "x=$(cargo test --locked --all-targets)",
-                "while read -r l; do :; done < <(cargo test --locked --all-targets)",
-                "tests=(cargo test --locked --all-targets)",
-                "echo `true; cargo test --locked --all-targets`",
-                "${{ 'exit' }} 0\ncargo test --locked --all-targets",
-                "X=exit\n$X 0\ncargo test --locked --all-targets",
-                "exit 0\ncargo test --locked --all-targets",
-                "exec true\ncargo test --locked --all-targets",
-                "source env.sh\ncargo test --locked --all-targets",
-                "trap 'exit 0' ERR\ncargo test --locked --all-targets",
-                "set -n\ncargo test --locked --all-targets",
-                "set -o noexec\ncargo test --locked --all-targets",
-                "set +e\ncargo test --locked --all-targets",
-                "set -o +e\ncargo test --locked --all-targets",
-                "hash -p /usr/bin/true cargo\ncargo test --locked --all-targets",
-                "PATH=/nowhere cargo test --locked --all-targets",
-                "echo $'a\\'b'\necho ' ; cargo test --locked --all-targets ; '",
-                "echo \"|\" cargo test --locked --all-targets",
-                "v=${GITHUB_REF#refs/}; if [ \"$v\" = never ]; then\n  cargo test --locked --all-targets\nfi",
-                "cargo test --locked --all-targets --features=a#b || true",
-                "# note \\\nif false; then\n  cargo test --locked --all-targets\nfi",
-                "cat <<- EOF\nx\n\ncargo test --locked --all-targets\nEOF",
-                "cat <<EOF\n  EOF\ncargo test --locked --all-targets\nEOF",
-                "cat <<A <<B\nB\nA\ncargo test --locked --all-targets\nB",
-                "# ${{ env.Q }}\ncargo test --locked --all-targets",
-                "echo '${{ env.Q }}'\ncargo test --locked --all-targets"):
+                "if false; then lake test; fi",
+                "while false; do lake test; done",
+                "for x in a; do lake test; done",
+                "case $x in a) lake test;; esac",
+                "lake() (:)\nlake test",
+                "true && lake test",
+                "lake test || true",
+                "lake test &",
+                "! lake test",
+                "{ lake test; } || true",
+                "(lake test) || true",
+                "lake test 2>&1 | tee log",
+                "echo $(lake test)",
+                "x=$(lake test)",
+                "while read -r l; do :; done < <(lake test)",
+                "tests=(lake test)",
+                "echo `true; lake test`",
+                "${{ 'exit' }} 0\nlake test",
+                "X=exit\n$X 0\nlake test",
+                "exit 0\nlake test",
+                "exec true\nlake test",
+                "source env.sh\nlake test",
+                "trap 'exit 0' ERR\nlake test",
+                "set -n\nlake test",
+                "set -o noexec\nlake test",
+                "set +e\nlake test",
+                "set -o +e\nlake test",
+                "hash -p /usr/bin/true lake\nlake test",
+                "PATH=/nowhere lake test",
+                "echo $'a\\'b'\necho ' ; lake test ; '",
+                "echo \"|\" lake test",
+                "v=${GITHUB_REF#refs/}; if [ \"$v\" = never ]; then\n  lake test\nfi",
+                "lake test -- a#b || true",
+                "# note \\\nif false; then\n  lake test\nfi",
+                "cat <<- EOF\nx\n\nlake test\nEOF",
+                "cat <<EOF\n  EOF\nlake test\nEOF",
+                "cat <<A <<B\nB\nA\nlake test\nB",
+                "# ${{ env.Q }}\nlake test",
+                "echo '${{ env.Q }}'\nlake test"):
             with self.subTest(script=script):
                 body = "".join(f"          {line}\n" for line in script.split("\n"))
                 self.put(".github/workflows/ci.yml", WORKFLOW.replace(
-                    "      - run: cargo test --locked --all-targets\n", f"      - run: |\n{body}"))
-                self.assertRejected("no CI step runs `tests/demo.rs::identity_runs`")
+                    "      - run: lake test\n", f"      - run: |\n{body}"))
+                self.assertRejected("no CI step runs `tests/demo.lean::identity_runs`")
 
     def test_plain_lines_before_a_test_count(self):
         self.edit(".github/workflows/ci.yml", "jobs:\n", "defaults:\n  run:\n    shell: bash\njobs:\n")
-        self.edit(".github/workflows/ci.yml", "      - run: cargo test --locked --all-targets\n",
+        self.edit(".github/workflows/ci.yml", "      - run: lake test\n",
                   "      - run: |\n          # Build first.\n          set -eu -o pipefail\n          cd scripts\n"
                   "          cd ..\n          echo 'building: now'\n          python3 scripts/build.py \\\n"
-                  "            --check\n          cargo test --locked \\\n            --all-targets\n")
+                  "            --check\n          lake \\\n            test\n")
         self.assertEqual(self.errors(), [])
 
     def test_steps_that_their_job_or_environment_may_change_do_not_count(self):
-        step = "      - run: cargo test --locked --all-targets\n"
+        step = "      - run: lake test\n"
         for edits in (
                 [("runs-on: ubuntu-latest", "runs-on: windows-latest")],
                 [("runs-on: ubuntu-latest", "runs-on: ${{ vars.RUNNER }}")],
@@ -594,9 +604,9 @@ class FixtureTests(unittest.TestCase):
                 [("runs-on: ubuntu-latest\n", "runs-on: ${{ matrix.os }}\n    strategy:\n      matrix:\n"
                   "        os: [ubuntu-latest]\n        exclude:\n          - os: ubuntu-latest\n")],
                 [("    steps:\n", "    steps:\n      - run: echo \"BASH_ENV=/tmp/exit.sh\" >> \"$GITHUB_ENV\"\n")],
-                [(step, "      - \"i\\x66\": false\n        run: cargo test --locked --all-targets\n")],
-                [(step, "      - !!str if: false\n        run: cargo test --locked --all-targets\n")],
-                [(step, "      - run: >\n          cargo test --locked --all-targets\n")],
+                [(step, "      - \"i\\x66\": false\n        run: lake test\n")],
+                [(step, "      - !!str if: false\n        run: lake test\n")],
+                [(step, "      - run: >\n          lake test\n")],
                 # The second review of #655: a reader that stopped early, defaults
                 # that are not block mappings, containers and unsecure commands.
                 [("    steps:\n", "    steps:\n"), ("bash scripts/check_kernel_regressions.sh\n",
@@ -613,19 +623,18 @@ class FixtureTests(unittest.TestCase):
                 [("  test:\n", "  test:\n    needs:\n      - a: b\n")],
                 [("jobs:\n", "jobs:\n  gate:\n    needs: test\n    runs-on: ubuntu-latest\n    steps:\n"
                   "      - run: true\n"), ("  test:\n", "  test:\n    needs: gate\n")],
-                [("cargo test --locked --all-targets\n",
-                  "cargo test --locked --workspace --exclude 'v*' --all-targets\n")],
+                [("lake test\n", "lake test -- --file 'd*'\n")],
                 # The soundness review of 11b204c: whitespace that YAML reads
                 # differently, keys in another case, RUSTFLAGS and `..`.
-                [(step, "      - run: cargo test --locked --all-targets # x\u0085        if: false\n")],
+                [(step, "      - run: lake test # x\u0085        if: false\n")],
                 [("    steps:\n", "    # note\u2028    if: false\n    steps:\n")],
-                [(step, "      - run: cargo test --locked --all-targets \u3000\n")],
+                [(step, "      - run: lake test \u3000\n")],
                 [(step, step + "          \u00a0\n")],
                 [(step, step + "        If: false\n")],
                 [(step, step + "        Shell: sh\n")],
                 [("jobs:\n", "env:\n  RUSTFLAGS: --cfg x\njobs:\n")],
                 [(step, step + "        working-directory: link/..\n")],
-                [(step, "      - run: 'cargo' test --locked --all-targets\n")],
+                [(step, "      - run: 'lake' test\n")],
                 # The review of #656: keys in another case in triggers, needed jobs
                 # and matrices, symbolic links and CARGO_ variables.
                 [("jobs:\n", "jobs:\n  gate:\n    If: false\n    runs-on: ubuntu-latest\n    steps:\n"
@@ -640,6 +649,9 @@ class FixtureTests(unittest.TestCase):
                 [("    steps:\n", "    steps:\n      - Run: echo \"X=1\" >> \"$GITHUB_ENV\"\n")],
                 [("jobs:\n", "env:\n  CARGO_ENCODED_RUSTFLAGS: x\njobs:\n")],
                 [("jobs:\n", "env:\n  CARGO_HOME: .cargo-home\njobs:\n")],
+                [("jobs:\n", "env:\n  LAKE: /tmp/lake\njobs:\n")],
+                [("jobs:\n", "env:\n  ELAN_TOOLCHAIN: other\njobs:\n")],
+                [("jobs:\n", "env:\n  LEAN_PATH: shadow\njobs:\n")],
                 # The soundness review of #656: HOME, and YAML anchors and aliases.
                 [("jobs:\n", "env:\n  HOME: fakehome\njobs:\n")],
                 [("    steps:\n", "    steps:\n      - name: &s echo \"BASH_ENV=/tmp/x\" >> \"$GITHUB_ENV\"\n"
@@ -650,7 +662,7 @@ class FixtureTests(unittest.TestCase):
                     self.assertIn(old, workflow)
                     workflow = workflow.replace(old, new, 1)
                 self.put(".github/workflows/ci.yml", workflow)
-                self.assertRejected("no CI step runs `tests/demo.rs::identity_runs`")
+                self.assertRejected("no CI step runs `tests/demo.lean::identity_runs`")
 
     def test_steps_of_a_job_that_needs_an_unconditional_job_count(self):
         self.edit(".github/workflows/ci.yml", "jobs:\n", "jobs:\n  build:\n    runs-on: macos-latest\n"
@@ -659,25 +671,24 @@ class FixtureTests(unittest.TestCase):
         self.assertEqual(self.errors(), [])
 
     def test_commands_that_run_no_cited_test(self):
-        rust, python = "no CI step runs `tests/demo.rs::identity_runs`", \
+        lean, python = "no CI step runs `tests/demo.lean::identity_runs`", \
             "no CI step runs `scripts/test_demo.py::DemoTests::test_identity`"
         for old, new, fragment in (
-                ("cargo test --locked --all-targets\n", "cargo test --locked --all-targets --help\n", rust),
-                ("cargo test --locked --all-targets\n", "cargo test --locked --all-targets -- -h\n", rust),
-                ("cargo test --locked --all-targets\n", "cargo test --locked --doc\n", rust),
-                ("cargo test --locked --all-targets\n", "env cargo test --locked --all-targets\n", rust),
+                ("lake test\n", "lake test -- --help\n", lean),
+                ("lake test\n", "lake test --help\n", lean),
+                ("lake test\n", "lake test identity_runs\n", lean),
+                ("lake test\n", "lake -d lean-kernel test\n", lean),
+                ("lake test\n", "env lake test\n", lean),
                 ("python3 -m unittest", "python3 -cpass -m unittest", python),
                 ("-p 'test_*.py'", "-p 'test_*.py' --help", python),
                 ("-p 'test_*.py'", "-p 'test_*.py' -t .", python),
                 ("-p 'test_*.py'", "-p 'test_*.py' --unknown", python),
-                ("cargo test --locked --all-targets\n", "cargo test --locked --all-targets --target x\n", rust),
-                ("cargo test --locked --all-targets\n", "cargo test --locked --all-targets --config x\n", rust),
-                ("cargo test --locked --all-targets\n",
-                 "cargo test --locked --all-targets -- --exclude-should-panic\n", rust),
+                ("lake test\n", "lake test -- --file other\n", lean),
+                ("lake test\n", "lake test -- --exact identity\n", lean),
+                ("lake test\n", "lake test -- --ignored\n", lean),
                 ("bash scripts/check_kernel_regressions.sh", "bash -n scripts/check_kernel_regressions.sh",
                  "no CI step runs scripts/check_kernel_regressions.sh"),
-                ("cargo test --locked --all-targets\n",
-                 "cargo test --locked --workspace --exclude vastitas@0.1.0 --all-targets\n", rust),
+                ("lake test\n", "lake test -- --file\n", lean),
                 ("discover -s scripts", "discover scripts -s experiments", python),
                 ("      - run: bash scripts/check_kernel_regressions.sh\n",
                  "      - run: bash check_kernel_regressions.sh\n        working-directory: scripts\n",
@@ -689,31 +700,31 @@ class FixtureTests(unittest.TestCase):
                 self.assertRejected(fragment)
 
     def test_conditional_steps_and_jobs_do_not_count(self):
-        self.rejects_with_step("      - run: cargo test --locked --all-targets\n"
+        self.rejects_with_step("      - run: lake test\n"
                                "        if: github.event_name == 'push'\n")
         self.edit(".github/workflows/ci.yml", "        if: github.event_name == 'push'\n",
                   "        continue-on-error: true\n")
-        self.assertRejected("no CI step runs `tests/demo.rs::identity_runs`")
+        self.assertRejected("no CI step runs `tests/demo.lean::identity_runs`")
         self.edit(".github/workflows/ci.yml", "        continue-on-error: true\n", "")
         self.edit(".github/workflows/ci.yml", "  test:\n", "  test:\n    if: false\n")
-        self.assertRejected("no CI step runs `tests/demo.rs::identity_runs`")
+        self.assertRejected("no CI step runs `tests/demo.lean::identity_runs`")
 
     def test_filtered_pull_request_triggers_do_not_count(self):
         self.edit(".github/workflows/ci.yml", "  pull_request:\n", "  pull_request:\n    paths: ['docs/**']\n")
-        self.assertRejected("no CI step runs `tests/demo.rs::identity_runs`")
+        self.assertRejected("no CI step runs `tests/demo.lean::identity_runs`")
 
     def test_steps_in_another_directory_do_not_count(self):
-        self.rejects_with_step("      - run: cargo test --locked --all-targets\n"
+        self.rejects_with_step("      - run: lake test\n"
                                "        working-directory: experiments\n")
-        self.edit(".github/workflows/ci.yml", "      - run: cargo test --locked --all-targets\n"
+        self.edit(".github/workflows/ci.yml", "      - run: lake test\n"
                   "        working-directory: experiments\n",
-                  "      - run: cd experiments && cargo test --locked --all-targets\n")
-        self.assertRejected("no CI step runs `tests/demo.rs::identity_runs`")
+                  "      - run: cd experiments && lake test\n")
+        self.assertRejected("no CI step runs `tests/demo.lean::identity_runs`")
 
     def test_build_only_and_listing_steps_do_not_run_tests(self):
-        self.rejects_with_step("      - run: cargo test --locked --all-targets --no-run\n")
-        self.edit(".github/workflows/ci.yml", "--all-targets --no-run", "--all-targets -- --list")
-        self.assertRejected("no CI step runs `tests/demo.rs::identity_runs`")
+        self.rejects_with_step("      - run: lake build vastitas-tests\n")
+        self.edit(".github/workflows/ci.yml", "lake build vastitas-tests", "lake test -- --list")
+        self.assertRejected("no CI step runs `tests/demo.lean::identity_runs`")
 
     def test_regression_script_must_be_run(self):
         self.edit(".github/workflows/ci.yml", "bash scripts/check_kernel_regressions.sh",
@@ -749,113 +760,34 @@ class FixtureTests(unittest.TestCase):
         self.assertRejected("`VastitasKernel.OldRegression` is not a module that "
                             "scripts/check_kernel_regressions.sh builds")
 
-    def test_conditionally_compiled_tests_do_not_count(self):
-        self.edit("tests/demo.rs", "#[test]\nfn identity_runs() {}",
-                  "#[test]\n#[cfg(feature = \"none\")]\nfn identity_runs() {}")
-        self.assertRejected("`tests/demo.rs::identity_runs` is compiled only under a #[cfg(...)] condition")
-
-    def test_llvm_block_needs_a_matching_feature_run(self):
-        self.put("Cargo.toml", FILES["Cargo.toml"] + '[features]\nllvm-native = []\n')
-        self.edit("tests/demo.rs", "identity_runs() {}",
-                  'identity_runs() { for _ in 0..1 { #[cfg(feature = "llvm-native")] { native(); } } }')
-        missing = "identity_runs` with the llvm-native feature"
-        self.assertRejected(missing)
-        for arguments in ("--features other", "--features other/llvm-native", "-F llvm-native-test",
-                          "--features llvm-native --test other", "--features llvm-native -- --ignored",
-                          "--features llvm-native -- --skip identity_runs", "--features llvm-native --no-run"):
-            with self.subTest(arguments=arguments):
-                self.put(".github/workflows/ci.yml", WORKFLOW + f"      - run: cargo test {arguments}\n")
-                self.assertRejected(missing)
-        for option in ("--features llvm-native", "-F llvm-native", "--features=llvm-native", "--all-features"):
-            with self.subTest(option=option):
-                self.put(".github/workflows/ci.yml", WORKFLOW +
-                         f"      - run: cargo test --test demo {option} identity_runs -- --exact\n")
-                self.assertEqual(self.errors(), [])
-        self.put("Cargo.toml", FILES["Cargo.toml"])
-        self.assertRejected(missing)
-
-    def test_llvm_test_must_satisfy_ignore_and_feature_in_one_run(self):
-        self.put("Cargo.toml", FILES["Cargo.toml"] + '[features]\nllvm-native = []\n')
-        self.edit("tests/demo.rs", "#[ignore = ", '#[cfg(feature = "llvm-native")]\n#[ignore = ')
-        self.edit(".github/workflows/ci.yml", "--all-targets", "--all-targets -F llvm-native")
-        self.assertRejected("ignored_but_run` with the llvm-native feature")
-        self.edit(".github/workflows/ci.yml", "--test demo", "--test demo --features llvm-native")
-        self.assertEqual(self.errors(), [])
-
-    def test_llvm_and_fallback_blocks_need_both_configurations(self):
-        manifest = FILES["Cargo.toml"] + '[features]\nllvm-native = []\n'
-        self.put("Cargo.toml", manifest)
-        self.edit("tests/demo.rs", "identity_runs() {}",
-                  'identity_runs() { #[cfg(feature="llvm-native")] native(); '
-                  '#[cfg(not(feature = "llvm-native"))] fallback(); }')
-        workflow = WORKFLOW.replace("--all-targets", "--all-targets -F llvm-native")
-        self.put(".github/workflows/ci.yml", workflow)
-        self.assertRejected("identity_runs` without features")
-        self.put(".github/workflows/ci.yml", workflow + "      - run: cargo test --test demo\n")
-        self.assertEqual(self.errors(), [])
-        self.put("Cargo.toml", manifest + 'default = ["llvm-native"]\n')
-        self.assertRejected("identity_runs` without features")
-        self.edit(".github/workflows/ci.yml", "cargo test --test demo\n", "cargo test --no-default-features --test demo\n")
-        self.assertEqual(self.errors(), [])
-
-    def test_unread_conditions_in_test_bodies_do_not_count(self):
-        for condition in ('cfg(feature="other")', 'cfg(unix)', 'cfg_attr(all(), cfg(any()))'):
+    def test_tests_of_one_platform_do_not_count(self):
+        for condition in ("  unless System.Platform.isOSX do return\n",
+                          "  if !System.Platform.isOSX then\n    return\n"):
             with self.subTest(condition=condition):
-                self.put("tests/demo.rs", RUST.replace("identity_runs() {}",
-                         "identity_runs() { #[" + condition + "] { verify(); } }"))
-                self.assertRejected("under a #[cfg(...)] condition")
+                self.put("tests/demo.lean", LEAN.replace("identity_runs : IO Unit := do\n",
+                                                         "identity_runs : IO Unit := do\n" + condition))
+                self.assertRejected("`tests/demo.lean::identity_runs` returns at once on some platforms")
 
-    def test_rust_tests_that_libtest_may_not_build_or_collect(self):
-        # The review of #655 found a cfg that cfg_attr adds; a test inside a
-        # function is no test, and Cargo.toml may build the file differently.
-        for old, new, fragment in (
-                ("#[test]\nfn identity_runs() {}", "#[test]\n#[cfg_attr(all(), cfg(any()))]\nfn identity_runs() {}",
-                 "`tests/demo.rs::identity_runs` is compiled only under a #[cfg(...)] condition"),
-                ("#[test]\nfn identity_runs() {}", "#![cfg_attr(all(), cfg(any()))]\n#[test]\nfn identity_runs() {}",
-                 "`tests/demo.rs::identity_runs` is compiled only under a #[cfg(...)] condition"),
-                ("#[test]\nfn identity_runs() {}", "fn outer() {\n    #[test]\n    fn identity_runs() {}\n}",
-                 "tests/demo.rs has no #[test] function `identity_runs`")):
-            with self.subTest(new=new):
-                self.put("tests/demo.rs", RUST)
-                self.edit("tests/demo.rs", old, new)
-                self.assertRejected(fragment)
-        self.put("tests/demo.rs", RUST)
-        for manifest in ('[package]\nname = "vastitas"\nautotests = false\n',
-                         '[package]\nname = "vastitas"\n\n[[test]]\nname = "demo"\nharness = false\n',
-                         '[package]\nname = "vastitas"\n\n[[test]]\nname = "demo"\nrequired-features = ["x"]\n'):
-            with self.subTest(manifest=manifest):
-                self.put("Cargo.toml", manifest)
-                self.assertRejected("Cargo.toml sets `autotests = false` or lists tests/demo.rs under [[test]]")
+    def test_files_that_the_test_program_does_not_contain(self):
+        for main in ("import tests.common\n", "-- import tests.demo\n", "import tests.demonstration\n"):
+            with self.subTest(main=main):
+                self.put("tests/Main.lean", main)
+                self.assertRejected("tests/Main.lean does not import tests/demo.lean")
+        self.put("tests/Main.lean", FILES["tests/Main.lean"])
+        self.put("lakefile.lean", LAKEFILE.replace("@[test_driver]\n", ""))
+        self.assertRejected("lakefile.lean has no test driver")
 
     def test_repository_files_that_change_which_tests_run(self):
         # The soundness review of 11b204c: a local unittest shadows the standard
-        # library under `python3 -m`, and Cargo may not run the root tests at all.
-        rust = "Cargo.toml has no root package that `cargo test` runs by default"
-        for files, fragment in (
-                ({"unittest.py": "import sys\nsys.exit(0)\n"},
-                 "no CI step runs `scripts/test_demo.py::DemoTests::test_identity`"),
-                ({"Cargo.toml": "[workspace]\nmembers = []\n"}, rust),
-                ({"Cargo.toml": '[package]\nname = "vastitas"\n\n[workspace]\ndefault-members = ["other"]\n'}, rust),
-                ({".cargo/config.toml": "[target.'cfg(all())']\nrunner = \"true\"\n"}, rust),
-                ({".cargo/config": "[target.'cfg(all())']\nrunner = \"true\"\n"}, rust),
-                ({"Cargo.toml": '[package]\nname = "vastitas"\n\n[workspace]\ndefault-members = ["."]\n'}, rust),
-                ({"Cargo.toml": '[package]\nname = "vastitas"\n\n[[test]]\nname = "demo"\npath = "tests/other.rs"\n'},
-                 "Cargo.toml sets `autotests = false` or lists tests/demo.rs under [[test]]")):
-            with self.subTest(files=files):
-                for name, contents in FILES.items():
-                    self.put(name, contents)
-                for name in ("unittest.py", ".cargo/config.toml", ".cargo/config"):
-                    if (self.root / name).exists():
-                        (self.root / name).unlink()
-                for name, contents in files.items():
-                    self.put(name, contents)
-                self.assertRejected(fragment)
+        # library under `python3 -m`.
+        self.put("unittest.py", "import sys\nsys.exit(0)\n")
+        self.assertRejected("no CI step runs `scripts/test_demo.py::DemoTests::test_identity`")
 
     def test_workflow_files_that_are_symbolic_links_do_not_count(self):
         self.put("workflow.yml", WORKFLOW)
         (self.root / ".github/workflows/ci.yml").unlink()
         os.symlink("../../workflow.yml", self.root / ".github/workflows/ci.yml")
-        self.assertRejected("no CI step runs `tests/demo.rs::identity_runs`")
+        self.assertRejected("no CI step runs `tests/demo.lean::identity_runs`")
 
     def test_workflow_directories_that_are_symbolic_links_do_not_count(self):
         for link in (".github", ".github/workflows"):
@@ -863,7 +795,7 @@ class FixtureTests(unittest.TestCase):
                 self.setUp()
                 os.rename(self.root / link, self.root / "moved")
                 os.symlink(os.path.relpath(self.root / "moved", (self.root / link).parent), self.root / link)
-                self.assertRejected("no CI step runs `tests/demo.rs::identity_runs`")
+                self.assertRejected("no CI step runs `tests/demo.lean::identity_runs`")
 
     def test_modules_that_shadow_the_standard_library(self):
         # The review of #656: any standard-library name in the working directory wins under `python3 -m`.
@@ -954,42 +886,16 @@ class FixtureTests(unittest.TestCase):
                 self.put("scripts/test_demo.py", source)
                 self.assertEqual(self.errors(), [])
 
-    def test_rust_tests_with_attributes_that_the_check_does_not_read(self):
-        unread = "`tests/demo.rs::identity_runs`, an enclosing module or its file carries an attribute"
-        for old, new in (("#[test]\nfn identity_runs() {}", "#[my_crate::attr]\n#[test]\nfn identity_runs() {}"),
-                         ("#[test]\nfn identity_runs() {}", "#[test]\n#[cfg_attr(miri, tokio::test)]\nfn identity_runs() {}"),
-                         ("#[test]\nfn identity_runs() {}", "#![my_attr]\n#[test]\nfn identity_runs() {}")):
-            with self.subTest(new=new):
-                self.put("tests/demo.rs", RUST.replace(old, new))
-                self.assertRejected(unread)
-
-    def test_rust_tests_inside_macros_are_not_tests(self):
-        for body in ("never!(\n    #[test]\n    fn identity_runs() {}\n);",
-                     "never!(\n    vec![1];\n    #[test]\n    fn identity_runs() {}\n);",
-                     "macro_rules! unused (\n    () => (\n        #[test]\n        fn identity_runs() {}\n    );\n);",
-                     "macro_rules! unused {\n    () => (\n        #[test]\n        fn identity_runs() {}\n    );\n}",
-                     # The soundness review of #656: spaces, raw identifiers and other letters.
-                     "never ! (\n    #[test]\n    fn identity_runs() {}\n);",
-                     "macro_rules ! m (\n    () => (\n        #[test]\n        fn identity_runs() {}\n    );\n);",
-                     "macro_rules! r#m (\n    () => (\n        #[test]\n        fn identity_runs() {}\n    );\n);",
-                     "\u00f1ever!(\n    #[test]\n    fn identity_runs() {}\n);"):
-            with self.subTest(body=body):
-                self.put("tests/demo.rs", RUST.replace("#[test]\nfn identity_runs() {}", body))
-                self.assertRejected("tests/demo.rs has no #[test] function `identity_runs`")
-
-    def test_tests_in_comments_are_not_tests(self):
-        self.edit("tests/demo.rs", "#[test]\nfn identity_runs() {}", "/*\n#[test]\nfn identity_runs() {}\n*/")
-        self.assertRejected("tests/demo.rs has no #[test] function `identity_runs`")
-
-    def test_nested_tests_have_module_paths(self):
-        self.edit("tests/demo.rs", "#[test]\nfn identity_runs() {}",
-                  "mod inner {\n    #[test]\n    fn identity_runs() {}\n}")
-        self.assertRejected("tests/demo.rs has no #[test] function `identity_runs`")
-        self.edit("docs/spec/demo.toml", '"tests/demo.rs::identity_runs", "scripts',
-                  '"tests/demo.rs::inner::identity_runs", "scripts')
-        self.edit("docs/spec/demo.toml", 'example_test = "tests/demo.rs::identity_runs"',
-                  'example_test = "tests/demo.rs::inner::identity_runs"')
-        self.assertEqual(self.errors(), [])
+    def test_texts_that_register_no_test(self):
+        test = "@[test] def identity_runs : IO Unit := do\n  pure ()\n"
+        for text in (f"/-\n{test}-/\n", f"/- outer /- inner -/\n{test}-/\n", f'def text := "\n{test}"\n',
+                     f'def text := r"\n{test}"\n', f'def text := r#""\n{test}"#\n', f"def text := s!\"{{x}}\n{test}\"\n",
+                     f"#exit\n{test}", "-- @[test] def identity_runs : IO Unit := do\n",
+                     "def identity_runs : IO Unit := do\n  pure ()\n",
+                     "  @[test] def identity_runs : IO Unit := do\n    pure ()\n"):
+            with self.subTest(text=text):
+                self.put("tests/demo.lean", LEAN.replace(test, text))
+                self.assertRejected("tests/demo.lean has no @[test] declaration `identity_runs`")
 
     def test_python_tests_need_a_test_case(self):
         self.edit("scripts/test_demo.py", "class DemoTests(unittest.TestCase):", "class DemoTests:")
@@ -1106,7 +1012,7 @@ class FixtureTests(unittest.TestCase):
                 "  - Enforced by: `VastitasKernel.Check.check` in [`VastitasKernel.Check`]",
                 "which reports `E_DEMO`",
                 "    - x is a real number",
-                f"    - `identity_runs` in [`tests/demo.rs`]({check_spec.BLOB}tests/demo.rs)",
+                f"    - `identity_runs` in [`tests/demo.lean`]({check_spec.BLOB}tests/demo.lean)",
                 "    - `DemoTests.test_identity` in [`scripts/test_demo.py`]",
                 "  - Evidence: [Frontend parsing](assumptions.md#assumption.frontend)",
                 "  - Reason: Native refinement is outside the profile.",
@@ -1121,33 +1027,54 @@ class FixtureTests(unittest.TestCase):
 
 
 class ParserTests(unittest.TestCase):
-    def test_cargo_targets_filters_and_ignored(self):
-        run = cargo_run("--locked --test numerical_source --test tensor_source -- --ignored".split())
-        self.assertEqual((run.every_test, run.targets, run.ignored),
-                         (False, {"numerical_source", "tensor_source"}, "only"))
+    def test_lean_tests(self):
+        source = """/-! Text with "one quote and @[test] def no : IO Unit := do -/
+@[test] def quotes' : IO Unit := do pure ()
+@[test] def characters : IO Unit := do
+  let xs := #['"', '\\'', '\\n', '\\x22', '\\u0022', '{', '}']
+@[test limit 1200] def nested : IO Unit := do
+  let s := s!"a {f "}" (g s!"{h "\\""}")} \\{ b" ++ "{" ++ r"\\" ++ r#""\n@[test] def raw : IO Unit := do"#
+@[test ignore "needs \\"it\\"" limit 60]
+def ignored : IO Unit := do
+  if System.Platform.isOSX then
+    expect! true
+@[test] def conditional : IO Unit := do
+  unless System.Platform.isOSX do
+    return
+@[test] def last : IO Unit := do pure ()
+"""
+        found = lean_tests(source)
+        self.assertEqual(list(found), ["characters", "nested", "ignored", "conditional", "last"])
+        self.assertEqual([name for name, test in found.items() if test.ignored], ["ignored"])
+        self.assertEqual([name for name, test in found.items() if test.conditional], ["conditional"])
+
+    def test_every_test_of_the_repository_is_read(self):
+        # The harness registers what Lean elaborates. A line that starts a
+        # test must be one that the check reads too, in any other form.
+        for path in sorted((check_spec.ROOT / "tests").glob("*.lean")):
+            source = path.read_text(encoding="utf-8")
+            with self.subTest(path=path.name):
+                self.assertEqual(len(lean_tests(source)), len(re.findall(r"^@\[test\b", source, re.MULTILINE)))
+
+    def test_lake_test_files_filters_and_ignored(self):
+        run = lake_run("-- --file numerical_source --file tensor_source --ignored".split())
         self.assertTrue(run.runs("tensor_source", "anything", True))
         self.assertFalse(run.runs("tensor_source", "anything", False))
         self.assertFalse(run.runs("examples", "anything", True))
-        run = cargo_run("--locked --all-targets".split())
+        run = lake_run([])
         self.assertTrue(run.runs("examples", "a", False))
         self.assertFalse(run.runs("examples", "a", True))
-        run = cargo_run("--locked --test promotion stdlib_ir_matches_proof_fixture".split())
+        run = lake_run("-- --file promotion stdlib_ir --test-threads 1".split())
         self.assertTrue(run.runs("promotion", "stdlib_ir_matches_proof_fixture", False))
         self.assertFalse(run.runs("promotion", "another_test", False))
-        run = cargo_run("--locked -- --include-ignored --skip slow --skip=heavy".split())
-        self.assertTrue(run.runs("any", "fast", True) and run.runs("any", "fast", False))
-        self.assertFalse(run.runs("any", "slow_case", False) or run.runs("any", "heavy_case", False))
-        self.assertTrue(cargo_run("-- --exact a::b".split()).runs("t", "a::b", False))
-        self.assertFalse(cargo_run("-- --exact b".split()).runs("t", "a::b", False))
-        self.assertFalse(cargo_run("--lib".split()).runs("examples", "a", False))
-        self.assertTrue(cargo_run("--test=demo".split()).runs("demo", "a", False))
-        for arguments in ("--all-targets --no-run", "-- --list", "-p other", "--manifest-path x/Cargo.toml",
-                          "--help", "-h", "-- --help", "--doc", "--workspace --exclude vastitas", "--target x",
-                          "--config x", "-Z x", "-j4", "-- --exclude-should-panic", "-- --format json", "--test",
-                          "--workspace --exclude v*", "-- --bench", "--workspace --exclude other"):
-            self.assertFalse(cargo_run(arguments.split(), "vastitas").runs("demo", "a", False), arguments)
-        self.assertTrue(cargo_run("-p vastitas --manifest-path Cargo.toml".split(), "vastitas")
-                        .runs("demo", "a", False))
+        for flags in ("--include-ignored --ignored", "--ignored --include-ignored"):
+            run = lake_run(["--", *flags.split()])
+            self.assertTrue(run.runs("any", "fast", True) and run.runs("any", "fast", False))
+        self.assertTrue(lake_run("-- --exact ab".split()).runs("t", "ab", False))
+        self.assertFalse(lake_run("-- --exact b".split()).runs("t", "ab", False))
+        for arguments in ("--help", "name", "--file demo", "-- --list", "-- --help", "-- -h", "-- --file",
+                          "-- --test-threads", "-- --skip x", "-- --file=demo", "-- --nocapture"):
+            self.assertIsNone(lake_run(arguments.split()), arguments)
 
     def test_unittest_discover(self):
         here = PurePosixPath(".")
@@ -1189,7 +1116,7 @@ class ParserTests(unittest.TestCase):
             "on:", "  pull_request:", "defaults:", "  run:", "    shell: bash", "jobs:",
             "  a:", "    runs-on: ${{ matrix.os }}", "    strategy:", "      matrix:",
             "        os: [ubuntu-latest, macos-latest]", "    steps:",
-            "      - run: cargo test --lib",
+            "      - run: make check",
             "      - run: >-", "          folded", "          text",
             "      - name: In a directory", "        working-directory: lean", "        run: |",
             "          lake build",
@@ -1200,7 +1127,7 @@ class ParserTests(unittest.TestCase):
             "  b:", "    runs-on: ubuntu-latest", "    continue-on-error: true", "    steps:", "      - run: skipped",
             "  c:", "    runs-on: ubuntu-latest", "    needs: [b]", "    steps:", "      - run: skipped", ""])
         self.assertEqual(list(run_steps(workflow)),
-                         [("cargo test --lib", PurePosixPath(".")), ("lake build\n", PurePosixPath("lean")),
+                         [("make check", PurePosixPath(".")), ("lake build\n", PurePosixPath("lean")),
                           ("echo x >> \"$GITHUB_PATH\"", PurePosixPath("."))])
         self.assertEqual(list(run_steps(workflow.replace("    shell: bash", "    shell: pwsh"))), [])
         self.assertEqual(list(run_steps(workflow.replace("  c:", "  'c':"))), [])
@@ -1209,13 +1136,13 @@ class ParserTests(unittest.TestCase):
         def commands(script, errexit=True, origin=None):
             return [(words, str(directory), counted)
                     for words, directory, counted in plain_commands(script, PurePosixPath("."), errexit, origin)]
-        self.assertEqual(commands("# comment\n\necho 'a b' c=d\ncargo test \\\n  --lib"),
-                         [(["echo", "a b", "c=d"], ".", True), (["cargo", "test", "--lib"], ".", True)])
+        self.assertEqual(commands("# comment\n\necho 'a b' c=d\nmake \\\n  check"),
+                         [(["echo", "a b", "c=d"], ".", True), (["make", "check"], ".", True)])
         self.assertEqual(commands("cd sub\nmake\ncd ..\nmake"), [(["make"], "sub", True), (["make"], ".", True)])
         self.assertEqual(commands("set +e\ncd sub\nmake\nset -e\nmake"),
                          [(["make"], "None", False), (["make"], "None", True)])
         for script in ("make | tee log", "A=1 make", "export A=1", 'make "x"', "make\tx", "cd -P sub",
-                       "cargo test \\\n# no", "time make", "{ make; }"):
+                       "make \\\n# no", "time make", "{ make; }"):
             with self.subTest(script=script):
                 self.assertEqual(commands(f"make\n{script}\nmake"), [(["make"], ".", True)])
         self.assertEqual(commands("make", errexit=False), [(["make"], ".", False)])
@@ -1231,7 +1158,7 @@ class ParserTests(unittest.TestCase):
                 self.assertEqual(commands(f"make\n{script}\nmake"), [(["make"], ".", True)])
         self.assertEqual(commands("echo -e\nmake", errexit=False), [(["echo", "-e"], ".", False), (["make"], ".", False)])
         self.assertEqual(commands("set -x\nmake", errexit=False), [(["make"], ".", False)])
-        self.assertEqual(commands("cargo test\\\n--lib"), [])
+        self.assertEqual(commands("make\\\ncheck"), [])
         self.assertEqual(commands("cd /tmp\nmake"), [(["make"], "None", True)])
         self.assertEqual(commands("make\n# ${{ x }}\nmake"), [(["make"], ".", True)])
         self.assertEqual(plain_set(["-euo", "pipefail"]), [(True, "errexit"), (True, "nounset"), (True, "pipefail")])
@@ -1260,45 +1187,6 @@ class ParserTests(unittest.TestCase):
             with self.subTest(text=text):
                 with self.assertRaises(check_spec.YamlError):
                     check_spec.yaml_load(text)
-
-    def test_rust_attributes(self):
-        source = "\n".join([
-            "#[test]", "// note", "#[cfg(unix)]", "pub fn a() {}",
-            "#[test]", '#[ignore = "x"]', "fn b() {}",
-            "#[cfg(test)]", "fn c() {}",
-            "#[test] fn d() {}",
-            "#[test]", '#[cfg_attr(not(feature = "x"), ignore)]', "fn e() {}",
-            "#[test]", "#[should_panic(", '    expected = "x"', ")]", "fn f() {}",
-            "#[cfg(test)]", "mod tests {", "    #[test]", "    fn g() {}", "}",
-            "/* #[test]", "fn h() {} */",
-            'const S: &str = r#"', "#[test]", 'fn i() {}"#;',
-            "fn helper<'a>(x: &'a str) -> char { '{' }",
-            "#[test]", "fn j() {}",
-            "#[test]", "#[serial]", "fn k() {}",
-            "#[test]", "#[cfg_attr(miri, my_crate::attr)]", "fn l() {}",
-            "#[test]", "#[allow(dead_code)]", "#[cfg_attr(unix, allow(unused))]", "fn m() {}",
-            "#[my_crate::wrap]", "mod wrapped {", "    #[test]", "    fn n() {}", "}", ""])
-        expected = {
-            "a": (False, True, False), "b": (True, False, False), "d": (False, False, False),
-            "e": (True, False, False), "f": (False, False, False), "tests::g": (False, False, False),
-            "j": (False, False, False), "k": (False, False, True), "l": (False, False, True),
-            "m": (False, False, False), "wrapped::n": (False, False, True)}
-        self.assertEqual(rust_tests(source), {name: RustTest(*flags) for name, flags in expected.items()})
-        self.assertEqual(rust_tests("#![my_attr]\n#[test]\nfn o() {}\n"), {"o": RustTest(unread=True)})
-        self.assertEqual(rust_tests("#![allow(unused)]\n#![feature(x)]\n#[test]\nfn p() {}\n"),
-                         {"p": RustTest()})
-
-    def test_llvm_gate_belongs_to_its_test(self):
-        source = '''mod m {
-            #[test] fn a() { { #[cfg(feature = "llvm-native")] { native(); } } }
-            #[test] fn b() {
-                // #[cfg(feature = "llvm-native")]
-                let _ = r#"#[cfg(feature = "llvm-native")]"#;
-                #[cfg(test)] plain();
-            }
-        }
-        #[test] fn c() {}'''
-        self.assertEqual(rust_tests(source), {"m::a": RustTest(native=True), "m::b": RustTest(), "c": RustTest()})
 
     def test_python_skips(self):
         source = "\n".join([
@@ -1340,10 +1228,10 @@ class ParserTests(unittest.TestCase):
     def test_repository_workflows(self):
         repository = check_spec.Repository(check_spec.ROOT)
         errors = []
-        repository.check_test("tests/promotion.rs::stdlib_ir_matches_proof_fixture", "here", errors)
-        repository.check_test("tests/llvm_preview.rs::linked_closure_program_preserves_kleisli_calls_and_both_exit_edges",
+        repository.check_test("tests/promotion.lean::stdlib_ir_matches_proof_fixture", "here", errors)
+        repository.check_test("tests/llvm_preview.lean::linked_closure_program_preserves_kleisli_calls_and_both_exit_edges",
                               "here", errors)
-        repository.check_test("tests/tree_source.rs::packed_tree_preserves_axis_order_through_llvm", "here", errors)
+        repository.check_test("tests/tree_source.lean::packed_tree_preserves_axis_order_through_llvm", "here", errors)
         repository.check_test("VastitasKernel.MetricFormRegression", "here", errors)
         repository.check_test("scripts/test_check_spec.py::ParserTests::test_repository_workflows", "here", errors)
         self.assertEqual(errors, [])

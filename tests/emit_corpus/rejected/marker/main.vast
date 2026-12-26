@@ -1,5 +1,5 @@
 // Rejected by the kernel: `dim` is declared for CInfReal objects and receives a QQ object
-// (tests/stdlib_geometry.rs).
+// (tests/stdlib_geometry.lean).
 indexed marker QQ;
 indexed marker CInfReal;
 indexed implementation Grid(QQ, affine_descriptor) capabilities(origin, dim);

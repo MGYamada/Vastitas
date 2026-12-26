@@ -1,4 +1,4 @@
-import VastitasOracle.IndexedReverseCore
+import VastitasOracle.EmittedProgram
 import VastitasOracle.SmoothReverseCore
 import VastitasOracle.Support
 
@@ -1439,9 +1439,9 @@ theorem compiled_site_evaluates {module : Module} {env : Declarations} {defs : D
 /-- **The public checker.** For every JSON that `ResourceSource.Wire.check`
 accepts, every entry of both compiled modules of the certificate satisfies
 `EntryComputes`: the pure program and the pure values of a resource entry.
-`public_pure_entry_computes` links the first to the emitted code; the mixed
-emit path generates its library from the second, which is read from the
-kernel's code generation. -/
+`public_pure_entry_computes` links the first to the published program. A
+program with a resource entry lowers the second
+(`MidIR.PackageLink.passes_values`). -/
 theorem public_resource_entries {json : Lean.Json} {requireMain : Bool}
     (input : VastitasKernel.ResourceSource.Wire.CheckedInput json requireMain) :
     (∀ entry ∈ input.checked.pureProgram.compiled.entries,
@@ -1451,23 +1451,22 @@ theorem public_resource_entries {json : Lean.Json} {requireMain : Bool}
   ⟨compiled_entries_compute input.checked.pureProgram.compiled,
     compiled_entries_compute input.checked.values.compiled⟩
 
-/-- **Emit without a resource entry.** The module that the
-public emit path generates code from is the compiled pure program of the
-checked certificate. Every entry of its ledger satisfies `EntryComputes`
-there. -/
+/-- **A build without a resource entry.** The published program is the one of
+the compiled pure program of the checked certificate. Every entry of its ledger
+satisfies `EntryComputes` there. -/
 theorem public_pure_entry_computes {json : Lean.Json} {program : VastitasKernel.ResourceSource.Program}
-    {generated : VastitasKernel.ResourceSource.Codegen.Generated}
+    {header : VastitasKernel.LLVM.TargetHeader} {output : VastitasKernel.LLVM.Emission.Output json header}
     (decoded : VastitasKernel.ResourceSource.Wire.program json = .ok program) (found : program.entry = none)
-    (emitted : VastitasKernel.ResourceSource.Wire.emit json = .ok generated) :
+    (built : VastitasKernel.LLVM.Emission.check json header true = .ok output) :
     ∃ checked : VastitasKernel.ResourceSource.Checked program true,
       VastitasKernel.ResourceSource.check program true = .ok checked ∧
     ∃ core : Typing.CheckedModule true,
       core.module = checked.pureProgram.compiled.core.module ∧
-      Codegen.generate core checked.observations = .ok generated.source ∧
+      EmittedProgram.Emits output core.module checked.observations ∧
       ∀ entry ∈ checked.pureProgram.compiled.entries, EntryComputes core.module entry := by
-  obtain ⟨checked, accepted, core, same, emittedCore, _, _⟩ :=
-    IndexedReverseCore.public_pure_entry_compiled decoded found emitted
-  refine ⟨checked, accepted, core, same, emittedCore, ?_⟩
+  obtain ⟨checked, accepted, core, same, emitted, _⟩ :=
+    EmittedProgram.pure_entry_compiled decoded found built
+  refine ⟨checked, accepted, core, same, emitted, ?_⟩
   rw [same]
   exact compiled_entries_compute checked.pureProgram.compiled
 

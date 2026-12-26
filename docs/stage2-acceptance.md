@@ -13,8 +13,8 @@ This map records the wire as it was at delivery. The cutover of
 epoch 10 made every form of this map an optional record of that epoch,
 removed the version gates of protocols 7 to 9 and renamed the tests that
 pinned them; a request of another version fails closed by its version alone
-([Other versions](protocol.md#other-versions)). The Rust tests named here
-have their current names; the regression cases of protocols 7 and 8 that the
+([Other versions](protocol.md#other-versions)). The integration tests named
+here have their current names; the regression cases of protocols 7 and 8 that the
 map names were retired with those protocols.
 
 ## Scope and revision ledger
@@ -55,19 +55,19 @@ Status terms below:
 ## Evidence key
 
 Kernel regressions are in `lean-kernel/VastitasKernel/` unless noted, and run
-from `scripts/check_kernel_regressions.sh`. Rust tests are in
-`tests/affine_geometry.rs` unless noted. Oracle files are in
+from `scripts/check_kernel_regressions.sh`. Integration tests are in
+`tests/affine_geometry.lean` unless noted. Oracle files are in
 `lean/VastitasOracle/`.
 
 | Key | Implementation | Tests | Oracle theorems |
 | --- | --- | --- | --- |
 | **A — exact algebra** | `AlgebraRuntime.lean` (degLex `Poly`, division, `Map`), `AlgebraBasis.lean` (budgeted Buchberger with cofactors, independent `verify`, budgeted `substitute`/`reduce`/`compose`) | `VastitasAlgebraTest/BasisRegression.lean` against the independent model `scripts/affine_algebra_reference.py` and `tests/fixtures/algebra-bases.json`; `degree_and_digit_boundaries_are_accepted`; budget cases in `AffineMorphismRegression` | `AlgebraBasis.verify_sound`, `certify_sound` (`CertificateValid`); `substitute_ok`, `reduce_ok`, `compose_ok`, `divide_ok` (a successful budgeted run equals the unbudgeted result) |
 | **O — objects and bases** | `AlgebraDeclarations.lean`, `Indexed.lean` (`presentedAffine`, `structural`, base chains), `IndexedAlgebraSource.lean` | `AffineDeclarationRegression`; `affine_example_checks_builds_and_executes`, `structural_applications_follow_declared_base_chains`, `affine_source_rejections_are_specific` | `AffineDeclarations.validAffine_sound`, `checkAffine_sound`, `chainOf_spec`, `structural_holds`, `presented_not_descriptor`, `sealed_families_exclude_presented` |
-| **M — morphisms over a base** | `IndexedPrimitiveBinding.lean` (`relativeConstant`, `relativeCompose`, `relativeView`, `relativeEqual`, `relativeCoefficient`, `relativeIntPoint`), `IndexedPrimitiveRegistry.lean` (their contracts and shapes), `IndexedSemantics.lean`, `IndexedCodegen.lean` | `AffineMorphismRegression`; `morphism_declarations_reject_relation_variance_base_and_type_errors`, `mutated_observations_change_the_native_result` | `AffineMorphisms.relativeConstant_sound` (`MorphismValid`), `checkRelations_ok`, `checkTriangle_ok`, `compose_images`, `view_requires_chain`, `same_iff`; `IndexedSemantics.relativeConstant_total` … `relativeIntPoint_total`, `primitive_total_and_typed`, `primitive_runtime_erasure` |
+| **M — morphisms over a base** | `IndexedPrimitiveBinding.lean` (`relativeConstant`, `relativeCompose`, `relativeView`, `relativeEqual`, `relativeCoefficient`, `relativeIntPoint`), `IndexedPrimitiveRegistry.lean` (their contracts and shapes), `IndexedSemantics.lean`, `IndexedPrimitiveCalls.lean` | `AffineMorphismRegression`; `morphism_declarations_reject_relation_variance_base_and_type_errors`, `mutated_observations_change_the_native_result` | `AffineMorphisms.relativeConstant_sound` (`MorphismValid`), `checkRelations_ok`, `checkTriangle_ok`, `compose_images`, `view_requires_chain`, `same_iff`; `IndexedSemantics.relativeConstant_total` … `relativeIntPoint_total`, `primitive_total_and_typed`, `primitive_runtime_erasure` |
 | **F — fiber products and evidence** | `Construction.fiber`, `fiberPresentation`, `checkIso`; `relativePair`, `relativeIso`, `relativeCartesian` | `AffineFiberRegression`; `fiber_products_reject_unchosen_bases_non_isomorphisms_and_forged_squares`, `fiber_and_evidence_records_reject_forged_wire` | `AffineFibers.checkConstruction_fiber`, `checkIso_sound`, `cartesian_sound`, `composesTo_sound`; `IndexedSemantics.relativePair_total` |
 | **P — principal opens** | `Construction.localization`, `localizationPresentation`, `restrict` | `AffineOpenRegression`; `principal_opens_and_restrictions_reject_non_preimages_and_non_isomorphisms` | `AffineFibers.checkConstruction_localization` |
-| **W — wire and protocol** | `IndexedDeclarationProtocol.lean`, `ResourceProtocol.lean` (algebraic forms gated by protocol 9), `IndexedPrimitiveFamilies.lean` (the field names and kinds of every indexed primitive), `cli/Frontend/Indexed.lean` (`primitives`, the same fields and their spelling), `scripts/check_primitive_table.py` (fails when the two tables differ), `cli/Frontend/Packages.lean` | `affine_forms_are_accepted_in_the_current_envelope`, `raw_wire_rejects_forged_affine_records`, `relative_forms_reject_forged_wire`, `fiber_and_evidence_records_reject_forged_wire`; `tests/protocol_shape.rs`: `public_decoder_rejects_unknown_fields_in_every_captured_record_shape`; `tests/package_frontend.rs`: `recorded_programs_keep_their_requests_and_diagnostics`; `IndexedDescriptorRegression` (the near-miss messages of `Wire.familyPrimitive`) | Tested only: raw-wire rejection is not a theorem |
-| **L — standard library** | `stdlib/src/geometry/scheme/affine/mod.vast` | `tests/stdlib_geometry.rs`: `presented_affine_geometry_is_usable_from_the_library` and the protocol-9 captures | Uses the same checker as application code |
+| **W — wire and protocol** | `IndexedDeclarationProtocol.lean`, `ResourceProtocol.lean` (algebraic forms gated by protocol 9), `IndexedPrimitiveFamilies.lean` (the field names and kinds of every indexed primitive), `cli/Frontend/Indexed.lean` (`primitives`, the same fields and their spelling), `scripts/check_primitive_table.py` (fails when the two tables differ), `cli/Frontend/Packages.lean` | `affine_forms_are_accepted_in_the_current_envelope`, `raw_wire_rejects_forged_affine_records`, `relative_forms_reject_forged_wire`, `fiber_and_evidence_records_reject_forged_wire`; `tests/protocol_shape.lean`: `public_decoder_rejects_unknown_fields_in_every_captured_record_shape`; `tests/package_frontend.lean`: `recorded_programs_keep_their_requests_and_diagnostics`; `IndexedDescriptorRegression` (the near-miss messages of `Wire.familyPrimitive`) | Tested only: raw-wire rejection is not a theorem |
+| **L — standard library** | `stdlib/src/geometry/scheme/affine/mod.vast` | `tests/stdlib_geometry.lean`: `presented_affine_geometry_is_usable_from_the_library` and the protocol-9 captures | Uses the same checker as application code |
 
 The bridge proves what the kernel's identities mean in mathlib:
 

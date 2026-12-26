@@ -55,7 +55,7 @@ PRIMITIVE_ORIGIN = "VastitasKernel.Indexed.Core.Term.primitive"
 PRIMITIVE_THEOREM = "VastitasOracle.MidIR.primitive_constructor_coverage"
 # A constructor of the checked storage path is admitted with the opcode of the
 # storage effects and the whole-program correspondence of every accepted storage
-# program, once the census of an accepted fixture shows it (tests/midir_coverage.rs).
+# program, once the census of an accepted fixture shows it (tests/midir_coverage.lean).
 STORAGE_OPCODE = "midir.storage.statement.v1"
 STORAGE_THEOREM = "VastitasOracle.ResourceProgram.correspondence"
 # A constructor of storage with run-time extents takes the opcode of the actions
@@ -445,7 +445,7 @@ def runtime_inventory(root):
     owners = {}
     for package in packages:
         relative_path(package["directory"])
-        if not package["modules"]:
+        if not package["modules"] and not package["files"]:
             raise CoverageError("empty runtime package")
         for module in package["modules"]:
             if not MODULE.fullmatch(module):
@@ -656,7 +656,7 @@ def admitted_mapping(origin, opcode, evidence):
 
 
 def validate_references(ledger, root=ROOT):
-    """Admitted fixtures exist, and tests/midir_coverage.rs lowers them."""
+    """Admitted fixtures exist, and tests/midir_coverage.lean lowers them."""
     cases = tomllib.loads((root / CORPUS).read_text()).get("case", [])
     packages = {case["id"] for case in cases if case["kind"] == "package" and case["expect"] == "accept"}
     for item in ledger["coverage"]:

@@ -1,6 +1,6 @@
 import VastitasKernel.IndexedSourceChecker
 import VastitasKernel.IndexedDeclarationProtocol
-import VastitasKernel.IndexedCodegen
+import VastitasKernel.LoweringSupport
 import VastitasKernel.IndexedSemantics
 import VastitasKernel.RegressionSupport
 
@@ -279,28 +279,22 @@ private def evaluate (term : Core.Term) : Option Core.Semantics.Value :=
 #eval check "the shears pull dx back to (1, 1) and (2, 1)"
   (evaluate (shearDx "shearB" "shearA") == some (.indexed (.fiber .cotangent (some ⟨[0, 0], [1, 1]⟩))) &&
     evaluate (shearDx "shearA" "shearB") == some (.indexed (.fiber .cotangent (some ⟨[0, 0], [2, 1]⟩))))
-#eval check "the cotangent Core module imports the smooth runtime" (match Core.Typing.checkModule cotangentFixture true with
-  | .ok checked => match Core.Codegen.generate checked with
-    | .ok source => (source.splitOn "import VastitasKernel.SmoothRuntime\n").length == 2 &&
-        (source.splitOn "VastitasKernel.SmoothRuntime.PullbackMode.recomputed").length > 1 &&
-        (source.splitOn "VastitasKernel.SmoothRuntime.linearize").length > 1
-    | .error _ => false
-  | .error _ => false)
+private def calls (m : Core.Module) : List Core.Semantics.PrimitiveCall :=
+  ((LoweringSupport.compile m).map LoweringSupport.calls).getD []
+#eval check "the lowered cotangent module calls the recomputing pullback and linearize, and its entry is 42"
+  ((LoweringSupport.compile cotangentFixture).any (·.entryValue == some 42) &&
+    [.pullback .recomputed, .linearize].all (calls cotangentFixture).contains)
 
 /-- Each pullback binding lowers to its own mode. -/
 private def oneMode (name : String) : Core.Term :=
   guarded (liesOver (pullback gAfterF three seed "Line" name) three) 1 (.integer 42)
-private def modes (name : String) : Option (Bool × Bool) :=
-  match Core.Typing.checkModule ⟨resolved.getD default, [{ cotangentMain with body := oneMode name }], some 0⟩
-      true with
-  | .ok checked => match Core.Codegen.generate checked with
-    | .ok source => some ((source.splitOn "PullbackMode.saved").length - 1 == 1,
-        (source.splitOn "PullbackMode.recomputed").length - 1 == 1)
-    | .error _ => none
-  | .error _ => none
-#eval check "the saved binding lowers to the saved mode only" (modes "pullback" == some (true, false))
+private def modes (name : String) : List SmoothRuntime.PullbackMode :=
+  (calls ⟨resolved.getD default, [{ cotangentMain with body := oneMode name }], some 0⟩).filterMap fun
+    | .pullback mode => some mode
+    | _ => none
+#eval check "the saved binding lowers to the saved mode only" (modes "pullback" == [.saved])
 #eval check "the recomputed binding lowers to the recomputed mode only"
-  (modes "pullback_recomputed" == some (false, true))
+  (modes "pullback_recomputed" == [.recomputed])
 
 /-! ## Static rejections in Core -/
 

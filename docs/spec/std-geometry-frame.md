@@ -26,7 +26,7 @@ The properties of the ordered frames of smooth affine objects, from ADR 0001 §1
 An array or a map array names its frames in its type. A frame primitive accepts an operand only in the frame that its binding or its other operands require: decoding in the frame of its binding, `frame_apply` with the source frame of the map, `frame_coapply` with the target frame of the map, `frame_compose` with equal middle frames, and `frame_pairing` and `frame_equal` in one frame. Any other operand is an error (`E_ENDPOINT`).
 
 - Example: Let b = columns((1, 0), (1, 2)) and b2 = columns((2, 0), (0, 1)) be frames of the plane. Comparing the array of a vector in b with its array in b2 is an error (`E_ENDPOINT`) that names `Coords<b>` and `Coords<b2>`.
-- Run by: `arrays_in_different_frames_of_one_object_are_rejected_statically` in [`tests/stdlib_frames.rs`](https://github.com/MGYamada/Vastitas/blob/main/tests/stdlib_frames.rs)
+- Run by: `arrays_in_different_frames_of_one_object_are_rejected_statically` in [`tests/stdlib_frames.lean`](https://github.com/MGYamada/Vastitas/blob/main/tests/stdlib_frames.lean)
 
 Claims:
 
@@ -38,8 +38,8 @@ Claims:
   - Note: Each theorem characterizes the operand types that the shape of a frame binding associates with a result: the frames of the operands must be equal where the statement requires it. The kernel's typing of a call reads that association, so the theorems concern checked bindings and the frontend relates them to source declarations.
 - `test`: [Tested](../specifications.md#tested)
   - Evidence:
-    - `arrays_in_different_frames_of_one_object_are_rejected_statically` in [`tests/stdlib_frames.rs`](https://github.com/MGYamada/Vastitas/blob/main/tests/stdlib_frames.rs)
-    - `a_frame_of_an_object_outside_cinf_affine_is_rejected` in [`tests/stdlib_frames.rs`](https://github.com/MGYamada/Vastitas/blob/main/tests/stdlib_frames.rs)
+    - `arrays_in_different_frames_of_one_object_are_rejected_statically` in [`tests/stdlib_frames.lean`](https://github.com/MGYamada/Vastitas/blob/main/tests/stdlib_frames.lean)
+    - `a_frame_of_an_object_outside_cinf_affine_is_rejected` in [`tests/stdlib_frames.lean`](https://github.com/MGYamada/Vastitas/blob/main/tests/stdlib_frames.lean)
   - Note: The first test compares arrays in two frames of one object. The second declares a frame of an object that is not a smooth affine object, which the kernel rejects (`E_FRAME`).
 
 <a id="frame.embedded"></a>
@@ -53,7 +53,7 @@ Claims:
 A valid frame primitive embeds each frame that it names exactly as that frame is declared: its object, its matrix P and its inverse Q. A binding with another object, matrix or inverse is not valid.
 
 - Example: The primitive `enc_b = frame_encode(Tangent, Coords, frame = b)` carries the columns (1, 0) and (1, 2) of b and the inverse that the kernel computes for them.
-- Run by: `frames_from_the_library_check_build_and_run_from_a_path_package` in [`tests/stdlib_frames.rs`](https://github.com/MGYamada/Vastitas/blob/main/tests/stdlib_frames.rs)
+- Run by: `frames_from_the_library_check_build_and_run_from_a_path_package` in [`tests/stdlib_frames.lean`](https://github.com/MGYamada/Vastitas/blob/main/tests/stdlib_frames.lean)
 
 Claims:
 
@@ -65,7 +65,7 @@ Claims:
   - Assumes: [Source parsing](assumptions.md#assumption.rust-frontend)
 - `test`: [Tested](../specifications.md#tested)
   - Evidence:
-    - `frames_from_the_library_check_build_and_run_from_a_path_package` in [`tests/stdlib_frames.rs`](https://github.com/MGYamada/Vastitas/blob/main/tests/stdlib_frames.rs)
+    - `frames_from_the_library_check_build_and_run_from_a_path_package` in [`tests/stdlib_frames.lean`](https://github.com/MGYamada/Vastitas/blob/main/tests/stdlib_frames.lean)
     - [`VastitasKernel.FrameRegression`](https://github.com/MGYamada/Vastitas/blob/main/lean-kernel/VastitasKernel/FrameRegression.lean), built by [`scripts/check_kernel_regressions.sh`](https://github.com/MGYamada/Vastitas/blob/main/scripts/check_kernel_regressions.sh)
   - Note: `FrameRegression` forges the embedded object, matrix and inverse of frame bindings in checked Core, and the kernel's audit rejects each forgery.
 
@@ -80,7 +80,7 @@ Claims:
 Decoding the frame array of a vector or a covector in a frame b gives back the vector or covector, and encoding a decoded array gives back the array. The failure value ⊥ stays ⊥.
 
 - Example: At p = (1, 2) the vector (3, 2) has the array (2, 1) in b = columns((1, 0), (1, 2)), and the array decodes to (3, 2). The covector (2, 1) has the array (2, 4) in b, which decodes to (2, 1).
-- Run by: `frames_from_the_library_check_build_and_run_from_a_path_package` in [`tests/stdlib_frames.rs`](https://github.com/MGYamada/Vastitas/blob/main/tests/stdlib_frames.rs)
+- Run by: `frames_from_the_library_check_build_and_run_from_a_path_package` in [`tests/stdlib_frames.lean`](https://github.com/MGYamada/Vastitas/blob/main/tests/stdlib_frames.lean)
 
 Claims:
 
@@ -95,8 +95,8 @@ Claims:
   - Note: `adequacy` states the four identities of the frame runtime: decoding undoes encoding and encoding undoes decoding, for vectors and for covectors. A fiber without one point coordinate and one component per frame vector gives the failure value, and the failure value stays the failure value. `c4_adequacy` states the same of accepted Core: the type `Coords<b>` fixes the frame in which `frame_decode(frame_encode(v))` decodes, and the valid environment makes the embedded frame invertible.
 - `test`: [Tested](../specifications.md#tested)
   - Evidence:
-    - `frames_from_the_library_check_build_and_run_from_a_path_package` in [`tests/stdlib_frames.rs`](https://github.com/MGYamada/Vastitas/blob/main/tests/stdlib_frames.rs)
-    - `mutated_frame_observations_change_the_native_result` in [`tests/stdlib_frames.rs`](https://github.com/MGYamada/Vastitas/blob/main/tests/stdlib_frames.rs)
+    - `frames_from_the_library_check_build_and_run_from_a_path_package` in [`tests/stdlib_frames.lean`](https://github.com/MGYamada/Vastitas/blob/main/tests/stdlib_frames.lean)
+    - `mutated_frame_observations_change_the_native_result` in [`tests/stdlib_frames.lean`](https://github.com/MGYamada/Vastitas/blob/main/tests/stdlib_frames.lean)
     - [`VastitasKernel.FrameRuntimeRegression`](https://github.com/MGYamada/Vastitas/blob/main/lean-kernel/VastitasKernel/FrameRuntimeRegression.lean), built by [`scripts/check_kernel_regressions.sh`](https://github.com/MGYamada/Vastitas/blob/main/scripts/check_kernel_regressions.sh)
     - [`VastitasKernel.FrameRegression`](https://github.com/MGYamada/Vastitas/blob/main/lean-kernel/VastitasKernel/FrameRegression.lean), built by [`scripts/check_kernel_regressions.sh`](https://github.com/MGYamada/Vastitas/blob/main/scripts/check_kernel_regressions.sh)
 - `native`: [Not claimed](../specifications.md#not-claimed)
@@ -113,7 +113,7 @@ Claims:
 For frames b and b′ of one object, the transition from b to b′ at a point p takes the array of a vector in b to its array in b′. The transitions from b to b′ and from b′ to b at p are inverse to each other.
 
 - Example: Let r = columns((1, 0), (x, 1)), with the inverse columns((1, 0), (-x, 1)). At p = (1, 2) the transition from r to b takes the array (1, 2) in r to the array (2, 1) in b, and the transition back gives (1, 2) again.
-- Run by: `frames_from_the_library_check_build_and_run_from_a_path_package` in [`tests/stdlib_frames.rs`](https://github.com/MGYamada/Vastitas/blob/main/tests/stdlib_frames.rs)
+- Run by: `frames_from_the_library_check_build_and_run_from_a_path_package` in [`tests/stdlib_frames.lean`](https://github.com/MGYamada/Vastitas/blob/main/tests/stdlib_frames.lean)
 
 Claims:
 
@@ -128,8 +128,8 @@ Claims:
   - Note: `transition_laws` states that the transition from b to b is the identity, that the transition from b′ to b″ after the transition from b to b′ is the transition from b to b″, that the transitions from b to b′ and from b′ to b are inverse, and that a transition sends the array of a vector in b to its array in b′. `c5_transitions` states the first three laws of accepted Core, and that no transition between frames of two objects is accepted.
 - `test`: [Tested](../specifications.md#tested)
   - Evidence:
-    - `frames_from_the_library_check_build_and_run_from_a_path_package` in [`tests/stdlib_frames.rs`](https://github.com/MGYamada/Vastitas/blob/main/tests/stdlib_frames.rs)
-    - `frame_program_checks_builds_and_exits_with_42` in [`tests/frame_primitives.rs`](https://github.com/MGYamada/Vastitas/blob/main/tests/frame_primitives.rs)
+    - `frames_from_the_library_check_build_and_run_from_a_path_package` in [`tests/stdlib_frames.lean`](https://github.com/MGYamada/Vastitas/blob/main/tests/stdlib_frames.lean)
+    - `frame_program_checks_builds_and_exits_with_42` in [`tests/frame_primitives.lean`](https://github.com/MGYamada/Vastitas/blob/main/tests/frame_primitives.lean)
     - [`VastitasKernel.FrameRuntimeRegression`](https://github.com/MGYamada/Vastitas/blob/main/lean-kernel/VastitasKernel/FrameRuntimeRegression.lean), built by [`scripts/check_kernel_regressions.sh`](https://github.com/MGYamada/Vastitas/blob/main/scripts/check_kernel_regressions.sh)
     - [`VastitasKernel.FrameRegression`](https://github.com/MGYamada/Vastitas/blob/main/lean-kernel/VastitasKernel/FrameRegression.lean), built by [`scripts/check_kernel_regressions.sh`](https://github.com/MGYamada/Vastitas/blob/main/scripts/check_kernel_regressions.sh)
 
@@ -144,7 +144,7 @@ Claims:
 Let F be a smooth map, p a point, b and b′ frames of its source and c a frame of its target. The map array of F at p in (b′, c) is the map array in (b, c) after the transition from b′ to b at p.
 
 - Example: For f(x, y) = x² + y at (1, 2) and the frame l = columns((2)) of the line, the map array in (b, l) is (1, 2). After the transition from r to b it is the map array (1, 3/2) in (r, l).
-- Run by: `frames_from_the_library_check_build_and_run_from_a_path_package` in [`tests/stdlib_frames.rs`](https://github.com/MGYamada/Vastitas/blob/main/tests/stdlib_frames.rs)
+- Run by: `frames_from_the_library_check_build_and_run_from_a_path_package` in [`tests/stdlib_frames.lean`](https://github.com/MGYamada/Vastitas/blob/main/tests/stdlib_frames.lean)
 
 Claims:
 
@@ -168,9 +168,9 @@ Claims:
   - Note: The two map arrays in (b, c) and (b′, c′) decode, with `Matrix.toLin` in their frames, to one linear map: the Fréchet derivative `fderiv ℝ` of the real map of F at p. `checked_frame_arrays_same_map` also states that the vectors of the four frames are the columns of the declared matrices at p and at F(p). The second array is the first between the transitions `Q_c′·P_c` and `Q_b·P_b′`. The proofs read the reverse pass through `reverse_covector_eq_comp_fderiv` and use no chain-rule theorem; `lean-bridge/Audit.lean` checks this.
 - `test`: [Tested](../specifications.md#tested)
   - Evidence:
-    - `frames_from_the_library_check_build_and_run_from_a_path_package` in [`tests/stdlib_frames.rs`](https://github.com/MGYamada/Vastitas/blob/main/tests/stdlib_frames.rs)
-    - `mutated_frame_observations_change_the_native_result` in [`tests/stdlib_frames.rs`](https://github.com/MGYamada/Vastitas/blob/main/tests/stdlib_frames.rs)
-    - `frame_program_checks_builds_and_exits_with_42` in [`tests/frame_primitives.rs`](https://github.com/MGYamada/Vastitas/blob/main/tests/frame_primitives.rs)
+    - `frames_from_the_library_check_build_and_run_from_a_path_package` in [`tests/stdlib_frames.lean`](https://github.com/MGYamada/Vastitas/blob/main/tests/stdlib_frames.lean)
+    - `mutated_frame_observations_change_the_native_result` in [`tests/stdlib_frames.lean`](https://github.com/MGYamada/Vastitas/blob/main/tests/stdlib_frames.lean)
+    - `frame_program_checks_builds_and_exits_with_42` in [`tests/frame_primitives.lean`](https://github.com/MGYamada/Vastitas/blob/main/tests/frame_primitives.lean)
     - [`VastitasKernel.FrameRegression`](https://github.com/MGYamada/Vastitas/blob/main/lean-kernel/VastitasKernel/FrameRegression.lean), built by [`scripts/check_kernel_regressions.sh`](https://github.com/MGYamada/Vastitas/blob/main/scripts/check_kernel_regressions.sh)
 
 <a id="frame.pairing"></a>
@@ -184,7 +184,7 @@ Claims:
 The pairing of the coframe array of a covector α with the frame array of a vector v in the same frame is α(v), whatever the frame.
 
 - Example: The covector (2, 1) and the vector (3, 2) at (1, 2) pair to 8. Their arrays (2, 4) and (2, 1) in b pair to 8 as well.
-- Run by: `frames_from_the_library_check_build_and_run_from_a_path_package` in [`tests/stdlib_frames.rs`](https://github.com/MGYamada/Vastitas/blob/main/tests/stdlib_frames.rs)
+- Run by: `frames_from_the_library_check_build_and_run_from_a_path_package` in [`tests/stdlib_frames.lean`](https://github.com/MGYamada/Vastitas/blob/main/tests/stdlib_frames.lean)
 
 Claims:
 
@@ -206,5 +206,5 @@ Claims:
   - Note: The pairing of the two arrays is the sum over i of the coordinate i of the covector in the dual basis times the coordinate i of the vector in the frame, as a basis of ℝⁿ, and it equals α ⬝ᵥ v.
 - `test`: [Tested](../specifications.md#tested)
   - Evidence:
-    - `frames_from_the_library_check_build_and_run_from_a_path_package` in [`tests/stdlib_frames.rs`](https://github.com/MGYamada/Vastitas/blob/main/tests/stdlib_frames.rs)
-    - `frame_program_checks_builds_and_exits_with_42` in [`tests/frame_primitives.rs`](https://github.com/MGYamada/Vastitas/blob/main/tests/frame_primitives.rs)
+    - `frames_from_the_library_check_build_and_run_from_a_path_package` in [`tests/stdlib_frames.lean`](https://github.com/MGYamada/Vastitas/blob/main/tests/stdlib_frames.lean)
+    - `frame_program_checks_builds_and_exits_with_42` in [`tests/frame_primitives.lean`](https://github.com/MGYamada/Vastitas/blob/main/tests/frame_primitives.lean)

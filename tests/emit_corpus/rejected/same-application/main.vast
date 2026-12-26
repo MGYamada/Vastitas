@@ -1,5 +1,5 @@
 // Rejected by the kernel: `relative_equal` compares two maps of one application; the second map
-// starts at Line, the first at D (tests/affine_geometry.rs).
+// starts at Line, the first at D (tests/affine_geometry.lean).
 indexed marker QQ;
 indexed implementation AffineQQ(QQ, presented_affine(rational)) capabilities();
 indexed classification AffineScheme { parents(); domain(AffineQQ); };

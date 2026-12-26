@@ -1,6 +1,6 @@
 import VastitasKernel.IndexedSourceChecker
 import VastitasKernel.IndexedDeclarationProtocol
-import VastitasKernel.IndexedCodegen
+import VastitasKernel.LoweringSupport
 import VastitasKernel.IndexedSemantics
 import VastitasKernel.RegressionSupport
 
@@ -177,11 +177,8 @@ def smoothFixture : Core.Module := ⟨resolved.getD default, [smoothMain], some 
 #eval check "the smooth Core module is accepted" (Core.Typing.checkModule smoothFixture true).isOk
 #eval check "the smooth Core module evaluates to 42"
   (Core.Semantics.eval smoothFixture 64 (fun _ => none) smoothMain.body == some (Core.Semantics.Value.integer 42))
-#eval check "the smooth Core module imports the smooth runtime" (match Core.Typing.checkModule smoothFixture true with
-  | .ok checked => match Core.Codegen.generate checked with
-    | .ok source => (source.splitOn "import VastitasKernel.SmoothRuntime\n").length == 2
-    | .error _ => false
-  | .error _ => false)
+#eval check "the entry of the lowered smooth module is 42"
+  ((LoweringSupport.compile smoothFixture).any (·.entryValue == some 42))
 private def wrongMiddle : Core.Term :=
   guarded (sameTerm (composeTerm (constant "f" "Line" "Plane") (constant "f" "Line" "Plane") "Line" "Plane")
     (constant "f" "Line" "Plane")) 1 (.integer 42)
@@ -356,45 +353,32 @@ private def smoothMessage (extra : List Source.Declaration) (fragment : String) 
   (smoothMessage [space "Bad" 2 ["t"]] "Affine(2) needs 2 coordinates, but 1 are given")
 #eval check "duplicate smooth coordinates" (smoothMessage [space "Bad" 2 ["t", "t"]] "must be distinct")
 
--- Byte-exact lowering: the module declares each called map once, in declaration
--- order, and a call names it; compose is a program node and composite collapses it.
-private def fMap : String :=
-  "(VastitasKernel.AlgebraRuntime.Map.mk 1 " ++
-  "([] : List VastitasKernel.AlgebraRuntime.Poly) " ++
-  "([([(VastitasKernel.AlgebraRuntime.Term.mk [1] (mkRat (1 : Int) 1))] : VastitasKernel.AlgebraRuntime.Poly), " ++
-  "([(VastitasKernel.AlgebraRuntime.Term.mk [2] (mkRat (1 : Int) 1))] : VastitasKernel.AlgebraRuntime.Poly)] " ++
-  ": List VastitasKernel.AlgebraRuntime.Poly))"
-private def gMap : String :=
-  "(VastitasKernel.AlgebraRuntime.Map.mk 2 " ++
-  "([] : List VastitasKernel.AlgebraRuntime.Poly) " ++
-  "([([(VastitasKernel.AlgebraRuntime.Term.mk [2, 0] (mkRat (1 : Int) 1)), " ++
-  "(VastitasKernel.AlgebraRuntime.Term.mk [0, 1] (mkRat (1 : Int) 1))] : VastitasKernel.AlgebraRuntime.Poly)] " ++
-  ": List VastitasKernel.AlgebraRuntime.Poly))"
-private def fText : String := "(VastitasKernel.SmoothRuntime.Program.primitive map_0)"
-private def gText : String := "(VastitasKernel.SmoothRuntime.Program.primitive map_1)"
-private def composeText : String := "(VastitasKernel.SmoothRuntime.Program.compose " ++ gText ++ " " ++ fText ++ ")"
+-- The lowered module holds each called map once, in declaration order, and a
+-- call names it; compose is a call of its own and composite collapses its value.
 private def loweredModule : Core.Module := ⟨resolved.getD default, [
   { id := 0, definition := id "node", parameters := [], returnType := (smoothType "Line" "Line").type,
     body := gAfterF },
   { id := 1, definition := id "collapsed", parameters := [], returnType := (smoothType "Line" "Line").type,
     body := .primitive (id "composite") [gAfterF] (smoothType "Line" "Line") }], none⟩
-private def lowered : Option String :=
+private def lowered : Option LLVM.ExactFlow.Code :=
   match Core.Typing.checkModule loweredModule false with
-  | .ok checked => (Core.Codegen.generateLibrary checked [0, 1]).toOption
+  | .ok checked => LoweringSupport.library checked [0, 1]
   | .error _ => none
-private def occurs (text fragment : String) : Bool := (text.splitOn fragment).length == 2
-#eval check "f and g, each called twice, are declared once"
-  (lowered.any fun text => occurs text ("def map_0 : VastitasKernel.AlgebraRuntime.Map :=\n  " ++ fMap ++ "\n") &&
-    occurs text ("def map_1 : VastitasKernel.AlgebraRuntime.Map :=\n  " ++ gMap ++ "\n") &&
-    (text.splitOn "VastitasKernel.AlgebraRuntime.Map.mk ").length == 3 && (text.splitOn "def map_").length == 3)
-#eval check "compose(g, f) lowers to exactly one Program.compose node"
-  (lowered.any (occurs · ("def f_0 : VastitasKernel.SmoothRuntime.Program :=\n  " ++ composeText ++ "\n")))
-#eval check "composite(compose(g, f)) lowers to composite of that node"
-  (lowered.any (occurs · ("def f_1 : VastitasKernel.SmoothRuntime.Program :=\n  " ++
-    "(VastitasKernel.SmoothRuntime.composite " ++ composeText ++ ")\n")))
-#eval check "the lowered module imports both runtimes once"
-  (lowered.any fun text => occurs text "import VastitasKernel.SmoothRuntime\n" &&
-    occurs text "import VastitasKernel.AlgebraRuntime\n")
+private def fCall : Core.Semantics.PrimitiveCall := .smoothMap ⟨1, [], [[⟨[1], 1⟩], [⟨[2], 1⟩]]⟩
+private def gCall : Core.Semantics.PrimitiveCall := .smoothMap ⟨2, [], [[⟨[2, 0], 1⟩, ⟨[0, 1], 1⟩]]⟩
+/-- The runtime calls of one function, in order. -/
+private def callsOf (index : Nat) : Option (List Core.Semantics.PrimitiveCall) := do
+  let code ← lowered
+  let function ← code.functions[index]?
+  return LoweringSupport.calls { code with functions := #[function] }
+#eval check "f and g, each called twice, are held once"
+  (lowered.any fun code => code.functions.size == 2 &&
+    code.primitives.toList.filter (· matches .smoothMap _) == [fCall, gCall])
+#eval check "compose(g, f) lowers to its two maps and exactly one composition"
+  ((callsOf 0).any fun made => made.length == 3 && [fCall, gCall].all made.contains &&
+    made.getLast? == some .smoothCompose)
+#eval check "composite(compose(g, f)) lowers to composite of that value"
+  ((callsOf 0).any fun node => callsOf 1 == some (node ++ [.smoothComposite]))
 
 -- The wire decodes the smooth forms.
 open Lean in

@@ -259,7 +259,7 @@ def run(frontend, adapter, llvm, lean, cc, name="exit-status"):
             "installed_dynamic_libraries": dependencies(program, machine["triple"]),
             "compiler_sha256": digest(frontend), "adapter_sha256": digest(adapter),
             "adapter_sources_sha256": {name: digest(ROOT / name) for name in ADAPTER},
-            "cargo_lock_sha256": digest(ROOT / "Cargo.lock"), "kernel_sha256": digest(kernel),
+            "cargo_lock_sha256": digest(ROOT / "llvm/connection/Cargo.lock"), "kernel_sha256": digest(kernel),
             "link_driver": {"name": cc.name, "sha256": digest(cc),
                             "version": capture([cc, "--version"]).splitlines()[0]},
             "host_llvm_bytes": len(checked), "host_llvm_sha256": hashlib.sha256(checked).hexdigest(),

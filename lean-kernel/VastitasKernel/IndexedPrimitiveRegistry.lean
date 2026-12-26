@@ -14,9 +14,8 @@ Derived from the arm below, with no case elsewhere: the validity contract
 (`PrimitiveBinding.Valid`, `validPrimitiveBinding`, `validPrimitiveBinding_iff`),
 the operand association, result inference, the operand count, the argument
 hints, the role table, whether a call allocates, the two evaluators
-(`evalPrimitive`, `evalRuntimePrimitive`), the lowering of a call
-(`IndexedCodegen`) and the literals a generated module shares
-(`PrimitiveDescriptor.sharedLiterals`). A binding's wire form comes from its
+(`evalPrimitive`, `evalRuntimePrimitive`). The runtime call of a binding is in
+`PrimitiveBinding.erasedCall?` (`IndexedPrimitiveCalls`), and its wire form in its
 `PrimitiveFamily` in `IndexedPrimitiveFamilies`, which the decoder, the
 resolver and `scripts/check_primitive_table.py` read; a binding without a family is
 built by `resolveBody` or a stage pass.
@@ -42,24 +41,8 @@ The evaluators of an entry match the operand pattern of its shape and return
 `none` on any other pattern; a variadic entry accepts any number of integer
 operands, and the checked operand count fixes the number. The logical one
 builds the values of `IndexedPrimitiveValues`; the erased one applies the
-runtime operations that generated programs link, on erased values. The two
-agree up to erasure; the oracle proves it per entry
-(`VastitasOracle.IndexedPrimitiveSoundness.Sound`).
-
-The lowering of an entry writes the generated Lean text of a call from its
-rendered operands, in the vocabulary of `Lowering`, and rejects any other
-operand list with the one arity error; a variadic entry (the two integer
-points, and the components after a fiber vector's point) renders any number of
-operands, and the checked operand count fixes the number. Five entries share
-literals, which a generated module declares once and their calls name, and so
-do the frame entries that apply a frame: they share its matrix `P` or its
-inverse `Q` (`frame_k`). A
-relative constant shares its basis: the module declares each distinct basis
-once as `basis_k`, and every map over it, relative or smooth, names it. A
-relative or smooth constant shares its map (`map_k`), `flat` the Gram matrix
-of its metric and `sharp` the certified inverse (`matrix_k`), and a
-`cotangentJacobian` step the Jacobian table of its map (`jacobian_k`). The
-step lists the map, and the module computes the table once per map. -/
+runtime operations on erased values. The two agree up to erasure; the oracle
+proves it per entry (`VastitasOracle.IndexedPrimitiveSoundness.Sound`). -/
 namespace VastitasKernel.Indexed
 open VastitasKernel.Indexed.Audit (validApplication_iff)
 open VastitasKernel.Indexed.Core.Semantics (globalObject intPointValue smoothPointValue fiberVectorValue
@@ -99,9 +82,6 @@ def PrimitiveBinding.contract : PrimitiveBinding → PrimitiveDescriptor
       evalRuntime := fun values => match values with
         | [.natural dim] => some (.object (IndexedRuntime.descriptor dim))
         | _ => none
-      render := fun _ args => match args with
-        | [dim] => .ok (Lowering.application (Lowering.runtime "descriptor") [dim])
-        | _ => Lowering.arityMismatch
       reverse := .none }
   | .global id =>
     { shape := { operands := [], result := .globalObject id }
@@ -114,9 +94,6 @@ def PrimitiveBinding.contract : PrimitiveBinding → PrimitiveDescriptor
       evalRuntime := fun values => match values with
         | [] => some (.object IndexedRuntime.baseObject)
         | _ => none
-      render := fun _ args => match args with
-        | [] => .ok (Lowering.runtime "baseObject")
-        | _ => Lowering.arityMismatch
       reverse := .none }
   | .origin domain family base =>
     { shape :=
@@ -134,9 +111,6 @@ def PrimitiveBinding.contract : PrimitiveBinding → PrimitiveDescriptor
       evalRuntime := fun values => match values with
         | [.object object] => some (.point (IndexedRuntime.origin object IndexedRuntime.baseObject))
         | _ => none
-      render := fun _ args => match args with
-        | [object] => .ok (Lowering.application (Lowering.runtime "origin") [object, Lowering.runtime "baseObject"])
-        | _ => Lowering.arityMismatch
       reverse := .none }
   | .identity domain family =>
     { shape :=
@@ -152,9 +126,6 @@ def PrimitiveBinding.contract : PrimitiveBinding → PrimitiveDescriptor
       evalRuntime := fun values => match values with
         | [.object object] => some (.morphism (IndexedRuntime.identity object))
         | _ => none
-      render := fun _ args => match args with
-        | [object] => .ok (Lowering.application (Lowering.runtime "identity") [object])
-        | _ => Lowering.arityMismatch
       reverse := .none }
   | .dimension domain =>
     { shape := { operands := [.object "object" domain], relations := [.refines 0], result := .natural }
@@ -167,9 +138,6 @@ def PrimitiveBinding.contract : PrimitiveBinding → PrimitiveDescriptor
       evalRuntime := fun values => match values with
         | [.object object] => some (.natural object.dimension)
         | _ => none
-      render := fun _ args => match args with
-        | [object] => .ok s!"({object}).dimension"
-        | _ => Lowering.arityMismatch
       reverse := .none }
   | .compose family =>
     { shape :=
@@ -186,9 +154,6 @@ def PrimitiveBinding.contract : PrimitiveBinding → PrimitiveDescriptor
       evalRuntime := fun values => match values with
         | [.morphism after, .morphism before] => some (.morphism (IndexedRuntime.compose after before))
         | _ => none
-      render := fun _ args => match args with
-        | [after, before] => .ok (Lowering.application (Lowering.runtime "compose") [after, before])
-        | _ => Lowering.arityMismatch
       reverse := .none }
   | .apply maps points =>
     { shape :=
@@ -206,9 +171,6 @@ def PrimitiveBinding.contract : PrimitiveBinding → PrimitiveDescriptor
       evalRuntime := fun values => match values with
         | [.morphism map, .point point] => some (.point (IndexedRuntime.apply map point))
         | _ => none
-      render := fun _ args => match args with
-        | [map, point] => .ok (Lowering.application (Lowering.runtime "apply") [map, point])
-        | _ => Lowering.arityMismatch
       reverse := .none }
   /- Relative morphisms over a base (Stage 2). -/
   | .relativeConstant application affineMap =>
@@ -220,11 +182,7 @@ def PrimitiveBinding.contract : PrimitiveBinding → PrimitiveDescriptor
       (fun values => match values with
         | [] => some (.relative affineMap)
         | _ => none)
-      (fun ctx args => match args with
-        | [] => .ok (Lowering.renderMap ctx affineMap)
-        | _ => Lowering.arityMismatch)
       .none
-      (literals := [.basis affineMap.basis, .map affineMap])
       (audit := RelativeMemo.constant application affineMap)
   | .relativeCompose family =>
     .ofBool
@@ -239,9 +197,6 @@ def PrimitiveBinding.contract : PrimitiveBinding → PrimitiveDescriptor
       (fun values => match values with
         | [.relative after, .relative before] => some (.relative (AlgebraRuntime.Map.compose after before))
         | _ => none)
-      (fun _ args => match args with
-        | [after, before] => .ok (Lowering.application (Lowering.algebra "Map.compose") [after, before])
-        | _ => Lowering.arityMismatch)
       .none
   | .relativeView family source target =>
     { shape :=
@@ -257,9 +212,6 @@ def PrimitiveBinding.contract : PrimitiveBinding → PrimitiveDescriptor
       evalRuntime := fun values => match values with
         | [.relative map] => some (.relative map)
         | _ => none
-      render := fun _ args => match args with
-        | [map] => .ok map
-        | _ => Lowering.arityMismatch
       reverse := .none }
   | .relativeEqual family =>
     .ofBool
@@ -272,9 +224,6 @@ def PrimitiveBinding.contract : PrimitiveBinding → PrimitiveDescriptor
       (fun values => match values with
         | [.relative left, .relative right] => some (.boolean (AlgebraRuntime.Map.same left right))
         | _ => none)
-      (fun _ args => match args with
-        | [left, right] => .ok (Lowering.application (Lowering.algebra "Map.same") [left, right])
-        | _ => Lowering.arityMismatch)
       .none
   | .relativeCoefficient family source target coordinate monomial =>
     { shape :=
@@ -299,10 +248,6 @@ def PrimitiveBinding.contract : PrimitiveBinding → PrimitiveDescriptor
             let (numerator, denominator) := map.coefficient coordinate monomial
             some (.pairInt numerator denominator)
         | _ => none
-      render := fun _ args => match args with
-        | [map] =>
-          .ok (Lowering.application (Lowering.algebra "Map.coefficient") [map, toString coordinate, toString monomial])
-        | _ => Lowering.arityMismatch
       reverse := .none }
   | .relativeIntPoint family object base =>
     { shape :=
@@ -317,8 +262,6 @@ def PrimitiveBinding.contract : PrimitiveBinding → PrimitiveDescriptor
       valid_iff env := by simp [Bool.and_eq_true, validApplication_iff, and_assoc]
       eval := fun _ values => intPointValue values
       evalRuntime := intPointRuntime
-      render := fun _ coordinates =>
-        .ok (Lowering.application (Lowering.algebra "Map.intPoint") [s!"[{String.intercalate ", " coordinates}]"])
       reverse := .none }
   | .relativePair family fiber =>
     { shape :=
@@ -342,9 +285,6 @@ def PrimitiveBinding.contract : PrimitiveBinding → PrimitiveDescriptor
       evalRuntime := fun values => match values with
         | [.relative left, .relative right] => some (.relative (AlgebraRuntime.Map.pair left right))
         | _ => none
-      render := fun _ args => match args with
-        | [left, right] => .ok (Lowering.application (Lowering.algebra "Map.pair") [left, right])
-        | _ => Lowering.arityMismatch
       reverse := .none }
   | .relativeIso forward backward =>
     .evidence (fun env => relativeIsoValid env forward.value backward.value)
@@ -363,11 +303,7 @@ def PrimitiveBinding.contract : PrimitiveBinding → PrimitiveDescriptor
       (fun values => match values with
         | [] => some (.smooth (.primitive affineMap))
         | _ => none)
-      (fun ctx args => match args with
-        | [] => .ok (Lowering.application (Lowering.smooth "Program.primitive") [Lowering.renderMap ctx affineMap])
-        | _ => Lowering.arityMismatch)
       (.morphism affineMap)
-      (literals := [.map affineMap])
   | .smoothCompose family =>
     .ofBool
       { operands := [mapOperand "first map" family, mapOperand "second map" family],
@@ -380,9 +316,6 @@ def PrimitiveBinding.contract : PrimitiveBinding → PrimitiveDescriptor
       (fun values => match values with
         | [.smooth after, .smooth before] => some (.smooth (.compose after before))
         | _ => none)
-      (fun _ args => match args with
-        | [after, before] => .ok (Lowering.application (Lowering.smooth "Program.compose") [after, before])
-        | _ => Lowering.arityMismatch)
       (.chain 0 1)
   | .smoothEqual family =>
     .ofBool
@@ -395,9 +328,6 @@ def PrimitiveBinding.contract : PrimitiveBinding → PrimitiveDescriptor
       (fun values => match values with
         | [.smooth left, .smooth right] => some (.boolean (SmoothRuntime.same left right))
         | _ => none)
-      (fun _ args => match args with
-        | [left, right] => .ok (Lowering.application (Lowering.smooth "same") [left, right])
-        | _ => Lowering.arityMismatch)
       .none
   | .smoothIntPoint family object point =>
     .ofBool
@@ -406,8 +336,6 @@ def PrimitiveBinding.contract : PrimitiveBinding → PrimitiveDescriptor
       (fun env => smoothIntPointValid env family object point)
       (fun _ values => smoothPointValue values)
       smoothPointRuntime
-      (fun _ coordinates =>
-        .ok (Lowering.application (Lowering.smooth "intPoint") [s!"[{String.intercalate ", " coordinates}]"]))
       .none
   | .smoothComposite family =>
     .ofBool { operands := [.application "map" family], result := .application 0 }
@@ -418,9 +346,6 @@ def PrimitiveBinding.contract : PrimitiveBinding → PrimitiveDescriptor
       (fun values => match values with
         | [.smooth program] => some (.smooth (SmoothRuntime.composite program))
         | _ => none)
-      (fun _ args => match args with
-        | [program] => .ok (Lowering.application (Lowering.smooth "composite") [program])
-        | _ => Lowering.arityMismatch)
       .none
   | .fiberVector family smooth object =>
     .ofBool
@@ -435,10 +360,6 @@ def PrimitiveBinding.contract : PrimitiveBinding → PrimitiveDescriptor
       (fun values => match values with
         | .smooth point :: components => fiberVectorRuntime point components
         | _ => none)
-      (fun _ args => match args with
-        | point :: components =>
-          .ok (Lowering.application (Lowering.smooth "vector") [point, s!"[{String.intercalate ", " components}]"])
-        | _ => Lowering.arityMismatch)
       .none
   | .fiberAt family smooth =>
     .ofBool
@@ -451,9 +372,6 @@ def PrimitiveBinding.contract : PrimitiveBinding → PrimitiveDescriptor
       (fun values => match values with
         | [.fiber value, .smooth point] => some (.boolean (SmoothRuntime.fiberAt value point))
         | _ => none)
-      (fun _ args => match args with
-        | [value, point] => .ok (Lowering.application (Lowering.smooth "fiberAt") [value, point])
-        | _ => Lowering.arityMismatch)
       .none
   | .fiberEqual family =>
     .ofBool
@@ -466,9 +384,6 @@ def PrimitiveBinding.contract : PrimitiveBinding → PrimitiveDescriptor
       (fun values => match values with
         | [.fiber left, .fiber right] => some (.boolean (SmoothRuntime.fiberEqual left right))
         | _ => none)
-      (fun _ args => match args with
-        | [left, right] => .ok (Lowering.application (Lowering.smooth "fiberEqual") [left, right])
-        | _ => Lowering.arityMismatch)
       .none
   | .fiberComponent family object coordinate =>
     .ofBool
@@ -485,9 +400,6 @@ def PrimitiveBinding.contract : PrimitiveBinding → PrimitiveDescriptor
             let (numerator, denominator) := SmoothRuntime.component value coordinate
             some (.pairInt numerator denominator)
         | _ => none)
-      (fun _ args => match args with
-        | [value] => .ok (Lowering.application (Lowering.smooth "component") [value, toString coordinate])
-        | _ => Lowering.arityMismatch)
       .none
   | .fiberPairing cotangent tangent =>
     .ofBool
@@ -504,9 +416,6 @@ def PrimitiveBinding.contract : PrimitiveBinding → PrimitiveDescriptor
             let (numerator, denominator) := SmoothRuntime.pairing covector vector
             some (.pairInt numerator denominator)
         | _ => none)
-      (fun _ args => match args with
-        | [covector, vector] => .ok (Lowering.application (Lowering.smooth "pairing") [covector, vector])
-        | _ => Lowering.arityMismatch)
       .none
   | .cotangentPullback smooth cotangent mode =>
     .ofBool
@@ -521,13 +430,6 @@ def PrimitiveBinding.contract : PrimitiveBinding → PrimitiveDescriptor
       (fun values => match values with
         | [.smooth map, .smooth point, .fiber seed] => some (.fiber (SmoothRuntime.pullback mode map point seed))
         | _ => none)
-      (fun _ args => match args with
-        | [map, point, seed] =>
-          let mode := match mode with
-            | .saved => Lowering.smooth "PullbackMode.saved"
-            | .recomputed => Lowering.smooth "PullbackMode.recomputed"
-          .ok (Lowering.application (Lowering.smooth "pullback") [mode, map, point, seed])
-        | _ => Lowering.arityMismatch)
       (.pass (.pullback mode))
   | .differential smooth cotangent line =>
     .ofBool
@@ -542,9 +444,6 @@ def PrimitiveBinding.contract : PrimitiveBinding → PrimitiveDescriptor
       (fun values => match values with
         | [.smooth function, .smooth point] => some (.fiber (SmoothRuntime.differential function point))
         | _ => none)
-      (fun _ args => match args with
-        | [function, point] => .ok (Lowering.application (Lowering.smooth "differential") [function, point])
-        | _ => Lowering.arityMismatch)
       (.pass .differential)
   | .linearize smooth tape =>
     .ofBool
@@ -559,9 +458,6 @@ def PrimitiveBinding.contract : PrimitiveBinding → PrimitiveDescriptor
       (fun values => match values with
         | [.smooth map, .smooth point] => some (.tape (SmoothRuntime.linearize map point))
         | _ => none)
-      (fun _ args => match args with
-        | [map, point] => .ok (Lowering.application (Lowering.smooth "linearize") [map, point])
-        | _ => Lowering.arityMismatch)
       .tape
   | .cotangentBackward tape cotangent =>
     .ofBool
@@ -575,9 +471,6 @@ def PrimitiveBinding.contract : PrimitiveBinding → PrimitiveDescriptor
       (fun values => match values with
         | [.tape record, .fiber seed] => some (.fiber (SmoothRuntime.backward record seed))
         | _ => none)
-      (fun _ args => match args with
-        | [record, seed] => .ok (Lowering.application (Lowering.smooth "backward") [record, seed])
-        | _ => Lowering.arityMismatch)
       (.pass .backward)
   | .metricFlat metric object gram tangent cotangent =>
     .ofBool
@@ -590,11 +483,7 @@ def PrimitiveBinding.contract : PrimitiveBinding → PrimitiveDescriptor
       (fun values => match values with
         | [.fiber vector] => some (.fiber (SmoothRuntime.flat gram vector))
         | _ => none)
-      (fun ctx args => match args with
-        | [vector] => .ok (Lowering.application (Lowering.smooth "flat") [Lowering.renderMatrix ctx gram, vector])
-        | _ => Lowering.arityMismatch)
       .none
-      (literals := [.matrix gram])
   | .metricSharp metric evidence object gram inverse cotangent tangent =>
     .ofBool
       { operands := [.indexed "covector" cotangent [.fixed (.global object) "object" "the metric's object"]],
@@ -606,12 +495,7 @@ def PrimitiveBinding.contract : PrimitiveBinding → PrimitiveDescriptor
       (fun values => match values with
         | [.fiber covector] => some (.fiber (SmoothRuntime.sharp inverse covector))
         | _ => none)
-      (fun ctx args => match args with
-        | [covector] =>
-          .ok (Lowering.application (Lowering.smooth "sharp") [Lowering.renderMatrix ctx inverse, covector])
-        | _ => Lowering.arityMismatch)
       .none
-      (literals := [.matrix inverse])
 
   /- Steps of compiled reverse Core (#623). The kernel declares these bindings
   for the Core it generates; no source or wire form names them, and neither
@@ -631,9 +515,6 @@ def PrimitiveBinding.contract : PrimitiveBinding → PrimitiveDescriptor
       (fun values => match values with
         | [.smooth map, .smooth point] => some (.smooth (SmoothRuntime.applyPoint map point))
         | _ => none)
-      (fun _ args => match args with
-        | [map, point] => .ok (Lowering.application (Lowering.smooth "applyPoint") [map, point])
-        | _ => Lowering.arityMismatch)
       .none
   | .cotangentJacobian cotangent application affineMap =>
     match application.indices with
@@ -656,16 +537,10 @@ def PrimitiveBinding.contract : PrimitiveBinding → PrimitiveDescriptor
               some (.fiber (SmoothRuntime.jacobianStep affineMap.images.length
                 (SmoothRuntime.jacobian affineMap) input output seed))
           | _ => none)
-        (fun ctx args => match args with
-          | [input, output, seed] =>
-            .ok (Lowering.application (Lowering.smooth "jacobianStep")
-              [toString affineMap.images.length, Lowering.renderJacobian ctx affineMap, input, output, seed])
-          | _ => Lowering.arityMismatch)
         .none
-        (literals := [.jacobian affineMap])
     | _ => .ofBool .uncallable
         (fun env => cotangentJacobianValid env cotangent application affineMap)
-        (fun _ _ => none) (fun _ => none) (fun _ _ => Lowering.arityMismatch) .none
+        (fun _ _ => none) (fun _ => none) .none
 
   /- Frames (Stage 4, #759). Each entry is in `IndexedFrameRegistry`. -/
   | .frameEncode variance fiber coords frame => FrameRegistry.frameEncode variance fiber coords frame

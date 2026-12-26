@@ -601,9 +601,9 @@ binding's validity contract, operand association, result inference and operand
 count from it; the argument hints of `IndexedCore.lean` and the role table of
 `IndexedSourceDiagnostics.lean` come from the same shape. The two evaluators of
 `IndexedSemantics.lean`, `evalPrimitive` and `evalRuntimePrimitive`, apply the
-entry's evaluators. `IndexedCodegen.lean` lowers a call by its entry and
-declares the literals that the entries share. Whether a call allocates comes
-from the shape:
+entry's evaluators. `PrimitiveBinding.erasedCall?` of `IndexedPrimitiveCalls.lean`
+names the runtime operation of a call. Whether a call allocates comes from the
+shape:
 `Shape.allocates` holds when the result template is a fresh object, and
 `PrimitiveBinding.allocates` reads it off the entry. The fresh-slot premise
 `PrimitiveFresh` of `IndexedSemantics.lean`, the brand that
@@ -730,22 +730,23 @@ association. Constructive checker/proposition equivalence lemmas shared with
 the oracle live in `IndexedAudit` and `IndexedContractAudit`, allowing executable
 decisions without classical choice or mathlib. Existing oracle names are exported.
 
-`IndexedCodegen.generate` takes a checked module and repeats the complete audit
-immediately before generation, then emits only reachable functions. Native
-representations come from validated family contracts. Generated existential
-structures retain the witness and every ordered field; numeric identifiers
-avoid inserting source names into Lean code. The generated program imports only
-`IndexedRuntime`, whose finite operations are descriptors, origins, identities
-and their composition/application. Type identity, classification and coefficient
-markers may be erased after checking; equal runtime descriptors confer no
-static compatibility. This runtime is not an arbitrary scheme implementation.
+The lowering to MidIR takes a request with the certificate of the complete audit.
+It keeps every function of the root package and leaves out the unused functions
+of dependencies. `VastitasOracle.EmittedProgram.core_checked` proves that the Core
+checker accepts the module that it lowers. Representations come from validated family
+contracts. A package value of the runtime holds the witness and every ordered
+field. Symbols are numeric identifiers, so no source name reaches the LLVM text.
+The program calls `PrimitiveRuntime`, whose finite operations for these objects are
+descriptors, origins, identities and their composition/application. Type identity,
+classification and coefficient markers may be erased after checking; equal runtime
+descriptors confer no static compatibility. This runtime is not an arbitrary
+scheme implementation.
 
 `IndexedCoreRegression` has 34 cases, including actual package/function/primitive
 composition and forged annotation, substitution, scope, freshness, declaration
 and dependency failures. `bash scripts/check_indexed_native.sh` compiles and runs
-three standalone fixtures (package exit status 2, all primitives exit status
-42, and arbitrary-precision scalar/Pair arithmetic). Both OS no-mathlib CI
-jobs run them.
+the LLVM modules of the fixtures of this and the other indexed regressions, and
+compares each whole integer result. Both OS no-mathlib CI jobs run it.
 
 The public route parses and independently resolves declarations. The structural
 theorem alone does not establish evaluation; `IndexedProgramSafety` supplies
@@ -850,12 +851,11 @@ connect the validated geometry profile to the one used by the function
 compiler. Full source operational correspondence and native refinement remain
 separate unproved claims.
 
-`LegacyIndexed` and `Codegen.generate` remain internal compatibility APIs for the
+`LegacyIndexed` remains an internal compatibility API for the
 retained old Core and its regression/proof boundary. Their structural translation
 theorem and nine direct regressions remain useful, but they no longer describe
 public source acceptance. The old evaluation theorems still concern that old Core
-and runtime. Public generated programs import only `IndexedRuntime`; ordinary
-compilation needs neither mathlib nor OpenBLAS.
+and runtime. Ordinary compilation needs neither mathlib nor OpenBLAS.
 
 ### Indexed runtime semantics: first proved fragment
 
@@ -1009,8 +1009,8 @@ not an alternative semantic acceptance rule.
 | Object identity, substitution and escape: kernel `IndexedCore.lean`, `IndexedTyping.lean`, `IndexedTypeAudit.lean` | General mechanism: unique allocation serials, fixed globals, dependent substitution, generative ordinary object returns/branch merges/openings, and traversal of every free type index, including tokens. Equal descriptors are not identity evidence. |
 | Primitive behavior: kernel `IndexedPrimitiveBinding.lean`, `IndexedPrimitiveShapes.lean`, `IndexedPrimitiveValues.lean`, `IndexedPrimitiveDescriptors.lean`, `IndexedPrimitiveRegistry.lean`, `IndexedPrimitiveFamilies.lean`, `IndexedPrimitives.lean`, `IndexedContractAudit.lean`, `IndexedSemantics.lean`, `IndexedRuntime.lean`; `primitives` of `cli/Frontend/Indexed.lean` | Closed explicit registry; see the table below. The wire form comes from the family table of `IndexedPrimitiveFamilies.lean`: the decoder and the resolver read it, `scripts/check_primitive_table.py` compares the frontend's table with it, and a family grants no authority. No arbitrary native registration, certificate string or mathematical axiom is admitted. |
 | Diagnostic names/locations: kernel `IndexedSourceDiagnostics.lean`, `IndexedSourceBodies.lean` | Presentation only. “Affine” introduction notes do not choose implementation, merge identities or authorize an operation. |
-| Native lowering: kernel `IndexedCodegen.lean` | General Core lowering selected by validated binding/representation tags, not source spelling. Rechecks all declarations, types, scopes, freshness and actual dependencies before emitting reachable functions. Generated modules import only `IndexedRuntime`. Mutable storage is not yet represented. |
-| Retained legacy `Checker`, `Declaration`, `Elaboration`, `FunctionScope`, `Core`, `Semantics`, `Runtime`, `LegacyIndexed` and old codegen | Internal API/regression/proof boundary. Scalar/namespace header validation remains reusable; old geometric body acceptance is not called by public `check`/`build`. Their theorems do not substitute for proofs about public indexed Core. |
+| Native lowering: kernel `MidIR/` and `LLVM/` | General Core lowering selected by validated binding/representation tags, not source spelling. It takes only a module whose declarations, types, scopes, freshness and actual dependencies the complete audit accepts. A pure program calls `PrimitiveRuntime` and the integer runtime. Mutable storage has operations of its own. |
+| Retained legacy `Checker`, `Declaration`, `Elaboration`, `FunctionScope`, `Core`, `Semantics`, `Runtime`, `LegacyIndexed` | Internal API/regression/proof boundary. Scalar/namespace header validation remains reusable; old geometric body acceptance is not called by public `check`/`build`. Their theorems do not substitute for proofs about public indexed Core. |
 
 The compatibility profile remains intentionally supported. Removal requires an
 explicit decision to retire the corresponding old syntax, not merely deleting
@@ -1050,23 +1050,23 @@ arbitrary schemes, all points/maps, or smooth geometry.
 
 | Issue / obligation | Implementation, proof and regression evidence |
 | --- | --- |
-| #58 declarations, kinds, finite domains, versioned unresolved IR | [declaration audits](#indexed-declaration-foundation) and the [source reference](../indexed-source.md), `IndexedSource` and `IndexedSourceTypes`; `tests/indexed.rs`, `IndexedRegression`, `IndexedSourceRegression`, `IndexedSourceTypeRegression` cover missing/duplicate IDs, sorts/arity, marker metadata, inheritance and order. |
-| #58/#63 no privileged library spelling | `tests/stdlib_geometry.rs`: `coherent_renaming_retains_contracts_without_privileged_geometry_names`, `legacy_profile_paths_can_be_coherently_renamed`, `missing_or_ambiguous_profiles_do_not_supply_legacy_meaning`; `tests/indexed.rs::nongeometric_indexed_family_uses_the_same_annotation_checker`. Renaming source, references and profile together preserves native results. |
+| #58 declarations, kinds, finite domains, versioned unresolved IR | [declaration audits](#indexed-declaration-foundation) and the [source reference](../indexed-source.md), `IndexedSource` and `IndexedSourceTypes`; `tests/indexed.lean`, `IndexedRegression`, `IndexedSourceRegression`, `IndexedSourceTypeRegression` cover missing/duplicate IDs, sorts/arity, marker metadata, inheritance and order. |
+| #58/#63 no privileged library spelling | `tests/stdlib_geometry.lean`: `coherent_renaming_retains_contracts_without_privileged_geometry_names`, `legacy_profile_paths_can_be_coherently_renamed`, `missing_or_ambiguous_profiles_do_not_supply_legacy_meaning`; `tests/indexed.lean::nongeometric_indexed_family_uses_the_same_annotation_checker`. Renaming source, references and profile together preserves native results. |
 | #59 nominal identities, substitutions and package association | `IndexedCore`, `IndexedSubstitution`, `IndexedPackageSemantics`, `IndexedWorld`, `IndexedCallTransport`, `IndexedArgumentSafety`; `IndexedCoreRegression` rejects reused brands, forged call substitutions, global rewriting and erased index obligations; package regressions test wrong witnesses and repeated openings. |
-| #60 explicit primitives and trust | Registry table above, `IndexedPrimitiveRegression` and actual wire mutations in `tests/stdlib_geometry.rs`; unknown bindings, false roles/capabilities, purported owner/trusted fields and invalid constructors are rejected. No arbitrary evidence registration. |
+| #60 explicit primitives and trust | Registry table above, `IndexedPrimitiveRegression` and actual wire mutations in `tests/stdlib_geometry.lean`; unknown bindings, false roles/capabilities, purported owner/trusted fields and invalid constructors are rejected. No arbitrary evidence registration. |
 | #61 existing stdlib workflows and representation freedom | Canonical scheme/smooth module directories, ordinary `pointed` functions, independent abstract annotations, dependent calls/repacking and native 42/2 examples. [Library documentation](https://github.com/MGYamada/Vastitas/blob/main/stdlib/docs/geometry.md#representation-and-future-design) describes future matrix/equation/subspace/opaque Stiefel/Grassmannian representations without mandatory stored charts. |
 | #62 exact accepted Core, typing, all-body coverage and terminating evaluation | `ResourceSource` and `IndexedReverseCore` expose exact executable Core, and `IndexedAuthority.both_passes` the typing of both passes; `IndexedFunctions`, `IndexedDispatch`, `IndexedAuthority` cover unused/lifted/nonwinning/out-of-domain/applied/unapplied bodies; `IndexedProgramSafety.checked_functions_total_and_typed` and `checked_main_total` discharge call contracts using the actual dependency order. |
-| #62 final independent codegen audit | `IndexedCodegen.generate` requires a strong typed/ordered certificate and repeats the audit. `IndexedCoreRegression` rejects forged declarations/endpoints/substitutions/packages/brand reuse before that certificate can be constructed; `TypeAuditRegression` tests rejection of weaker legacy annotation-only certificates at codegen. `scripts/check_indexed_codegen.lean` and both OS native/no-mathlib CI exercise accepted native generation. |
+| #62 final independent codegen audit | The lowering requires a strong typed/ordered certificate. `IndexedCoreRegression` rejects forged declarations/endpoints/substitutions/packages/brand reuse before that certificate can be constructed; `TypeAuditRegression` tests that the adapter of the legacy Core rejects weaker annotation-only certificates. `scripts/check_indexed_codegen.lean` and both OS native/no-mathlib CI exercise accepted native generation. |
 | #63 compatibility and documentation | Public source matrix below; unchanged flat and `--lib` programs, the rejection of other wire versions, actual wire mutations, direct namespace/profile/Core regressions, full oracle/axiom audit, this inventory and linked current specifications. |
 
 ##### Public source regression matrix
 
-These named tests are in `tests/stdlib_geometry.rs`, using an actual copied
+These named tests are in `tests/stdlib_geometry.lean`, using an actual copied
 library package and the normal CLI and Lean backend. Valid fixtures run `check`,
 `build` and the executable. The rejection matrix runs both `check` and `build`,
 requires the diagnostic category, and verifies that an existing output file is
-unchanged. Tests for flat old inputs remain in `tests/compiler.rs`,
-`tests/functions.rs` and `tests/usability.rs`.
+unchanged. Tests for flat old inputs remain in `tests/compiler.lean`,
+`tests/functions.lean` and `tests/usability.lean`.
 
 | Required behavior | Test |
 | --- | --- |

@@ -136,7 +136,7 @@ import VastitasOracle.StorageNumerical
 import VastitasOracle.ResourceSource
 import VastitasOracle.FiniteCategoryView
 import VastitasOracle.NumericalRealizationRegression
-import VastitasOracle.ResourceCodegen
+import VastitasOracle.EmittedProgram
 import VastitasOracle.ResourceValueFlow
 import VastitasOracle.IndexedReverseCore
 import VastitasOracle.SmoothReverseCompiled

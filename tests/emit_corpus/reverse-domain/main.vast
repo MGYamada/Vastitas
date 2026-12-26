@@ -2,7 +2,7 @@
 // (#623). The smooth family covers two implementations, the cotangent family
 // only one, so the source never forms a covector over `Out`. A compiled pass
 // would form one at the intermediate point, so the kernel keeps the runtime
-// reverse pass for these sites (tests/reverse_core.rs). psi after phi is 3t^2:
+// reverse pass for these sites (tests/reverse_core.lean). psi after phi is 3t^2:
 // at 2 it is 12, where dt pulls back to 12 dt, with saved and with recomputed
 // forward values. The differential of psi after phi at 2 is 12 dt as well.
 // Each observation adds its own power of two, so `main` returns 42 only when

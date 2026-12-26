@@ -1,10 +1,11 @@
 import VastitasKernel.Checker
-import VastitasKernel.Codegen
+import VastitasKernel.LegacyIndexed
 import VastitasKernel.RegressionSupport
 
 /-! Pair construction, projection and calls in the old Core: its structural
-audit (`Typing.auditModule`), `certifyModule` and the compatibility code
-generator `Codegen.generate` must reject every forged annotation. -/
+audit (`Typing.auditModule`) and the adapter to the common Core
+(`LegacyIndexed.check`) must reject every forged annotation that
+`certifyModule` accepts. -/
 namespace VastitasKernel.PairRegression
 
 private def check := RegressionSupport.check "Pair regression failed"
@@ -17,7 +18,7 @@ private def module (body : Term) : CheckedModule := {
 private def rejected (body : Term) : Bool :=
   !Typing.auditModule (module body) && match certifyModule (module body) with
     | .error _ => false
-    | .ok certified => !(Codegen.generate certified).isOk
+    | .ok certified => !(LegacyIndexed.check certified.val true).isOk
 
 private def integers : Term := pair .int (.literal .int 20) (.literal .int 22) (.pair .int)
 private def naturals : Term := pair .nat (.literal .nat 20) (.literal .nat 22) (.pair .nat)

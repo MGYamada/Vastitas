@@ -62,7 +62,7 @@ private def finish : List Functions.Statement := [.action (.release 23),
         let wrong := native.instructions.map fun instruction => match instruction with
           | .gemm l lv lc r rv rc o ov mode policy alpha beta => .gemm l lv (!lc) r rv rc o ov mode policy alpha beta
           | other => other
-        check "forged emitted conjugation rejected" (!(Native.generate {native with instructions := wrong}).isOk)
+        check "forged emitted conjugation rejected" (!(Native.audit {native with instructions := wrong}).isOk)
   let preparation := prepare .complexF64 "Complex" 3 false
   let invalid : List (String × List Functions.Statement) := [
     ("two ordinary vectors cannot dual-evaluate", [.numerical (.evaluate 30 33 23 .dual .overwrite .nativeFast)]),

@@ -5,18 +5,17 @@ import io
 import re
 import subprocess
 import tarfile
-import tomllib
 from pathlib import Path, PurePosixPath
 
 ROOT = Path(__file__).resolve().parents[1]
 DIRECTORIES = {"cli", "config", "lean-kernel", "examples", "tests",
                "stdlib", "monad", "nature", "llvm", "scripts"}
-REQUIRED = {"config/midir-runtime.toml", "Cargo.toml", "Cargo.lock", "LICENSE", "README.md", "rust-toolchain.toml",
+REQUIRED = {"config/midir-runtime.toml", "LICENSE", "README.md", "rust-toolchain.toml",
             "lakefile.lean", "lake-manifest.json", "lean-toolchain", "cli/Main.lean", "cli/argv.c",
             "cli/Kernel.lean", "cli/Driver.lean", "cli/Embedded.lean", "cli/embedded.c", "cli/Identity/Main.lean",
             "cli/Frontend.lean", "cli/Frontend/Syntax.lean", "cli/Frontend/Lexer.lean", "cli/Frontend/Wire.lean",
-            "cli/Frontend/Tests.lean", "tests/package_frontend.rs", "tests/fixtures/packages-v013/programs.json",
-            "tests/flat_frontend.rs", "tests/fixtures/flat-v012/main.vast",
+            "cli/Frontend/Tests.lean", "tests/package_frontend.lean", "tests/fixtures/packages-v013/programs.json",
+            "tests/flat_frontend.lean", "tests/fixtures/flat-v012/main.vast",
             "tests/fixtures/flat-v012/compute.vast", "tests/fixtures/flat-v012/twice.vast",
             "tests/fixtures/flat-v012/request.json", "tests/fixtures/flat-v012/revision.json",
             "cli/Platform.lean", "cli/platform.h", "cli/platform.c", "cli/Process.lean", "cli/process_io.c",
@@ -30,9 +29,9 @@ REQUIRED = {"config/midir-runtime.toml", "Cargo.toml", "Cargo.lock", "LICENSE", 
             "lean-kernel/lean-toolchain", "lean-kernel/Main.lean", "scripts/build_stdlib_package.py",
             "scripts/check_llvm_host.py", "scripts/measure_cli_profiles.py", "scripts/check_cli_migration.py", "scripts/native_launcher.sh", "scripts/package_source.py",
             "scripts/test_package_source.py", "tests/fixtures/llvm-cli/main.vast",
-            "tests/fixtures/llvm-cli/Vastitas.toml", "tests/llvm_migration.rs", "tests/RendererModel.lean",
-            "tests/ReverseResults.lean"}
-CLI_IMPORT = re.compile(r"^import (cli(?:\.\w+)+)$", re.MULTILINE)
+            "tests/fixtures/llvm-cli/Vastitas.toml", "tests/llvm_migration.lean", "tests/ReverseResults.lean"}
+IMPORT = re.compile(r"^import ((?:cli|tests)(?:\.\w+)+)$", re.MULTILINE)
+VERSION = re.compile(r'^  version := v!"([^"]+)"$', re.MULTILINE)
 # The archive omits `lean/`. This file in it names the proof oracle of the same
 # sources for `cli/Identity.lean`, which reads the directory in a checkout and has
 # the same lists.
@@ -47,6 +46,14 @@ def included(name):
     return (bool(path.parts) and not path.is_absolute() and ".." not in path.parts
             and (name in REQUIRED or path.parts[0] in DIRECTORIES)
             and not any(p in EXCLUDED or p.startswith(".env.") for p in path.parts))
+
+
+def package_version(root):
+    """The version of the root package in `lakefile.lean`."""
+    versions = VERSION.findall((root / "lakefile.lean").read_text(encoding="utf-8"))
+    if len(versions) != 1:
+        raise ValueError(f"expected one version in lakefile.lean, found {versions}")
+    return versions[0]
 
 
 def oracle_digest(root):
@@ -69,13 +76,13 @@ def package(root, destination):
     missing = {name for name in REQUIRED if not (root / name).is_file()}
     # Lake would only find such a module missing after the distribution was unpacked.
     for name in files - missing:
-        if name.startswith("cli/") and name.endswith(".lean"):
-            imports = CLI_IMPORT.findall((root / name).read_text(encoding="utf-8"))
+        if name.startswith(("cli/", "tests/")) and name.endswith(".lean"):
+            imports = IMPORT.findall((root / name).read_text(encoding="utf-8"))
             missing |= {module.replace(".", "/") + ".lean" for module in imports} - files
     missing |= {name for name in ORACLE_DIRECTORIES if not (root / name).is_dir()}
     if missing:
         raise ValueError(f"missing source inputs: {sorted(missing)}")
-    version = tomllib.loads((root / "Cargo.toml").read_text())["package"]["version"]
+    version = package_version(root)
     # A gzip wrapper would otherwise store the output name and wall clock.
     with (destination.open("wb") as output,
           gzip.GzipFile(filename="", mode="wb", fileobj=output, mtime=0) as compressed,

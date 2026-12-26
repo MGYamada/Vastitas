@@ -112,8 +112,9 @@ std = { path = "../Vastitas/stdlib" }
 ```
 
 ```sh
+lake build
 python3 scripts/build_stdlib_package.py
-cargo run -- build --manifest-path examples/packages/stdlib/promotion/Vastitas.toml -o target/promotion
+target/lake/release/vastitas build --manifest-path examples/packages/stdlib/promotion/Vastitas.toml -o target/promotion
 ./target/promotion
 # maximum(promoted_add(pair_first(p), pair_second(p)), promoted_add(n, -7)) = 42
 echo $?

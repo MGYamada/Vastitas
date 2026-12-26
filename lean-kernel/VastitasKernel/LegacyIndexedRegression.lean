@@ -1,5 +1,5 @@
 import VastitasKernel.LegacyIndexed
-import VastitasKernel.Codegen
+import VastitasKernel.LoweringSupport
 import VastitasKernel.RegressionSupport
 
 namespace VastitasKernel.LegacyIndexedRegression
@@ -23,11 +23,11 @@ private def check := RegressionSupport.check "legacy indexed regression failed"
 #eval check "compatibility profile independently validates"
   (Indexed.Core.validDeclarations LegacyIndexed.declarations)
 #eval check "legacy package term reaches the common checker" (LegacyIndexed.check program true).isOk
-#eval check "native code imports only the common runtime" (match certifyModule program with
+#eval check "the converted Core lowers to calls of the common runtime" (match LegacyIndexed.check program true with
   | .error _ => false
-  | .ok legacy => match Codegen.generate legacy with
-    | .error _ => false
-    | .ok code => code.startsWith "import VastitasKernel.IndexedRuntime\n")
+  -- The adapter names no function `main`, so the lowered module is a library.
+  | .ok checked => (LoweringSupport.library checked [1]).any fun code =>
+      LoweringSupport.value code 1 == some 42 && [.descriptor, .origin, .dimension].all (LoweringSupport.calls code).contains)
 #eval check "old annotation certificate cannot bypass a missing variable" (!(LegacyIndexed.check
   { program with functions := [make, { main with body := .var 500 ⟨.int, none⟩ }] } true).isOk)
 #eval check "retagged existential field is rejected" (!(LegacyIndexed.check

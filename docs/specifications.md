@@ -41,7 +41,7 @@ every invertible Gram matrix. Each of these facts is a claim of its own.
 | --- | --- | --- |
 | <a id="proved-oracle"></a>Proved (oracle) | A mathlib-free theorem in `lean/` states it | Fully qualified names of theorems under `VastitasOracle`, each with its pinned statement and only approved axioms |
 | <a id="proved-bridge"></a>Proved (bridge) | A mathlib theorem in `lean-bridge/`, the mathematical bridge, states it | The same, for theorems under `VastitasBridge` |
-| <a id="tested"></a>Tested | A test that a CI step runs exercises it | A Rust test `tests/<file>.rs::<function>`, a Python test `<directory>/test_<name>.py::<Class>::<method>`, a CLI test module built by a direct `lake build cli.Tests` step, or a module that `scripts/check_kernel_regressions.sh` builds |
+| <a id="tested"></a>Tested | A test that a CI step runs exercises it | A Lean test `tests/<file>.lean::<name>`, a Python test `<directory>/test_<name>.py::<Class>::<method>`, a CLI test module built by a direct `lake build cli.Tests` step, or a module that `scripts/check_kernel_regressions.sh` builds |
 | <a id="assumed"></a>Assumed | A trusted component supplies it | An entry of the assumption registry |
 | <a id="not-claimed"></a>Not claimed | It is outside the finite profile that the specification covers | A reason |
 | <a id="planned"></a>Planned | A GitHub issue proposes it, and nothing establishes it | The number of the issue |
@@ -64,28 +64,16 @@ The rules for claims:
   for a rule about source declarations under the
   [source parsing assumption](spec/assumptions.md#assumption.rust-frontend).
 - A Tested claim's tests must exist, and a CI step must run each of them. An
-  ignored Rust test must be selected by a step that passes `--ignored` or
-  `--include-ignored`. If the function or a block in its body carries
-  `#[cfg(feature = "llvm-native")]`, one command must select that test and
-  enable the feature. A block under `#[cfg(not(feature = "llvm-native"))]`
-  needs a run without features. If both blocks occur, the claim requires
-  both runs. The check reads the test itself, leaving called helpers
-  and macro expansions to review. These Rust tests do not count as run:
-  - a test with another condition besides `cfg(test)` on the function or in
-    its body, or a condition besides `cfg(test)` on an enclosing module or
-    file. This includes a condition that `cfg_attr` adds;
-  - a test with another attribute that the check does not read, on the
-    function, an enclosing module or the file, such as an attribute macro.
-    The check reads `test`, `ignore`, `should_panic`, `cfg`, `cfg_attr`, lint
-    attributes such as `allow`, and a few others that `check_spec.py` lists;
-  - a `#[test]` function inside another function, which libtest does not
-    collect, or inside a macro definition or invocation;
-  - a test in a package with `autotests = false`, or in a file that
-    `Cargo.toml` lists under `[[test]]`, by its path or by its name;
-  - any test when `Cargo.toml` has no root package that `cargo test` runs by
-    default, as in a virtual workspace or a workspace with `default-members`;
-  - any test when the repository has `.cargo/config.toml` or `.cargo/config`,
-    which may set a test runner.
+  ignored Lean test must be selected by a step that passes `--ignored` or
+  `--include-ignored`. The check reads a test as a line that starts with
+  `@[test]`, with an optional `ignore "reason"` and `limit seconds`, before
+  `def name : IO Unit :=`. It leaves the helpers that a test calls to review.
+  These Lean tests do not count as run:
+  - a test in a comment, in a string or after `#exit`;
+  - a test that reads `System.Platform` to return at once;
+  - a test of a file that `tests/Main.lean` does not import;
+  - any test when `lakefile.lean` has no script `test` with the attribute
+    `@[test_driver]`.
 - These Python tests do not count as run:
   - a test of a class that is not a module-level test case. A test case has
     `unittest.TestCase`, `unittest.IsolatedAsyncioTestCase`, those names
@@ -155,7 +143,7 @@ subject = "std::differential::pullback"
 statement = "Pullback along the identity map is the identity on covectors."
 specified_in = "[ADR 0001 §10, Laws](adr/0001-mathematics-first-stdlib.md#laws)"
 example = "The identity of the plane pulls the covector (5, 7) at (1, 2) back to itself."
-example_test = "tests/smooth_differential.rs::smooth_example_checks_but_needs_llvm_lowering"
+example_test = "tests/smooth_differential.lean::smooth_example_checks_but_needs_llvm_lowering"
 
 [property."differential.pullback.identity".claim.oracle]
 status = "proved-oracle"
@@ -246,9 +234,9 @@ fails the workflow. `check_spec.py` counts a step only when all of these hold:
 - its `run:` value is a single line or a literal block (`|`), not a folded
   one, and its working directory has no `..`;
 - no `env:` of the workflow, the job or the step sets a variable that changes
-  how bash starts or finds commands, or how cargo or Python runs tests:
-  `BASH_ENV`, `SHELLOPTS`, `PATH`, `HOME` and the others that `check_spec.py`
-  lists,
+  how bash starts or finds commands, or how Lake, cargo or Python runs:
+  `BASH_ENV`, `SHELLOPTS`, `PATH`, `HOME`, `ELAN_TOOLCHAIN`, `LEAN_PATH` and
+  the others that `check_spec.py` lists,
   a variable that starts with `BASH_FUNC_`, `LD_`, `DYLD_`, `RUST` or
   `PYTHON`, or a `CARGO_` variable other than the `CARGO_TERM_` settings of
   terminal output;
@@ -301,15 +289,9 @@ symbolic link of the checkout: programs see the link's target, while the check
 follows the link's name. The check recognizes these commands, and reads only
 the options that it lists:
 
-- `cargo test` in the root package, with target selections such as `--test`
-  and `--all-targets`, filters, `-p`, `--manifest-path`, options of the build
-  that run every selected test, such as `--locked` and `--features`, and
-  after `--` the harness options `--ignored`, `--include-ignored`, `--exact`,
-  `--skip` and those of output. For the root package's `llvm-native`
-  feature, the check accepts an explicit
-  name in `--features` or `-F`, or `--all-features`. A run without features
-  passes none of these options and either has no default features or
-  passes `--no-default-features`;
+- `lake test` in the root of the repository, alone or with `--` and then names
+  of tests and the options of the test program: `--file`, `--exact`,
+  `--ignored`, `--include-ignored` and `--test-threads`;
 - `python3 -m unittest discover` or `python -m unittest discover`, without
   interpreter options, with `-s`, `-p`, `-k`, their long forms, and options of
   output and failure handling. Neither the step's working directory nor the
@@ -318,19 +300,18 @@ the options that it lists:
   `argparse.py`, which would shadow it;
 - the run of the regression script above.
 
-Any other option, such as `--no-run`, `--doc`, `--exclude`, `--target`,
-`--config`, `--list`, `--help`, `--version` or the top-level directory `-t`,
+Any other option, such as `--list`, `--help`, `--version` or the top-level directory `-t`,
 makes the command run no test as far as the check is concerned. So does a
 start directory or a pattern given both as a positional word and as an option.
 The check trusts the runner image, the actions that steps use, and the
 programs and scripts that steps run, those of earlier steps included. They
-must not change how bash starts, and `cargo`, `python3`, `python`, `bash` and
+must not change how bash starts, and `python3`, `python`, `bash` and
 `lake` must run the tools of those names. The rule about `GITHUB_ENV` and
 `GITHUB_PATH` reads only the text of earlier steps. The check reads a cited
-test's module, the `__init__.py` files above it, the test file of a Rust test
-and `Cargo.toml`. It trusts the rest of the code that CI runs, such as other
-test modules and the helpers that a test imports, not to change how unittest,
-libtest or cargo run the cited test.
+test's module, the `__init__.py` files above it, the file of a Lean test,
+`tests/Main.lean` and `lakefile.lean`. It trusts the rest of the code that CI runs, such as other
+test modules and the helpers that a test imports, not to change how unittest
+or `lake test` run the cited test.
 
 `scripts/spec_resolve.lean` imports exactly the modules that a pins file lists.
 It rejects:

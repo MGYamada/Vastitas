@@ -2004,7 +2004,7 @@ receipts, doctest execution, or official package admission.
 
 ## Tests
 
-- `tests/protocol_epoch.rs` pins the one epoch.
+- `tests/protocol_epoch.lean` pins the one epoch.
   `the_frontend_the_kernel_and_version_share_one_epoch` checks that the
   driver, the kernel's `currentProtocol` and `--version` name the same number,
   that the kernel answers the driver's requests at that version and that it
@@ -2021,11 +2021,11 @@ receipts, doctest execution, or official package admission.
   module and the spelling `dimension` of the `dim` op, capability and
   `geometry_compat` slot. `a_kernel_of_another_epoch_is_reported_as_a_mismatched_build`
   shows the diagnostic of a kernel of another epoch through the CLI.
-- `tests/driver_issues.rs::version_reports_package_and_the_wire_protocol`
+- `tests/driver_issues.lean::version_reports_package_and_the_wire_protocol`
   pins the output of `--version`, and
-  `tests/stabilization.rs::unknown_wire_version_is_echoed_with_the_matching_binaries_message`
+  `tests/stabilization.lean::unknown_wire_version_is_echoed_with_the_matching_binaries_message`
   the response to a version that the kernel does not accept.
-- `tests/protocol_shape.rs::flat_requests_reject_unknown_fields_in_every_nested_record_shape`
+- `tests/protocol_shape.lean::flat_requests_reject_unknown_fields_in_every_nested_record_shape`
   adds a field to every record shape of the requests of flat programs, the
   envelope included, and requires `E_PROTOCOL`.
   `public_decoder_rejects_unknown_fields_in_every_captured_record_shape`
@@ -2037,32 +2037,32 @@ receipts, doctest execution, or official package admission.
   `malformed_versions_and_non_utf8_input_return_protocol_json` of the same
   file pin an unknown top-level field, the scalar names of memberships and the
   responses to a request that the kernel cannot read.
-- `tests/frame_dimension_declarations.rs::frame_and_nature_declarations_decode_in_the_current_envelope`
-  and `tests/frame_primitives.rs::frame_primitives_decode_and_the_kernel_accepts_them`
+- `tests/frame_dimension_declarations.lean::frame_and_nature_declarations_decode_in_the_current_envelope`
+  and `tests/frame_primitives.lean::frame_primitives_decode_and_the_kernel_accepts_them`
   decode the frame and physical-dimension forms.
   `raw_wire_rejects_forged_frame_bindings` of the second file rejects a
   natural field that is not an unsigned decimal string of at most 64 digits,
   and a frame binding without one of its fields.
-- `tests/spectral_declarations.rs::spectral_forms_decode_alone`,
-  `tests/spectral_primitives.rs::spectral_primitives_decode_and_check` and
-  `tests/spectral_observations.rs::the_example_emits_from_the_frontend_request`
+- `tests/spectral_declarations.lean::spectral_forms_decode_alone`,
+  `tests/spectral_primitives.lean::spectral_primitives_decode_and_check` and
+  `tests/spectral_observations.lean::the_example_emits_from_the_frontend_request`
   decode the spectral forms.
   `raw_wire_rejects_certificates_and_forged_spectral_fields` of the first
   file, `raw_wire_rejects_embedded_spectral_data` of the second and
   `raw_wire_rejects_spectral_certificates_and_forged_maps` of the third
   reject a certificate, an image, an embedded declaration, a missing field
   and a field of the wrong kind.
-- `tests/gluing.rs::the_stage7_forms_serialize_to_their_records` pins the
+- `tests/gluing.lean::the_stage7_forms_serialize_to_their_records` pins the
   record of each gluing form and the `affine_localization` record of a
   smooth open. `forged_stage7_records_are_rejected_by_the_kernel` of the
   same file rejects forged images, opens, implementations, witnesses,
   dimensions, coefficients and homogeneous coordinates (`E_GLUE`), the
   fields `transition`, `certificate` and `isomorphism`, and a dimension that
   is no decimal string (`E_PROTOCOL`).
-- `tests/edit_authority.rs::named_recipient_wire_rejects_forged_locations_and_unselected_records`
+- `tests/edit_authority.lean::named_recipient_wire_rejects_forged_locations_and_unselected_records`
   and `module_recipients_are_unsupported_and_authority_keeps_optional_runtime_boundaries`
   pin the recipient fields.
-- `tests/show.rs::show_adds_observations_to_the_flat_request_and_check_is_unchanged`
+- `tests/show.lean::show_adds_observations_to_the_flat_request_and_check_is_unchanged`
   pins the request of a flat program with and without observations of
   `show!` and their wire field, `show_stands_beside_legacy_geometry_in_flat_input`
   builds and runs a flat program that shows a value beside the legacy
@@ -2072,7 +2072,7 @@ receipts, doctest execution, or official package admission.
   and a foreign field. The kernel regression
   `VastitasPublicTest.ObservationRegression` decodes, checks and generates the
   observations without the driver.
-- `tests/protocol_shape.rs::package_requests_carry_legacy_geometry_exactly_without_indexed_records`
+- `tests/protocol_shape.lean::package_requests_carry_legacy_geometry_exactly_without_indexed_records`
   and `flat_requests_carry_legacy_geometry` pin the requests that carry
   `legacy_geometry`: every flat program and the package programs without a
   record of [Flat programs and the legacy geometry](#flat-programs-and-the-legacy-geometry),

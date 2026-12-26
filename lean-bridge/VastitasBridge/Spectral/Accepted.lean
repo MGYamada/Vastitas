@@ -367,19 +367,19 @@ theorem public_resource_entries_trace_power_dk {json : Lean.Json} {requireMain :
 generates code from computes the DK cotangent along its trace-power steps. -/
 theorem public_pure_entry_trace_power_dk {json : Lean.Json}
     {program : VastitasKernel.ResourceSource.Program}
-    {generated : VastitasKernel.ResourceSource.Codegen.Generated}
+    {header : VastitasKernel.LLVM.TargetHeader} {output : VastitasKernel.LLVM.Emission.Output json header}
     (decoded : VastitasKernel.ResourceSource.Wire.program json = .ok program)
     (found : program.entry = none)
-    (emitted : VastitasKernel.ResourceSource.Wire.emit json = .ok generated) :
+    (built : VastitasKernel.LLVM.Emission.check json header true = .ok output) :
     ∃ checked : VastitasKernel.ResourceSource.Checked program true,
       VastitasKernel.ResourceSource.check program true = .ok checked ∧
     ∃ core : Core.Typing.CheckedModule true,
       core.module = checked.pureProgram.compiled.core.module ∧
-      Core.Codegen.generate core checked.observations = .ok generated.source ∧
+      VastitasOracle.EmittedProgram.Emits output core.module checked.observations ∧
       ∀ entry ∈ checked.pureProgram.compiled.entries, TracePowerDK core.module entry := by
-  obtain ⟨checked, accepted, core, same, emittedCore, frechet⟩ :=
-    VastitasBridge.Differential.public_pure_entry_frechet decoded found emitted
-  refine ⟨checked, accepted, core, same, emittedCore, ?_⟩
+  obtain ⟨checked, accepted, core, same, emitted, frechet⟩ :=
+    VastitasBridge.Differential.public_pure_entry_frechet decoded found built
+  refine ⟨checked, accepted, core, same, emitted, ?_⟩
   rw [same]
   exact trace_power_dk_of_frechet _ (by rw [← same]; exact frechet)
 

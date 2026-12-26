@@ -1,6 +1,6 @@
 import VastitasKernel.IndexedSourceChecker
 import VastitasKernel.IndexedDeclarationProtocol
-import VastitasKernel.IndexedCodegen
+import VastitasKernel.LoweringSupport
 import VastitasKernel.IndexedSemantics
 import VastitasKernel.RegressionSupport
 
@@ -569,47 +569,40 @@ private def identityPolys : PolyMatrix := FrameDeclarations.polyIdentity 2
     tamper (.frameComponent (id "FrameMap") 0) && tamper (.frameEntry (id "Coords") 0 0) &&
     tamper (.frameAt (id "FrameMap") (id "Smooth")) && tamper (.frameEqual (id "Tangent")))
 
-/-! ## Generated code declares each frame matrix once -/
+/-! ## The lowered module holds each declared frame matrix once -/
 
-private def generatedCode (function : Core.Function) : Option String := do
-  let .ok checked := Core.Typing.checkModule ⟨env, [function], some 0⟩ true | none
-  (Core.Codegen.generate checked).toOption
-private def generatedChecks (checks : List Core.Term) : Option String :=
-  generatedCode { frameMain with body := checks.foldr (fun condition rest => guarded condition 1 rest) (.integer 42) }
-private def occurrences (part : String) (source : Option String) : Option Nat :=
-  source.map fun text => (text.splitOn part).length - 1
+private def lowered (checks : List Core.Term) : Option LLVM.ExactFlow.Code :=
+  LoweringSupport.compile ⟨env, [{ frameMain with
+    body := checks.foldr (fun condition rest => guarded condition 1 rest) (.integer 42) }], some 0⟩
+private def calls (code : Option LLVM.ExactFlow.Code) : List Core.Semantics.PrimitiveCall :=
+  (code.map LoweringSupport.calls).getD []
 
-private def frameType : String := "def frame_0 : List (List VastitasKernel.AlgebraRuntime.Poly) :=\n"
-private def oneEncoding : Option String := generatedChecks [sameCoords (enc "b" v) (vec "vec_b" "b" p 8 (-3))]
-private def sixEncodings : Option String :=
-  generatedChecks (List.replicate 6 (sameCoords (enc "b" v) (vec "vec_b" "b" p 8 (-3))))
+private def encodings (n : Nat) : Option LLVM.ExactFlow.Code :=
+  lowered (List.replicate n (sameCoords (enc "b" v) (vec "vec_b" "b" p 8 (-3))))
+private def encodeB : Core.Semantics.PrimitiveCall := .frameEncode false (frameRef "b").inverse
 
-#eval check "one call and six calls of an encoding declare its frame matrix once"
-  ([oneEncoding, sixEncodings].map (occurrences frameType) == [some 1, some 1] &&
-    [oneEncoding, sixEncodings].map (occurrences "(VastitasKernel.FrameRuntime.encodeTangent frame_0 ") ==
-      [some 1, some 6] &&
-    occurrences "frame_1" oneEncoding == some 0)
-#eval check "a module with frame calls imports the frame runtime"
-  (occurrences "import VastitasKernel.FrameRuntime\n" (generatedCode frameMain) == some 1 &&
-    occurrences "import VastitasKernel.FrameRuntime\n" (generatedChecks []) == some 0)
-#eval check "the frame primitives lower to the frame and smooth runtimes"
-  (let source := generatedCode frameMain
-  ["VastitasKernel.FrameRuntime.encodeCotangent frame_", "VastitasKernel.FrameRuntime.decodeTangent frame_",
-    "VastitasKernel.FrameRuntime.decodeCotangent frame_", "VastitasKernel.FrameRuntime.frameMatrix ",
-    "VastitasKernel.FrameRuntime.transition ", "VastitasKernel.FrameRuntime.apply ",
-    "VastitasKernel.FrameRuntime.coapply ", "VastitasKernel.FrameRuntime.compose ",
-    "VastitasKernel.FrameRuntime.entry ", "VastitasKernel.FrameRuntime.matrixEqual ",
-    "VastitasKernel.SmoothRuntime.fiberEqual ", "VastitasKernel.SmoothRuntime.pairing ",
-    "VastitasKernel.SmoothRuntime.component ", "VastitasKernel.SmoothRuntime.fiberAt ",
-    "VastitasKernel.SmoothRuntime.vector "].all fun call => (occurrences call source).any (· > 0))
-#eval check "frame_equal compares maps with matrixEqual and arrays with fiberEqual"
-  (occurrences "(VastitasKernel.FrameRuntime.matrixEqual " (generatedChecks [sameMap (frameTransition "b" "b" p)
-      (frameTransition "b" "b" p)]) == some 1 &&
-    occurrences "(VastitasKernel.SmoothRuntime.fiberEqual " (generatedChecks [sameCoords (enc "b" v) (enc "b" v)]) ==
-      some 1 &&
-    occurrences "matrixEqual" (generatedChecks [sameCoords (enc "b" v) (enc "b" v)]) == some 0)
-#eval check "a lowering with the wrong operand count is the arity error"
-  ((binding "mat_bc").all fun b => !(b.contract.render (.share []) ["f"]).toBool)
+#eval check "one call and six calls of an encoding hold its frame matrix once"
+  ([1, 6].all fun n => (encodings n).any (·.entryValue == some 42) &&
+    (calls (encodings n)).count encodeB == n && (encodings n).any fun code =>
+      code.primitives.toList.filter (· matches .frameEncode ..) == [encodeB])
+#eval check "a module without a frame call holds no primitive"
+  ((lowered []).any fun code => code.entryValue == some 42 && code.primitives.isEmpty)
+#eval check "the frame primitives lower to their runtime calls, and the entry is 42"
+  ((LoweringSupport.compile ⟨env, [frameMain], some 0⟩).any fun code =>
+    code.entryValue == some 42 &&
+    let made := LoweringSupport.calls code
+    [(· matches .frameEncode true _), (· matches .frameDecode false _), (· matches .frameDecode true _),
+      (· matches .frameMatrix ..), (· matches .frameTransition ..), (· matches .frameApply),
+      (· matches .frameCoapply), (· matches .frameCompose), (· matches .frameEntry ..), (· matches .frameEqual),
+      (· matches .fiberPairing), (· matches .fiberComponent _), (· matches .fiberAt),
+      (· matches .fiberVector)].all fun (kind : Core.Semantics.PrimitiveCall → Bool) => made.any kind)
+#eval check "frame_equal of maps and of arrays is one call that reads the kind of its operands"
+  ([sameMap (frameTransition "b" "b" p) (frameTransition "b" "b" p), sameCoords (enc "b" v) (enc "b" v)].all
+    fun condition => (lowered [condition]).any (·.entryValue == some 42) &&
+      (calls (lowered [condition])).count .frameEqual == 1)
+#eval check "a runtime call with the wrong operand count has no value"
+  ((binding "mat_bc").any fun b =>
+    (Core.Semantics.evalRuntimePrimitive b [.smooth (SmoothRuntime.intPoint [1, 2])]).isNone)
 
 /-! ## The wire decodes the frame primitives -/
 

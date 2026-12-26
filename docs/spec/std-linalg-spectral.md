@@ -29,7 +29,7 @@ The properties of the exact spectral profile of polynomial matrix fields, from A
 A field acts on a free module of its own object, a spectrum is the spectrum of a field of its own object, and a branch is a chart of a spectrum of its own object; any other declaration is an error (`E_SPECTRAL`). An observation names its spectrum or its branch in its binding. It accepts a point only of the object of that spectrum or branch, and a branch observation accepts an eigenvalue only on its declared line. Any other operand is an error (`E_ENDPOINT`).
 
 - Example: On the plane, let H = rows((x, y), (y, −x)) act on V = basis(e1, e2). A field `rows((u, v), (v, −u))` of V on a second plane with the coordinates u and v is an error (`E_SPECTRAL`), although both planes have the dimension 2. An observation of the spectrum of the field 2I on the point, applied to a point of the plane, is an error (`E_ENDPOINT`).
-- Run by: `spectral_mismatches_are_rejected_statically` in [`tests/spectral_observations.rs`](https://github.com/MGYamada/Vastitas/blob/main/tests/spectral_observations.rs)
+- Run by: `spectral_mismatches_are_rejected_statically` in [`tests/spectral_observations.lean`](https://github.com/MGYamada/Vastitas/blob/main/tests/spectral_observations.lean)
 
 Claims:
 
@@ -44,12 +44,12 @@ Claims:
   - Note: `c1_fields_and_modules` states that a declared field acts on a free module of its own object, `spectrum_sound` that a declared spectrum is the spectrum of a field of its own object, and `branch_sound` that a declared branch is a chart of a spectrum of its own object. Each `_association` theorem characterizes the operand types that the shape of a spectral binding associates with a result: the point is a smooth map from a point of dimension 0 to the object of the embedded spectrum or branch, and the eigenvalue of a branch observation is a smooth map from that point to the declared line. The kernel's typing of a call reads that association, so the `_association` theorems concern checked bindings, and the frontend relates them to source declarations.
 - `test`: [Tested](../specifications.md#tested)
   - Evidence:
-    - `spectral_mismatches_are_rejected_statically` in [`tests/spectral_observations.rs`](https://github.com/MGYamada/Vastitas/blob/main/tests/spectral_observations.rs)
-    - `tampered_spectral_bindings_and_bodies_are_rejected_by_the_kernel` in [`tests/spectral_observations.rs`](https://github.com/MGYamada/Vastitas/blob/main/tests/spectral_observations.rs)
-    - `tampered_spectral_declarations_are_rejected_by_the_kernel` in [`tests/spectral_observations.rs`](https://github.com/MGYamada/Vastitas/blob/main/tests/spectral_observations.rs)
-    - `rejected_stage5_packages_print_their_diagnostics` in [`tests/spectral_observations.rs`](https://github.com/MGYamada/Vastitas/blob/main/tests/spectral_observations.rs)
-    - `spectral_operands_are_checked_at_their_declaration_and_call` in [`tests/spectral_primitives.rs`](https://github.com/MGYamada/Vastitas/blob/main/tests/spectral_primitives.rs)
-    - `a_free_module_of_an_object_outside_cinf_affine_is_rejected` in [`tests/stdlib_spectral.rs`](https://github.com/MGYamada/Vastitas/blob/main/tests/stdlib_spectral.rs)
+    - `spectral_mismatches_are_rejected_statically` in [`tests/spectral_observations.lean`](https://github.com/MGYamada/Vastitas/blob/main/tests/spectral_observations.lean)
+    - `tampered_spectral_bindings_and_bodies_are_rejected_by_the_kernel` in [`tests/spectral_observations.lean`](https://github.com/MGYamada/Vastitas/blob/main/tests/spectral_observations.lean)
+    - `tampered_spectral_declarations_are_rejected_by_the_kernel` in [`tests/spectral_observations.lean`](https://github.com/MGYamada/Vastitas/blob/main/tests/spectral_observations.lean)
+    - `rejected_stage5_packages_print_their_diagnostics` in [`tests/spectral_observations.lean`](https://github.com/MGYamada/Vastitas/blob/main/tests/spectral_observations.lean)
+    - `spectral_operands_are_checked_at_their_declaration_and_call` in [`tests/spectral_primitives.lean`](https://github.com/MGYamada/Vastitas/blob/main/tests/spectral_primitives.lean)
+    - `a_free_module_of_an_object_outside_cinf_affine_is_rejected` in [`tests/stdlib_spectral.lean`](https://github.com/MGYamada/Vastitas/blob/main/tests/stdlib_spectral.lean)
   - Note: The rejected package `spectral-other-object` declares a field of a second plane on a free module of the first. The tampered wire names, for an observation of the point, the spectrum of the plane, and calls an observation of the plane at the point.
 
 <a id="spectral.pair"></a>
@@ -63,14 +63,14 @@ Claims:
 For a spectrum `eigen(H, t)` the kernel computes χ = det(tI − H) and adj(tI − H), and accepts the declaration only when χ equals the cofactor determinant of tI − H, (tI − H)·adj = adj·(tI − H) = χ·I, the trace of the adjugate is χ′, χ(H) = 0, adj² − χ′·adj is a multiple of χ, and Jacobi's formula ∂ᵢχ + tr(adj·∂ᵢH) = 0 holds for each coordinate. Every identity modulo χ is checked against a quotient that the kernel computes. No characteristic polynomial, adjugate or quotient comes from the source or the wire.
 
 - Example: For H = rows((x, y), (y, −x)) the kernel computes χ = t² − x² − y² and adj(tI − H) = tI + H. A spectrum record with a field `characteristic`, `adjugate` or `quotient` is an error (`E_PROTOCOL`).
-- Run by: `raw_wire_rejects_spectral_certificates_and_forged_maps` in [`tests/spectral_observations.rs`](https://github.com/MGYamada/Vastitas/blob/main/tests/spectral_observations.rs)
+- Run by: `raw_wire_rejects_spectral_certificates_and_forged_maps` in [`tests/spectral_observations.lean`](https://github.com/MGYamada/Vastitas/blob/main/tests/spectral_observations.lean)
 
 Claims:
 
 - `test`: [Tested](../specifications.md#tested)
   - Evidence:
-    - `raw_wire_rejects_spectral_certificates_and_forged_maps` in [`tests/spectral_observations.rs`](https://github.com/MGYamada/Vastitas/blob/main/tests/spectral_observations.rs)
-    - `raw_wire_rejects_certificates_and_forged_spectral_fields` in [`tests/spectral_declarations.rs`](https://github.com/MGYamada/Vastitas/blob/main/tests/spectral_declarations.rs)
+    - `raw_wire_rejects_spectral_certificates_and_forged_maps` in [`tests/spectral_observations.lean`](https://github.com/MGYamada/Vastitas/blob/main/tests/spectral_observations.lean)
+    - `raw_wire_rejects_certificates_and_forged_spectral_fields` in [`tests/spectral_declarations.lean`](https://github.com/MGYamada/Vastitas/blob/main/tests/spectral_declarations.lean)
     - [`VastitasKernel.SpectralDeclarationRegression`](https://github.com/MGYamada/Vastitas/blob/main/lean-kernel/VastitasKernel/SpectralDeclarationRegression.lean), built by [`scripts/check_kernel_regressions.sh`](https://github.com/MGYamada/Vastitas/blob/main/scripts/check_kernel_regressions.sh)
     - [`VastitasKernel.SpectralRegression`](https://github.com/MGYamada/Vastitas/blob/main/lean-kernel/VastitasKernel/SpectralRegression.lean), built by [`scripts/check_kernel_regressions.sh`](https://github.com/MGYamada/Vastitas/blob/main/scripts/check_kernel_regressions.sh)
   - Note: `SpectralDeclarationRegression` runs the producer and the checks of the spectral pair on the fields of the acceptance program and on fields whose certificates are forged, which the checks reject. `SpectralRegression` forges the characteristic polynomial and the adjugate embedded in checked Core, which the kernel's audit rejects.
@@ -102,16 +102,16 @@ Claims:
 `annihilates(…, spectrum = S, element = f)` at a point p is true exactly when f(H(p)) = 0, and `action_entry(…, spectrum = S, element = f, eᵢ, eⱼ)` is the entry (eᵢ, eⱼ) of f(H(p)), for f in A[t]. The spectrum is the characteristic scheme of H, never its reduced spectrum or the locus of an annihilator: two fields with the same χ, the same trace powers and the same coefficients can differ in their module action.
 
 - Example: On the point, 2I and J = [[2, 1], [0, 2]] both have χ = (t − 2)², the trace powers 4 and 8 and the same coefficients. t − 2 annihilates 2I and not J, and the entry (f1, f2) of J − 2I is 1, that of 2I − 2I is 0. (t − 2)² annihilates both (Cayley–Hamilton). The fields 0 and N = [[0, 1], [0, 0]] differ in the same way.
-- Run by: `the_example_checks_builds_and_shows_no_failures_in_place` in [`tests/spectral_observations.rs`](https://github.com/MGYamada/Vastitas/blob/main/tests/spectral_observations.rs)
+- Run by: `the_example_checks_builds_and_shows_no_failures_in_place` in [`tests/spectral_observations.lean`](https://github.com/MGYamada/Vastitas/blob/main/tests/spectral_observations.lean)
 
 Claims:
 
 - `test`: [Tested](../specifications.md#tested)
   - Evidence:
-    - `the_example_checks_builds_and_shows_no_failures_in_place` in [`tests/spectral_observations.rs`](https://github.com/MGYamada/Vastitas/blob/main/tests/spectral_observations.rs)
-    - `mutated_observations_change_the_native_result` in [`tests/spectral_observations.rs`](https://github.com/MGYamada/Vastitas/blob/main/tests/spectral_observations.rs)
-    - `spectral_program_checks_builds_and_shows_no_failure` in [`tests/spectral_primitives.rs`](https://github.com/MGYamada/Vastitas/blob/main/tests/spectral_primitives.rs)
-    - `spectral_families_from_the_library_check_build_and_run_from_a_path_package` in [`tests/stdlib_spectral.rs`](https://github.com/MGYamada/Vastitas/blob/main/tests/stdlib_spectral.rs)
+    - `the_example_checks_builds_and_shows_no_failures_in_place` in [`tests/spectral_observations.lean`](https://github.com/MGYamada/Vastitas/blob/main/tests/spectral_observations.lean)
+    - `mutated_observations_change_the_native_result` in [`tests/spectral_observations.lean`](https://github.com/MGYamada/Vastitas/blob/main/tests/spectral_observations.lean)
+    - `spectral_program_checks_builds_and_shows_no_failure` in [`tests/spectral_primitives.lean`](https://github.com/MGYamada/Vastitas/blob/main/tests/spectral_primitives.lean)
+    - `spectral_families_from_the_library_check_build_and_run_from_a_path_package` in [`tests/stdlib_spectral.lean`](https://github.com/MGYamada/Vastitas/blob/main/tests/stdlib_spectral.lean)
     - [`VastitasKernel.SpectralRegression`](https://github.com/MGYamada/Vastitas/blob/main/lean-kernel/VastitasKernel/SpectralRegression.lean), built by [`scripts/check_kernel_regressions.sh`](https://github.com/MGYamada/Vastitas/blob/main/scripts/check_kernel_regressions.sh)
   - Note: The acceptance program observes the contrasts of 2I and J and of 0 and N, each with its own failure code, and the mutation test falsifies each code.
 - `oracle`: [Proved (oracle)](../specifications.md#proved-oracle)
@@ -138,16 +138,16 @@ Claims:
 `trace_power(H, k)`, for 1 ≤ k ≤ 8, is the smooth map tr(Hᵏ) from the object of H to a line, and `char_coefficient(S, i)` is the coefficient of tⁱ in χ. Each is an ordinary smooth map: its differential, its gradient under a metric and its compiled reverse pass are those of `std::differential`, and it has no reverse rule of its own. The kernel computes the map from the declaration; a map on the wire is an error (`E_PROTOCOL`).
 
 - Example: For H = rows((x, y), (y, −x)), `trace_power(H, 2)` is the map 2x² + 2y², equal to the map `pullback(t -> 2*x^2 + 2*y^2)`. Its gradient on the dimensionless Euclidean chart is (4x, 4y): (4, 8) at (1, 2) and (0, 0) at the origin. tr(H) is 0, whose differential is the zero covector over the point and not ⊥, and the coefficient of t⁰ is −x² − y², whose gradient is −1/2 that of tr(H²).
-- Run by: `the_example_checks_builds_and_shows_no_failures_in_place` in [`tests/spectral_observations.rs`](https://github.com/MGYamada/Vastitas/blob/main/tests/spectral_observations.rs)
+- Run by: `the_example_checks_builds_and_shows_no_failures_in_place` in [`tests/spectral_observations.lean`](https://github.com/MGYamada/Vastitas/blob/main/tests/spectral_observations.lean)
 
 Claims:
 
 - `test`: [Tested](../specifications.md#tested)
   - Evidence:
-    - `the_example_checks_builds_and_shows_no_failures_in_place` in [`tests/spectral_observations.rs`](https://github.com/MGYamada/Vastitas/blob/main/tests/spectral_observations.rs)
-    - `mutated_observations_change_the_native_result` in [`tests/spectral_observations.rs`](https://github.com/MGYamada/Vastitas/blob/main/tests/spectral_observations.rs)
-    - `spectral_families_from_the_library_check_build_and_run_from_a_path_package` in [`tests/stdlib_spectral.rs`](https://github.com/MGYamada/Vastitas/blob/main/tests/stdlib_spectral.rs)
-    - `mutated_spectral_observations_change_the_native_result` in [`tests/stdlib_spectral.rs`](https://github.com/MGYamada/Vastitas/blob/main/tests/stdlib_spectral.rs)
+    - `the_example_checks_builds_and_shows_no_failures_in_place` in [`tests/spectral_observations.lean`](https://github.com/MGYamada/Vastitas/blob/main/tests/spectral_observations.lean)
+    - `mutated_observations_change_the_native_result` in [`tests/spectral_observations.lean`](https://github.com/MGYamada/Vastitas/blob/main/tests/spectral_observations.lean)
+    - `spectral_families_from_the_library_check_build_and_run_from_a_path_package` in [`tests/stdlib_spectral.lean`](https://github.com/MGYamada/Vastitas/blob/main/tests/stdlib_spectral.lean)
+    - `mutated_spectral_observations_change_the_native_result` in [`tests/stdlib_spectral.lean`](https://github.com/MGYamada/Vastitas/blob/main/tests/stdlib_spectral.lean)
     - [`VastitasKernel.SpectralRegression`](https://github.com/MGYamada/Vastitas/blob/main/lean-kernel/VastitasKernel/SpectralRegression.lean), built by [`scripts/check_kernel_regressions.sh`](https://github.com/MGYamada/Vastitas/blob/main/scripts/check_kernel_regressions.sh)
   - Note: The library test compares tr(D³) and the coefficient of s⁰ of a field D = diag(x, y, x + y, 1) of rank 4 with declared reference maps.
 - `oracle`: [Proved (oracle)](../specifications.md#proved-oracle)
@@ -186,15 +186,15 @@ Claims:
 `simple(S, localize = g, witness = W, exponent = e)` is accepted only when g is a nonzero polynomial in the coordinates of the object, without the fiber coordinate, W has degree below n in t, e ≤ 8, and W·χ′ − gᵉ is a multiple of χ, which the kernel checks against a quotient that it computes. Any other chart is an error (`E_SPECTRAL`). On D(g), in every commutative ring that receives the rationals, χ′ is a unit wherever χ vanishes, so every eigenvalue of H(p) is simple.
 
 - Example: For χ = t² − x² − y², the witness t/2 certifies D(x² + y²): (t/2)·2t = t² is x² + y² modulo χ. The same witness with g = 1 is an error, because the eigenvalues meet at the origin, and so is the witness (1/2 + 10⁻²⁰)t. The Jordan block [[2, 1], [0, 2]] has no chart, because χ′ = 2(t − 2) is nilpotent modulo χ = (t − 2)².
-- Run by: `rejected_stage5_packages_print_their_diagnostics` in [`tests/spectral_observations.rs`](https://github.com/MGYamada/Vastitas/blob/main/tests/spectral_observations.rs)
+- Run by: `rejected_stage5_packages_print_their_diagnostics` in [`tests/spectral_observations.lean`](https://github.com/MGYamada/Vastitas/blob/main/tests/spectral_observations.lean)
 
 Claims:
 
 - `test`: [Tested](../specifications.md#tested)
   - Evidence:
-    - `rejected_stage5_packages_print_their_diagnostics` in [`tests/spectral_observations.rs`](https://github.com/MGYamada/Vastitas/blob/main/tests/spectral_observations.rs)
-    - `tampered_spectral_declarations_are_rejected_by_the_kernel` in [`tests/spectral_observations.rs`](https://github.com/MGYamada/Vastitas/blob/main/tests/spectral_observations.rs)
-    - `powers_and_exponents_are_bounded` in [`tests/spectral_limits.rs`](https://github.com/MGYamada/Vastitas/blob/main/tests/spectral_limits.rs)
+    - `rejected_stage5_packages_print_their_diagnostics` in [`tests/spectral_observations.lean`](https://github.com/MGYamada/Vastitas/blob/main/tests/spectral_observations.lean)
+    - `tampered_spectral_declarations_are_rejected_by_the_kernel` in [`tests/spectral_observations.lean`](https://github.com/MGYamada/Vastitas/blob/main/tests/spectral_observations.lean)
+    - `powers_and_exponents_are_bounded` in [`tests/spectral_limits.lean`](https://github.com/MGYamada/Vastitas/blob/main/tests/spectral_limits.lean)
     - [`VastitasKernel.SpectralDeclarationRegression`](https://github.com/MGYamada/Vastitas/blob/main/lean-kernel/VastitasKernel/SpectralDeclarationRegression.lean), built by [`scripts/check_kernel_regressions.sh`](https://github.com/MGYamada/Vastitas/blob/main/scripts/check_kernel_regressions.sh)
   - Note: The rejected packages `spectral-gap-at-origin`, `spectral-jordan-branch` and `spectral-wrong-witness` print their diagnostics. The tampered wire gives the branch of the example the localization 1, 0 and t, a perturbed witness and an unreduced one.
 - `oracle`: [Proved (oracle)](../specifications.md#proved-oracle)
@@ -219,15 +219,15 @@ Claims:
 Let p be a point and t a rational on the line. `on_branch` is true exactly when g(p) ≠ 0 and χ(p, t) = 0. At such a branch point, `branch_differential` is the covector −Σᵢ (∂ᵢχ / χ′)(p, t) dxᵢ, and `branch_projector` with eᵢ and eⱼ is the entry (eᵢ, eⱼ) of adj(tI − H(p)) / χ′(p, t). Off the chart the differential is ⊥ and an entry reads (0, 0). No observation computes, orders or chooses an eigenvalue.
 
 - Example: At p = (3, 4) the eigenvalues 5 and −5 are on the branch of D(x² + y²), and 4 is not; the origin is off the chart, although χ(0, 0) = 0 at t = 0. The differentials are (3/5, 4/5) and (−3/5, −4/5), unit covectors under the Euclidean metric, and the eigenprojectors are (1/5)[[4, 2], [2, 1]] and (1/5)[[1, −2], [−2, 4]].
-- Run by: `the_example_checks_builds_and_shows_no_failures_in_place` in [`tests/spectral_observations.rs`](https://github.com/MGYamada/Vastitas/blob/main/tests/spectral_observations.rs)
+- Run by: `the_example_checks_builds_and_shows_no_failures_in_place` in [`tests/spectral_observations.lean`](https://github.com/MGYamada/Vastitas/blob/main/tests/spectral_observations.lean)
 
 Claims:
 
 - `test`: [Tested](../specifications.md#tested)
   - Evidence:
-    - `the_example_checks_builds_and_shows_no_failures_in_place` in [`tests/spectral_observations.rs`](https://github.com/MGYamada/Vastitas/blob/main/tests/spectral_observations.rs)
-    - `mutated_observations_change_the_native_result` in [`tests/spectral_observations.rs`](https://github.com/MGYamada/Vastitas/blob/main/tests/spectral_observations.rs)
-    - `spectral_families_from_the_library_check_build_and_run_from_a_path_package` in [`tests/stdlib_spectral.rs`](https://github.com/MGYamada/Vastitas/blob/main/tests/stdlib_spectral.rs)
+    - `the_example_checks_builds_and_shows_no_failures_in_place` in [`tests/spectral_observations.lean`](https://github.com/MGYamada/Vastitas/blob/main/tests/spectral_observations.lean)
+    - `mutated_observations_change_the_native_result` in [`tests/spectral_observations.lean`](https://github.com/MGYamada/Vastitas/blob/main/tests/spectral_observations.lean)
+    - `spectral_families_from_the_library_check_build_and_run_from_a_path_package` in [`tests/stdlib_spectral.lean`](https://github.com/MGYamada/Vastitas/blob/main/tests/stdlib_spectral.lean)
     - [`VastitasKernel.SpectralRuntimeRegression`](https://github.com/MGYamada/Vastitas/blob/main/lean-kernel/VastitasKernel/SpectralRuntimeRegression.lean), built by [`scripts/check_kernel_regressions.sh`](https://github.com/MGYamada/Vastitas/blob/main/scripts/check_kernel_regressions.sh)
     - [`VastitasKernel.SpectralRegression`](https://github.com/MGYamada/Vastitas/blob/main/lean-kernel/VastitasKernel/SpectralRegression.lean), built by [`scripts/check_kernel_regressions.sh`](https://github.com/MGYamada/Vastitas/blob/main/scripts/check_kernel_regressions.sh)
   - Note: The library test observes the branch of a field of rank 1, whose chart is the whole plane with the witness 1.
@@ -266,7 +266,7 @@ Claims:
 A free module has at most 4 basis vectors (`spectralRank`), and a trace power and the exponent of a branch are at most 8 (`spectralPower`). Every polynomial that the kernel reads or computes for a field, a spectral pair, a trace power or a witness check is within the term limit, and its computation within the work budget, of the exact algebra. Beyond a limit the declaration is an error (`E_LIMIT`), reported before any identity is compared.
 
 - Example: A free module with the basis e1, …, e5 is an error (`E_LIMIT`), and so is `trace_power(H, 9)`. A symmetric 4 × 4 field whose entries are the 455-term polynomial (1 + x0 + … + x11)³ stops on the work budget while its spectral pair is computed.
-- Run by: `the_rank_is_bounded_at_the_free_module` in [`tests/spectral_limits.rs`](https://github.com/MGYamada/Vastitas/blob/main/tests/spectral_limits.rs)
+- Run by: `the_rank_is_bounded_at_the_free_module` in [`tests/spectral_limits.lean`](https://github.com/MGYamada/Vastitas/blob/main/tests/spectral_limits.lean)
 
 Claims:
 
@@ -280,12 +280,12 @@ Claims:
   - Note: The theorems state the soundness half of the profile: an accepted free module has 1 to 4 distinct basis names, an accepted field has a rank of at most 4, an accepted trace power and an accepted exponent are at most 8, and `c12_degenerate` decides that a field of rank 4 is accepted and one of rank 5 is not. That a declaration beyond a limit is rejected with `E_LIMIT` before any identity is compared, and within seconds, is tested. The budgets hold for each declaration, and no budget bounds a whole program (#769). The polynomial of a trace-power invariant is computed once in each pass over the program, not at each call of it (#812).
 - `test`: [Tested](../specifications.md#tested)
   - Evidence:
-    - `the_rank_is_bounded_at_the_free_module` in [`tests/spectral_limits.rs`](https://github.com/MGYamada/Vastitas/blob/main/tests/spectral_limits.rs)
-    - `powers_and_exponents_are_bounded` in [`tests/spectral_limits.rs`](https://github.com/MGYamada/Vastitas/blob/main/tests/spectral_limits.rs)
-    - `terms_are_bounded_before_any_comparison` in [`tests/spectral_limits.rs`](https://github.com/MGYamada/Vastitas/blob/main/tests/spectral_limits.rs)
-    - `the_spectral_pair_is_bounded_by_the_work_budget` in [`tests/spectral_limits.rs`](https://github.com/MGYamada/Vastitas/blob/main/tests/spectral_limits.rs)
-    - `rejected_stage5_packages_print_their_diagnostics` in [`tests/spectral_observations.rs`](https://github.com/MGYamada/Vastitas/blob/main/tests/spectral_observations.rs)
-  - Note: Each check of `tests/spectral_limits.rs` ends within 30 seconds, and each rejected one reports its `E_LIMIT` instead of the error of the comparison that the limit guards.
+    - `the_rank_is_bounded_at_the_free_module` in [`tests/spectral_limits.lean`](https://github.com/MGYamada/Vastitas/blob/main/tests/spectral_limits.lean)
+    - `powers_and_exponents_are_bounded` in [`tests/spectral_limits.lean`](https://github.com/MGYamada/Vastitas/blob/main/tests/spectral_limits.lean)
+    - `terms_are_bounded_before_any_comparison` in [`tests/spectral_limits.lean`](https://github.com/MGYamada/Vastitas/blob/main/tests/spectral_limits.lean)
+    - `the_spectral_pair_is_bounded_by_the_work_budget` in [`tests/spectral_limits.lean`](https://github.com/MGYamada/Vastitas/blob/main/tests/spectral_limits.lean)
+    - `rejected_stage5_packages_print_their_diagnostics` in [`tests/spectral_observations.lean`](https://github.com/MGYamada/Vastitas/blob/main/tests/spectral_observations.lean)
+  - Note: Each check of `tests/spectral_limits.lean` ends within 30 seconds, and each rejected one reports its `E_LIMIT` instead of the error of the comparison that the limit guards.
 
 <a id="spectral.weakening"></a>
 
@@ -332,17 +332,17 @@ Claims:
 Let B be a branch with the localization g, the witness W and the exponent e of the spectrum of a field H declared `symmetric`, with χ = det(tI − H). The kernel accepts the transition average of B from the basis vector eᵢ to eⱼ with the closed form `ratio(N, D)` only when N·g^{2e} = D·T, where T is the trace on A[t]/χ of adj(tI − H)[j, i]·adj(tI − H)[i, j]·W², and D·Q = g^m for a polynomial Q and an exponent m at most the total degree of D, so that D is a unit on D(g). No eigenvalue is computed. At a rational point p, `average_at` gives N(p)/D(p) as a reduced fraction when g(p) ≠ 0 and the failure value (0, 0) otherwise, whatever the closed form. Another closed form is an error (`E_SPECTRAL`).
 
 - Example: For the two-level field (Δ/2)σ_z + (Ω/2)σ_x on D(Δ² + Ω²), with the witness 2t and the exponent 1, the average from g to e is Ω²/(2(Δ² + Ω²)); at Ω = 5/2 `average_at` gives 1/2, 25/58, 25/82, 25/58 and 1/4 at Δ = 0, 1, 2, −1 and 5/2. The closed form `ratio(omega^2, delta^2 + omega^2)`, which misses the factor 1/2, is an error (`E_SPECTRAL`).
-- Run by: `the_acceptance_program_checks_builds_and_shows_the_exact_predictions` in [`tests/two_level.rs`](https://github.com/MGYamada/Vastitas/blob/main/tests/two_level.rs)
+- Run by: `the_acceptance_program_checks_builds_and_shows_the_exact_predictions` in [`tests/two_level.lean`](https://github.com/MGYamada/Vastitas/blob/main/tests/two_level.lean)
 
 Claims:
 
 - `test`: [Tested](../specifications.md#tested)
   - Evidence:
-    - `the_acceptance_program_checks_builds_and_shows_the_exact_predictions` in [`tests/two_level.rs`](https://github.com/MGYamada/Vastitas/blob/main/tests/two_level.rs)
-    - `book_programs_print_their_output` in [`tests/examples.rs`](https://github.com/MGYamada/Vastitas/blob/main/tests/examples.rs)
-    - `book_rejected_packages_print_their_diagnostics` in [`tests/examples.rs`](https://github.com/MGYamada/Vastitas/blob/main/tests/examples.rs)
-    - `the_two_level_model_checks_builds_and_runs` in [`tests/physical_models.rs`](https://github.com/MGYamada/Vastitas/blob/main/tests/physical_models.rs)
-    - `forged_stage6_records_are_rejected_by_the_kernel` in [`tests/physical_models.rs`](https://github.com/MGYamada/Vastitas/blob/main/tests/physical_models.rs)
+    - `the_acceptance_program_checks_builds_and_shows_the_exact_predictions` in [`tests/two_level.lean`](https://github.com/MGYamada/Vastitas/blob/main/tests/two_level.lean)
+    - `book_programs_print_their_output` in [`tests/examples.lean`](https://github.com/MGYamada/Vastitas/blob/main/tests/examples.lean)
+    - `book_rejected_packages_print_their_diagnostics` in [`tests/examples.lean`](https://github.com/MGYamada/Vastitas/blob/main/tests/examples.lean)
+    - `the_two_level_model_checks_builds_and_runs` in [`tests/physical_models.lean`](https://github.com/MGYamada/Vastitas/blob/main/tests/physical_models.lean)
+    - `forged_stage6_records_are_rejected_by_the_kernel` in [`tests/physical_models.lean`](https://github.com/MGYamada/Vastitas/blob/main/tests/physical_models.lean)
     - [`VastitasKernel.AverageRegression`](https://github.com/MGYamada/Vastitas/blob/main/lean-kernel/VastitasKernel/AverageRegression.lean), built by [`scripts/check_kernel_regressions.sh`](https://github.com/MGYamada/Vastitas/blob/main/scripts/check_kernel_regressions.sh)
   - Note: The rejected package `two-level-wrong-average` gives the `E_SPECTRAL` of the example. The forged wire changes the numerator of the closed form, which the kernel rejects with `E_SPECTRAL`. `AverageRegression` checks the identities and the observation on and off the chart. The CLI tests check these programs and require LLVM to reject the unsupported observations. They do not establish a native result for these programs.
 - `oracle`: [Proved (oracle)](../specifications.md#proved-oracle)

@@ -1,6 +1,6 @@
 import cli.Frontend
 
-/-! Pure frontend regressions. `tests/package_frontend.rs` compares the
+/-! Pure frontend regressions. `tests/package_frontend.lean` compares the
 requests and diagnostics of whole programs with recorded ones, and the native
 CLI tests replay requests through the independent kernel. -/
 namespace Vastitas.Frontend.Tests

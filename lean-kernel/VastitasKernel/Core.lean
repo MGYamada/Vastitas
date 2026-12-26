@@ -328,7 +328,7 @@ def Term.resultType : Term → ResultType
 def Term.ty (term : Term) : Ty := term.resultType.ty
 
 /-- A finite per-function lowering budget shared by check and build. An unpack
-expands to a package binding and its two projections in the emitted Lean. -/
+counts as a package binding and its two projections. -/
 def generatedLetLimit : Nat := Limits.generatedLets
 
 def Term.generatedLetCount : Term → Nat

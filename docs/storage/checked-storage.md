@@ -287,8 +287,8 @@ test-only copy; the returned source is unchanged. An entry without an operation
 on an arena has no arena and therefore no envelope: its body is its value flow
 ([Resource checking](../internals/resource-checking.md#all-body-checking-and-generation)).
 
-`lean-kernel/native/` is an optional, separately locked Lake package with no
-compiler, oracle, mathlib or BLAS dependency. Its C adapter uses binary64 doubles
+`lean-kernel/native/` holds the C runtime of storage. It depends on no BLAS and on
+no part of the compiler. It uses binary64 doubles
 and interleaved pairs of doubles for complex storage. Build-time assertions
 check the 64-bit platform profile. Each synchronous operation validates live
 allocation handles, scalar representations, full bounds, alignment, LP64
@@ -300,48 +300,23 @@ after these checks.
 Empty views form no data pointer, while still validating metadata. No implicit
 packing occurs. A view's transpose swaps axes and does not conjugate values.
 
-Each arena is used synchronously by one caller. Class registration is synchronized
-once per arena construction, outside element operations. Data allocation failures
-and assertion failures unwind through generated cleanup; the external object's
-finalizer provides additional cleanup. Close is idempotent. A live-byte budget
-makes allocation failure deterministic in regressions. The raw C/Lean runtime
-API does **not** independently establish initialization, source ownership or loan
-authority: those obligations come from the exact checked schedule. The C adapter,
-FFI ABI, allocator and native compiler remain trusted implementations.
-
-Successful Unit-returning storage and numerical FFI operations share one immutable
-`IO.ok ()` result through `vastitas_io_unit_success`. The pinned Lean 4.35
-`lean_obj_once` API synchronizes initialization and publication; the result is
-marked persistent with `lean_mark_persistent`. The first successful Unit return
-constructs it, while later returns use the initialized once cell without creating
-another FFI result object. The singleton lives for the process lifetime and
-contains only Unit: it retains no arena, array or error. Results that hold a
-fresh arena, statistics arrays and errors retain their ordinary fresh result objects.
+Each arena is used synchronously by one caller. A program creates one arena before
+its resource entry runs and deletes it when the entry returns. The entry also
+returns after a failed allocation or assertion, which has printed its error, and
+the program then ends with status 1.
+A live-byte budget makes allocation failure deterministic in regressions. The C
+runtime does **not** independently establish initialization, source ownership or
+loan authority: those obligations come from the exact checked schedule. The C
+runtime, its ABI, the allocator and the native compiler remain trusted
+implementations.
 
 The [bounded allocation record](https://github.com/MGYamada/Vastitas/blob/main/experiments/allocation_audit/results/2026-11-01-macos/RESULTS.md)
-motivated this change and reports 16 object bytes for this result in the recorded
-64-bit ABI, not a portable size or total heap cost. That historical experiment
-published its private alternative through `pthread_once`; production uses Lean's
-supported once API instead. A persistent constructor is nonexclusive, so a
-generated continuation may allocate its own replacement result rather than
-resetting the shared one. The `finally` envelope of the retained records did
-so; generated code has no `finally` envelope, as the Unit-only cleanup above
-describes. First-touch initialization, repeated FFI returns and
-these caller allocations are separate costs. Neither the historical counts nor
-this implementation establishes zero total allocation, a speedup, C parity or
-native refinement.
-
-The separate [production allocation record](https://github.com/MGYamada/Vastitas/blob/main/experiments/allocation_audit/results/2026-11-01-macos-production/RESULTS.md)
-observes the actual Lean-once helper and records its measured source snapshots.
-In that fixture, reuse allocates 64 observed constructor bytes per batch;
-complete lifecycles allocate `56N + 64` fresh object bytes for `N` iterations.
-The latter includes each fresh arena result, external wrapper and generated
-`finally` fallback. These counts exclude the separately retained 16-byte singleton,
-arena data/metadata and unobserved Lean/backend allocations. The private fresh-result
-comparator uses the same measured callers and is labeled as an experiment.
-Those retained results predate Unit-only cleanup and are not relabeled as current
-counts. The allocation and source-cost verifiers reconstruct each complete
-wrapper from its actual returned source before selecting the cleanup cost model.
+and the [production allocation record](https://github.com/MGYamada/Vastitas/blob/main/experiments/allocation_audit/results/2026-11-01-macos-production/RESULTS.md)
+measured the Lean programs and the Lean FFI of earlier versions, with their result
+objects and `finally` fallbacks. An LLVM program calls the C runtime directly and
+builds no such object. The records keep their counts and are not relabeled as
+counts of this route. They establish neither zero total allocation, a speedup,
+C parity nor native refinement.
 
 The separate [stock Lean allocation capability experiment](https://github.com/MGYamada/Vastitas/blob/main/experiments/stock_allocation_capabilities/README.md)
 calibrates observations from the unchanged installed runtime. It detects known
@@ -365,7 +340,7 @@ not proofs about native memory or an equivalent-C speed result.
 Run `bash scripts/check_storage_native.sh` for strict C compilation with
 AddressSanitizer/UndefinedBehaviorSanitizer, all four real/complex transpose-copy
 combinations, padding preservation, malformed preflight rejection, alias checks,
-destination reuse and standalone generated success/failure executables. Both
+destination reuse and the LLVM modules of successful and failing fixtures. Both
 no-mathlib CI OS jobs run this gate. `VastitasStorageTest.Emit` is only a test
 harness; it does not expose a public wire version or a user-facing interpreter.
 

@@ -1,28 +1,11 @@
-"""Version agreement, release identity and narrow CLI compatibility exceptions."""
+"""Release identity and narrow CLI compatibility exceptions."""
 
-from pathlib import Path
-import tempfile
 import unittest
 
 import check_cli_migration as migration
 
 
 class MigrationTests(unittest.TestCase):
-    def test_checkout_versions_agree(self):
-        migration.current_version(migration.ROOT)
-
-    def test_new_versions_come_from_cargo_and_must_match_lake(self):
-        with tempfile.TemporaryDirectory() as tmp:
-            root = Path(tmp)
-            (root / "Cargo.toml").write_text('[package]\nversion = "1.2.3"\n')
-            lake = root / "lakefile.lean"
-            lake.write_text('package vastitas where\n  version := v!"1.2.3"\n')
-            self.assertEqual(migration.current_version(root), "1.2.3")
-            for stale in ('  version := v!"1.2.4"\n', '', '-- version := v!"1.2.3"\n'):
-                lake.write_text(stale)
-                with self.assertRaisesRegex(ValueError, "disagree"):
-                    migration.current_version(root)
-
     def test_help_changes_apply_only_to_the_migration_pair(self):
         help_line = b"Build the backend first: lake -d lean-kernel build vastitas-kernel"
         text = b"vastitas 0.1.0\n" + help_line
@@ -36,7 +19,9 @@ class MigrationTests(unittest.TestCase):
                          b"vastitas 0.1.4\nBuild from source: lake build")
         self.assertEqual(migration.normalize(text, "0.1.0", "0.1.5"),
                          b"vastitas 0.1.5\nBuild from source: lake build")
-        self.assertEqual(migration.normalize(text, "0.1.0", "0.1.6"), b"vastitas 0.1.6\n" + help_line)
+        self.assertEqual(migration.normalize(text, "0.1.0", "0.1.6"),
+                         b"vastitas 0.1.6\nBuild from source: lake build")
+        self.assertEqual(migration.normalize(text, "0.1.0", "0.1.7"), b"vastitas 0.1.7\n" + help_line)
         diagnostic = b"path: vastitas 0.1.0\nvastitas 0.1.0 (wire protocol 9)\n"
         self.assertEqual(migration.normalize(diagnostic, "0.1.0", "0.1.1"), diagnostic)
 
@@ -60,11 +45,14 @@ class MigrationTests(unittest.TestCase):
                          after.replace(b"vastitas 0.1.1", b"vastitas 0.1.4"))
         self.assertEqual(migration.normalize(before, "0.1.0", "0.1.5"),
                          diagnostic + b"vastitas 0.1.5" + migration.SYNOPSIS_0_1_5)
-        self.assertEqual(migration.normalize(migration.PREVIEW_HELP, "0.1.0", "0.1.5"),
-                         migration.NATIVE_HELP + migration.PREVIEW_HELP)
+        self.assertEqual(migration.normalize(before, "0.1.0", "0.1.6"),
+                         diagnostic + b"vastitas 0.1.6" + migration.SYNOPSIS_0_1_5)
+        for version in ("0.1.5", "0.1.6"):
+            self.assertEqual(migration.normalize(migration.PREVIEW_HELP, "0.1.0", version),
+                             migration.NATIVE_HELP + migration.PREVIEW_HELP)
         self.assertEqual(migration.normalize(migration.PREVIEW_HELP, "0.1.0", "0.1.4"),
                          migration.PREVIEW_HELP)
-        self.assertTrue(migration.normalize(before, "0.1.0", "0.1.6").endswith(migration.SYNOPSIS_0_1_0))
+        self.assertTrue(migration.normalize(before, "0.1.0", "0.1.7").endswith(migration.SYNOPSIS_0_1_0))
         self.assertTrue(migration.normalize(before, "0.1.1", "0.1.2").endswith(migration.SYNOPSIS_0_1_0))
         other = b"path: vastitas 0.1.1" + migration.SYNOPSIS_0_1_0
         self.assertEqual(migration.normalize(other, "0.1.0", "0.1.1"), other)

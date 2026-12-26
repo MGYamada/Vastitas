@@ -1,5 +1,5 @@
 // Rejected by the kernel: `relative_coefficient` fixes the map's source to D; the map starts at Line
-// (tests/affine_geometry.rs).
+// (tests/affine_geometry.lean).
 indexed marker QQ;
 indexed implementation AffineQQ(QQ, presented_affine(rational)) capabilities();
 indexed classification AffineScheme { parents(); domain(AffineQQ); };

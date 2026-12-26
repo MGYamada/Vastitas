@@ -32,7 +32,7 @@ run time.
 ## Use
 
 [`examples/packages/stdlib/stdlib-frames/main.vast`](../../../examples/packages/stdlib/stdlib-frames/main.vast),
-which `tests/examples.rs` builds and runs, declares frames of its plane and
+which `tests/examples.lean` builds and runs, declares frames of its plane and
 the primitives that name them, such as:
 
 - `indexed frame b: Frame<Plane> = columns((1, 0), (1, 2));`
@@ -42,10 +42,10 @@ the primitives that name them, such as:
 It encodes, decodes and changes frames and reads the matrix of a map. It
 writes `failures = 0` and exits with status 0.
 [`examples/packages/nature/frames-and-dimensions/`](../../../examples/packages/nature/frames-and-dimensions),
-which `tests/frames_dimensions.rs` builds, runs and mutates, uses `Coords`,
+which `tests/frames_dimensions.lean` builds, runs and mutates, uses `Coords`,
 `CoCoords` and `FrameMap` across several frames. It writes `failures = 0` and
 exits with status 0.
-`tests/stdlib_frames.rs` runs an application that declares frames on its own
+`tests/stdlib_frames.lean` runs an application that declares frames on its own
 objects. The book chapter
 [Frames and physical dimensions](https://github.com/MGYamada/Vastitas/blob/main/docs/guide/frames-and-dimensions.md)
 introduces frames.

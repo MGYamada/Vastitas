@@ -28,7 +28,7 @@ example = """
 `indexed evidence SkewInvertible = nondegenerate(Plane);` names an object, not
 a metric, and the kernel rejects it with `E_METRIC`.
 """
-example_test = "tests/smooth_differential.rs::metric_declarations_reject_malformed_metrics_and_evidence_with_specific_codes"
+example_test = "tests/smooth_differential.lean::metric_declarations_reject_malformed_metrics_and_evidence_with_specific_codes"
 
 [property."evidence.names-metric".claim.oracle]
 status = "proved-oracle"
@@ -42,7 +42,7 @@ assumes = ["rust-frontend"]
 [property."evidence.names-metric".claim.test]
 status = "tested"
 evidence = [
-  "tests/smooth_differential.rs::metric_declarations_reject_malformed_metrics_and_evidence_with_specific_codes",
+  "tests/smooth_differential.lean::metric_declarations_reject_malformed_metrics_and_evidence_with_specific_codes",
   "VastitasKernel.MetricFormRegression",
 ]
 enforced_by = [{ definition = "VastitasKernel.Indexed.Source.certifyEvidence", code = "E_METRIC" }]
@@ -66,7 +66,7 @@ Let Diag10 be a metric with the Gram matrix gram((1, 0), (0, 0)). The kernel
 rejects `indexed evidence Bad = nondegenerate(Diag10);`, because the metric is
 singular.
 """
-example_test = "tests/smooth_differential.rs::metric_declarations_reject_malformed_metrics_and_evidence_with_specific_codes"
+example_test = "tests/smooth_differential.lean::metric_declarations_reject_malformed_metrics_and_evidence_with_specific_codes"
 
 [property."evidence.nondegenerate".claim.oracle]
 status = "proved-oracle"
@@ -104,7 +104,7 @@ assumes = ["mathlib", "rust-frontend"]
 [property."evidence.nondegenerate".claim.test]
 status = "tested"
 evidence = [
-  "tests/smooth_differential.rs::metric_declarations_reject_malformed_metrics_and_evidence_with_specific_codes",
+  "tests/smooth_differential.lean::metric_declarations_reject_malformed_metrics_and_evidence_with_specific_codes",
   "VastitasKernel.MetricFormRegression",
 ]
 enforced_by = [
@@ -129,7 +129,7 @@ For the metric gram((1, 0), (0, -1)), the kernel rejects `riemannian` evidence
 because the metric is not positive definite, and it accepts `nondegenerate`
 evidence.
 """
-example_test = "tests/smooth_differential.rs::metric_declarations_reject_malformed_metrics_and_evidence_with_specific_codes"
+example_test = "tests/smooth_differential.lean::metric_declarations_reject_malformed_metrics_and_evidence_with_specific_codes"
 
 [property."evidence.riemannian".claim.oracle]
 status = "proved-oracle"
@@ -168,8 +168,8 @@ tested.
 [property."evidence.riemannian".claim.test]
 status = "tested"
 evidence = [
-  "tests/smooth_differential.rs::metric_declarations_reject_malformed_metrics_and_evidence_with_specific_codes",
-  "tests/smooth_differential.rs::smooth_example_checks_builds_and_executes",
+  "tests/smooth_differential.lean::metric_declarations_reject_malformed_metrics_and_evidence_with_specific_codes",
+  "tests/smooth_differential.lean::smooth_example_checks_builds_and_executes",
   "VastitasKernel.MetricFormRegression",
 ]
 enforced_by = [
@@ -187,12 +187,12 @@ subject = "indexed evidence"
 statement = "An evidence kind other than `nondegenerate` or `riemannian` is an error (`E_TYPE`)."
 specified_in = "[Metric evidence](language/smooth-declarations.md#metric-evidence)"
 example = "The compiler rejects `indexed evidence SkewPositive = positive(Skew);` with `E_TYPE`."
-example_test = "tests/smooth_differential.rs::metric_declarations_reject_malformed_metrics_and_evidence_with_specific_codes"
+example_test = "tests/smooth_differential.lean::metric_declarations_reject_malformed_metrics_and_evidence_with_specific_codes"
 
 [property."evidence.kind".claim.test]
 status = "tested"
 evidence = [
-  "tests/smooth_differential.rs::metric_declarations_reject_malformed_metrics_and_evidence_with_specific_codes",
+  "tests/smooth_differential.lean::metric_declarations_reject_malformed_metrics_and_evidence_with_specific_codes",
 ]
 note = "The frontend reports this error. No theorem states the rejection."
 
@@ -213,12 +213,12 @@ integer L, has both kinds of evidence. So does a dense, diagonally dominant
 16 × 16 metric whose entries have pairwise distinct 19-digit denominators,
 which is close to the matrix bound.
 """
-example_test = "tests/smooth_differential.rs::a_dense_metric_on_sixteen_coordinates_is_certified_within_the_bound"
+example_test = "tests/smooth_differential.lean::a_dense_metric_on_sixteen_coordinates_is_certified_within_the_bound"
 
 [property."evidence.search".claim.test]
 status = "tested"
 evidence = [
-  "tests/smooth_differential.rs::a_dense_metric_on_sixteen_coordinates_is_certified_within_the_bound",
+  "tests/smooth_differential.lean::a_dense_metric_on_sixteen_coordinates_is_certified_within_the_bound",
   "VastitasAlgebraTest.SmoothReferenceRegression",
   "VastitasKernel.MetricFormRegression",
 ]

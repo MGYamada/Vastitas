@@ -22,7 +22,7 @@ The laws of the musical maps of a named metric, from ADR 0001 §10. A metric g o
 Let g be a metric with nondegenerate evidence e. Then `sharp` with g and e undoes `flat` with g: sharp(flat(v)) = v for the failure value ⊥ and for every vector v with one component per coordinate of the metric's object.
 
 - Example: For the Euclidean metric and for the metric gram((2, 1), (1, 1)) of the plane, sharp(flat(v)) = v for the vector v = (5, -7) at (1, 2).
-- Run by: `smooth_example_checks_builds_and_executes` in [`tests/smooth_differential.rs`](https://github.com/MGYamada/Vastitas/blob/main/tests/smooth_differential.rs)
+- Run by: `smooth_example_checks_builds_and_executes` in [`tests/smooth_differential.lean`](https://github.com/MGYamada/Vastitas/blob/main/tests/smooth_differential.lean)
 
 Claims:
 
@@ -43,8 +43,8 @@ Claims:
   - Assumes: [mathlib](assumptions.md#assumption.mathlib), [Source parsing](assumptions.md#assumption.rust-frontend)
 - `test`: [Tested](../specifications.md#tested)
   - Evidence:
-    - `smooth_example_checks_builds_and_executes` in [`tests/smooth_differential.rs`](https://github.com/MGYamada/Vastitas/blob/main/tests/smooth_differential.rs)
-    - `mutated_observations_change_the_native_result` in [`tests/smooth_differential.rs`](https://github.com/MGYamada/Vastitas/blob/main/tests/smooth_differential.rs)
+    - `smooth_example_checks_builds_and_executes` in [`tests/smooth_differential.lean`](https://github.com/MGYamada/Vastitas/blob/main/tests/smooth_differential.lean)
+    - `mutated_observations_change_the_native_result` in [`tests/smooth_differential.lean`](https://github.com/MGYamada/Vastitas/blob/main/tests/smooth_differential.lean)
   - Note: Observation 23 of the [acceptance example](../stage3-acceptance.md#acceptance-conditions) checks sharp(flat(v)) = v for two metrics.
 - `native`: [Not claimed](../specifications.md#not-claimed)
   - Reason: The theorems concern the Lean runtime definitions that the checker and the generated programs share. No claim states that the compiled native code refines them. Tests run the native code.
@@ -60,7 +60,7 @@ Claims:
 Let g be a metric with nondegenerate evidence e. Then `flat` with g undoes `sharp` with g and e: flat(sharp(α)) = α for the failure value ⊥ and for every covector α with one component per coordinate of the metric's object.
 
 - Example: Take the metric gram((2, 1), (1, 1)) of the plane and g(x, y) = x² + y. The differential (2, 1) of g at (1, 2) raises to the gradient (1, 0), and `flat` lowers (1, 0) back to (2, 1).
-- Run by: `library_profile_checks_builds_and_runs_from_a_path_package` in [`tests/stdlib_differential.rs`](https://github.com/MGYamada/Vastitas/blob/main/tests/stdlib_differential.rs)
+- Run by: `library_profile_checks_builds_and_runs_from_a_path_package` in [`tests/stdlib_differential.lean`](https://github.com/MGYamada/Vastitas/blob/main/tests/stdlib_differential.lean)
 
 Claims:
 
@@ -81,10 +81,10 @@ Claims:
   - Assumes: [mathlib](assumptions.md#assumption.mathlib), [Source parsing](assumptions.md#assumption.rust-frontend)
 - `test`: [Tested](../specifications.md#tested)
   - Evidence:
-    - `library_profile_checks_builds_and_runs_from_a_path_package` in [`tests/stdlib_differential.rs`](https://github.com/MGYamada/Vastitas/blob/main/tests/stdlib_differential.rs)
-    - `mutated_observations_change_the_native_result` in [`tests/stdlib_differential.rs`](https://github.com/MGYamada/Vastitas/blob/main/tests/stdlib_differential.rs)
-    - `metric_selection_uses_exact_declarations_and_input_endpoints` in [`tests/stdlib_differential.rs`](https://github.com/MGYamada/Vastitas/blob/main/tests/stdlib_differential.rs)
-    - `the_function_name_does_not_select_the_projection` in [`tests/stdlib_differential.rs`](https://github.com/MGYamada/Vastitas/blob/main/tests/stdlib_differential.rs)
+    - `library_profile_checks_builds_and_runs_from_a_path_package` in [`tests/stdlib_differential.lean`](https://github.com/MGYamada/Vastitas/blob/main/tests/stdlib_differential.lean)
+    - `mutated_observations_change_the_native_result` in [`tests/stdlib_differential.lean`](https://github.com/MGYamada/Vastitas/blob/main/tests/stdlib_differential.lean)
+    - `metric_selection_uses_exact_declarations_and_input_endpoints` in [`tests/stdlib_differential.lean`](https://github.com/MGYamada/Vastitas/blob/main/tests/stdlib_differential.lean)
+    - `the_function_name_does_not_select_the_projection` in [`tests/stdlib_differential.lean`](https://github.com/MGYamada/Vastitas/blob/main/tests/stdlib_differential.lean)
   - Note: The library example lowers `std::differential::gradient` of g with `flat` and compares the result with the differential of g. Both Core modules return zero. Selecting the Euclidean metric changes the comparison as expected.
 - `native`: [Not claimed](../specifications.md#not-claimed)
   - Reason: The theorems concern the Lean runtime definitions that the checker and the generated programs share. No claim states that the compiled native code refines them. Tests run the native code.

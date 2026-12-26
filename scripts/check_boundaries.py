@@ -3,13 +3,17 @@
 
 Also check the package dependencies of the `std`, `nature` and `monad` libraries
 (ADR 0002 §1): std never depends on nature, and each package of stdlib/src/
-depends only on the packages that STDLIB_PACKAGES lists for it."""
+depends only on the packages that STDLIB_PACKAGES lists for it. The only Cargo
+package is the connection to LLVM, whose Rust source Lake generates."""
 import json
 from pathlib import Path
 import re
+import subprocess
 import sys
 import tomllib
 from typing import NamedTuple
+
+from check_llvm_connection import check_package
 
 
 _SEGMENT = r"(?:[^\W\d][\w']*|«[^»]*»)"
@@ -393,8 +397,9 @@ def check_bridge_closure(root, bridge, errors):
 def check_executable_lake_dependencies(package, label, required, errors):
     """Audit the closed literal require declarations, not arbitrary Lean execution.
 
-    These two trusted executable configs use one-line literal requirements.
-    Reject unsupported forms instead of guessing at computed dependency paths.
+    The trusted executable config of the root package has one-line literal
+    requirements, if any. Reject unsupported forms instead of guessing at
+    computed dependency paths.
     Comments, strings, interpolations and character literals cannot manufacture
     or conceal a require token.
     """
@@ -487,6 +492,22 @@ def check_library_manifests(root, errors):
                                   f"depend on; it may depend on {permitted} (STDLIB_PACKAGES)")
 
 
+def check_rust(root, names, errors):
+    """Of the tracked files `names`, none is Rust source, and only the connection
+    to LLVM belongs to Cargo."""
+    connection = "llvm/connection/"
+    for name in names:
+        path = Path(name)
+        if path.suffix == ".rs":
+            errors.append(f"{name}: the repository holds no Rust source")
+        elif path.name in ("Cargo.toml", "Cargo.lock") and name != connection + path.name or ".cargo" in path.parts:
+            errors.append(f"{name}: {connection} is the only Cargo package")
+    try:
+        check_package(root / connection)
+    except (OSError, ValueError, KeyError) as error:
+        errors.append(f"{connection}: {error}")
+
+
 def check_boundaries(root):
     root = Path(root)
     kernel = root / "lean-kernel"
@@ -502,35 +523,20 @@ def check_boundaries(root):
     # Runtime modules may import each other, but nothing else from the compiler.
     runtime_modules = {"VastitasKernel." + source.stem for source in runtimes
                        if source.parent == kernel / "VastitasKernel"}
-    native = kernel / "native"
-    numerical = kernel / "numerical"
-    if native.exists():
-        check_executable_lake_dependencies(native, "native storage runtime", [], errors)
-        native_manifest = json.loads((native / "lake-manifest.json").read_text())
-        if native_manifest.get("packages"):
-            errors.append("native storage runtime must have no external Lake package dependencies")
-        if (native / "lean-toolchain").read_text().strip() != (kernel / "lean-toolchain").read_text().strip():
-            errors.append("native storage runtime and kernel must use the same Lean toolchain")
-        native_runtime = native / "VastitasStorageNative" / "Runtime.lean"
-        runtimes.add(native_runtime)
-        if not native_runtime.is_file():
-            errors.append("native storage runtime source is missing")
-    if (numerical / "VastitasGemmNative.lean").exists():
-        check_executable_lake_dependencies(numerical, "numerical runtime", [
-            ["require", "vastitas_storage_native", "from", '"../native"']], errors)
-        numerical_manifest = json.loads((numerical / "lake-manifest.json").read_text())
-        dependencies = numerical_manifest.get("packages", [])
-        if len(dependencies) != 1 or any(
-            p.get("type") != "path" or p.get("name") != "vastitas_storage_native"
-            or p.get("dir") != "../native" for p in dependencies
-        ):
-            errors.append("numerical runtime must depend only on the sibling native storage runtime")
-        if (numerical / "lean-toolchain").read_text().strip() != (kernel / "lean-toolchain").read_text().strip():
-            errors.append("numerical runtime and kernel must use the same Lean toolchain")
+    if (root / "lakefile.lean").exists():
+        check_executable_lake_dependencies(root, "root package", [], errors)
+        if json.loads((root / "lake-manifest.json").read_text()).get("packages"):
+            errors.append("root package must have no Lake package dependencies")
+    # The storage and GEMM runtimes are C sources that a program links. A module
+    # of the kernel package below these directories would escape its lakefile.
+    c_runtimes = (kernel / "native", kernel / "numerical")
     if not runtime.is_file():
         errors.append("kernel runtime source is missing")
     for source in kernel.rglob("*.lean"):
         if ".lake" in source.parts:
+            continue
+        if any(source.is_relative_to(directory) for directory in c_runtimes):
+            errors.append(f"{source.relative_to(root)}: the C runtime of a program has no Lean source")
             continue
         try:
             imports = lean_imports(source.read_text())
@@ -539,14 +545,6 @@ def check_boundaries(root):
             continue
         for name in imports:
             allowed = {"Init", "Std", "Lean", "VastitasKernel"}
-            if source.is_relative_to(native):
-                allowed = {"Init", "Std", "VastitasStorageNative"}
-                if source == native / "lakefile.lean":
-                    allowed = {"Lake"}
-            if source.is_relative_to(numerical):
-                allowed = {"Init", "Std", "VastitasStorageNative", "VastitasGemmNative"}
-                if source == numerical / "lakefile.lean":
-                    allowed = {"Lake"}
             if source.is_relative_to(kernel / "VastitasPromotion"):
                 allowed.add("VastitasPromotion")
             if source.is_relative_to(kernel / "VastitasPublicTest"):
@@ -586,9 +584,12 @@ def check_boundaries(root):
 
 
 def main():
+    root = Path(__file__).resolve().parents[1]
     try:
-        errors = check_boundaries(Path(__file__).resolve().parents[1])
-    except (OSError, ValueError, KeyError) as error:
+        errors = check_boundaries(root)
+        tracked = subprocess.check_output(["git", "ls-files", "-z"], cwd=root, text=True)
+        check_rust(root, tracked.split("\0"), errors)
+    except (OSError, ValueError, KeyError, subprocess.CalledProcessError) as error:
         errors = [f"cannot check dependency boundaries: {error}"]
     if errors:
         print("\n".join(errors), file=sys.stderr)

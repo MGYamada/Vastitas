@@ -1,6 +1,6 @@
 // The spectral primitives of Stage 5 (#806) and the transition average of
 // Stage 6 (#841), each lowered from `main`; the
-// emit golden test pins the generated Lean. On the plane: H = rows((x, y),
+// emit golden test pins the LLVM module. On the plane: H = rows((x, y),
 // (y, -x)) on V = basis(e1, e2), its spectrum S with chi = t^2 - x^2 - y^2,
 // and the branch B on D(x^2 + y^2) with witness t/2. On the point: the
 // constant endomorphisms 0, N = [[0, 1], [0, 0]], 2I and J = [[2, 1], [0, 2]].

@@ -4,7 +4,9 @@ from pathlib import Path
 import tempfile
 import unittest
 
-from check_boundaries import check_boundaries, lean_imports, module_allowed
+from check_boundaries import check_boundaries, check_rust, lean_imports, module_allowed
+
+ROOT = Path(__file__).resolve().parents[1]
 
 
 class ImportScannerTests(unittest.TestCase):
@@ -56,6 +58,27 @@ import Mathlib
         for source in ["import", "import all", "import /- never closed", "import Std\n/- never closed"]:
             with self.assertRaises(ValueError, msg=source):
                 lean_imports(source)
+
+
+class RustTests(unittest.TestCase):
+    def errors(self, *names):
+        errors = []
+        check_rust(ROOT, names, errors)
+        return errors
+
+    def test_the_connection_to_llvm_is_the_only_cargo_package(self):
+        self.assertEqual(self.errors("llvm/connection/Cargo.toml", "llvm/connection/Cargo.lock", "cli/Main.lean"), [])
+        for name in ("src/main.rs", "tests/examples.rs", "build.rs", "llvm/connection/lib.rs"):
+            self.assertEqual(self.errors(name), [f"{name}: the repository holds no Rust source"])
+        for name in ("Cargo.toml", "Cargo.lock", "tests/Cargo.toml", ".cargo/config.toml", "llvm/connection/.cargo/config"):
+            self.assertEqual(self.errors(name), [f"{name}: llvm/connection/ is the only Cargo package"])
+
+    def test_a_changed_connection_is_rejected(self):
+        with tempfile.TemporaryDirectory() as directory:
+            errors = []
+            check_rust(Path(directory), [], errors)
+            self.assertEqual(len(errors), 1)
+            self.assertIn("unexpected files of the connection", errors[0])
 
 
 class RepositoryBoundaryTests(unittest.TestCase):
@@ -168,100 +191,49 @@ class RepositoryBoundaryTests(unittest.TestCase):
         (self.root / "lean-kernel/VastitasKernel/Runtime.lean").unlink()
         self.assertIn("kernel runtime source is missing", check_boundaries(self.root))
 
-    def native_package(self):
-        self.write("lean-kernel/native/lean-toolchain", "leanprover/lean4:v4.35.0\n")
-        self.write("lean-kernel/native/lake-manifest.json", json.dumps({"packages": []}))
-        self.write("lean-kernel/native/lakefile.lean", "import Lake\n")
-        self.write("lean-kernel/native/VastitasStorageNative.lean", "import VastitasStorageNative.Runtime\n")
-        self.write("lean-kernel/native/VastitasStorageNative/Runtime.lean", "import Init\n")
+    def root_package(self, declarations=""):
+        self.write("lake-manifest.json", json.dumps({"packages": []}))
+        self.write("lakefile.lean", "import Lake\n" + declarations)
 
-    def test_optional_native_runtime_cannot_enter_compiler_or_import_it(self):
-        self.native_package()
+    def test_c_runtimes_hold_no_lean_source(self):
+        for directory in ["native", "numerical"]:
+            self.write(f"lean-kernel/{directory}/storage.c", "")
         self.assertEqual(check_boundaries(self.root), [])
-        self.write("lean-kernel/VastitasKernel/Core.lean", "import VastitasStorageNative.Runtime\n")
-        self.write("lean-kernel/native/VastitasStorageNative/Runtime.lean", "import VastitasKernel.Core\n")
-        self.write("lean-kernel/native/Other.lean", "import Lake\nimport Mathlib\n")
-        errors = check_boundaries(self.root)
-        for expected in ["forbidden import VastitasStorageNative", "runtime must not import compiler",
-                         "forbidden import Lake", "forbidden import Mathlib"]:
-            self.assertTrue(any(expected in error for error in errors), expected)
+        for path in ["native/lakefile.lean", "native/Runtime/Storage.lean", "numerical/Gemm.lean"]:
+            self.write(f"lean-kernel/{path}", "import Init\n")
+        self.assertEqual(sum("the C runtime of a program has no Lean source" in e
+                             for e in check_boundaries(self.root)), 3)
 
-    def test_native_runtime_dependencies_and_toolchain_are_pinned(self):
-        self.native_package()
-        self.write("lean-kernel/native/lean-toolchain", "leanprover/lean4:v4.34.0\n")
-        self.write("lean-kernel/native/lake-manifest.json", json.dumps({"packages": [{"name": "mathlib"}]}))
-        errors = check_boundaries(self.root)
-        self.assertTrue(any("native storage runtime and kernel" in error for error in errors))
-        self.assertTrue(any("native storage runtime must have no external" in error for error in errors))
-
-    def numerical_package(self):
-        self.native_package()
-        self.write("lean-kernel/numerical/lean-toolchain", "leanprover/lean4:v4.35.0\n")
-        self.write("lean-kernel/numerical/lakefile.lean",
-                   'import Lake\nrequire vastitas_storage_native from "../native"\n')
-        self.write("lean-kernel/numerical/VastitasGemmNative.lean", "import VastitasStorageNative\n")
-        self.write("lean-kernel/numerical/lake-manifest.json", json.dumps({"packages": [{
-            "type": "path", "name": "vastitas_storage_native", "dir": "../native"}]}))
-
-    def test_gemm_runtime_does_not_enter_normal_compiler_or_storage(self):
-        self.numerical_package()
+    def test_root_lakefile_rejects_requirements(self):
+        self.root_package()
         self.assertEqual(check_boundaries(self.root), [])
-        for path in ["lean-kernel/VastitasKernel/Core.lean", "lean-kernel/native/Extra.lean"]:
-            self.write(path, "import VastitasGemmNative\n")
-        self.write("lean-kernel/numerical/Extra.lean", "import VastitasKernel.Storage\nimport Mathlib\n")
-        errors = check_boundaries(self.root)
-        self.assertEqual(sum("forbidden import VastitasGemmNative" in e for e in errors), 2)
-        self.assertTrue(any("forbidden import VastitasKernel.Storage" in e for e in errors))
-        self.assertTrue(any("forbidden import Mathlib" in e for e in errors))
-
-    def test_gemm_runtime_cannot_redirect_its_native_dependency(self):
-        self.numerical_package()
-        self.write("lean-kernel/numerical/lake-manifest.json", json.dumps({"packages": [{
-            "type": "path", "name": "vastitas_storage_native", "dir": "../forged"}]}))
-        self.write("lean-kernel/numerical/lean-toolchain", "leanprover/lean4:v4.34.0\n")
-        errors = check_boundaries(self.root)
-        self.assertTrue(any("sibling native storage" in e for e in errors))
-        self.assertTrue(any("numerical runtime and kernel" in e for e in errors))
-
-    def test_executable_lakefiles_reject_unlocked_and_redirected_requirements(self):
-        self.numerical_package()
-        required = 'require vastitas_storage_native from "../native"'
-        for package, valid in [('native', ''), ('numerical', required)]:
-            for added in ['require mathlib from git "https://example.invalid/mathlib" @ "master"',
-                          'require /- hidden -/ mathlib from "../mathlib"',
-                          'require\n mathlib from "../mathlib"']:
-                with self.subTest(package=package, added=added):
-                    self.write(f'lean-kernel/{package}/lakefile.lean', f'import Lake\n{valid}\n{added}\n')
-                    self.assertTrue(any('unsupported dependency in lakefile.lean' in e
-                                        for e in check_boundaries(self.root)))
-            self.write(f'lean-kernel/{package}/lakefile.lean', f'import Lake\n{valid}\n')
-        for declaration in [required.replace('../native', '../forged'),
-                            required + ' with NameMap.empty', required + '\n' + required, '']:
-            self.write('lean-kernel/numerical/lakefile.lean', f'import Lake\n{declaration}\n')
-            self.assertTrue(any('unsupported dependency in lakefile.lean' in e
-                                for e in check_boundaries(self.root)))
+        for added in ['require mathlib from git "https://example.invalid/mathlib" @ "master"',
+                      'require /- hidden -/ mathlib from "../mathlib"',
+                      'require\n mathlib from "../mathlib"', 'require vastitas_kernel from "lean-kernel"']:
+            with self.subTest(added=added):
+                self.root_package(added + "\n")
+                self.assertTrue(any('unsupported dependency in lakefile.lean' in e
+                                    for e in check_boundaries(self.root)))
+        self.root_package()
+        self.write("lake-manifest.json", json.dumps({"packages": [{"name": "mathlib"}]}))
+        self.assertTrue(any("root package must have no Lake package" in e for e in check_boundaries(self.root)))
 
     def test_dependency_words_inside_comments_and_strings_are_not_commands(self):
-        self.numerical_package()
-        self.write('lean-kernel/numerical/lakefile.lean', '''import Lake
-/- require forged /- require another -/ -/
-def example := "require mathlib from \\"../wrong\\""
-require /- existing local dependency -/ vastitas_storage_native from "../native" -- require wrong
+        self.root_package('''/- require forged /- require another -/ -/
+def example := "require mathlib from \\"../wrong\\"" -- require wrong
 ''')
         self.assertEqual(check_boundaries(self.root), [])
 
     def test_char_literals_and_interpolations_cannot_conceal_a_require(self):
         # A quote character literal once opened a fake string that hid the
         # following require from the scanner (#567).
-        self.numerical_package()
-        required = 'require vastitas_storage_native from "../native"'
         for hiding in ["def q : Char := '\"'\nrequire evil from \"../../elsewhere\"\ndef r : Char := '\"'",
                        "def q := '\\''\nrequire evil from \"../../elsewhere\"",
                        "def q := '\\u{22}'\nrequire evil from \"../../elsewhere\"",
                        'def q := s!"{"\\""}"\nrequire evil from "../../elsewhere"',
                        'def q := s!"-I{pkg.dir / "../native"}"\nrequire evil from "../../elsewhere"']:
             with self.subTest(hiding=hiding):
-                self.write('lean-kernel/numerical/lakefile.lean', f'import Lake\n{required}\n{hiding}\n')
+                self.root_package(hiding + "\n")
                 self.assertTrue(any('unsupported dependency in lakefile.lean' in e
                                     for e in check_boundaries(self.root)))
         for unsupported in ["def q := 'ab'", "def q := '", 'def q := r#"x"#', 'def q := r"x"',
@@ -271,13 +243,11 @@ require /- existing local dependency -/ vastitas_storage_native from "../native"
                             'def x := "{"\nrequire evil from "../../evil"\ndef y := "}"',
                             'def q := throwError "{"\\""}"\nrequire evil from "../../elsewhere"']:
             with self.subTest(unsupported=unsupported):
-                self.write('lean-kernel/numerical/lakefile.lean', f'import Lake\n{required}\n{unsupported}\n')
+                self.root_package(unsupported + "\n")
                 self.assertTrue(any('cannot check lakefile.lean dependencies' in e
                                     for e in check_boundaries(self.root)))
-        self.write('lean-kernel/numerical/lakefile.lean', f"""import Lake
-def q : Char := '"'
-def p' := s!"-I{{pkg.dir / "../native"}} {{'}}'}}"
-{required}
+        self.root_package("""def q : Char := '"'
+def p' := s!"-I{pkg.dir / "../native"} {'}'}"
 """)
         self.assertEqual(check_boundaries(self.root), [])
 

@@ -142,12 +142,9 @@ for OpenBLAS.
 
 | Package | Depends on |
 | --- | --- |
-| Root Lake package `vastitas` | The pinned Lean toolchain, the local build of the kernel, a C compiler and the [connection to LLVM](../internals/driver.md#the-connection-generated-from-lean). `cli/Identity.lean` reads `lean-kernel/lean-toolchain` and the sources of the kernel executable and of the proof oracle. The executable embeds the runtime inputs of `llvm/runtime/`, `native/` and `numerical/` |
+| Root Lake package `vastitas` | The pinned Lean toolchain, the local build of the kernel, a C compiler and the [connection to LLVM](../internals/driver.md#the-connection-generated-from-lean). `cli/Identity.lean` reads `lean-kernel/lean-toolchain` and the sources of the kernel executable and of the proof oracle. The executable embeds the runtime inputs of `llvm/runtime/`, `native/` and `numerical/`. The test program is linked from `tests/` and the modules of `cli/` |
 | Rust package in `llvm/connection` | `llvm-sys` 231.0.1 only |
-| Internal Rust package `vastitas` | The integration tests in `tests/` and the crates of `Cargo.lock`. It has no library and no executable |
 | Lake package `vastitas_kernel`, `lean-kernel/` | The Lean distribution only |
-| Lake package `vastitas_storage_native`, `lean-kernel/native/` | The Lean distribution and a C compiler |
-| Lake package `vastitas_gemm_native`, `lean-kernel/numerical/` | `vastitas_storage_native` and an OpenBLAS prefix that the build names |
 | Lake package `vastitas_oracle`, `lean/` | `vastitas_kernel` only |
 | Lake package `vastitas_bridge`, `lean-bridge/` | mathlib at a pinned commit, `vastitas_kernel` and `vastitas_oracle` |
 
@@ -182,16 +179,16 @@ describes the check of the bridge.
 
 Implemented: every component of this chapter. Tested:
 
-- `tests/compiler.rs::backend_is_required_and_failure_has_no_frontend_fallback`
+- `tests/compiler.lean::backend_is_required_and_failure_has_no_frontend_fallback`
   runs `check` with a kernel executable that does not exist and requires
   `E_BACKEND`.
-- `tests/driver_hardening.rs::kernel_build_identity_fails_closed` gives the
+- `tests/driver_hardening.lean::kernel_build_identity_fails_closed` gives the
   driver responses without a build identity, with another digest and with
   another Lean version. It requires an error for an accepted program and a
   note on the diagnostic of a rejected one.
-- `tests/protocol_shape.rs` adds an unknown field to each record shape of a
+- `tests/protocol_shape.lean` adds an unknown field to each record shape of a
   request and requires `E_PROTOCOL` from the kernel.
-- [The migration suite](https://github.com/MGYamada/Vastitas/blob/main/tests/llvm_migration.rs) exercises flat and manifest builds, removal of
+- [The migration suite](https://github.com/MGYamada/Vastitas/blob/main/tests/llvm_migration.lean) exercises flat and manifest builds, removal of
   the source endpoint and refusal without output replacement.
 - `python3 scripts/check_boundaries.py` runs in CI before and after the Lean
   builds.

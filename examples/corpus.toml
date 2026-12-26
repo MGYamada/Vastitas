@@ -1,6 +1,6 @@
 # Stable case IDs and expected results for the examples/ conformance corpus.
 # The exit code and both streams of an accepted case are those of its built
-# program. A package that needs OpenBLAS has none; tests/examples.rs runs it.
+# program. A package that needs OpenBLAS has none; tests/examples.lean runs it.
 # Rejection codes come from the pinned diagnostics beside the examples.
 schema_version = 1
 

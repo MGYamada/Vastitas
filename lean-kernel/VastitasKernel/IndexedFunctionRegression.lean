@@ -156,9 +156,9 @@ def dataProgram (program : Source.Program) : Program := {
 #eval accepts "data package bodies through Fn path" (dataProgram Source.BodyFixture.packageFixture)
 #eval accepts "data multiple fields through Fn path" (dataProgram Source.BodyFixture.multipleFixture)
 #eval accepts "data scalars through Fn path" (dataProgram Source.BodyFixture.scalarFixture)
-#eval check "accepted executable generates native code" (match Compiler.checkProgram higherFixture true with
+#eval check "accepted executable is lowered" (match Compiler.checkProgram higherFixture true with
   | .error _ => false
-  | .ok checked => (Core.Codegen.generate checked.executable.core).isOk)
+  | .ok checked => (LoweringSupport.program checked.executable.core).any (·.entryValue.isSome))
 
 #eval check "overspent pass receipt is independently rejected" (match Compiler.checkProgram higherFixture true with
   | .error _ => false

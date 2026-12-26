@@ -541,10 +541,10 @@ The kernel compiles a reverse pass into Core whose steps call the two
 operations below (#623). The forward Core evaluates each map at the point the
 previous step produced and keeps the result as an evaluated point. The
 backward Core pulls the seed back one map at a time. For a declared map, the
-step evaluates a table of partial derivatives. The generated program declares
-each distinct table once as a literal, which the kernel computes once per map
-when it lowers the module, and every step names its table, so no derivative is
-formed while the program runs. The kernel's own evaluator, which the checker
+step evaluates a table of partial derivatives. The kernel computes the table
+when it translates the step (`PrimitiveCall.jacobianStep`), and the program
+holds it as data, so no derivative is formed while the program runs. The
+kernel's own evaluator, which the checker
 and the regressions use, computes the table again at every step it evaluates. -/
 
 /-- A rational point of `ℝⁿ` from its coordinates: a map from `ℝ⁰` with

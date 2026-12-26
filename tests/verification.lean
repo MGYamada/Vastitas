@@ -89,6 +89,15 @@ private def descendant := "sleep 30 & echo $! > descendant; wait"
   expect! error == interruptMessage
   for name in ["started", "late.stdout"] do expect! !(← (work / name).pathExists)
 
+@[test] def a_signal_after_the_installation_does_not_stop_the_report : IO Unit := workspace fun work => do
+  let report := "built program\n".toUTF8
+  for (name,cancel) in [("cancelled", true), ("reported", false)] do
+    let fd ← Files.openNew (work / name).toString.toUTF8
+    let result ← interruptedIn 0 (Files.writeAll fd report cancel).toBaseIO
+    Process.close fd
+    if cancel then expect! (← errorOf (IO.ofExcept result)) == interruptMessage else IO.ofExcept result
+    expect! (← IO.FS.readBinFile (work / name)) == if cancel then ByteArray.empty else report
+
 @[test] def a_finished_worker_leaves_no_process_in_its_group : IO Unit := workspace fun work => do
   discard <| shell work "finished" "sleep 30 >/dev/null 2>&1 & echo $! > descendant"
   expect! ← ended (← pidIn (work / "descendant"))

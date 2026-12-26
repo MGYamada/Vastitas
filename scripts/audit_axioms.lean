@@ -17,9 +17,8 @@ so a CI run from a clean checkout is the authoritative one.
 Coverage does not depend on an import closure. The audit finds each project
 package from its build directory on the Lean search path
 (`<package>/.lake/build/lib/lean`) and enumerates every `.lean` source module of
-that package. It skips `.lake`, hidden directories and nested Lake packages; the
-optional native/numerical adapters are excluded from this audit. It imports
-all of these modules. A source module outside the audited groups, or without a
+that package. It skips `.lake`, hidden directories and nested Lake packages. It
+imports all of these modules. A source module outside the audited groups, or without a
 built `.olean`, fails. Each executable root defines `main`, so each is imported in
 an environment of its own.
 

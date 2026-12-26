@@ -1,5 +1,6 @@
 import VastitasOracle.Constitution
 import VastitasOracle.StorageDependencies
+import VastitasOracle.StorageCodegen
 
 set_option autoImplicit false
 

@@ -72,7 +72,7 @@ private def cleanup : List Functions.Statement := [
     native.instructions.countP (fun i => match i with | .gemm .. => true | _ => false) == 2)
   let changed := result.statements.filter fun statement => match statement with
     | .action (.captureDependency ..) => false | _ => true
-  ensure "forged native plan cannot discard capture" (!(Native.generate {native with input := changed}).isOk)
+  ensure "forged native plan cannot discard capture" (!(Native.audit {native with input := changed}).isOk)
   let raw := setup ++ [.action (.fill 22 (.f64 0)), .action (.captureDependency 40 21 22)] ++ readPacked ++ [useCache] ++ cleanup
   ensure "raw capture grants no packing certificate" (!(Functions.check (program raw) env).isOk)
   for condition in [false, true] do

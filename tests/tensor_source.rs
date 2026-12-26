@@ -149,14 +149,12 @@ fn generative_package_targets_supply_actual_contracted_axes_in_both_branches() {
         let complex = through_owned_package(COMPLEX, true, condition);
         let s = fixture(&real, &complex);
         success(&command(&s, "check").output().unwrap());
-        let emission = common::renderer_model(captured(&s));
-        assert_eq!(emission["ok"], true, "{emission}");
-        let native = emission["lean_source"].as_str().unwrap();
+        let native = common::lowered(captured(&s));
         // Both branches are checked/lowered; package transfer adds no storage.
-        assert_eq!(native.matches("pack3 arena").count(), 4);
-        assert_eq!(native.matches("VastitasGemmNative.gemm arena").count(), 4);
-        assert_eq!(native.matches("allocate arena").count(), 16);
-        assert!(!native.contains("copy arena"));
+        assert_eq!(native.count("vq_storage_pack3"), 4);
+        assert_eq!(native.count("vq_storage_gemm"), 4);
+        assert_eq!(native.count("vq_storage_allocate"), 16);
+        assert_eq!(native.count("vq_storage_copy"), 0);
         for (bad, code) in [
             (real.replace("unpack closed as (v, bv, right);",
                 "borrow illicit = read(closed, layout(8, 3, 2, 4, false)); release(illicit); unpack closed as (v, bv, right);"),
@@ -177,13 +175,11 @@ fn generative_package_targets_supply_actual_contracted_axes_in_both_branches() {
 fn tensor_source_checks_real_axes_explicit_packing_and_ordered_boundaries() {
     let s = fixture(REAL, COMPLEX);
     success(&command(&s, "check").output().unwrap());
-    let emission = common::renderer_model(captured(&s));
-    assert_eq!(emission["ok"], true, "{emission}");
-    let native = emission["lean_source"].as_str().unwrap();
-    assert_eq!(native.matches("pack3 arena").count(), 2);
-    assert_eq!(native.matches("VastitasGemmNative.gemm arena").count(), 2);
-    assert_eq!(native.matches("allocate arena").count(), 8);
-    assert!(!native.contains("copy arena"));
+    let native = common::lowered(captured(&s));
+    assert_eq!(native.count("vq_storage_pack3"), 2);
+    assert_eq!(native.count("vq_storage_gemm"), 2);
+    assert_eq!(native.count("vq_storage_allocate"), 8);
+    assert_eq!(native.count("vq_storage_copy"), 0);
     success(
         &command(
             &fixture(&through_calls(REAL, false), &through_calls(COMPLEX, true)),
@@ -225,14 +221,8 @@ fn tensor_source_checks_real_axes_explicit_packing_and_ordered_boundaries() {
         &already_grouped(Scalar::F64),
         &already_grouped(Scalar::ComplexF64),
     );
-    let emission = common::renderer_model(captured(&grouped));
-    assert_eq!(emission["ok"], true, "{emission}");
-    assert!(
-        !emission["lean_source"]
-            .as_str()
-            .unwrap()
-            .contains("pack3 arena")
-    );
+    let emission = common::lowered(captured(&grouped));
+    assert_eq!(emission.count("vq_storage_pack3"), 0);
     for (old, new, code) in [
         (
             "view3(output, bu, bw, bxd",
@@ -444,9 +434,8 @@ fn unused_tensors_are_audited_and_do_not_require_numerical_runtime() {
         "src/main.vast",
         "mod profiles; mod real; mod complex; fn main() -> Int { 42 }",
     );
-    let emission = common::renderer_model(captured(&s));
-    assert_eq!(emission["ok"], true, "{emission}");
-    assert_eq!(emission["numerical_runtime"], false);
+    let emission = common::lowered(captured(&s));
+    assert!(!emission.links("gemm"));
     assert_eq!(s.check_build_and_run("Vastitas.toml"), common::exits(42));
     s.write(
         "src/real/mod.vast",

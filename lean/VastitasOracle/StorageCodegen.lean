@@ -2,8 +2,8 @@ import VastitasKernel.StorageCodegen
 import VastitasKernel.NumericalCoverage
 import VastitasOracle.StorageSafety
 
-/-! Exact reconstruction at the resource code-generation boundary. These facts
-do not model the C heap, IO failures, emitted Lean text or native execution. -/
+/-! Exact reconstruction of the native plan of a storage schedule. These facts
+do not model the C heap, IO failures or native execution. -/
 namespace VastitasOracle.StorageCodegen
 attribute [local simp] Except.bind Except.map Except.pure
 attribute [local simp] bind pure Functor.map
@@ -78,22 +78,14 @@ theorem self_copy_erased {state : State} {name : Symbol} {instructions : List Na
     cases accepted
   | some loan => simpa [Native.action, found] using accepted.symm
 
-/-- Even direct callers supplying an untrusted native plan must obtain the
-actual source checker certificate and exact lowering before any text is returned. -/
-theorem generated_checked {plan : Native.Plan} {report : Bool} {budget : Nat} {text : String}
-    (generated : Native.generate plan report budget = .ok text) : Nonempty (Native.Checked plan) := by
-  cases checked : Native.audit plan with
-  | error diagnostic => simp [Native.generate, checked] at generated
-  | ok certificate => exact ⟨certificate⟩
-
 theorem checked_closed {plan : Native.Plan} (checked : Native.Checked plan) :
     run 4096 {} plan.input = .ok checked.source.finalState ∧
     auditState checked.source.finalState = true ∧
     checked.source.finalState.allocations = [] ∧ checked.source.finalState.loans = [] :=
   ⟨lowered_state checked.lowered, checked.source.valid, checked.source.closed⟩
 
-/-- The entry used by public resource generation retains the exact original
-schedule and succeeds only after the actual native-plan audit succeeds. -/
+/-- The compiled plan retains the exact original schedule, and its compilation
+succeeds only after the actual native-plan audit succeeds. -/
 theorem compiled_checked {input : List Statement} {plan : Native.Plan}
     (compiled : Native.compile input = .ok plan) :
     plan.input = input ∧ ∃ checked : Native.Checked plan, Native.audit plan = .ok checked := by

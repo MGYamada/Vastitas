@@ -49,7 +49,7 @@ private def graph : Graph :=
     let bad := native.instructions.map fun instruction => match instruction with
       | .gemm l lv lc r rv rc o ov mode policy alpha beta => .gemm l lv (!lc) r rv rc o ov mode policy alpha beta
       | other => other
-    ensure "changed native conjugation cannot reuse graph acceptance" (!(Native.generate {native with instructions := bad}).isOk)
+    ensure "changed native conjugation cannot reuse graph acceptance" (!(Native.audit {native with instructions := bad}).isOk)
   for condition in [false, true] do
     let network : Functions.Statement := .network graph 32 .nativeFast
     for (yes, no) in [([network], [multiply]), ([multiply], [network])] do

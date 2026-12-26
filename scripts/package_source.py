@@ -30,8 +30,7 @@ REQUIRED = {"config/midir-runtime.toml", "Cargo.toml", "Cargo.lock", "LICENSE", 
             "lean-kernel/lean-toolchain", "lean-kernel/Main.lean", "scripts/build_stdlib_package.py",
             "scripts/check_llvm_host.py", "scripts/measure_cli_profiles.py", "scripts/check_cli_migration.py", "scripts/native_launcher.sh", "scripts/package_source.py",
             "scripts/test_package_source.py", "tests/fixtures/llvm-cli/main.vast",
-            "tests/fixtures/llvm-cli/Vastitas.toml", "tests/llvm_migration.rs", "tests/RendererModel.lean",
-            "tests/ReverseResults.lean"}
+            "tests/fixtures/llvm-cli/Vastitas.toml", "tests/llvm_migration.rs", "tests/ReverseResults.lean"}
 CLI_IMPORT = re.compile(r"^import (cli(?:\.\w+)+)$", re.MULTILINE)
 # The archive omits `lean/`. This file in it names the proof oracle of the same
 # sources for `cli/Identity.lean`, which reads the directory in a checkout and has

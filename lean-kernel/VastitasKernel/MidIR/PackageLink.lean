@@ -478,6 +478,50 @@ theorem Linked.executedEnvironment {json main} {req : Request json main} (a : Li
     a.exe.env = (core req).declarations.indexed :=
   (execute_identity _ _ a.executed).1.trans a.environment
 
+private theorem lowerBody_pure {env : Environment} {key : FunctionSource.Compiler.Key} {orig : Core.Function}
+    {resolve : Links} {observations : List Core.Output} {f : Function .optimization}
+    {outputs : Array (Nat × Option String)} (lowered : lowerBody env key orig resolve observations = some (f, outputs)) :
+    f.PureExits := by
+  unfold lowerBody at lowered
+  split at lowered
+  · exact lowerObservedEntry_pure lowered
+  · obtain ⟨_, body, same⟩ := Option.map_eq_some_iff.mp lowered
+    cases same
+    exact lowerLinkedFunction_pure body
+
+private theorem lowerFunctions_pure {json main} {req : Request json main} {originals : Array Nat}
+    {functions : Array (Function .optimization)} {outputs : Array (Nat × Option String)}
+    (lowered : lowerFunctions req originals = some (functions, outputs)) : ∀ f ∈ functions, f.PureExits := by
+  simp only [lowerFunctions, bind, Option.bind_eq_some_iff] at lowered
+  obtain ⟨bodies, made, _, _, _, _, _, _, last⟩ := lowered
+  cases last
+  intro f member
+  obtain ⟨⟨f, written⟩, known, rfl⟩ := Array.mem_map.mp member
+  obtain ⟨id, _, step⟩ := mapM_image made _ known
+  simp only [Option.bind_eq_some_iff] at step
+  obtain ⟨orig, _, key, _, own, _, ⟨g, _⟩, body, last⟩ := step
+  cases last
+  exact linkPullbacks_pure _ (lowerBody_pure body)
+
+/-- No linked function performs a storage call or stops the program. Only the
+entry of a resource program does (`MidIR.StorageEntry`). -/
+theorem Linked.pureExits {json main} {req : Request json main} (a : Linked req) :
+    ∀ f ∈ a.exe.functions, f.PureExits := by
+  have executed := a.executed
+  simp only [Module.execute, bind, Option.bind_eq_some_iff] at executed
+  obtain ⟨_, _, functions, made, last⟩ := executed
+  rw [← Option.some.inj last]
+  intro f member b block
+  obtain ⟨g, known, step⟩ := mapM_image made f member
+  simp only [Function.execute, bind, Option.bind_eq_some_iff] at step
+  obtain ⟨_, _, blocks, run, _, _, last⟩ := step
+  cases Option.some.inj last
+  obtain ⟨c, source, step⟩ := mapM_image run b block
+  simp only [Block.execute, bind, Option.bind_eq_some_iff] at step
+  obtain ⟨_, _, last⟩ := step
+  cases Option.some.inj last
+  exact lowerFunctions_pure a.bodies g known c source
+
 /-- The link of a request without reverse sites. -/
 structure Artifact {json main} (req : Request json main) extends Linked req where
   noReverse : reverseSites req = []

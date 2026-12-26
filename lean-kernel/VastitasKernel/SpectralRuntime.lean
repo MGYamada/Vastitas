@@ -44,7 +44,7 @@ coefficients in `A`; the spectral checks share them.
 Every definition maps over terms, rows, columns or the coefficients in `t`:
 at most `spectralRank = 4` rows and columns and a degree in `t` bounded by the
 algebra limits, so none needs a replacement for compiled code. Exact
-rationals are not bounded here. Generated programs import this module; it
+rationals are not bounded here. Generated programs link this module; it
 imports only the frame runtime, and through it the smooth runtime: no
 compiler, oracle or mathlib module. -/
 namespace VastitasKernel.SpectralRuntime

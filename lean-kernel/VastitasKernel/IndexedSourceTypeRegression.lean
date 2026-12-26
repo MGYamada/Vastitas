@@ -105,11 +105,11 @@ def typeFixture : Except Diagnostic Core.Module := do
     id := 1, definition := ⟨app, "main"⟩, parameters := [], returnType := .pure .int, body }
   return ⟨declarations.resolved.declarations, [keep, main], some 1⟩
 
-#eval check "elaborated dependent types feed actual Core calls and native codegen" ((do
+#eval check "elaborated dependent types feed actual Core calls and the lowering" ((do
   let module ← typeFixture
   let checked ← Core.Typing.checkModule module true
-  let _ ← (Core.Codegen.generate checked).mapError fun message => { code := "E_CODEGEN", message }
-  pure () : Except Diagnostic Unit).isOk)
+  return (LoweringSupport.program checked).bind (·.entryValue) : Except Diagnostic (Option Int)).toOption ==
+    some (some 13))
 
 #eval check "a different source endpoint cannot replace the function result" (match typeFixture with
   | .error _ => false

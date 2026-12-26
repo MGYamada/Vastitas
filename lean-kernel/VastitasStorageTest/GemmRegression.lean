@@ -104,7 +104,7 @@ private def operation : Gemm := ⟨11, 11, 12, false, false, .overwrite, .native
     | throw (IO.userError "invalid shared GEMM fixture")
   let .ok checked := Wire.check json | throw (IO.userError "shared GEMM fixture rejected")
   let .ok plan := Native.compile checked.input | throw (IO.userError "GEMM lowering rejected")
-  unless plan.needsNumerical do throw (IO.userError "GEMM runtime dependency omitted")
+  unless plan.instructions.any (· matches .gemm ..) do throw (IO.userError "GEMM call omitted")
   for mutation in [0, 1, 2, 3, 4, 5, 6, 7] do
     let instructions := plan.instructions.map fun instruction => match instruction with
       | .gemm l lv lc r rv rc o ov mode policy alpha beta => match mutation with
@@ -118,7 +118,7 @@ private def operation : Gemm := ⟨11, 11, 12, false, false, .overwrite, .native
         | _ => .skip
       | other => other
     if instructions == plan.instructions then throw (IO.userError "ineffective native GEMM mutation")
-    if (Native.generate {plan with instructions}).isOk then
+    if (Native.audit {plan with instructions}).isOk then
       throw (IO.userError "forged GEMM operands/flags/mode accepted")
   IO.println "GEMM resource checks: initialization, permissions, aliases, views and forged lowering passed"
 
@@ -171,7 +171,7 @@ private def operation : Gemm := ⟨11, 11, 12, false, false, .overwrite, .native
               | .gemm l lv lc r rv rc o ov mode policy alpha beta =>
                 .gemm l lv (!lc) r rv (!rc) o ov mode policy alpha beta
               | other => other
-            if (Native.generate {plan with instructions := forged}).isOk then
+            if (Native.audit {plan with instructions := forged}).isOk then
               throw (IO.userError "numerically different but resource-valid flags were trusted")
   IO.println "GEMM N/T/R/C: exact flags, physical layouts and resource obligations passed"
 

@@ -613,14 +613,7 @@ fn specialization_limit_checks_unused_functions_before_reachability() {
             "fn factory{index}() -> Fn<(), Int> {{ fn() -> Int {{ 1 }} }}\n"
         ));
     }
-    let response = common::renderer_model(request(&source));
-    assert_eq!(response["ok"], true, "{response}");
-    let generated = response["lean_source"].as_str().unwrap();
-    assert_eq!(
-        generated.matches("def f_").count(),
-        1,
-        "unused specializations leaked into codegen"
-    );
+    assert_eq!(kernel(request(&source))["ok"], true);
     source.push_str("fn overflow() -> Fn<(), Int> { fn() -> Int { 0 } }");
     assert_rejected(request(&source), "E_LIMIT");
 }

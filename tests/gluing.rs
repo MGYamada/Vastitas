@@ -171,11 +171,9 @@ fn the_projective_line_checks_builds_and_runs() {
 #[test]
 fn stage7_declarations_leave_the_generated_code_unchanged() {
     let emitted = |source: &str| {
-        let response = common::renderer_model(
-            package(source).captured("Vastitas.toml", common::CURRENT_PROTOCOL),
-        );
-        assert_eq!(response["ok"], true, "{response}");
-        response["lean_source"].as_str().unwrap().to_owned()
+        let response =
+            common::lowered(package(source).captured("Vastitas.toml", common::CURRENT_PROTOCOL));
+        response.ir
     };
     assert_eq!(
         emitted(&format!("{CHARTS}{GLUING}{MAIN}")),

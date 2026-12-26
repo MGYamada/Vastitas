@@ -165,15 +165,10 @@ fn owned_numerical_results_preserve_identity_storage_and_reject_forged_contracts
     s.write("src/complex/mod.vast", &owned_result_source(true));
     success(&command(&s, "check").output().unwrap());
     let raw = captured(&s);
-    let response = common::renderer_model(&raw);
-    assert_eq!(response["ok"], true, "{response}");
-    let generated = response["lean_source"].as_str().unwrap();
-    assert_eq!(generated.matches("allocate arena").count(), 6);
-    assert_eq!(
-        generated.matches("VastitasGemmNative.gemm arena").count(),
-        2
-    );
-    assert!(!generated.contains("copy arena"));
+    let generated = common::lowered(&raw);
+    assert_eq!(generated.count("vq_storage_allocate"), 6);
+    assert_eq!(generated.count("vq_storage_gemm"), 2);
+    assert_eq!(generated.count("vq_storage_copy"), 0);
     for (before, after, code) in [
         (
             "returns (result: OwnedMap<bu, bw>)",
@@ -285,14 +280,8 @@ fn owned_numerical_results_build_without_openblas() {
     };
     let s = fixture(&without_gemm(false));
     s.write("src/complex/mod.vast", &without_gemm(true));
-    let response = common::renderer_model(captured(&s));
-    assert_eq!(response["ok"], true, "{response}");
-    assert!(
-        !response["lean_source"]
-            .as_str()
-            .unwrap()
-            .contains("VastitasGemmNative")
-    );
+    let response = common::lowered(captured(&s));
+    assert!(!response.links("gemm"));
     success(
         &command(&s, "build")
             .args(["-o", "program"])
@@ -471,12 +460,18 @@ fn numerical_coefficients_check_actual_computed_scalar_loans_and_strict_wire() {
     s.write("src/complex/mod.vast", &coefficient_source(true));
     success(&command(&s, "check").output().unwrap());
     let raw = captured(&s);
-    let response = common::renderer_model(&raw);
-    assert_eq!(response["ok"], true, "{response}");
-    let generated = response["lean_source"].as_str().unwrap();
-    assert_eq!(generated.matches("gemmScaled arena").count(), 6);
-    assert_eq!(generated.matches("allocate arena").count(), 8);
-    assert!(!generated.contains("copy arena"));
+    let generated = common::lowered(&raw);
+    // Six products have a coefficient. The other two end with zeros only.
+    let products = generated.calls("vq_storage_gemm");
+    let none = ", i64 0".repeat(10) + ")";
+    assert_eq!(products.len(), 8);
+    assert_eq!(
+        products.iter().filter(|call| call.ends_with(&none)).count(),
+        2,
+        "{products:#?}"
+    );
+    assert_eq!(generated.count("vq_storage_allocate"), 8);
+    assert_eq!(generated.count("vq_storage_copy"), 0);
     for (value, code) in [
         (json!(null), "E_PROTOCOL"),
         (json!({"kind":"loan", "loan":"output"}), "E_RESOURCE_LOAN"),
@@ -535,24 +530,18 @@ fn numerical_inputs_preserve_nominal_contracts_and_emit_without_extra_storage() 
         &with_interfaces(COMPLEX, "ComplexSmooth"),
     );
     success(&command(&s, "check").output().unwrap());
-    let response = common::renderer_model(captured(&s));
-    assert_eq!(response["ok"], true, "{response}");
-    let generated = response["lean_source"].as_str().unwrap();
-    assert_eq!(
-        generated.matches("VastitasGemmNative.gemm arena").count(),
-        4
-    );
-    assert_eq!(generated.matches("allocate arena").count(), 6);
-    assert!(!generated.contains("copy arena"));
+    let generated = common::lowered(captured(&s));
+    assert_eq!(generated.count("vq_storage_gemm"), 4);
+    assert_eq!(generated.count("vq_storage_allocate"), 6);
+    assert_eq!(generated.count("vq_storage_copy"), 0);
     // Even a library/pure entry checks each original numerical contract/body.
     s.write(
         "src/main.vast",
         "mod profiles; mod real; mod complex; fn main() -> Int { 42 }",
     );
-    let response = common::renderer_model(captured(&s));
-    assert_eq!(response["ok"], true, "{response}");
-    assert_eq!(response["numerical_runtime"], false);
-    assert_eq!(response["storage_runtime"], false);
+    let response = common::lowered(captured(&s));
+    assert!(!response.links("gemm"));
+    assert!(!response.links("storage"));
 }
 
 #[test]
@@ -647,15 +636,11 @@ fn public_numerical_check_and_emit_do_not_require_openblas() {
     let s = fixture(REAL);
     success(&command(&s, "check").output().unwrap());
     let raw = captured(&s);
-    let response = common::renderer_model(&raw);
-    assert_eq!(response["ok"], true, "{response}");
-    assert_eq!(response["storage_runtime"], true);
-    assert_eq!(response["numerical_runtime"], true);
-    let generated = response["lean_source"].as_str().unwrap();
-    assert_eq!(
-        generated.matches("VastitasGemmNative.gemm arena").count(),
-        4
-    );
+    let response = common::lowered(&raw);
+    assert!(response.links("storage"));
+    assert!(response.links("gemm"));
+    let generated = &response;
+    assert_eq!(generated.count("vq_storage_gemm"), 4);
     let artifact = s.write("program", "existing artifact");
     let output = command(&s, "build")
         .args(["-o", "program"])
@@ -673,9 +658,8 @@ fn public_numerical_check_and_emit_do_not_require_openblas() {
         "src/main.vast",
         "mod profiles; mod real; mod complex; fn main() -> Int { 42 }",
     );
-    let response = common::renderer_model(captured(&s));
-    assert_eq!(response["ok"], true, "{response}");
-    assert_eq!(response["numerical_runtime"], false);
+    let response = common::lowered(captured(&s));
+    assert!(!response.links("gemm"));
     assert_eq!(s.check_build_and_run("Vastitas.toml"), common::exits(42));
     s.write(
         "src/real/mod.vast",
@@ -832,9 +816,8 @@ fn raw_numerical_bodies_recheck_nominal_identity_and_live_loans_even_when_unused
     ] {
         s.write("src/main.vast", main);
         let raw = captured(&s);
-        let response = common::renderer_model(&raw);
-        assert_eq!(response["ok"], true, "{response}");
-        assert_eq!(response["numerical_runtime"], main == MAIN);
+        let response = common::lowered(&raw);
+        assert_eq!(response.links("gemm"), main == MAIN);
         for name in ["real", "complex"] {
             // u and w both have dimension two but different object identities.
             let mut changed = raw.clone();
@@ -1368,15 +1351,10 @@ fn typed_linear_transforms_check_preserve_views_and_reject_bad_authority() {
     for source in [TRANSFORMS.to_owned(), real_transforms()] {
         let s = transform_fixture(&source);
         success(&command(&s, "check").output().unwrap());
-        let response = common::renderer_model(captured(&s));
-        assert_eq!(response["ok"], true, "{response}");
-        let generated = response["lean_source"].as_str().unwrap();
-        assert_eq!(generated.matches("allocate arena").count(), 3);
-        assert_eq!(
-            generated.matches("VastitasGemmNative.gemm arena").count(),
-            3
-        );
-        assert!(!generated.contains("copy arena"));
+        let generated = common::lowered(captured(&s));
+        assert_eq!(generated.count("vq_storage_allocate"), 3);
+        assert_eq!(generated.count("vq_storage_gemm"), 3);
+        assert_eq!(generated.count("vq_storage_copy"), 0);
     }
     for (old, new, code) in [
         (
@@ -1758,34 +1736,24 @@ fn finite_network_public_source_has_deterministic_gemm_and_no_port_allocations()
     s.write("src/complex/mod.vast", NETWORK_COMPLEX);
     success(&command(&s, "check").output().unwrap());
     let raw = captured(&s);
-    let response = common::renderer_model(&raw);
-    assert_eq!(response["ok"], true, "{response}");
-    let generated = response["lean_source"].as_str().unwrap();
-    assert_eq!(generated.matches("allocate arena").count(), 6);
-    assert_eq!(
-        generated.matches("VastitasGemmNative.gemm arena").count(),
-        2
-    );
-    assert!(!generated.contains("copy arena"));
+    let generated = common::lowered(&raw);
+    assert_eq!(generated.count("vq_storage_allocate"), 6);
+    assert_eq!(generated.count("vq_storage_gemm"), 2);
+    assert_eq!(generated.count("vq_storage_copy"), 0);
     let mut reordered = raw.clone();
     network_statement(&mut reordered, "real")["graph"]["occurrences"]
         .as_array_mut()
         .unwrap()
         .reverse();
-    assert_eq!(
-        common::renderer_model(&reordered)["lean_source"],
-        response["lean_source"]
-    );
+    assert_eq!(common::lowered(&reordered).ir, generated.ir);
     {
         let (real, complex) = (network_reuse(false), network_reuse(true));
         let reuse = fixture(&real);
         reuse.write("src/complex/mod.vast", &complex);
         success(&command(&reuse, "check").output().unwrap());
-        let emission = common::renderer_model(captured(&reuse));
-        assert_eq!(emission["ok"], true, "{emission}");
-        let code = emission["lean_source"].as_str().unwrap();
-        assert_eq!(code.matches("allocate arena").count(), 4);
-        assert!(!code.contains("copy arena"));
+        let code = common::lowered(captured(&reuse));
+        assert_eq!(code.count("vq_storage_allocate"), 4);
+        assert_eq!(code.count("vq_storage_copy"), 0);
     }
 }
 
@@ -1943,9 +1911,8 @@ fn finite_network_unused_bodies_keep_ordinary_build_independent_of_blas() {
         "mod real; mod complex; mod profiles; fn main() -> Int { 42 }",
     );
     success(&command(&s, "check").output().unwrap());
-    let emission = common::renderer_model(captured(&s));
-    assert_eq!(emission["ok"], true, "{emission}");
-    assert_eq!(emission["numerical_runtime"], false);
+    let emission = common::lowered(captured(&s));
+    assert!(!emission.links("gemm"));
     assert_eq!(s.check_build_and_run("Vastitas.toml"), common::exits(42));
 }
 
@@ -2076,15 +2043,10 @@ fn vector_evaluation_checks_nominal_roles_loans_and_all_shapes() {
             for transposed in [false, true] {
                 let s = evaluation_fixture(&evaluation_source(complex, dimension, transposed));
                 success(&command(&s, "check").output().unwrap());
-                let response = common::renderer_model(captured(&s));
-                assert_eq!(response["ok"], true, "{response}");
-                let generated = response["lean_source"].as_str().unwrap();
-                assert_eq!(generated.matches("allocate arena").count(), 2);
-                assert_eq!(
-                    generated.matches("VastitasGemmNative.gemm arena").count(),
-                    2
-                );
-                assert!(!generated.contains("copy arena"));
+                let generated = common::lowered(captured(&s));
+                assert_eq!(generated.count("vq_storage_allocate"), 2);
+                assert_eq!(generated.count("vq_storage_gemm"), 2);
+                assert_eq!(generated.count("vq_storage_copy"), 0);
             }
         }
     }
@@ -2364,17 +2326,16 @@ fn vector_cell_statements_write_and_read_stored_cells_and_run_without_openblas()
     for source in &sources {
         let s = cells_fixture(source);
         success(&command(&s, "check").output().unwrap());
-        let response = common::renderer_model(captured(&s));
-        assert_eq!(response["ok"], true, "{response}");
+        let response = common::lowered(captured(&s));
         // The statements lower to the cell instructions of the loans: no
         // allocation, product or conjugation is added.
-        let generated = response["lean_source"].as_str().unwrap();
-        assert_eq!(generated.matches("allocate arena").count(), 2);
-        assert_eq!(generated.matches("fill arena").count(), 1);
-        assert_eq!(generated.matches("store arena").count(), 1);
-        assert_eq!(generated.matches("copy arena").count(), 1);
-        assert_eq!(generated.matches("expect arena").count(), 6);
-        assert!(!generated.contains("VastitasGemmNative"));
+        let generated = &response;
+        assert_eq!(generated.count("vq_storage_allocate"), 2);
+        assert_eq!(generated.count("vq_storage_fill"), 1);
+        assert_eq!(generated.count("vq_storage_store"), 1);
+        assert_eq!(generated.count("vq_storage_copy"), 1);
+        assert_eq!(generated.count("vq_storage_expect"), 6);
+        assert!(!generated.links("gemm"));
         let result = cells_run(source);
         // The example's entry point returns 0 (#836).
         assert_eq!(common::ran(&result), common::exits(0));
@@ -2773,11 +2734,9 @@ fn generated_owned_packages_feed_real_complex_gemm_without_copying() {
     let s = fixture(&source(false));
     s.write("src/complex/mod.vast", &source(true));
     success(&command(&s, "check").output().unwrap());
-    let response = common::renderer_model(captured(&s));
-    assert_eq!(response["ok"], true, "{response}");
-    let generated = response["lean_source"].as_str().unwrap();
-    assert_eq!(generated.matches("allocate arena").count(), 6);
-    assert!(!generated.contains("copy arena"));
+    let generated = common::lowered(captured(&s));
+    assert_eq!(generated.count("vq_storage_allocate"), 6);
+    assert_eq!(generated.count("vq_storage_copy"), 0);
     let mut build = command(&s, "build");
     build.args(["-o", "program"]).args(&options);
     success(&build.output().unwrap());

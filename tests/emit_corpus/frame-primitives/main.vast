@@ -1,5 +1,5 @@
 // The frame primitives of Stage 4 (#759), each lowered from `main`; the emit
-// golden test pins the generated Lean. On the plane: the constant frame
+// golden test pins the LLVM module. On the plane: the constant frame
 // b = columns((1, 0), (1, 2)) and the polynomial frame r = columns((1, 0),
 // (x, 1)) with its declared inverse; on the line: the constant frame
 // l = columns((2)). At p = (1, 2), f(x, y) = x^2 + y has the differential

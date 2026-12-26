@@ -1,18 +1,11 @@
-//! Reference renderer properties and the native results of scalar-only, static
-//! and dynamic resource entries.
+//! The LLVM modules and the native results of scalar-only, static and dynamic
+//! resource entries.
 mod common;
-use common::runtime_inputs::header_imports;
-use common::{Scratch, captured_wire, cli, success};
-use serde_json::Value;
+use common::{Lowered, Scratch, captured_wire, cli, success};
 use std::path::PathBuf;
 
 /// The reproduction of #681.
 const SCALAR: &str = "resource fn main() -> Int { value { 42 } }";
-const SCALAR_MAIN: &str = "
-def main : IO UInt32 := do
-  pure (UInt32.ofNat (Int.toNat (Int.emod (VastitasGenerated.f_0) 256)))
-";
-
 /// Every scalar statement of a resource function: values, a branch on a
 /// scalar slot, a literal branch and a call of a scalar resource function.
 /// None is an operation on an arena. The entry returns 42.
@@ -32,27 +25,16 @@ resource fn main() -> Int {
     value { picked + 1 }
 }";
 /// Each value call passes the scalar bindings that its block names (#797).
-const SCALAR_FLOW_MAIN: &str = "
-def main : IO UInt32 := do
-  let resourceValue_0 := VastitasGenerated.f_2
-  let resourceValue_1 := VastitasGenerated.f_3
-  if resourceValue_0 then
-    let resourceValue_2 := VastitasGenerated.f_4 resourceValue_1
-    pure ()
-  else
-    pure ()
-  if true then
-    pure ()
-  else
-    pure ()
-  let resourceValue_5 := VastitasGenerated.f_0 resourceValue_1
-  let resourceValue_6 := VastitasGenerated.f_1 resourceValue_0 resourceValue_1 resourceValue_5
-  pure (UInt32.ofNat (Int.toNat (Int.emod (VastitasGenerated.f_5 resourceValue_6) 256)))
-";
+const SCALAR_FLOW_CALLS: [&str; 4] = [
+    "%b1v2 = call ptr @vq_f2(ptr %b1v0)",
+    "%b6v2 = call ptr @vq_f0(ptr %b6v0)",
+    "%b6v3 = call ptr @vq_f1(i32 %b6v1, ptr %b6v0, ptr %b6v2)",
+    "%b6v4 = call ptr @vq_f3(ptr %b6v3)",
+];
 
 /// Numerical declarations without an allocation. Spaces and bases are
 /// nominal metadata of the checker and lower to no instruction, so the entry
-/// has the generated `main` of `SCALAR`.
+/// has the module of `SCALAR`.
 const DECLARATIONS: &str = "mod profiles;
 resource fn main() -> Int {
     space u = linear(profiles::RealSmooth, 2);
@@ -74,24 +56,14 @@ const STATIC: &str = "    allocate data: F64<RR>[1];
     release(input);
     drop(data);
 ";
-const STATIC_MAIN: &str = "
-open VastitasStorageNative
-
-def main : IO UInt32 := do
-  let mut status : UInt32 := 0
-  let arena ← newArena 9223372036854775807
-  try
-    allocate arena 0 0 1
-    store arena 0 0 1 1 1 false 0 0 0 4631107791820423168 0
-    expect arena 0 0 1 1 1 false 0 0 0 4631107791820423168 0
-    drop arena 0
-    status := (UInt32.ofNat (Int.toNat (Int.emod (VastitasGenerated.f_0) 256)))
-  catch cleanupError =>
-    close arena
-    throw cleanupError
-  close arena
-  pure status
-";
+const STATIC_CALLS: [&str; 4] = [
+    "@vq_storage_allocate(ptr %arena, i64 0, i64 0, i64 1)",
+    "@vq_storage_store(ptr %arena, i64 0, i64 0, i64 1, i64 1, i64 1, i64 0, i64 0, i64 0, i64 0, \
+     i64 4631107791820423168, i64 0)",
+    "@vq_storage_expect(ptr %arena, i64 0, i64 0, i64 1, i64 1, i64 1, i64 0, i64 0, i64 0, i64 0, \
+     i64 4631107791820423168, i64 0, ptr @vq_at2)",
+    "@vq_storage_drop(ptr %arena, i64 0)",
+];
 
 /// Operations on an allocation whose extent is a scalar slot.
 const SHAPED: &str = "    let n: Nat = value { 2 + 1 };
@@ -130,48 +102,29 @@ fn manifest(s: &Scratch) -> PathBuf {
     s.0.join("Vastitas.toml")
 }
 
-/// The kernel's answer to the request that the frontend sends for `s`.
-fn emit(s: &Scratch) -> Value {
-    let wire = captured_wire(
+/// The module of the request that the frontend sends for `s`.
+fn lower(s: &Scratch) -> Lowered {
+    common::lowered(captured_wire(
         common::manifest_command("check", manifest(s)),
         common::CURRENT_PROTOCOL,
-    );
-    let response = common::renderer_model(&wire);
-    assert_eq!(response["ok"], true, "{response}");
-    response
+    ))
 }
 
-fn generated(response: &Value) -> &str {
-    response["lean_source"].as_str().unwrap()
-}
-
-/// The generated text after the pure functions: the entry `main`, with the
-/// `open` of the storage runtime before it when there is one.
-fn generated_main(source: &str) -> &str {
-    source
-        .split_once("\nend VastitasGenerated\n")
-        .expect("generated pure library")
-        .1
-}
-
-/// The arenas that the generated program creates, in order.
-fn arenas(source: &str) -> Vec<&str> {
-    source
+/// The calls of the program with this text in their callee, in order.
+fn calls<'a>(program: &'a Lowered, callee: &str) -> Vec<&'a str> {
+    let entry = program.functions().pop().unwrap();
+    entry
         .lines()
-        .filter_map(|line| line.trim_start().strip_prefix("let "))
-        .filter_map(|line| line.strip_suffix(" ← newArena 9223372036854775807"))
+        .map(str::trim_start)
+        .filter(|line| line.contains(" call ") && line.contains(callee))
         .collect()
 }
 
-// The emitted source and the runtime requirement of an entry without an
-// operation on an arena. The checker accepts it as before.
+// The module and the runtime parts of an entry without an operation on an
+// arena. The checker accepts it as before.
 #[test]
 fn scalar_only_entry_emits_its_value_flow_and_requires_no_storage_runtime() {
-    for (source, main) in [
-        (SCALAR, SCALAR_MAIN),
-        (SCALAR_FLOW, SCALAR_FLOW_MAIN),
-        (DECLARATIONS, SCALAR_MAIN),
-    ] {
+    let checked = |source: &str| {
         let s = package(source);
         success(
             &cli()
@@ -180,62 +133,76 @@ fn scalar_only_entry_emits_its_value_flow_and_requires_no_storage_runtime() {
                 .output()
                 .unwrap(),
         );
-        let response = emit(&s);
-        assert_eq!(response["storage_runtime"], false, "{response}");
-        assert_eq!(response["numerical_runtime"], false, "{response}");
-        let lean = generated(&response);
-        assert_eq!(header_imports(lean), ["VastitasKernel.IndexedRuntime"]);
-        // The value calls, the branches and the exit status of the result,
-        // directly in `main`.
-        assert_eq!(generated_main(lean), main, "{lean}");
-        assert!(arenas(lean).is_empty(), "{lean}");
-        for absent in [
-            "VastitasStorageNative",
-            "arena",
-            "Arena",
-            "cleanupError",
-            "try\n",
-        ] {
-            assert!(!lean.contains(absent), "{absent}: {lean}");
+        let program = lower(&s);
+        for absent in ["storage", "arena", "vq_at", "%done"] {
+            assert!(!program.ir.contains(absent), "{absent}: {}", program.ir);
         }
-    }
+        program
+    };
+    // The entry is one exit status.
+    let scalar = checked(SCALAR);
+    assert!(scalar.runtime.is_empty(), "{:?}", scalar.runtime);
+    assert_eq!(
+        scalar.functions(),
+        ["i32 @vq_f0() {\n; block ()\nb0:\n  %b0v0 = sub i32 42, 0 ; status 42\n  ret i32 %b0v0"]
+    );
+    assert_eq!(checked(DECLARATIONS).ir, scalar.ir);
+    // The value calls, the two branches and the result, directly in the entry.
+    let flow = checked(SCALAR_FLOW);
+    assert_eq!(flow.runtime, ["exact"]);
+    assert_eq!(flow.functions().len(), 5);
+    assert_eq!(calls(&flow, " @vq_f"), SCALAR_FLOW_CALLS);
+    let entry = flow.functions()[4];
+    assert_eq!(entry.matches(" = icmp ").count(), 2, "{entry}");
+    assert!(entry.ends_with("  ret ptr %b6v4"), "{entry}");
 }
 
-// An entry with an operation on an arena keeps the arenas that its operations
-// use and the import of the storage runtime. The source of an entry with
-// static operations is the one that the kernel generated before #681, with
-// the exit status of #836 in place of the printed result.
+// An entry with an operation on an arena keeps the storage runtime. Its
+// operations share one arena, which `main` creates and closes.
 #[test]
 fn entries_with_storage_operations_keep_their_arenas_and_the_storage_runtime() {
     let nested = format!("{STATIC}{SHAPED}");
-    // The branch adds no operation on the static arena.
+    // The branch adds no operation on the arena.
     let branched = format!("{SCALAR_BRANCH}{SHAPED}");
-    for (body, expected) in [
-        (STATIC, vec!["arena"]),
-        (SHAPED, vec!["shapeArena"]),
-        (nested.as_str(), vec!["arena", "shapeArena"]),
-        (branched.as_str(), vec!["shapeArena"]),
+    let shaped = ["exact", "storage"];
+    for (body, runtime, operations) in [
+        (STATIC, &["storage"][..], 4),
+        (SHAPED, &shaped, 3),
+        (nested.as_str(), &shaped, 7),
+        (branched.as_str(), &shaped, 3),
     ] {
-        let response = emit(&package(&entry(body)));
-        assert_eq!(response["storage_runtime"], true, "{response}");
-        assert_eq!(response["numerical_runtime"], false, "{response}");
-        let lean = generated(&response);
+        let program = lower(&package(&entry(body)));
+        assert_eq!(program.runtime, runtime);
+        assert_eq!(calls(&program, " @vq_storage_").len(), operations);
+        // A false guard on a runtime extent or on its layout calls no operation.
         assert_eq!(
-            header_imports(lean),
-            ["VastitasStorageNative", "VastitasKernel.IndexedRuntime"]
+            program.count("vq_storage_refuse"),
+            2 * usize::from(body != STATIC)
         );
-        assert!(
-            generated_main(lean).starts_with("\nopen VastitasStorageNative\n\ndef main"),
-            "{lean}"
+        // The arena is closed once, directly after the entry returns, so also
+        // when the entry fails.
+        assert_eq!(program.count("vq_storage_new"), 1);
+        assert_eq!(program.count("vstorage_delete"), 1);
+        let main = program.ir.split_once("\ndefine i32 @main() {\n").unwrap().1;
+        let (_, run) = main.split_once("\nrun:\n").unwrap();
+        assert_eq!(
+            run.lines().nth(1),
+            Some("  call void @vstorage_delete(ptr %arena)"),
+            "{main}"
         );
-        assert_eq!(arenas(lean), expected, "{lean}");
-        // Each arena is closed once on either path.
-        for arena in expected {
-            assert_eq!(lean.matches(&format!("  close {arena}\n")).count(), 2);
-        }
     }
-    let response = emit(&package(&entry(STATIC)));
-    assert_eq!(generated_main(generated(&response)), STATIC_MAIN);
+    let program = lower(&package(&entry(STATIC)));
+    let operations = calls(&program, " @vq_storage_");
+    assert_eq!(operations.len(), STATIC_CALLS.len());
+    for (operation, expected) in operations.iter().zip(STATIC_CALLS) {
+        assert!(operation.ends_with(expected), "{operation}");
+    }
+    assert_eq!(
+        calls(&program, "").len(),
+        STATIC_CALLS.len(),
+        "{}",
+        program.ir
+    );
 }
 
 #[test]

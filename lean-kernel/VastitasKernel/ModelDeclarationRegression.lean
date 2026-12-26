@@ -362,9 +362,8 @@ private def entries : List Entry := [
 /-! ## An `averageAt` binding of no declaration
 
 Its contract reads the transition average it embeds, so a binding whose
-average is not declared is invalid; it takes one point, evaluates nothing
-without one, and is not lowered without one (`AverageRegression` checks the
-declared ones). -/
+average is not declared is invalid; it takes one point and evaluates nothing
+without one (`AverageRegression` checks the declared ones). -/
 
 private def averageRef : AverageRef := ⟨sid "A", BranchRef.placeholder (sid "B"), [], []⟩
 
@@ -376,9 +375,8 @@ private def averageBinding : PrimitiveBinding := .averageAt (sid "Smooth") (sid 
   ((Core.Semantics.evalPrimitive [] averageBinding []).isNone &&
     (Core.Semantics.evalRuntimePrimitive averageBinding []).isNone && !averageBinding.allocates &&
     averageBinding.arity [] == 1)
-#eval check "the averageAt binding is not lowered without its point and has no derivative rule"
-  (!(averageBinding.contract.render { literals := [] } []).toBool &&
-    match averageBinding.contract.reverse with | .none => true | _ => false)
+#eval check "the averageAt binding has no derivative rule"
+  (match averageBinding.contract.reverse with | .none => true | _ => false)
 
 /-- The public frontend reparses the physical source of this wire regression. -/
 def roundTripRequest : Json := request currentProtocol

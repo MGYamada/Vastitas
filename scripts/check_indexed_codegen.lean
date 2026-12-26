@@ -1,4 +1,4 @@
-import VastitasKernel.IndexedCodegen
+import VastitasKernel.LoweringSupport
 import VastitasKernel.IndexedCoreRegression
 import VastitasKernel.IndexedPackageSemanticRegression
 import VastitasKernel.IndexedSourceRegression
@@ -15,51 +15,36 @@ import VastitasKernel.FrameRegression
 import VastitasKernel.SpectralRegression
 import VastitasKernel.AverageRegression
 
+open VastitasKernel
 open VastitasKernel.Indexed.Core
 
-/-- The largest local symbol of a term. -/
-partial def maxSymbol : Term → Nat
-  | .variable symbol _ => symbol
-  | .letE symbol value body => max symbol (max (maxSymbol value) (maxSymbol body))
-  | .unpack witness fields package body =>
-    max witness (max (fields.foldl max 0) (max (maxSymbol package) (maxSymbol body)))
-  | .unary _ value _ | .project _ _ value | .natToInt value | .scope value | .ascribe _ value =>
-    maxSymbol value
-  | .binary _ left right _ | .pair _ left right => max (maxSymbol left) (maxSymbol right)
-  | .branch condition yes no _ => max (maxSymbol condition) (max (maxSymbol yes) (maxSymbol no))
-  | .primitive _ arguments _ | .call _ arguments _ _ => arguments.foldl (fun m t => max m (maxSymbol t)) 0
-  | .pack _ witness fields => fields.foldl (fun m t => max m (maxSymbol t)) (maxSymbol witness)
-  | _ => 0
+/-! Writes the LLVM module of each native fixture for `check_indexed_native.py`.
+The module printer of the compiler writes the text. -/
 
-/-- The module with the body `b` of `main` written as `{ let shown = show!(b); 0 }`
-(#836): its first top-level statement binds the old result under a fresh
-symbol, and the output of that binding writes it as `main = value`. -/
-def observed (module : Module) : Option (Module × List Output) := do
-  let id ← module.main
-  let fresh := 1 + module.functions.foldl (fun m function =>
-    max m (function.parameters.foldl (fun m p => max m p.symbol) (maxSymbol function.body))) 0
-  return ({ module with functions := module.functions.map fun function =>
-    if function.id == id then { function with body := .scope (.letE fresh function.body (.integer 0)) }
-    else function }, [{ symbol := fresh, label := some "main" }])
-
-/-- Writes `{name}.lean`, the program of `module`, and `{name}_shown.lean`, the
-program that observes the result of its `main` and exits with 0. `compile`
-runs between the check and generation. -/
-def emit (directory name : String) (module : Module)
+/-- Writes `{name}.ll`, the program of `module`, and prints the name with the
+result of `main` that the LLVM semantics of the kernel gives. `compile` runs
+between the check and the lowering. -/
+def emit (directory name : String) (header : LLVM.TargetHeader) (module : Module)
     (compile : Typing.CheckedModule true → Except String (Typing.CheckedModule true) := pure) :
     IO Unit := do
-  for (file, variant) in [(name, some (module, [])), (name ++ "_shown", observed module)] do
-    let some (variant, outputs) := variant | throw (IO.userError s!"fixture {name} has no entry point")
-    let .ok checked := Typing.checkModule variant true
-      | throw (IO.userError s!"fixture {file} rejected")
-    let .ok compiled := compile checked
-      | throw (IO.userError s!"fixture {file} failed its reverse compilation")
-    let .ok source := Codegen.generate compiled outputs
-      | throw (IO.userError s!"fixture {file} failed code generation")
-    IO.FS.writeFile (System.FilePath.mk directory / s!"{file}.lean") source
+  let .ok checked := Typing.checkModule module true
+    | throw (IO.userError s!"fixture {name} rejected")
+  let .ok compiled := compile checked
+    | throw (IO.userError s!"fixture {name} failed its reverse compilation")
+  let some code := LoweringSupport.program compiled header
+    | throw (IO.userError s!"fixture {name} has no LLVM module")
+  let some value := code.entryValue
+    | throw (IO.userError s!"the semantics gives fixture {name} no result")
+  IO.FS.writeBinFile (System.FilePath.mk directory / s!"{name}.ll") ⟨code.print.toArray⟩
+  IO.println s!"{name} {value}"
 
 def main (arguments : List String) : IO Unit := do
-  let [directory] := arguments | throw (IO.userError "expected output directory")
+  let [directory, triple, layout] := arguments
+    | throw (IO.userError "expected output directory, target triple and data layout")
+  let bytes (text : String) := text.toUTF8.data.toList
+  let some triple := LLVM.checkTargetText .triple (bytes triple) | throw (IO.userError "invalid target triple")
+  let some layout := LLVM.checkTargetText .dataLayout (bytes layout) | throw (IO.userError "invalid data layout")
+  let header : LLVM.TargetHeader := ⟨triple, layout⟩
   let .ok sourceFixture := VastitasKernel.Indexed.Source.Regression.sourceFixture
     | throw (IO.userError "source declaration fixture rejected")
   let .ok typeFixture := VastitasKernel.Indexed.Source.TypeRegression.typeFixture
@@ -106,12 +91,12 @@ def main (arguments : List String) : IO Unit := do
       ("frame_programs", VastitasKernel.Indexed.FrameRegression.frameFixture),
       ("spectral_programs", VastitasKernel.Indexed.SpectralRegression.spectralFixture),
       ("spectral_average_programs", VastitasKernel.Indexed.AverageRegression.averageFixture)] ++ bodies do
-    emit directory name module
+    emit directory name header module
   -- Compiled reverse Core (#623): the reverse sites compiled into Core, checked
   -- again and validated, then lowered.
   for (name, module) in [
       ("smooth_reverse_programs", VastitasKernel.Indexed.CotangentRegression.cotangentFixture),
       ("smooth_reverse_extended", VastitasKernel.Indexed.Core.ReverseCoreRegression.extendedFixture),
       ("spectral_reverse_programs", VastitasKernel.Indexed.SpectralRegression.spectralFixture)] do
-    emit directory name module fun checked =>
+    emit directory name header module fun checked =>
       (Reverse.compile checked).map (·.core) |>.mapError (·.message)

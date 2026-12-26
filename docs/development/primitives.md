@@ -17,8 +17,8 @@ describes the registry's place in the checker, and
 - A [**registry entry**](../appendix/glossary.md#registry-entry) is the
   `PrimitiveDescriptor` value that `PrimitiveBinding.contract` returns for a
   binding. It holds the binding's shape, its validity contract as a `Prop`
-  and as a `Bool` with the proof that the two agree, its two evaluators, its
-  lowering, its shared literals and its derivative rule.
+  and as a `Bool` with the proof that the two agree, its two evaluators and its
+  derivative rule.
 - The [**derivative rule**](../appendix/glossary.md#derivative-rule) of an
   entry says what a call contributes when the kernel compiles a reverse pass
   into Core.
@@ -42,14 +42,8 @@ describes the registry's place in the checker, and
 - The [**totality lemma**](../appendix/glossary.md#totality-lemma) of a
   binding proves that an accepted call on typed operand values evaluates to
   a value of the checked result type.
-- The [**lowering**](../appendix/glossary.md#lowering) of a call is the Lean
-  text that code generation writes for it, from the texts of its operands.
-- A [**shared literal**](../appendix/glossary.md#shared-literal) is a basis,
-  a matrix, a map, a Jacobian table, the matrix of a frame, or a polynomial
-  or a matrix of polynomials of a spectral call, that a generated module
-  declares once, as `basis_k`, `matrix_k`, `map_k`, `jacobian_k`, `frame_k`,
-  `poly_k` or `rows_k`, and that the lowering of every call that uses it
-  names.
+- The [**lowering**](../appendix/glossary.md#lowering) of a call is the runtime
+  operation that a program calls for it, with the data of its binding.
 - The [**wire form**](../appendix/glossary.md#wire-form) of a binding is the
   record that the frontend sends for an `indexed primitive` declaration: an
   `op` and its named fields.
@@ -76,8 +70,7 @@ tables below take no case per constructor. Module paths are relative to
 | `evalPrimitive`, `evalRuntimePrimitive` | `IndexedSemantics.lean` | `eval`, `evalRuntime` |
 | `PrimitiveFresh` | `IndexedSemantics.lean` | `shape`, through `PrimitiveBinding.allocates` |
 | `allocatedSerials` and the fresh brand of `emitPrimitive` | `IndexedTypeAudit.lean`, `IndexedSourceBodies.lean` | `shape`, through `PrimitiveBinding.allocates` |
-| `Codegen.renderPrimitive` | `IndexedCodegen.lean` | `render` |
-| `Codegen.renderContext` and the `basis_k`, `matrix_k`, `map_k`, `jacobian_k`, `frame_k`, `poly_k` and `rows_k` declarations of a generated module | `IndexedCodegen.lean` | `literals`, through `PrimitiveDescriptor.sharedLiterals` |
+| `PrimitiveBinding.erasedCall?`, with `erasedCall_run` | `IndexedPrimitiveCalls.lean` | `evalRuntime`: the call that a program makes has the result of this evaluator |
 | The reverse sites of a module and the maps of each site | `IndexedReverse.lean` | `reverse` |
 
 The oracle states the semantic obligations of an entry once, for any
@@ -88,8 +81,9 @@ every entry by name. `primitive_total_and_typed` and
 `SmoothJacobian.ReverseSound` states what the derivative rule of an entry
 promises about its logical evaluator, and
 `SmoothJacobian.registry_reverse_sound` proves it for every entry by name.
-`Sound` says nothing about the lowering. The pinned generated code of
-[step 6](#6-tests) tests it.
+`Sound` says nothing about the lowering. `erasedCall_run` ties the runtime
+operation of a call to the erased evaluator, and the pinned modules of
+[step 6](#6-tests) test the program.
 
 ## One family, derived wire form
 
@@ -179,15 +173,12 @@ that case on every binding see the entry through
 | `valid_iff` | For every environment, `validBool env = true ↔ validProp env` |
 | `eval` | The logical evaluator, `Environment → List Value → Option Value` |
 | `evalRuntime` | The erased evaluator, `List PrimitiveRuntimeValue → Option PrimitiveRuntimeValue` |
-| `render` | The lowering, `RenderContext → List String → Except String String` |
-| `literals` | The shared literals of the entry; `[]` when omitted |
 | `reverse` | The derivative rule; every entry states it, and there is no default |
 
 `PrimitiveDescriptor.ofBool` builds an entry whose contract is one executable
 check; its `Prop` is that the check returns `true`.
 `PrimitiveDescriptor.evidence` builds the entry of an evidence binding: one
-check, the uncallable shape, evaluators that return `none` and a lowering
-that rejects every call.
+check, the uncallable shape and evaluators that return `none`.
 
 A shape is written in the language of `IndexedPrimitiveShapes.lean`:
 
@@ -245,40 +236,6 @@ recursive calls are tail calls, and prove the two equal in a `csimp` theorem
 next to the definition, as
 [Stack-safe runtime code](../verification.md#stack-safe-runtime-code)
 describes.
-
-The lowering matches the operand texts that the shape admits and returns
-`Lowering.arityMismatch` on any other list. A variadic entry renders any
-number of operands, and the checked operand count fixes it. The lowering
-writes runtime names with `Lowering.runtime`, `Lowering.algebra`,
-`Lowering.smooth`, `Lowering.frame` and `Lowering.spectral`, and the checked
-data of the binding with `Lowering.renderMap`, `Lowering.renderPolys`,
-`Lowering.renderMatrix`, `Lowering.renderJacobian`, `Lowering.renderFrame`,
-`Lowering.renderPolynomial` and `Lowering.renderRows`. It uses no source spelling. `Lowering.renderMap`
-names a map as `map_k`, `Lowering.renderMatrix` names a matrix as `matrix_k`
-and `Lowering.renderJacobian` names the Jacobian table of a map as
-`jacobian_k` when the `RenderContext` lists it, and each writes the literal
-in place otherwise. A map in place names its basis as `basis_k` in the same
-way. The context lists the bases that some entry of the module puts in
-`literals`. It lists the matrices, maps and Jacobian tables that the entry of
-a primitive puts there when a generated function calls the primitive.
-`relativeConstant` lists its basis and its map, `smoothConstant` its map,
-`metricFlat` its Gram matrix, `metricSharp` its inverse,
-`cotangentJacobian` the Jacobian table of its map, `frameEncode` and
-`frameDecode` the matrix of their frame that they apply, and `frameMatrix`
-and `frameTransition` the matrix `P` of the source frame and the inverse `Q`
-of the target frame, each as `SharedLiteral.frame`. `annihilates` and
-`actionEntry` list the rows of their field and their element, `onBranch` and
-`branchDifferential` the localization and χ of their branch, and
-`branchProjector` also its adjugate, as `SharedLiteral.rows` and
-`SharedLiteral.poly`. `spectralInvariant` lists its map, as `smoothConstant`
-does. An entry lists a Jacobian
-table by its map: `RenderContext.share` computes the table once per map, and
-two maps with one table name one declaration. A literal that an entry writes
-without listing it is repeated at every call. The lowering of `frame_equal`
-also reads `RenderContext.frameMaps`, the families of the module with the
-`frame_map` representation: it compares maps of those families with
-`FrameRuntime.matrixEqual` and arrays of any other with
-`SmoothRuntime.fiberEqual`.
 
 An executable built through LLVM calls the erased evaluator in compiled Lean
 code. `PrimitiveCall` in `PrimitiveRuntime.lean` names each erased operation
@@ -502,15 +459,14 @@ premise excludes `descriptor`, the one allocating binding.
   operation, reads it back and compares both. It also checks the eight natives
   that the C adapter calls. Add the operation to its list of calls.
 - The pinned generated code. `tests/emit_golden.rs` lists every wire
-  operation in `WIRE_OPERATIONS` with the text that its lowering writes. It
-  asserts that the list names each family of the table once, that the
-  fixture packages declare each operation, and that the generated Lean
-  contains the lowering text of each operation except `relative_view`. Add
-  the primitive to the list and to a package that `CASES` in the same file
-  lists, or add a package to `CASES` with its fixture under
-  `tests/fixtures/emit/`. A frame primitive goes into the package of
-  `FRAME_CASES` instead, whose generated Lean
-  `frame_lean_matches_the_emit_fixtures` checks. The spectral primitives are
+  operation in `WIRE_OPERATIONS` with the runtime operation that its lowering
+  calls. It asserts that the list names each family of the table once, that the
+  fixture packages declare each operation, and that their LLVM modules call the
+  runtime operation of each. Add the primitive to the list and to a package that
+  `CASES` in the same file lists, or add a package to `CASES` with its fixture
+  under `tests/fixtures/emit/`. A frame primitive goes into the package of
+  `FRAME_CASES` instead, whose module
+  `frame_programs_match_the_emit_fixtures` checks. The spectral primitives are
   in the package `spectral-primitives` of `CASES`. Regenerate the fixtures as
   [Pinned generated code](validation.md#pinned-generated-code) describes.
 - The table check. `scripts/check_primitive_table.py` compares the row of the
@@ -521,15 +477,14 @@ premise excludes `descriptor`, the one allocating binding.
   `tests/fixtures/rejected/`. To pin the diagnostic of a rejected call of the
   primitive, add a package there and regenerate the expectations as
   [Pinned generated code](validation.md#pinned-generated-code) describes.
-- The native check. `scripts/check_indexed_native.sh` generates the Lean
-  program of each fixture module that `scripts/check_indexed_codegen.lean`
-  lists, compiles it with the runtime objects, runs it and compares its
-  exit status with the result in the fixture list of the script. A call of
-  the primitive in a fixture module of a kernel regression, such as
-  `smoothFixture` of `SmoothObjectRegression.lean`, runs there. A fixture
-  module of another regression joins the imports and the fixture list of
-  `check_indexed_codegen.lean`, the fixture list of the script with its
-  expected result, and the `lake build` list of the script.
+- The native check. `scripts/check_indexed_native.py` lowers each fixture that
+  `scripts/check_indexed_codegen.lean` lists to its LLVM module, links the
+  module with the runtime of a build, runs it and compares its result with the
+  fixture list of the script. A call of the primitive in a fixture module of a
+  kernel regression, such as `smoothFixture` of `SmoothObjectRegression.lean`,
+  runs there. A fixture module of another regression joins the imports and the
+  fixture list of `check_indexed_codegen.lean`, and the lists `FIXTURES` and
+  `REGRESSIONS` of the script.
 - The other Rust tests. `recorded_programs_keep_their_requests_and_diagnostics`
   in `tests/package_frontend.rs` covers the wire record and the malformed
   calls of every primitive up to v0.1.3. `tests/smooth_differential.rs` covers
@@ -603,11 +558,9 @@ proves their facts.
   `Shape.roles_sound` at the entry's shape, the argument hints
   (`Shape.argumentHint`), both evaluators on concrete values and their
   erasure, `Shape.allocates` and `Shape.arity`.
-- The same module checks the lowering. The text of a call equals the
-  lowering of `differential` and then `fiber_pairing` through
-  `Codegen.renderPrimitive`, and any other operand count is the arity error.
-  The entry adds nothing to `PrimitiveDescriptor.sharedLiterals`. The module
-  elaborates the text as a Lean function and runs it.
+- The same module checks the runtime calls. The demonstration has no operation
+  of its own: its erased evaluator is the composition of the two calls that the
+  registry entries of `differential` and `fiber_pairing` make.
 - The same module decodes the family's wire form through
   `Wire.familyPrimitive`, with the message of each near miss, and resolves
   its fields with `Source.resolveArgument` in
@@ -618,8 +571,8 @@ proves their facts.
 - `lean/VastitasOracle/IndexedDescriptorDemo.lean` proves
   `IndexedPrimitiveSoundness.Sound` for the entry from the structure's
   fields, not through `Sound.ofBinding`, and instantiates its two
-  obligations and `descriptorWorld_pure` at the entry. It proves the first
-  three lowering facts above. It proves for every family that a form
+  obligations and `descriptorWorld_pure` at the entry. `directionalDerivative_run` proves the fact about the runtime calls, and
+  `directionalDerivative_run_arity` that any other operand count has no value. It proves for every family that a form
   `Wire.familyPrimitive` accepts has the family's `op` and its field names
   and kinds, in wire order (`familyPrimitive_wireForm`), and
   instantiates that fact at the demonstration's family.
@@ -641,7 +594,7 @@ parts from its constructor, its family and its row.
 The modules show that some parts need nothing beyond a registry entry, a
 family value and local proofs about the entry. These parts are the shape
 derivations that each derived table reads, the validity contract, the
-evaluators and the lowering of the entry, the decoder and resolver steps that
+evaluators of the entry, the decoder and resolver steps that
 take a family, and the `Sound` obligations. The modules do not show that the
 procedure is complete. The registry gains no test primitive, so they
 exercise no constructor, no row of `families` or of the generated table and

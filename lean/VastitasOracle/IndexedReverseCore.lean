@@ -1,4 +1,4 @@
-import VastitasOracle.ResourceCodegen
+import VastitasOracle.ResourceSource
 
 /-! The structure of compiled reverse Core (#623).
 
@@ -18,7 +18,8 @@ compilation of its executable Core, and every function of it has typed, finite e
 (`IndexedProgramSafety`). These theorems concern checked Core. That a
 generated function computes the reverse pass of its site is stated in
 `SmoothReverseCore` and, for every entry of a compiled module, in
-`SmoothReverseCompiled`; the generated text and native code are not covered. -/
+`SmoothReverseCompiled`. `EmittedProgram.pure_entry_compiled` states them for the
+program that a build publishes. -/
 namespace VastitasOracle.IndexedReverseCore
 open VastitasKernel.Indexed.Core
 open VastitasKernel.Indexed.Core.Reverse
@@ -587,59 +588,6 @@ theorem compiled_main_total {source : Typing.CheckedModule true} (compiled : Com
   IndexedProgramSafety.checked_main_total compiled.core
 
 /-! ## Public paths -/
-
-open VastitasKernel VastitasKernel.Indexed in
-/-- A request without a resource entry: the emitted module is the accepted
-certificate's `pureProgram.compiled` module, the compilation of the executable
-Core, and every entry of its ledger resolves there. -/
-theorem generated_pure_entry_compiled {program : VastitasKernel.ResourceSource.Program}
-    {generated : VastitasKernel.ResourceSource.Codegen.Generated}
-    (found : program.entry = none)
-    (emitted : VastitasKernel.ResourceSource.Codegen.generate program = .ok generated) :
-    ∃ checked : VastitasKernel.ResourceSource.Checked program true,
-      VastitasKernel.ResourceSource.check program true = .ok checked ∧
-    ∃ core : Core.Typing.CheckedModule true,
-      core.module = checked.pureProgram.compiled.core.module ∧
-      Core.Codegen.generate core checked.observations = .ok generated.source ∧
-      Core.Reverse.generate checked.pureProgram.executable.lowered.module =
-        (core.module, checked.pureProgram.compiled.entries) ∧
-      ∀ entry ∈ checked.pureProgram.compiled.entries,
-        core.module.functions.find? (fun function => function.id == entry.function) = some entry.generated ∧
-        ∀ declaration ∈ entry.declarations,
-          core.module.declarations.primitive? declaration.id = some declaration.binding := by
-  obtain ⟨checked, accepted, core, same, compiled, _, _⟩ := ResourceCodegen.generated_pure_entry found emitted
-  refine ⟨checked, accepted, core, same, compiled, ?_, ?_⟩
-  · rw [same, ← checked.pureProgram.executable.coreInput]
-    exact compiled_generate checked.pureProgram.compiled
-  · intro entry member
-    rw [same]
-    exact compiled_entry_resolves checked.pureProgram.compiled member
-
-open VastitasKernel VastitasKernel.Indexed in
-/-- Emit without a resource entry: the public request's
-decoded program is checked, and its emitted module is the compiled module of
-`generated_pure_entry_compiled`. -/
-theorem public_pure_entry_compiled {json : Lean.Json} {program : VastitasKernel.ResourceSource.Program}
-    {generated : VastitasKernel.ResourceSource.Codegen.Generated}
-    (decoded : VastitasKernel.ResourceSource.Wire.program json = .ok program) (found : program.entry = none)
-    (emitted : VastitasKernel.ResourceSource.Wire.emit json = .ok generated) :
-    ∃ checked : VastitasKernel.ResourceSource.Checked program true,
-      VastitasKernel.ResourceSource.check program true = .ok checked ∧
-    ∃ core : Core.Typing.CheckedModule true,
-      core.module = checked.pureProgram.compiled.core.module ∧
-      Core.Codegen.generate core checked.observations = .ok generated.source ∧
-      Core.Reverse.generate checked.pureProgram.executable.lowered.module =
-        (core.module, checked.pureProgram.compiled.entries) ∧
-      ∀ entry ∈ checked.pureProgram.compiled.entries,
-        core.module.functions.find? (fun function => function.id == entry.function) = some entry.generated ∧
-        ∀ declaration ∈ entry.declarations,
-          core.module.declarations.primitive? declaration.id = some declaration.binding := by
-  obtain ⟨input, _, decodedInput, _, rendered⟩ := ResourceCodegen.public_generated_checked emitted
-  have same : input.input = program := Except.ok.inj (decodedInput.symm.trans decoded)
-  have generatedFrom : VastitasKernel.ResourceSource.Codegen.generate input.input = .ok generated :=
-    (VastitasKernel.ResourceSource.Codegen.generate_eq_checked input.accepted).trans rendered
-  rw [same] at generatedFrom
-  exact generated_pure_entry_compiled found generatedFrom
 
 open VastitasKernel VastitasKernel.Indexed in
 /-- Acceptance: both compiled passes of a checked resource

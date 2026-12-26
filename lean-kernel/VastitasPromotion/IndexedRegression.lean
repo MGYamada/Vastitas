@@ -1,5 +1,5 @@
 import VastitasPromotion.IndexedFixture
-import VastitasKernel.IndexedCodegen
+import VastitasKernel.LoweringSupport
 
 /-! Public JSON acceptance and numerical policy regressions for the real
 returned indexed Core. The bounded evaluator is test-only; arbitrary-input
@@ -72,8 +72,8 @@ private def entryCore (input : Json) : Except Diagnostic (Typing.CheckedModule t
   let .ok core := entryCore executable
     | throw (IO.userError "public stdlib entry rejected")
   checkCase "public entry numerical contract" (numericalContract core.module)
-  let generated := Indexed.Core.Codegen.generate core
-  checkCase "actual returned executable Core reaches codegen" generated.isOk
+  checkCase "actual returned executable Core is lowered"
+    ((LoweringSupport.program core).any (·.entryValue.isSome))
 
 private def forgedCall : Indexed.Core.Module := { checked with functions := checked.functions.map fun f =>
   if f.id == (function "add" [.natural 20, .integer 22]).id then

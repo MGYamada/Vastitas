@@ -123,29 +123,11 @@ fn mutated_object_observations_change_the_native_result() {
 #[test]
 fn smooth_programs_lower_to_the_shared_smooth_runtime() {
     let raw = request(&fixture(MAIN));
-    let emitted = common::renderer_model(&raw);
-    assert_eq!(emitted["ok"], true, "{emitted}");
-    let source = emitted["lean_source"].as_str().unwrap();
-    assert!(
-        source.contains("import VastitasKernel.SmoothRuntime\n"),
-        "{source}"
-    );
-    assert!(
-        source.contains("VastitasKernel.SmoothRuntime.Program.compose"),
-        "{source}"
-    );
-    assert!(
-        source.contains("VastitasKernel.SmoothRuntime.composite"),
-        "{source}"
-    );
-    assert!(
-        source.contains("VastitasKernel.SmoothRuntime.intPoint"),
-        "{source}"
-    );
-    assert!(
-        source.contains(": VastitasKernel.SmoothRuntime.Program"),
-        "{source}"
-    );
+    let program = common::lowered(&raw);
+    assert!(program.links("primitive"), "{:?}", program.runtime);
+    for name in ["smoothCompose", "smoothComposite", "smoothIntPoint"] {
+        assert!(program.uses(name) > 0, "{name}\n{}", program.ir);
+    }
 }
 
 #[test]
@@ -568,7 +550,7 @@ fn a_right_intermediate_point_flips_the_failure_checks() {
 }
 
 /// The lowered source of a program whose only pullback uses `binding`.
-fn one_pullback_source(binding: &str) -> String {
+fn one_pullback(binding: &str) -> common::Lowered {
     let main = format!(
         "mod profile;
 use profile::Cotangent;
@@ -584,89 +566,79 @@ fn main() -> Int {{ if lies_over({binding}(sq(), line_at(3), dline(line_at(9), 1
     );
     let s = cotangent_fixture(&main);
     assert_eq!(run(&s), exits(42));
-    let emitted = common::renderer_model(request(&s));
-    assert_eq!(emitted["ok"], true, "{emitted}");
-    emitted["lean_source"].as_str().unwrap().to_string()
+    common::lowered(request(&s))
 }
 
 #[test]
 fn each_pullback_binding_compiles_to_its_own_residual_policy() {
     // The kernel compiles the pullback along the declared map sq into Core
-    // (#623): a generated backward function `f_1`, placed first among the
-    // functions, with one Jacobian step. The module declares the map of sq
-    // and its Jacobian table once, as `map_0` and `jacobian_0`, before its
-    // functions. Saved, the caller evaluates sq(3) and passes both points
-    // and the seed; recomputed, it passes the input point and the seed, and
-    // the function evaluates sq(3) again. Neither runs the runtime reverse
-    // pass.
+    // (#623): `main` calls a generated backward function with one Jacobian
+    // step. Saved, the caller evaluates sq(3) and passes both points and the
+    // seed; recomputed, it passes the input point and the seed, and the
+    // function evaluates sq(3) again. Neither runs the runtime reverse pass.
     for (binding, parameters, caller_images, function_images) in
         [("pullback", 3, 1, 0), ("pullback_recomputed", 2, 0, 1)]
     {
-        let source = one_pullback_source(binding);
-        assert!(!source.contains("PullbackMode"), "{binding}: {source}");
-        let definitions = common::lean_definitions(&source);
-        let names: Vec<&str> = definitions.iter().map(|(name, _)| *name).collect();
-        assert_eq!(
-            names,
-            ["map_0", "jacobian_0", "f_1", "f_0", "main"],
-            "{binding}: {source}"
-        );
-        let (generated, caller) = (definitions[2].1, definitions[3].1);
+        let program = one_pullback(binding);
+        for reverse in ["pullback saved", "pullback recomputed", "backward"] {
+            assert_eq!(program.uses(reverse), 0, "{binding}: {reverse}");
+        }
+        let [caller, generated] = program.functions()[..] else {
+            panic!("{binding}: {}", program.ir);
+        };
         let header = generated.lines().next().unwrap();
-        assert_eq!(header.matches(" (v_").count(), parameters, "{header}");
+        assert_eq!(header.matches("ptr %").count(), parameters, "{header}");
+        let (caller, generated) = (program.primitives(caller), program.primitives(generated));
+        let steps: Vec<_> = generated
+            .iter()
+            .filter(|call| call.name == "jacobianStep")
+            .collect();
+        assert_eq!(steps.len(), 1, "{generated:?}");
+        // The table of sq: one output, whose derivative is 2t.
+        assert_eq!(steps[0].data, "48 1 1 1 1 1 1 2 1");
         assert_eq!(
-            generated
-                .matches("(VastitasKernel.SmoothRuntime.jacobianStep 1 jacobian_0 ")
-                .count(),
-            1,
-            "{generated}"
-        );
-        assert_eq!(
-            generated.matches("SmoothRuntime.applyPoint ").count(),
+            common::uses(&generated, "smoothApply"),
             function_images,
-            "{binding}: {generated}"
+            "{generated:?}"
         );
         assert_eq!(
-            caller.matches("SmoothRuntime.applyPoint ").count(),
+            common::uses(&caller, "smoothApply"),
             caller_images,
-            "{binding}: {caller}"
+            "{caller:?}"
         );
-        assert_eq!(caller.matches("(f_1 ").count(), 1, "{caller}");
+        assert_eq!(program.count("vq_f1"), 1, "{}", program.ir);
     }
 }
 
 #[test]
 fn cotangent_programs_lower_to_the_shared_smooth_runtime() {
     let raw = request(&cotangent_fixture(COTANGENT_MAIN));
-    let emitted = common::renderer_model(&raw);
-    assert_eq!(emitted["ok"], true, "{emitted}");
-    let source = emitted["lean_source"].as_str().unwrap();
+    let program = common::lowered(&raw);
+    assert!(program.links("primitive"), "{:?}", program.runtime);
     for expected in [
-        "import VastitasKernel.SmoothRuntime\n",
         // Every reverse pass is compiled into Core (#623): the forward images
         // and the Jacobian steps along the declared maps.
-        "(VastitasKernel.SmoothRuntime.applyPoint ",
-        "(VastitasKernel.SmoothRuntime.jacobianStep ",
+        "smoothApply",
+        "jacobianStep",
         // The composite as one map is a step whose structure the compilation
         // does not open: the runtime reverse pass, with saved forward values.
-        "(VastitasKernel.SmoothRuntime.pullback VastitasKernel.SmoothRuntime.PullbackMode.saved ",
-        "(VastitasKernel.SmoothRuntime.vector ",
-        "(VastitasKernel.SmoothRuntime.component ",
-        "(VastitasKernel.SmoothRuntime.pairing ",
-        "(VastitasKernel.SmoothRuntime.fiberAt ",
-        "(VastitasKernel.SmoothRuntime.fiberEqual ",
-        ": (Option VastitasKernel.SmoothRuntime.Fiber)",
+        "pullback saved",
+        "fiberVector",
+        "fiberComponent",
+        "fiberPairing",
+        "fiberAt",
+        "fiberEqual",
     ] {
-        assert!(source.contains(expected), "{expected}\n{source}");
+        assert!(program.uses(expected) > 0, "{expected}\n{}", program.ir);
     }
     // No pass runs the routines that the compiled Core replaces.
     for absent in [
-        "SmoothRuntime.PullbackMode.recomputed",
-        "SmoothRuntime.differential ",
-        "SmoothRuntime.linearize ",
-        "SmoothRuntime.backward ",
+        "pullback recomputed",
+        "differential",
+        "linearize",
+        "backward",
     ] {
-        assert!(!source.contains(absent), "{absent}\n{source}");
+        assert_eq!(program.uses(absent), 0, "{absent}\n{}", program.ir);
     }
 }
 
@@ -798,21 +770,19 @@ fn a_chain_of_two_to_the_eighteen_nodes_checks_and_a_short_chain_runs() {
     let s = chains(18, 10);
     success(&check(&s));
     exceeds(&s, "expanded Core work units");
-    // The chains are function results, so every pass over them is the runtime
+    // The limit stops the long chain before it has a module. The chains are function results, so every pass over them is the runtime
     // routine: no compiled reverse Core replaces it.
-    let emitted = common::renderer_model(request(&s));
-    assert_eq!(emitted["ok"], true, "{emitted}");
-    let source = emitted["lean_source"].as_str().unwrap();
+    let program = common::lowered(request(&short));
     for expected in [
-        "SmoothRuntime.pullback VastitasKernel.SmoothRuntime.PullbackMode.saved ",
-        "SmoothRuntime.pullback VastitasKernel.SmoothRuntime.PullbackMode.recomputed ",
-        "SmoothRuntime.applyPoint ",
-        "SmoothRuntime.linearize ",
-        "SmoothRuntime.backward ",
-        "SmoothRuntime.same ",
-        "SmoothRuntime.composite ",
+        "pullback saved",
+        "pullback recomputed",
+        "smoothApply",
+        "linearize",
+        "backward",
+        "smoothEqual",
+        "smoothComposite",
     ] {
-        assert!(source.contains(expected), "{expected}\n{source}");
+        assert!(program.uses(expected) > 0, "{expected}\n{}", program.ir);
     }
 }
 
@@ -1228,56 +1198,37 @@ fn mutated_metric_observations_change_the_native_result() {
 #[test]
 fn metric_programs_lower_to_the_shared_smooth_runtime() {
     let raw = request(&metric_fixture(METRIC_MAIN));
-    let emitted = common::renderer_model(&raw);
-    assert_eq!(emitted["ok"], true, "{emitted}");
-    let source = emitted["lean_source"].as_str().unwrap();
-    for expected in [
-        "import VastitasKernel.SmoothRuntime\n",
-        // The module declares each distinct matrix once, in declaration
-        // order (#629). Euclid's Gram matrix is its own inverse, so
-        // flat_euclid and sharp_euclid name one declaration.
-        "def matrix_0 : VastitasKernel.SmoothRuntime.Matrix :=\n  ([[(mkRat (1 : Int) 1), (mkRat (0 : Int) 1)], [(mkRat (0 : Int) 1), (mkRat (1 : Int) 1)]] : VastitasKernel.SmoothRuntime.Matrix)\n",
-        // flat applies the declared Gram matrix of Skew.
-        "def matrix_1 : VastitasKernel.SmoothRuntime.Matrix :=\n  ([[(mkRat (2 : Int) 1), (mkRat (1 : Int) 1)], [(mkRat (1 : Int) 1), (mkRat (1 : Int) 1)]] : VastitasKernel.SmoothRuntime.Matrix)\n",
-        "(VastitasKernel.SmoothRuntime.flat matrix_1 ",
-        // sharp applies the inverse that the kernel certified.
-        "def matrix_2 : VastitasKernel.SmoothRuntime.Matrix :=\n  ([[(mkRat (1 : Int) 1), (mkRat (-1 : Int) 1)], [(mkRat (-1 : Int) 1), (mkRat (2 : Int) 1)]] : VastitasKernel.SmoothRuntime.Matrix)\n",
-        "(VastitasKernel.SmoothRuntime.sharp matrix_2 ",
-        "def matrix_3 : VastitasKernel.SmoothRuntime.Matrix :=\n  ([[(mkRat (1 : Int) 1), (mkRat (0 : Int) 1)], [(mkRat (0 : Int) 1), (mkRat (-1 : Int) 1)]] : VastitasKernel.SmoothRuntime.Matrix)\n",
-        "(VastitasKernel.SmoothRuntime.sharp matrix_3 ",
-        "(VastitasKernel.SmoothRuntime.sharp matrix_0 (VastitasKernel.SmoothRuntime.flat matrix_0 ",
-        // The differential is compiled into Core (#623): a Jacobian step
-        // along the declared g, and the runtime reverse pass along the parameter h
-        // of each gradient function.
-        "(VastitasKernel.SmoothRuntime.jacobianStep ",
-    ] {
-        assert!(source.contains(expected), "{expected}\n{source}");
+    let program = common::lowered(&raw);
+    // flat applies the declared Gram matrix, and sharp the inverse that the
+    // kernel certified. Euclid's Gram matrix is its own inverse.
+    let calls = program.primitives(&program.ir);
+    let mut matrices = std::collections::BTreeMap::new();
+    for call in calls.iter().filter(|call| call.name == "transform") {
+        *matrices.entry(call.data).or_insert(0) += 1;
     }
-    // The five flat calls and the five sharp calls name four matrices, and
-    // the calls of g name one map: no call repeats a literal. The library is
-    // counted: the entry point of the example's `show!` binds the top-level
-    // statements of `main` again (#836).
-    let library = &source[..source
-        .find("\nend VastitasGenerated\n")
-        .expect("generated namespace")];
-    let count = |text: &str| library.matches(text).count();
-    assert_eq!(count("(VastitasKernel.SmoothRuntime.flat matrix_"), 5);
-    assert_eq!(count("(VastitasKernel.SmoothRuntime.sharp matrix_"), 5);
-    assert_eq!(count(": VastitasKernel.SmoothRuntime.Matrix)"), 4);
-    assert!(count("(VastitasKernel.SmoothRuntime.Program.primitive map_0)") > 1);
-    assert_eq!(count("(VastitasKernel.AlgebraRuntime.Map.mk "), 1);
-    assert!(!source.contains("SmoothRuntime.differential "), "{source}");
-    assert_eq!(
-        source
-            .matches("(VastitasKernel.SmoothRuntime.pullback VastitasKernel.SmoothRuntime.PullbackMode.saved ")
-            .count(),
-        3,
-        "{source}"
-    );
-    // Neither a gradient operation nor the Riemannian certificate reaches
-    // the generated program.
-    assert!(!source.contains("gradient"), "{source}");
-    assert!(!source.contains("(mkRat (1 : Int) 2)"), "{source}");
+    // The code of the operation, then the rows with each entry as a fraction.
+    let expected = [
+        // The Gram matrix of Euclid, for both directions.
+        ("30 2 2 1 1 0 1 2 0 1 1 1", 3),
+        // The Gram matrix of Skew and its inverse.
+        ("30 2 2 2 1 1 1 2 1 1 1 1", 4),
+        ("30 2 2 1 1 -1 1 2 -1 1 2 1", 2),
+        // Lorentz.
+        ("30 2 2 1 1 0 1 2 0 1 -1 1", 1),
+    ];
+    assert_eq!(matrices, expected.into_iter().collect());
+    // The differential is compiled into Core (#623): a Jacobian step along the
+    // declared g, and the runtime reverse pass along the parameter h of each
+    // gradient function.
+    assert!(program.uses("jacobianStep") > 0, "{}", program.ir);
+    assert_eq!(program.uses("differential"), 0, "{}", program.ir);
+    assert_eq!(program.uses("pullback saved"), 3, "{}", program.ir);
+    // The program declares one map. Neither a gradient operation nor the
+    // Riemannian certificate reaches it.
+    let maps = calls.iter().filter(|call| call.name == "smoothMap");
+    let maps: std::collections::BTreeSet<_> = maps.map(|call| call.data).collect();
+    assert_eq!(maps.len(), 1, "{maps:?}");
+    assert!(!program.ir.contains("gradient"), "{}", program.ir);
 }
 
 #[test]
@@ -2039,23 +1990,12 @@ fn main() -> Int {{
 fn differential_is_unchanged_by_metric_declarations() {
     let free = differential_program(false);
     let metric = differential_program(true);
-    let generated = |s: &Scratch| {
-        let emitted = common::renderer_model(request(s));
-        assert_eq!(emitted["ok"], true, "{emitted}");
-        emitted["lean_source"].as_str().unwrap().to_owned()
-    };
-    let free_source = generated(&free);
+    let free_program = common::lowered(request(&free));
     // The differential is compiled into Core (#623): the unit covector at
     // g(1, 2), pulled back by the Jacobian table of g. No metric enters it.
-    assert!(
-        free_source.contains("(VastitasKernel.SmoothRuntime.jacobianStep "),
-        "{free_source}"
-    );
-    assert!(
-        !free_source.contains("SmoothRuntime.differential "),
-        "{free_source}"
-    );
-    assert_eq!(free_source, generated(&metric));
+    assert!(free_program.uses("jacobianStep") > 0, "{}", free_program.ir);
+    assert_eq!(free_program.uses("differential"), 0, "{}", free_program.ir);
+    assert_eq!(free_program.ir, common::lowered(request(&metric)).ir);
     assert_eq!(run(&free), exits(42));
     assert_eq!(run(&metric), exits(42));
 }

@@ -137,12 +137,12 @@ supported hosts, so the ASCII message is identical there. The part before
 calls that led to it. The message is built only after the bit comparison fails. Handle, scalar, layout and bounds
 errors keep their precedence and fixed messages, and cleanup is unchanged.
 
-The optional `lean-kernel/native` package is linked only for a resource entry
+The C runtime in `lean-kernel/native` is linked only for a resource entry
 with an operation that uses an arena. A program with only an
 ordinary pure entry still builds without that runtime, and so does one whose
 resource entry computes scalars alone. No route needs mathlib.
 A checked GEMM schedule additionally links
-the optional numerical package with explicit pinned OpenBLAS configuration;
+the C backend in `lean-kernel/numerical` with explicit pinned OpenBLAS configuration;
 other entries remain BLAS-free. See [numerical source and build](../linalg/maps-and-gemm.md#maps).
 Native code performs no runtime
 loan interpretation or implicit alias-repair copy; operation costs remain visible
@@ -333,24 +333,8 @@ LLVM entry computes. A test gives the value of its guard, or of the narrowing of
 its extent, at every valuation. [Resource entries in LLVM](../verification.md#resource-entries-in-llvm)
 states what follows for a run.
 
-The test-only [runtime guard proof](https://github.com/MGYamada/Vastitas/blob/main/scripts/prove_runtime_shape_guards.lean)
-connects the actual `runtimeLayoutValid` helper to `Storage.checkLayout` for all
-Lean `UInt64` inputs and both scalar tags, including empty extents and either transpose
-flag. LP64 bounds prove the nonempty span multiplication/addition cannot wrap;
-invalid scalar tags are rejected. The `layout_guard` corollary connects this
-result to actual `Shapes.Guard.eval` under explicit extent-representation
-premises. Bound, equality and cell expressions have matching Nat judgments
-when emitted constants fit Lean `UInt64`. Actual Nat/Int narrowing helpers return the
-exact admitted value without wrapping or clamping, and produce their prescribed
-IO errors on checker rejection. All 13 theorems have a transitive axiom audit.
-`UInt64` here names the backend Lean type. Source extents still come from `Nat`
-or `Int`; this work does not add the planned Vastitas `U64` source type.
-
-This script imports kernel and runtime only for validation; neither gains a
-further dependency and the optional native/FFI package stays outside the oracle.
 These results do not prove that source scalar execution supplies the stated
-valuation, interpret generated source strings, or establish native memory safety
-of the full C/Lean toolchain, floating-point field laws or numerical error bounds.
+valuation, or establish native memory safety of the full C/Lean toolchain, floating-point field laws or numerical error bounds.
 Native boundary tests, sanitizers and equivalent-work experiments remain separate
 implementation evidence.
 
@@ -416,20 +400,12 @@ caller-restoration failures. `tests/runtime_shape_source.rs` checks public/raw
 wire rejection and builds and runs source programs at valid, empty and padded
 sizes and at sizes that a test refuses. The programs with a product belong to its
 optional native suite, which the numerical CI runs on both supported OSes.
-The [storage-native guard regression](https://github.com/MGYamada/Vastitas/blob/main/scripts/check_runtime_shape_guards.lean)
-compares 10,976 physical-layout boundary tuples and 13 integral narrowing cases
-against the actual runtime and checker helpers.
-These finite checks supplement both the universal mathematical guard theorems
-and the 13 actual helper/expression theorems above. The storage-native harness
-checks both scripts against its freshly built standalone runtime.
+These finite checks supplement the universal guard theorems above.
 
-`tests/resource_entry_runtime.rs` checks the emitted source and the storage
-runtime requirement of entries with and without an operation on an arena. It
-builds and runs both kinds. The entries that compute scalars alone are built
-in a kernel root that holds no storage package. The test also gives the driver
-responses that import the storage runtime without the requirement, and the
-driver refuses them. `VastitasStorageTest.ValueFlowRegression` checks the same
-requirement in the kernel and the classification of native instructions.
+`tests/resource_entry_runtime.rs` checks the LLVM module and the runtime parts of
+entries with and without an operation on an arena. It builds and runs both kinds.
+`VastitasStorageTest.ValueFlowRegression` checks the same requirement in the
+kernel and the classification of native instructions.
 
 When the runtime-extent profile was delivered, its full validation included 342 Rust tests and all 13 optional public
 numerical native tests, 44 kernel regression targets,

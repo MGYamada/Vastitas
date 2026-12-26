@@ -41,7 +41,7 @@ program, the terms of a polynomial and the units of an exponent, are those of
 compiled code runs (#630). Exact rationals are not bounded here: their growth
 inside `frameMatrix` is a recorded gap of Stage 4.
 
-Generated programs import this module; it imports only the smooth runtime: no
+Generated programs link this module; it imports only the smooth runtime: no
 compiler, oracle or mathlib module. -/
 namespace VastitasKernel.FrameRuntime
 

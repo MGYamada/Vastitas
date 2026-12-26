@@ -47,7 +47,7 @@ private def withInputs (implementation : String) (body : List Functions.Statemen
     check "complex dimension is retained" (product.left.source.space.realDimension ==
       (if scalar == .f64 then 3 else 6))
     let .ok native := Native.compile checked.statements | throw (IO.userError "typed native lowering rejected")
-    check "typed product reaches the existing native GEMM lowering" native.needsNumerical
+    check "typed product reaches the existing native GEMM lowering" (native.instructions.any (· matches .gemm ..))
     -- The actual source program is replayed; stale certificates are not reused.
     let twice : Functions.Program := ⟨[⟨0, [], [], [.call 1 [] [], .call 1 [] []], none⟩,
       ⟨1, [], [], body, none⟩], 0⟩

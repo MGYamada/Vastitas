@@ -229,11 +229,10 @@ fn literal_runtime_guards_reject_contradictions_and_erase_true_checks() {
     let s = fixture(LITERAL_SHAPES);
     success(&command(&s, "check").output().unwrap());
     let raw = request(&s);
-    let response = common::renderer_model(&raw);
-    assert_eq!(response["ok"], true, "{response}");
-    let emitted = response["lean_source"].as_str().unwrap();
-    assert!(!emitted.contains("runtimeLayoutValid"), "{emitted}");
-    assert!(!emitted.contains("E_RUNTIME_GUARD:"), "{emitted}");
+    let emitted = common::lowered(&raw);
+    // No extent is read at run time and no guard is left.
+    assert!(!emitted.ir.contains("vastitas_extent_v1"), "{}", emitted.ir);
+    assert!(!emitted.ir.contains("vq_storage_refuse"), "{}", emitted.ir);
     assert_eq!(s.build_and_run("Vastitas.toml"), common::exits(0));
 
     for invalid in [
@@ -496,20 +495,25 @@ fn emitted_calls_use_runtime_extents_and_reuse_each_callers_destination() {
         let scratch = fixture(&repeated_runtime_extents(complex));
         success(&command(&scratch, "check").output().unwrap());
         let raw = request(&scratch);
-        let response = common::renderer_model(&raw);
-        assert_eq!(response["ok"], true, "{response}");
-        let emitted = response["lean_source"].as_str().unwrap();
+        let emitted = common::lowered(&raw);
+        // Without the number of the block, which names its status and its extents.
         let products: Vec<_> = emitted
-            .lines()
-            .filter(|line| line.trim_start().starts_with("VastitasGemmNative.gemm "))
+            .calls("vq_storage_gemm")
+            .into_iter()
+            .map(|line| {
+                let block = line.split_once("%status").unwrap().1;
+                let block = &block[..block.find(' ').unwrap()];
+                line.replace(&format!("%status{block} "), "%status ")
+                    .replace(&format!("%extent{block}_"), "%extent_")
+            })
             .collect();
         // Resource calls still expand at their static call sites. Every product
         // uses the same generic runtime ABI with scalar-slot extents.
         assert_eq!(products.len(), 4);
-        assert!(products.iter().all(|line| line.contains("runtimeExtent_")));
+        assert!(products.iter().all(|line| line.contains("i64 %extent_")));
         assert_eq!(products[0], products[1]);
         assert_eq!(products[2], products[3]);
-        assert_eq!(emitted.matches("allocate shapeArena ").count(), 6);
+        assert_eq!(emitted.count("vq_storage_allocate"), 6);
     }
 }
 
@@ -723,11 +727,8 @@ resource fn main() -> Int {
 }
 "#,
     );
-    let response = common::renderer_model(request(&scratch));
-    assert_eq!(response["ok"], true, "{response}");
-    assert_eq!(response["numerical_runtime"], false);
-    let source = response["lean_source"].as_str().unwrap();
-    assert!(!source.contains("VastitasGemmNative"));
+    let response = common::lowered(request(&scratch));
+    assert!(!response.links("gemm"));
     assert_eq!(scratch.build_and_run("Vastitas.toml"), common::exits(42));
 }
 

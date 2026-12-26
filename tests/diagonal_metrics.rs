@@ -182,23 +182,11 @@ fn diagonal_metrics_check_actual_real_complex_operations_and_branches() {
     ] {
         let s = fixture(&real, &complex);
         success(&command(&s, "check").output().unwrap());
-        let emitted = common::renderer_model(captured(&s));
-        assert_eq!(emitted["ok"], true, "{emitted}");
-        let source = emitted["lean_source"].as_str().unwrap();
-        assert_eq!(
-            source
-                .matches("VastitasStorageNative.diagonalAdjoint arena")
-                .count(),
-            2 * repeats
-        );
-        assert_eq!(
-            source
-                .matches("VastitasGemmNative.diagonalPair arena")
-                .count(),
-            4 * repeats
-        );
-        assert!(!source.contains("VastitasStorageNative.diagonalScale arena"));
-        assert!(!source.contains("copy arena") && !source.contains("pack3 arena"));
+        let source = common::lowered(captured(&s));
+        assert_eq!(source.count("vq_storage_diagonal_adjoint"), 2 * repeats);
+        assert_eq!(source.count("vq_storage_diagonal_pair"), 4 * repeats);
+        assert_eq!(source.count("vq_storage_diagonal_scale"), 0);
+        assert!(source.count("vq_storage_copy") == 0 && source.count("vq_storage_pack3") == 0);
     }
     for scale in ["0", "9007199254740993"] {
         success(
@@ -265,22 +253,12 @@ fn diagonal_metrics_and_trees_keep_actual_receipts_in_both_branches() {
         );
         let s = fixture(&real, &complex);
         success(&command(&s, "check").output().unwrap());
-        let emitted = common::renderer_model(captured(&s));
-        assert_eq!(emitted["ok"], true, "{emitted}");
-        let code = emitted["lean_source"].as_str().unwrap();
-        assert_eq!(
-            code.matches("VastitasStorageNative.diagonalAdjoint arena")
-                .count(),
-            4
-        );
-        assert_eq!(
-            code.matches("VastitasGemmNative.diagonalPair arena")
-                .count(),
-            8
-        );
-        assert_eq!(code.matches("VastitasGemmNative.gemm arena").count(), 8);
-        assert!(code.contains("regroup3 arena"));
-        assert_eq!(code.matches("if resourceValue_").count(), 2);
+        let code = common::lowered(captured(&s));
+        assert_eq!(code.count("vq_storage_diagonal_adjoint"), 4);
+        assert_eq!(code.count("vq_storage_diagonal_pair"), 8);
+        assert_eq!(code.count("vq_storage_gemm"), 8);
+        assert!(code.count("vq_storage_regroup3") > 0);
+        assert_eq!(code.ir.matches("%cond").count(), 2 * 2);
         rejection(
             &real.replace("input,output,hv,hw", "input,output,hw,hv"),
             "E_NUMERICAL_METRIC",
@@ -564,8 +542,8 @@ fn materialized_diagonal_adjoint_builds_without_openblas() {
         ),
     ] {
         let s = fixture(&real, &complex);
-        let emitted = common::renderer_model(captured(&s));
-        assert_eq!(emitted["numerical_runtime"], false, "{emitted}");
+        let emitted = common::lowered(captured(&s));
+        assert!(!emitted.links("gemm"));
         let output = s.0.join("program");
         success(
             &command(&s, "build")

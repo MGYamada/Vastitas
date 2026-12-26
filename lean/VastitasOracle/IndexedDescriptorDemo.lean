@@ -1,4 +1,3 @@
-import VastitasKernel.IndexedCodegen
 import VastitasKernel.IndexedDeclarationProtocol
 import VastitasKernel.IndexedDescriptorExample
 import VastitasOracle.IndexedSemantics
@@ -25,10 +24,10 @@ world is unchanged, because the call does not allocate; and a successful
 evaluation erases to the runtime evaluator. The demo's derivative rule is
 `none`, so `SmoothJacobian.ReverseSound` holds for it trivially
 (`directionalDerivative_reverseSound`). The last section proves what the
-demo's lowering and wire form satisfy: the lowering of the two registry calls
-it replaces, the checked operand count, no shared literal, and, by a fact
-about the decoder proved for every family, a decoded wire form with its
-family's fields in wire order; the trusted decoder rejects the demo's op. -/
+demo's runtime evaluator and wire form satisfy: the run of the two registry
+calls it replaces, the checked operand count, and, by a fact about the decoder
+proved for every family, a decoded wire form with its family's fields in wire
+order; the trusted decoder rejects the demo's op. -/
 namespace VastitasOracle.IndexedDescriptorDemo
 
 open VastitasKernel VastitasKernel.Indexed VastitasKernel.Indexed.Core
@@ -203,17 +202,16 @@ theorem directionalDerivative_erasure {env : Indexed.Environment} {smooth tangen
       (directionalDerivative smooth tangent line).evalRuntime inputs = some output :=
   (directionalDerivative_sound smooth tangent line).erasure evaluated
 
-/-! ## Lowering and wire form
+/-! ## Runtime calls and wire form
 
-The oracle states no obligation on the lowering or the wire form of a
-descriptor: `Sound` is about its evaluators. The lowering of the registry
-entries is checked by compiling and running generated programs
-(`scripts/check_indexed_native.sh`), and the decoder and the resolver are
-executable checks with regressions. What follows from the demo's fields alone
-is proved here: its lowering is the lowering of the two registry calls it
-replaces; it accepts exactly the checked operand count and otherwise gives
-the registry's arity error; the demo adds no literal to those a module
-shares. For the wire form, one generic fact about the decoder is proved for
+A native program calls the runtime operation of a registry entry
+(`PrimitiveBinding.erasedCall?`), which is the entry's runtime evaluator
+(`PrimitiveBinding.erasedCall_run`). The demo has no binding and so no runtime
+operation. What follows from its fields alone is proved here: its runtime
+evaluator runs the two registry calls it replaces, and it gives a value only
+for the checked operand count. The oracle states no obligation on the wire form
+of a descriptor, and the decoder and the resolver are executable checks with
+regressions. For the wire form, one generic fact about the decoder is proved for
 every family and instantiated at the demo's: a wire form that
 `Wire.familyPrimitive` accepts has the family's op and the family's fields,
 names and kinds, in wire order, so the comparison that
@@ -223,41 +221,25 @@ hold the demo, and rejects every wire form of it. -/
 
 open VastitasKernel.Indexed.DescriptorRegression (directionalDerivativeFamily)
 
-/-- The lowering of a call is the lowering of the two registry calls it
-replaces: `differential`, then `fiber_pairing` on its result, whatever the
-cotangent family between them. -/
-theorem directionalDerivative_render (smooth tangent line cotangent : DeclId) (ctx : RenderContext)
-    (function point vector : String) :
-    (directionalDerivative smooth tangent line).render ctx [function, point, vector] = (do
-      let covector ← Codegen.renderPrimitive ctx (.differential smooth cotangent line) [function, point]
-      Codegen.renderPrimitive ctx (.fiberPairing cotangent tangent) [covector, vector]) := rfl
+/-- A run of the demo is the run of the two registry calls it replaces:
+`differential`, then `fiber_pairing` on its result, whatever the cotangent
+family between them. -/
+theorem directionalDerivative_run (smooth tangent line cotangent : DeclId)
+    (function point vector : PrimitiveRuntimeValue) :
+    (directionalDerivative smooth tangent line).evalRuntime [function, point, vector] = (do
+      let covector ← (PrimitiveBinding.differential smooth cotangent line).contract.evalRuntime [function, point]
+      (PrimitiveBinding.fiberPairing cotangent tangent).contract.evalRuntime [covector, vector]) := by
+  cases function <;> cases point <;> cases vector <;> rfl
 
-/-- The lowering accepts exactly the checked operand count. -/
-theorem directionalDerivative_render_arity (env : Indexed.Environment) (smooth tangent line : DeclId)
-    (ctx : RenderContext) (args : List String) :
-    (∃ text, (directionalDerivative smooth tangent line).render ctx args = .ok text) ↔
-      args.length = Shape.arity env (directionalDerivative smooth tangent line).shape := by
+/-- A run gives a value only for the checked operand count. -/
+theorem directionalDerivative_run_arity (env : Indexed.Environment) (smooth tangent line : DeclId)
+    {args : List PrimitiveRuntimeValue} {value : PrimitiveRuntimeValue}
+    (run : (directionalDerivative smooth tangent line).evalRuntime args = some value) :
+    args.length = Shape.arity env (directionalDerivative smooth tangent line).shape := by
   match args with
-  | [_, _, _] => simp [directionalDerivative, Shape.arity]
-  | [] | [_] | [_, _] => simp [directionalDerivative, Shape.arity, Lowering.arityMismatch]
-  | _ :: _ :: _ :: _ :: _ => simp [directionalDerivative, Shape.arity, Lowering.arityMismatch]
-
-/-- Any other operand list is the registry's arity error. -/
-theorem directionalDerivative_render_mismatch (smooth tangent line : DeclId) (ctx : RenderContext)
-    (args : List String) (count : args.length ≠ 3) :
-    (directionalDerivative smooth tangent line).render ctx args = Lowering.arityMismatch := by
-  match args, count with
-  | [_, _, _], count => exact absurd rfl count
-  | [], _ | [_], _ | [_, _], _ | _ :: _ :: _ :: _ :: _, _ => rfl
-
-/-- The demo shares no literal: a module that holds it shares the literals of
-its other entries, wherever it stands among them. -/
-theorem directionalDerivative_sharedLiterals (smooth tangent line : DeclId)
-    (before after : List PrimitiveDescriptor) :
-    PrimitiveDescriptor.sharedLiterals (before ++ directionalDerivative smooth tangent line :: after) =
-      PrimitiveDescriptor.sharedLiterals (before ++ after) := by
-  simp only [PrimitiveDescriptor.sharedLiterals, List.foldl_append, List.foldl_cons]
-  rfl
+  | [_, _, _] => rfl
+  | [] | [_] | [_, _] => simp [directionalDerivative] at run
+  | _ :: _ :: _ :: _ :: _ => simp [directionalDerivative] at run
 
 /-- A decoded field has the kind its family declares. -/
 theorem wireArgument_kind {j : Lean.Json} {spec : WireField} {argument : Source.WireArgument}

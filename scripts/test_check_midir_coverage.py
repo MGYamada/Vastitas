@@ -167,6 +167,15 @@ class CoverageTests(unittest.TestCase):
                          ["Kernel.First", "Kernel.Second", "Kernel.Shared", "Optional"])
         self.assertEqual(runtime["packages"][0]["modules"], ["Kernel.First", "Kernel.Second"])
 
+    def test_package_of_native_files_alone_is_covered_and_an_empty_one_fails(self):
+        package = '\n[[package]]\nid = "C"\nname = "C runtime"\ndirectory = "optional"\nforbidden = []\nmodules = []\n'
+        native = MANIFEST.replace('files = ["runtime.c"]', "files = []") + package + 'files = ["runtime.c"]\n'
+        self.write("config/midir-runtime.toml", native)
+        self.check(guard.pending_ledger(self.root, "a" * 40))
+        self.write("config/midir-runtime.toml", MANIFEST + package + "files = []\n")
+        with self.assertRaisesRegex(guard.CoverageError, "empty runtime package"):
+            self.check()
+
     def test_new_runtime_root_and_import_change_fail(self):
         self.write("lean-kernel/Kernel/New.lean", "import Init\n")
         self.write("config/midir-runtime.toml", MANIFEST.replace('"Kernel.Second"', '"Kernel.Second", "Kernel.New"'))

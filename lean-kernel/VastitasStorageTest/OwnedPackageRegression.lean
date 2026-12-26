@@ -56,7 +56,7 @@ private def program (scalar : Scalar) (implementation : String)
       let .ok native := Native.compile checked.statements | throw (IO.userError "package schedule lowering failed")
       check "packages add no allocation/copy or numerical runtime" (
         native.instructions.countP (fun i => match i with | .allocate .. => true | _ => false) == 1 &&
-        native.instructions.all (fun i => match i with | .copy .. => false | _ => true) && !native.needsNumerical)
+        native.instructions.all fun i => match i with | .copy .. | .gemm .. | .diagonalPair .. => false | _ => true)
       let some receipt := openings.head? | throw (IO.userError "missing opening")
       check "forged stale allocation cannot open" (!(Numerical.checkPackage env
         {receipt.resources with allocations := []} receipt.values receipt.operation receipt.source receipt.output).isOk)

@@ -1,7 +1,7 @@
 /-!
 The runtime descriptors of the retained Stage 0 route. The old Core semantics
 (`Semantics`) and the retained oracle theorems evaluate them. No generated
-program imports this module: public generated programs import `IndexedRuntime`.
+program links this module: generated programs link `PrimitiveRuntime`.
 
 Nominal object identities and dependent endpoint types are checked before
 lowering. They have no observable integer representation at runtime. These

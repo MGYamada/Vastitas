@@ -308,20 +308,16 @@ fn immutable_repeated_occurrences_and_empty_rank_two_trees_are_supported() {
     for n in [0, 2, 3] {
         let s = fixture(&repeated_chain(false, n), &repeated_chain(true, n));
         success(&command(&s, "check").output().unwrap());
-        let emission = common::renderer_model(captured(&s));
-        assert_eq!(emission["ok"], true, "{emission}");
-        let code = emission["lean_source"].as_str().unwrap();
-        assert_eq!(code.matches("allocate arena").count(), 6);
-        assert_eq!(code.matches("VastitasGemmNative.gemm arena").count(), 4);
-        assert!(!code.contains("pack3 arena") && !code.contains("regroup3 arena"));
+        let code = common::lowered(captured(&s));
+        assert_eq!(code.count("vq_storage_allocate"), 6);
+        assert_eq!(code.count("vq_storage_gemm"), 4);
+        assert!(code.count("vq_storage_pack3") == 0 && code.count("vq_storage_regroup3") == 0);
     }
     let s = fixture(&balanced_chain(false), &balanced_chain(true));
     success(&command(&s, "check").output().unwrap());
-    let emitted = common::renderer_model(captured(&s));
-    assert_eq!(emitted["ok"], true, "{emitted}");
-    let code = emitted["lean_source"].as_str().unwrap();
-    assert_eq!(code.matches("VastitasGemmNative.gemm arena").count(), 6);
-    assert_eq!(code.matches("allocate arena").count(), 8);
+    let code = common::lowered(captured(&s));
+    assert_eq!(code.count("vq_storage_gemm"), 6);
+    assert_eq!(code.count("vq_storage_allocate"), 8);
 }
 
 #[test]
@@ -331,9 +327,8 @@ fn unused_tree_bodies_are_audited_without_linking_the_numerical_runtime() {
         "src/main.vast",
         "mod profiles; mod real; mod complex; fn main() -> Int { 42 }",
     );
-    let emitted = common::renderer_model(captured(&s));
-    assert_eq!(emitted["ok"], true, "{emitted}");
-    assert_eq!(emitted["numerical_runtime"], false);
+    let emitted = common::lowered(captured(&s));
+    assert!(!emitted.links("gemm"));
     assert_eq!(s.check_build_and_run("Vastitas.toml"), common::exits(42));
     s.write(
         "src/real/mod.vast",
@@ -655,14 +650,12 @@ fn trees_preserve_unrelated_cache_and_invalidate_generic_regroup_destinations() 
         let complex = with_cache(COMPLEX, true, condition, false);
         let s = fixture(&real, &complex);
         success(&command(&s, "check").output().unwrap());
-        let emission = common::renderer_model(captured(&s));
-        assert_eq!(emission["ok"], true, "{emission}");
-        let code = emission["lean_source"].as_str().unwrap();
-        assert_eq!(code.matches("pack3 arena").count(), 8);
-        assert_eq!(code.matches("regroup3 arena").count(), 4);
-        assert_eq!(code.matches("VastitasGemmNative.gemm arena").count(), 12);
-        assert_eq!(code.matches("allocate arena").count(), 32);
-        assert!(!code.contains("requireDependency") && !code.contains("captureDependency"));
+        let code = common::lowered(captured(&s));
+        assert_eq!(code.count("vq_storage_pack3"), 8);
+        assert_eq!(code.count("vq_storage_regroup3"), 4);
+        assert_eq!(code.count("vq_storage_gemm"), 12);
+        assert_eq!(code.count("vq_storage_allocate"), 32);
+        assert!(!code.ir.contains("ependency"));
         rejection(&with_cache(REAL, false, condition, true), "E_TENSOR");
     }
 }
@@ -734,18 +727,16 @@ fn explicit_trees_preserve_order_reuse_scratch_and_audit_both_branches() {
     ] {
         let s = fixture(&real, &complex);
         success(&command(&s, "check").output().unwrap());
-        let emitted = common::renderer_model(captured(&s));
-        assert_eq!(emitted["ok"], true, "{emitted}");
-        let code = emitted["lean_source"].as_str().unwrap();
-        assert_eq!(code.matches("VastitasGemmNative.gemm arena").count(), count);
+        let code = common::lowered(captured(&s));
+        assert_eq!(code.count("vq_storage_gemm"), count);
         let branch_factor = if count == 8 { 2 } else { 1 };
-        assert_eq!(code.matches("pack3 arena").count(), 2 * branch_factor);
-        assert_eq!(code.matches("regroup3 arena").count(), 2 * branch_factor);
+        assert_eq!(code.count("vq_storage_pack3"), 2 * branch_factor);
+        assert_eq!(code.count("vq_storage_regroup3"), 2 * branch_factor);
         assert_eq!(
-            code.matches("allocate arena").count(),
+            code.count("vq_storage_allocate"),
             if count == 6 { 16 } else { 12 }
         );
-        assert!(!code.contains("copy arena"));
+        assert_eq!(code.count("vq_storage_copy"), 0);
     }
     let reordered = common::checked_replace(
         &common::checked_replace(
@@ -756,12 +747,9 @@ fn explicit_trees_preserve_order_reuse_scratch_and_audit_both_branches() {
         "edge ev = (t[1], a[0]); edge ew = (t[2], b[0]);",
         "edge ew = (t[2], b[0]); edge ev = (t[1], a[0]);",
     );
-    let original = common::renderer_model(captured(&fixture(REAL, COMPLEX)));
-    let reordered = common::renderer_model(captured(&fixture(&reordered, COMPLEX)));
-    // Two rejections would also have equal (absent) sources.
-    assert_eq!(original["ok"], true, "{original}");
-    assert_eq!(reordered["ok"], true, "{reordered}");
-    assert_eq!(original["lean_source"], reordered["lean_source"]);
+    let original = common::lowered(captured(&fixture(REAL, COMPLEX)));
+    let reordered = common::lowered(captured(&fixture(&reordered, COMPLEX)));
+    assert_eq!(original.ir, reordered.ir);
 }
 
 #[test]

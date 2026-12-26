@@ -241,7 +241,6 @@ def main():
                 "lean-kernel/VastitasKernel/StorageProtocol.lean",
                 "lean-kernel/VastitasKernel/ResourceSource.lean",
                 "lean-kernel/VastitasKernel/ResourceProtocol.lean",
-                "lean-kernel/VastitasKernel/ResourceCodegen.lean",
                 "cli/Frontend",
                 "lean-kernel/VastitasKernel/StorageCodegen.lean"]:
         path = ROOT / rel

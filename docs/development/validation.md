@@ -49,8 +49,8 @@ python3 scripts/package_source.py target/vastitas-source.tar.gz
 | `check_decimal_scaling.py` | Run the public checker on five files with two literals each, from 50,000 to 1,000,000 digits per literal, under a shared 30-second deadline. This measures elapsed time on the test host. It proves no complexity bound |
 | `check_book_builds.py` | Check every current `target/lake/release/vastitas build` example in the book and README against the executable’s streams and exit status. Pass `--openblas-prefix "$PWD/target/openblas-0.3.34"` to include the OpenBLAS examples. It also rejects a statement about LLVM coverage that names another release than the current one |
 | `check_kernel_regressions.sh` | The regression modules that the script lists. Among others they cover the type audit, dispatch, function values, namespaces, edit authority, the indexed, affine, smooth, frame and physical-dimension checkers, the wire, storage, the numerical statements, exact algebra and promotion |
-| `check_indexed_native.sh` | The code that the kernel generates from indexed Core: it compiles each generated module, runs it, and checks that it writes nothing and exits with the result of the fixture modulo 256. A result outside 0 to 255 is also checked whole, through a variant that shows it |
-| `check_storage_native.sh` | The native storage adapter and the cleanup after a failure, without BLAS |
+| `check_indexed_native.sh` | The LLVM modules of indexed Core: it lowers each fixture on the route of `llvm-build`, links the module with the runtime of a build, runs it, and compares the whole integer result |
+| `check_storage_native.sh` | The LLVM modules of the storage fixtures with the storage runtime, their counters and the cleanup after a failure, without BLAS |
 | `lake test` | The tests in Lean under `tests/`: child processes with their signals and time limits, the files and workers of the verification modes, the lock, the oracle and altered audits. Lake builds the test program with C probes that the compiler does not contain. `lake test -- --list` prints the tests, and `lake test -- --file process --exact NAME` runs one of them |
 | `cargo test --locked --all-targets` | The integration tests, which run `check` and `build` and the built executables. They start `target/lake/release/vastitas`, or the executable that `VASTITAS_TEST_CLI` names. A few start `vastitas-check`, the compiler that Lake builds without LLVM. Build both first |
 | `check_llvm_connection.py` | The [connection to LLVM generated from Lean](../internals/driver.md#the-connection-generated-from-lean): the generated Rust file holds no code, and its package depends on the pinned `llvm-sys` only. Build it first with `lake build vastitas-llvm` and pass `target/lake/native/connection/lib.rs` |
@@ -140,10 +140,8 @@ manifest that differs from the committed one:
 
 ```sh
 lake -d lean update
-lake -d lean-kernel/native update
-lake -d lean-kernel/numerical update
 python3 scripts/check_boundaries.py
-git diff --exit-code -- lean/lake-manifest.json lean-kernel/lake-manifest.json lean-kernel/native/lake-manifest.json lean-kernel/numerical/lake-manifest.json
+git diff --exit-code -- lean/lake-manifest.json lean-kernel/lake-manifest.json
 ```
 
 No library root imports `VastitasKernel.IndexedDescriptorExample`, the
@@ -217,7 +215,7 @@ python3 -m unittest discover -s scripts -p 'test_check_boundaries.py'
 | `frame_reference.py --check` | The fixture `tests/fixtures/frames.json` is what the exact Python model of frames in the plane computes. `--write` regenerates it; review its diff |
 | `check_kernel_regressions.sh` | Among its modules, `FrameRuntimeRegression` (the runtime on frames of the plane and of the point), `FrameDeclarationRegression` (frame declarations through the decoders, the source checker and the declaration audit), `NatureRegression` (the declarations of `nature::dimension` likewise), `FrameRegression` (the frame bindings through the checker, the Core semantics, erasure, code generation and the decoder) and `VastitasAlgebraTest.FrameReferenceRegression` (the runtime against the fixture of the reference model) |
 | `check_indexed_native.sh` | The native fixture `frame_programs`, which links the frame runtime with the smooth and algebra runtimes and exits with status 42 |
-| The Rust tests | The frame primitives through the public path and forged wire records; the frame and physical-dimension declarations and their protocol; `nature::dimension` and `std::geometry::frame` from path packages, with their public names and the byte identity of generated code without nature declarations; the generated Lean of the frame primitives; the unknown fields of every frame and physical-dimension record; the acceptance program `frames-and-dimensions` with its mutations, older protocols and forged records; the book packages and rejected packages of frames and dimensions; modules that take the name of a geometric operation |
+| The Rust tests | The frame primitives through the public path and forged wire records; the frame and physical-dimension declarations and their protocol; `nature::dimension` and `std::geometry::frame` from path packages, with their public names and the byte identity of generated code without nature declarations; the LLVM modules of the frame primitives; the unknown fields of every frame and physical-dimension record; the acceptance program `frames-and-dimensions` with its mutations, older protocols and forged records; the book packages and rejected packages of frames and dimensions; modules that take the name of a geometric operation |
 | `check_boundaries.py` and its tests | No `std` manifest depends on `nature`, and `nature` depends on nothing outside `std` and `nature` |
 
 `scripts/test_frame_reference.py` tests the laws of the model itself:
@@ -264,28 +262,27 @@ for the records of the C baselines.
 python3 scripts/build_openblas.py --prefix <prefix> --jobs 4
 python3 scripts/check_gemm_native.py --prefix <prefix>
 python3 scripts/check_plain_c_baselines.py --prefix <prefix> --output <output> --no-leak-sanitizer
-lake -d lean-kernel build vastitas-kernel storage-native-fixture
+lake -d lean-kernel build storage-native-fixture numerical-native-fixture
 python3 scripts/check_gemm_checked.py --prefix <prefix>
 OPENBLAS_NUM_THREADS=1 VASTITAS_TEST_OPENBLAS_PREFIX=<prefix> \
   cargo test --locked --test examples --test numerical_source --test tensor_source --test tree_source \
   --test cached_packing --test diagonal_metrics --test runtime_shape_source -- --ignored
 ```
 
-These are the commands of the macOS job. The Linux job differs in five
+These are the commands of the macOS job. The Linux job differs in four
 places:
 
 - `build_openblas.py` takes `--target HASWELL`, a supported CPU target;
 - `check_gemm_native.py` takes `--valgrind`;
 - `check_plain_c_baselines.py` takes `--valgrind` in place of
   `--no-leak-sanitizer`;
-- `check_gemm_checked.py` takes `--lean-cc cc`;
 - the `cargo test` step sets `VASTITAS_TEST_NATIVE_CC=cc`.
 
 | Command | What it checks |
 | --- | --- |
 | `check_gemm_native.py` | The optional GEMM adapter: sanitizers, the ABI and, with `--valgrind`, uninitialized memory |
 | `check_plain_c_baselines.py` | The standalone C baselines: their output, their cost records and their cleanup after a failure. It is no performance acceptance |
-| `check_gemm_checked.py` | The checked GEMM schedules through the Lean FFI, and the cleanup of the generated native code |
+| `check_gemm_checked.py` | The LLVM modules of the checked GEMM fixtures with the numerical runtime: exact bits, counters, rejected calls and the cleanup after a failure |
 | `cargo test … -- --ignored` | The tests that build and run programs with a matrix product, among them the numerical packages of this book in `--test examples` |
 
 Between these steps the job calibrates three observations of the Lean
@@ -313,16 +310,11 @@ python3 experiments/allocation_audit/verify.py experiments/allocation_audit/resu
 
 ## Pinned generated code
 
-The historical renderer is a test and proof model. Run
-`lake -d lean-kernel build VastitasKernel.ResourceCodegen` before its tests.
-Each model check first requires the public kernel to accept the entry.
-`tests/emit_golden.rs` compares the reference model text for a fixed
-set of packages with `tests/fixtures/emit/*.lean`. Together those packages
-declare every wire primitive and lower each one from an entry point. The test
-asserts that they declare every wire primitive. It also asserts that the
-generated Lean contains the lowering of each primitive except `relative_view`.
-The lowering of `relative_view` is its operand, so the test has no text to look
-for, and only the bytes of `tests/fixtures/emit/relative-view.lean` pin it. A
+`tests/emit_golden.rs` compares the LLVM module that the kernel prints for each
+of a fixed set of packages with a file `tests/fixtures/emit/*.ll`. The modules
+have one fixed target. Together those packages declare every wire primitive and
+lower each one from an entry point. The test asserts both: the modules call the
+runtime operation of each primitive that their packages declare. A
 change to code generation must regenerate the fixtures and review their diff:
 
 ```sh
@@ -334,16 +326,16 @@ Regenerate them locally and commit them.
 
 The frame primitives have a package of their own,
 `tests/emit_corpus/frame-primitives/`, which `FRAME_CASES` of the same file
-lists with its fixture `tests/fixtures/emit/frame-primitives.lean`.
-`frame_lean_matches_the_emit_fixtures` compares its generated Lean and checks
+lists with its fixture `tests/fixtures/emit/frame-primitives.ll`.
+`frame_programs_match_the_emit_fixtures` compares its module and checks
 that the package declares all thirteen frame operations and that the
-generated Lean contains the lowering of each. `generated_lean_matches_the_emit_fixtures`
+module calls the operation of each. `llvm_modules_match_the_emit_fixtures`
 counts the frame package among the packages that together declare every
 wire primitive. The command above regenerates both groups of fixtures; to
 regenerate the frame fixture alone, name its test:
 
 ```sh
-VASTITAS_UPDATE_EMIT_FIXTURES=1 cargo test --locked --test emit_golden -- frame_lean_matches_the_emit_fixtures
+VASTITAS_UPDATE_EMIT_FIXTURES=1 cargo test --locked --test emit_golden -- frame_programs_match_the_emit_fixtures
 ```
 
 `scripts/capture_emit.py` records what the compiler emits for every example.

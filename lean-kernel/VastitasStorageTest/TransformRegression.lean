@@ -69,7 +69,7 @@ private def release : List Functions.Statement := [.action (.release 60), .actio
       let forgedCode := native.instructions.map fun instruction => match instruction with
         | .gemm l lv lc r rv rc o ov mode policy alpha beta => .gemm l lv (!lc) r rv rc o ov mode policy alpha beta
         | other => other
-      check "forged native transform flag rejected" (!(Native.generate {native with instructions := forgedCode}).isOk)
+      check "forged native transform flag rejected" (!(Native.audit {native with instructions := forgedCode}).isOk)
   let preparation := setup .complexF64 "Complex" ++ declarations
   let invalid : List (String × List Functions.Statement) := [
     ("uninitialized write-only map cannot be transformed", preparation ++ [.numerical (.transform 60 32 (.dual 45 43))]),

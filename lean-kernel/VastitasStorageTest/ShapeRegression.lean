@@ -1,5 +1,6 @@
 import VastitasKernel.StorageShapeFunctions
-import VastitasKernel.StorageShapeCodegen
+import VastitasKernel.MidIR.StorageGuards
+import VastitasKernel.StorageShapeFlow
 import VastitasKernel.RegressionSupport
 
 namespace VastitasKernel.Storage.ShapeRegression
@@ -63,6 +64,7 @@ private def get {α : Type} (label : String) (result : Except Error α) : IO α 
     .bound (.literal (dimensionLimit + 1)) dimensionLimit,
     .layout .f64 (.literal 9) shape,
     .equal (.literal 2) (.literal 3), .cell shape 3 0]
+  let tests (guard : Shapes.Guard) := MidIR.StorageShaped.Test.all (MidIR.StorageShaped.guardTests guard)
   let valid : List Shapes.Guard := [
     .bound (.literal 0) dimensionLimit, .layout .f64 (.literal 10) shape,
     .layout .complexF64 (.literal 10) shape,
@@ -70,12 +72,12 @@ private def get {α : Type} (label : String) (result : Except Error α) : IO α 
   for guard in invalid do
     let flow := [Storage.ValueFlow.Statement.runtime (.guard [guard])]
     ensure "closed false guard rejected by actual flow checker" (!(Shapes.Flow.check [] flow).isOk)
-    ensure "closed false guard rejected by native lowering" (!(Shapes.Native.renderGuard guard 0).isOk)
+    ensure "the tests of a closed false guard are false" ((tests guard).simplify == .constant false)
   for guard in valid do
     let flow := [Storage.ValueFlow.Statement.runtime (.guard [guard])]
     ensure "closed true guard accepted" (Shapes.Flow.check [] flow).isOk
-    ensure "closed true guard emits no check" (match Shapes.Native.renderGuard guard 0 with
-      | .ok text => text.isEmpty | .error _ => false)
+    ensure "the tests of a closed true guard are true, so no branch is made"
+      ((tests guard).simplify == .constant true)
   ensure "literal physical contradiction rejected by symbolic checker" (!(Shapes.check [] {}
     [.allocate 0 .f64 (.literal 9) shape, .drop 0]).isOk)
   let .ok frame := Shapes.checkStep {} (.allocate 0 .f64 (.literal 9) shape)

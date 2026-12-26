@@ -49,16 +49,29 @@ fn native_generic_arithmetic_uses_explicit_source_libraries() {
 }
 
 #[test]
-fn unused_specializations_are_checked_but_not_emitted() {
-    let response = common::renderer_model(request(
-        "fn wide(a,b,c,d,e,f) domain();
-fn wide(a: Any,b: Any,c: Any,d: Any,e: Any,f: Any) -> Int { 0 }
-fn unused() -> Int { 7 }
-fn main() -> Int { 42 }",
-    ));
-    assert_eq!(response["ok"], true, "{response}");
-    let source = response["lean_source"].as_str().unwrap();
-    assert_eq!(source.matches("\ndef f_").count(), 1);
+fn unused_specializations_are_checked_and_retained() {
+    let source = |parameters: &[&str]| {
+        let typed: Vec<_> = parameters.iter().map(|p| format!("{p}: Any")).collect();
+        request(&format!(
+            "fn wide({}) domain();
+fn wide({}) -> Int {{ 0 }}
+fn unused() -> Int {{ 7 }}
+fn main() -> Int {{ 42 }}",
+            parameters.join(","),
+            typed.join(",")
+        ))
+    };
+    // The module has a function for each of the 4^5 specializations, although
+    // `main` calls none. A link keeps every function of the root package.
+    let program = common::lowered(source(&["a", "b", "c", "d", "e"]));
+    assert_eq!(program.functions().len(), 1024 + 2);
+    assert!(!program.ir.contains("call i32 @vq_f0("), "{}", program.ir);
+    // The checker accepts the 4^6 specializations of six parameters, its
+    // limit. With `main` and `unused` they pass the limit of a build.
+    let limit = source(&["a", "b", "c", "d", "e", "f"]);
+    assert_eq!(common::kernel(&limit, "check-entry")["ok"], true);
+    let build = ["llvm-build", common::LLVM_TRIPLE, common::LLVM_LAYOUT];
+    common::assert_wire_rejected(&common::kernel_with_args(&limit, &build), "E_LIMIT");
     reject(
         "fn wide(x) domain();
 fn wide(x: Any) -> Int { x + 1 }

@@ -1,5 +1,5 @@
 import VastitasKernel.IndexedSourceChecker
-import VastitasKernel.IndexedCodegen
+import VastitasKernel.LoweringSupport
 import VastitasKernel.RegressionSupport
 
 namespace VastitasKernel.Indexed.Source.Regression
@@ -236,10 +236,10 @@ def sourceFixture : Except Diagnostic Core.Module := do
   return ⟨checked.resolved.declarations,
     [{ id := 0, definition := ⟨⟨app, []⟩, "main"⟩, parameters := [], returnType := .pure .int, body }], some 0⟩
 
-#eval check "resolved declarations reach actual Core and codegen" ((do
+#eval check "resolved declarations reach actual Core and the lowering" ((do
   let module ← sourceFixture
   let checked ← Core.Typing.checkModule module true
-  let _ ← (Core.Codegen.generate checked).mapError fun message => { code := "E_CODEGEN", message }
-  pure () : Except Diagnostic Unit).isOk)
+  return (LoweringSupport.program checked).bind (·.entryValue) : Except Diagnostic (Option Int)).toOption ==
+    some (some 7))
 
 end VastitasKernel.Indexed.Source.Regression

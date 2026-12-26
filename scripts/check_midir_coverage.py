@@ -445,7 +445,7 @@ def runtime_inventory(root):
     owners = {}
     for package in packages:
         relative_path(package["directory"])
-        if not package["modules"]:
+        if not package["modules"] and not package["files"]:
             raise CoverageError("empty runtime package")
         for module in package["modules"]:
             if not MODULE.fullmatch(module):

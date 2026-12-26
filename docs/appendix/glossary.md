@@ -1037,8 +1037,7 @@ the saved output point. Compare [opaque step](#opaque-step). See
 
 The matrix of partial derivatives of a declared [smooth map](#smooth-map), as
 polynomials with rational coefficients. The kernel computes it from the map
-when it generates the program, and the generated code declares each distinct
-table once as a [shared literal](#shared-literal).
+when it lowers the program, and each step in the program holds its table as data.
 A step of [backward Core](#backward-core) along the map evaluates the table at
 the saved input point and applies its transpose to the seed. That step is a
 [Jacobian step](#jacobian-step). See
@@ -1142,10 +1141,9 @@ path. See [Module declarations](../language/modules.md#module-declarations).
 ## Lowering
 
 The text or the smaller form that a compiler pass produces for a checked
-construct. The lowering of a [primitive](#primitive) call is the Lean text
-that code generation writes for it from the texts of its operands. The
-`render` field of the binding's [registry entry](#registry-entry) produces
-it. Other passes lower checked source to [Core](#core), and their checked
+construct. The lowering of a [primitive](#primitive) call is the operation of the
+[native runtime](#native-runtime) that a program calls for it, with the maps, matrices
+and coordinates of its binding as data. Other passes lower checked source to [Core](#core), and their checked
 records keep the lowering equation. See
 [Add an indexed primitive](../development/primitives.md#terms).
 
@@ -1629,8 +1627,7 @@ the frontend's generated table read it. A primitive family is not a
 The closed, finite set of [primitive](#primitive) bindings that the checker
 accepts. Each binding has one [registry entry](#registry-entry). The checker
 derives a binding's validity contract, operand association, result type and
-operand count from its registry entry, and code generation the text of a
-call. No source spelling or native symbol adds a binding. See
+operand count from its registry entry. No source spelling or native symbol adds a binding. See
 [Closed primitive binding inventory](../internals/indexed-checker.md#closed-primitive-binding-inventory).
 
 ## Primitive shape
@@ -1709,8 +1706,8 @@ module. See [Visibility](../language/names-and-paths.md#visibility).
 
 One of the entry points that the kernel executable calls for a request of the
 [wire protocol](#wire-protocol): `ResourceSource.Wire.check` and
-`ResourceSource.Wire.emit`. `Wire.emit` runs that check and then generates
-code. A theorem about a route holds for the
+`LLVM.Emission.check`. `LLVM.Emission.check` runs that check and then prints
+the LLVM module of the program. A theorem about a route holds for the
 requests that the kernel accepts through it. See
 [The public checker route](../verification.md#the-public-checker-route).
 
@@ -1809,7 +1806,7 @@ in the [primitive registry](#primitive-registry). It holds the binding's
 [primitive shape](#primitive-shape), its validity contract as a `Prop` and as
 a `Bool` with the proof that they agree, its
 [logical](#logical-evaluator) and [erased evaluators](#erased-evaluator),
-its [lowering](#lowering), its [shared literals](#shared-literal) and its
+and its
 [derivative rule](#derivative-rule). See
 [Add an indexed primitive](../development/primitives.md).
 
@@ -2074,17 +2071,6 @@ See [Scheme](#scheme),
 [Settings and markers](../language/geometric-types.md#settings-and-markers)
 and
 [Linear implementations](../linalg/maps-and-gemm.md#linear-implementations).
-
-## Shared literal
-
-A basis, a matrix, a map or a [Jacobian table](#jacobian-table) that a
-generated module declares once and that the [lowering](#lowering) of every
-call that uses it names. A basis is declared as `basis_k`, the Gram matrix of
-a metric or its inverse as `matrix_k`, the map of a relative or smooth
-constant as `map_k`, and a Jacobian table as `jacobian_k`. The `literals`
-field of a [registry entry](#registry-entry) lists the shared literals of the
-binding's calls. See
-[Add an indexed primitive](../development/primitives.md#2-the-registry-entry).
 
 ## Signature probe
 

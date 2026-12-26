@@ -3,7 +3,7 @@
 //! `nature` package declares a chart with a length and a time coordinate, a
 //! std metric with its evidence, a reading, scales and physical
 //! interpretations. The tests check what the kernel accepts and rejects, run
-//! the gradient natively, compare the generated Lean with and without the
+//! the gradient natively, compare the LLVM modules with and without the
 //! nature declarations, and audit the module's public names (ADR 0002).
 mod common;
 use common::{Run, Scratch, expect_code, read, success};
@@ -262,14 +262,13 @@ fn normalized_needs_the_kind_of_each_coordinate() {
     assert!(stderr.contains("Torque"), "{stderr}");
 }
 
-/// The generated Lean of the program is byte identical with and without its
+/// The LLVM module of the program is byte identical with and without its
 /// nature declarations, and without the nature package at all (C17).
 #[test]
 fn generated_code_is_byte_identical_without_the_nature_declarations() {
     let generated = |s: &Scratch| {
-        let emitted = common::renderer_model(request(s));
-        assert_eq!(emitted["ok"], true, "{emitted}");
-        emitted["lean_source"].as_str().unwrap().to_owned()
+        let emitted = common::lowered(request(s));
+        emitted.ir
     };
     let with_nature = fixture(MAIN);
     let source = generated(&with_nature);

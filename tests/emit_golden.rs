@@ -1,10 +1,11 @@
-//! The historical renderer model for representative packages is
-//! pinned byte for byte. A codegen change is intentional only when a fixture
-//! is regenerated with `VASTITAS_UPDATE_EMIT_FIXTURES=1 cargo test --test
-//! emit_golden` and its diff is reviewed. `scripts/capture_emit.py` does the
-//! same for every example without storing the output in the repository.
+//! The LLVM modules that the kernel prints for representative packages are
+//! pinned byte for byte, for one fixed target. A codegen change is intentional
+//! only when a fixture is regenerated with `VASTITAS_UPDATE_EMIT_FIXTURES=1
+//! cargo test --test emit_golden` and its diff is reviewed.
+//! `scripts/capture_emit.py` does the same for every example without storing
+//! the output in the repository.
 mod common;
-use common::{CURRENT_PROTOCOL, captured_wire, regenerate_fixture, root};
+use common::{CURRENT_PROTOCOL, captured_wire, lowered, regenerate_fixture, root};
 use serde_json::Value;
 use std::collections::BTreeSet;
 use std::fs;
@@ -101,7 +102,7 @@ const CASES: &[(&str, &str, u64)] = &[
 /// The frame primitives of Stage 4 (#759) in one program: arrays of vectors
 /// and covectors in a constant and a polynomial frame, the matrices of a
 /// smooth map in two pairs of frames, a transition, contraction in frames and
-/// the observations (frame-primitives). `frame_lean_matches_the_emit_fixtures`
+/// the observations (frame-primitives). `frame_programs_match_the_emit_fixtures`
 /// checks them, apart from `CASES`.
 const FRAME_CASES: &[(&str, &str, u64)] = &[(
     "frame-primitives",
@@ -110,166 +111,69 @@ const FRAME_CASES: &[(&str, &str, u64)] = &[(
 )];
 
 /// Every wire operation of an indexed primitive declaration (docs/protocol.md)
-/// with the text its lowering writes (`renderPrimitive` in
-/// `lean-kernel/VastitasKernel/IndexedCodegen.lean`), or `None` for
-/// `relative_view`, whose lowering is its operand. A global object is bound by
-/// `let` in the corpus, which separates it from the base-object argument that
-/// `origin` renders. The test checks that the list names each family of
-/// `common::primitive_operations()` once. The kernel compiles every reverse
-/// pass that it can read into Core (#623) and keeps the lowering of the
-/// operation elsewhere: `cotangent_pullback` and `differential` at a map
-/// through an object outside the cotangent family (reverse-domain),
+/// with the runtime primitive that its lowering calls. The test checks that the
+/// list names each family of `common::primitive_operations()` once. The kernel
+/// compiles every reverse pass that it can read into Core (#623) and keeps the
+/// lowering of the operation elsewhere: `cotangent_pullback` and `differential`
+/// at a map through an object outside the cotangent family (reverse-domain),
 /// `linearize` and `cotangent_backward` where a function receives the tape
-/// (reverse-tape). An opaque step of a compiled pass writes the text of
-/// `cotangent_pullback` as well, so `tests/reverse_core.rs` counts the
-/// compiled and the kept sites of each operation.
-const WIRE_OPERATIONS: &[(&str, Option<&str>)] = &[
-    (
-        "descriptor",
-        Some("VastitasKernel.IndexedRuntime.descriptor "),
-    ),
-    (
-        "global",
-        Some(":= VastitasKernel.IndexedRuntime.baseObject;"),
-    ),
-    ("origin", Some("VastitasKernel.IndexedRuntime.origin ")),
-    ("identity", Some("VastitasKernel.IndexedRuntime.identity ")),
-    ("dim", Some(").dimension")),
-    ("compose", Some("VastitasKernel.IndexedRuntime.compose ")),
-    ("apply", Some("VastitasKernel.IndexedRuntime.apply ")),
-    (
-        "relative_compose",
-        Some("VastitasKernel.AlgebraRuntime.Map.compose "),
-    ),
-    ("relative_view", None),
-    (
-        "relative_equal",
-        Some("VastitasKernel.AlgebraRuntime.Map.same "),
-    ),
-    (
-        "relative_coefficient",
-        Some("VastitasKernel.AlgebraRuntime.Map.coefficient "),
-    ),
-    (
-        "relative_int_point",
-        Some("VastitasKernel.AlgebraRuntime.Map.intPoint "),
-    ),
-    (
-        "relative_pair",
-        Some("VastitasKernel.AlgebraRuntime.Map.pair "),
-    ),
-    (
-        "smooth_compose",
-        Some("VastitasKernel.SmoothRuntime.Program.compose "),
-    ),
-    ("smooth_equal", Some("VastitasKernel.SmoothRuntime.same ")),
-    (
-        "smooth_composite",
-        Some("VastitasKernel.SmoothRuntime.composite "),
-    ),
-    (
-        "smooth_int_point",
-        Some("VastitasKernel.SmoothRuntime.intPoint "),
-    ),
-    ("fiber_vector", Some("VastitasKernel.SmoothRuntime.vector ")),
-    ("fiber_at", Some("VastitasKernel.SmoothRuntime.fiberAt ")),
-    (
-        "fiber_equal",
-        Some("VastitasKernel.SmoothRuntime.fiberEqual "),
-    ),
-    (
-        "fiber_component",
-        Some("VastitasKernel.SmoothRuntime.component "),
-    ),
-    (
-        "fiber_pairing",
-        Some("VastitasKernel.SmoothRuntime.pairing "),
-    ),
-    (
-        "cotangent_pullback",
-        Some("VastitasKernel.SmoothRuntime.pullback "),
-    ),
-    (
-        "differential",
-        Some("VastitasKernel.SmoothRuntime.differential "),
-    ),
-    ("linearize", Some("VastitasKernel.SmoothRuntime.linearize ")),
-    (
-        "cotangent_backward",
-        Some("VastitasKernel.SmoothRuntime.backward "),
-    ),
-    ("flat", Some("VastitasKernel.SmoothRuntime.flat ")),
-    ("sharp", Some("VastitasKernel.SmoothRuntime.sharp ")),
+/// (reverse-tape). An opaque step of a compiled pass calls the primitive of
+/// `cotangent_pullback` as well, so `tests/reverse_core.rs` counts the compiled
+/// and the kept sites of each operation.
+const WIRE_OPERATIONS: &[(&str, &str)] = &[
+    ("descriptor", "descriptor"),
+    ("global", "baseObject"),
+    ("origin", "origin"),
+    ("identity", "identity"),
+    ("dim", "dimension"),
+    ("compose", "compose"),
+    ("apply", "apply"),
+    ("relative_compose", "relativeCompose"),
+    ("relative_view", "relativeView"),
+    ("relative_equal", "relativeEqual"),
+    ("relative_coefficient", "relativeCoefficient"),
+    ("relative_int_point", "relativeIntPoint"),
+    ("relative_pair", "relativePair"),
+    ("smooth_compose", "smoothCompose"),
+    ("smooth_equal", "smoothEqual"),
+    ("smooth_composite", "smoothComposite"),
+    ("smooth_int_point", "smoothIntPoint"),
+    ("fiber_vector", "fiberVector"),
+    ("fiber_at", "fiberAt"),
+    ("fiber_equal", "fiberEqual"),
+    ("fiber_component", "fiberComponent"),
+    ("fiber_pairing", "fiberPairing"),
+    ("cotangent_pullback", "pullback saved"),
+    ("differential", "differential"),
+    ("linearize", "linearize"),
+    ("cotangent_backward", "backward"),
+    ("flat", "transform"),
+    ("sharp", "transform"),
     // Arrays in a frame are fibers of the smooth runtime, so the frame
     // profile reads them with its vector, component, pairing and point test,
     // and these witnesses are shared with the smooth ops: the bytes of
-    // tests/fixtures/emit/frame-primitives.lean pin which op lowers them.
+    // tests/fixtures/emit/frame-primitives.ll pin which op lowers them.
     // `frame_encode` and `frame_decode` are witnessed by their tangent
-    // lowering, and `frame_equal` by the equality of frame matrices.
-    (
-        "frame_encode",
-        Some("VastitasKernel.FrameRuntime.encodeTangent "),
-    ),
-    (
-        "frame_decode",
-        Some("VastitasKernel.FrameRuntime.decodeTangent "),
-    ),
-    ("frame_vector", Some("VastitasKernel.SmoothRuntime.vector ")),
-    (
-        "frame_matrix",
-        Some("VastitasKernel.FrameRuntime.frameMatrix "),
-    ),
-    (
-        "frame_transition",
-        Some("VastitasKernel.FrameRuntime.transition "),
-    ),
-    ("frame_apply", Some("VastitasKernel.FrameRuntime.apply ")),
-    (
-        "frame_coapply",
-        Some("VastitasKernel.FrameRuntime.coapply "),
-    ),
-    (
-        "frame_compose",
-        Some("VastitasKernel.FrameRuntime.compose "),
-    ),
-    (
-        "frame_pairing",
-        Some("VastitasKernel.SmoothRuntime.pairing "),
-    ),
-    (
-        "frame_component",
-        Some("VastitasKernel.SmoothRuntime.component "),
-    ),
-    ("frame_entry", Some("VastitasKernel.FrameRuntime.entry ")),
-    (
-        "frame_equal",
-        Some("VastitasKernel.FrameRuntime.matrixEqual "),
-    ),
-    ("frame_at", Some("VastitasKernel.SmoothRuntime.fiberAt ")),
-    (
-        "annihilates",
-        Some("VastitasKernel.SpectralRuntime.annihilates rows_"),
-    ),
-    (
-        "action_entry",
-        Some("VastitasKernel.SpectralRuntime.actionEntry rows_"),
-    ),
-    (
-        "on_branch",
-        Some("VastitasKernel.SpectralRuntime.onBranch poly_"),
-    ),
-    (
-        "branch_differential",
-        Some("VastitasKernel.SpectralRuntime.branchDifferential poly_"),
-    ),
-    (
-        "branch_projector",
-        Some("VastitasKernel.SpectralRuntime.projectorEntry poly_"),
-    ),
-    (
-        "average_at",
-        Some("VastitasKernel.SpectralRuntime.averageAt poly_"),
-    ),
+    // lowering.
+    ("frame_encode", "frameEncode vector"),
+    ("frame_decode", "frameDecode vector"),
+    ("frame_vector", "fiberVector"),
+    ("frame_matrix", "frameMatrix"),
+    ("frame_transition", "frameTransition"),
+    ("frame_apply", "frameApply"),
+    ("frame_coapply", "frameCoapply"),
+    ("frame_compose", "frameCompose"),
+    ("frame_pairing", "fiberPairing"),
+    ("frame_component", "fiberComponent"),
+    ("frame_entry", "frameEntry"),
+    ("frame_equal", "frameEqual"),
+    ("frame_at", "fiberAt"),
+    ("annihilates", "annihilates"),
+    ("action_entry", "actionEntry"),
+    ("on_branch", "onBranch"),
+    ("branch_differential", "branchDifferential"),
+    ("branch_projector", "branchProjector"),
+    ("average_at", "averageAt"),
 ];
 
 /// The `op` of every `primitive` declaration anywhere in a wire request.
@@ -329,63 +233,55 @@ fn request(manifest: &str, version: u64) -> Value {
     )
 }
 
-/// Emits each case with the kernel and compares the generated Lean with its
+/// Lowers each case with the kernel and compares the LLVM module with its
 /// fixture, which `VASTITAS_UPDATE_EMIT_FIXTURES=1` regenerates first. Adds
 /// the primitive ops that the cases declare to `declared` and returns the
-/// generated Lean of all cases.
-fn emit_and_compare(cases: &[(&str, &str, u64)], declared: &mut BTreeSet<String>) -> String {
+/// runtime primitives that their modules call.
+fn emit_and_compare(
+    cases: &[(&str, &str, u64)],
+    declared: &mut BTreeSet<String>,
+) -> BTreeSet<&'static str> {
     let regenerate = regenerate_fixture("VASTITAS_UPDATE_EMIT_FIXTURES");
-    let mut sources = String::new();
+    let mut called = BTreeSet::new();
     let mut failures = Vec::new();
     for (name, manifest, version) in cases {
         let wire = request(manifest, *version);
         primitive_operations(&wire, declared);
-        let response = common::renderer_model(&wire);
-        assert_eq!(response["ok"], true, "{name}: {response}");
-        let actual = response["lean_source"]
-            .as_str()
-            .unwrap_or_else(|| panic!("{name}: no lean_source in {response}"));
-        sources.push_str(actual);
-        let path = root().join(format!("tests/fixtures/emit/{name}.lean"));
+        let program = lowered(&wire);
+        called.extend(program.primitives(&program.ir).iter().map(|call| call.name));
+        let path = root().join(format!("tests/fixtures/emit/{name}.ll"));
         if regenerate {
             fs::create_dir_all(path.parent().unwrap()).unwrap();
-            fs::write(&path, actual).unwrap();
+            fs::write(&path, &program.ir).unwrap();
         }
         let expected = fs::read_to_string(&path)
             .unwrap_or_else(|_| panic!("{name}: regenerate the emit fixtures as documented"));
-        if actual != expected {
+        if program.ir != expected {
             failures.push(format!(
-                "{name}: generated Lean differs from tests/fixtures/emit/{name}.lean at {}",
-                first_difference(&expected, actual)
+                "{name}: the LLVM module differs from tests/fixtures/emit/{name}.ll at {}",
+                first_difference(&expected, &program.ir)
             ));
         }
     }
     assert!(failures.is_empty(), "{}", failures.join("\n"));
-    sources
+    called
 }
 
-/// For each op in `declared` except `relative_view`, the generated Lean
-/// `sources` contains the op's lowering text (its witness). The lowering of
-/// `relative_view` is its operand, so it has no witness: only the bytes of
-/// tests/fixtures/emit/relative-view.lean pin it.
-fn assert_witnessed(declared: &BTreeSet<String>, sources: &str) {
-    for (op, witness) in WIRE_OPERATIONS {
-        if let Some(witness) = witness
-            && declared.contains(*op)
-        {
-            assert!(
-                sources.contains(witness),
-                "no emit fixture lowers {op}: {witness:?} is absent from the generated Lean"
-            );
-        }
+/// For each op in `declared`, some module calls the primitive of its lowering.
+fn assert_witnessed(declared: &BTreeSet<String>, called: &BTreeSet<&str>) {
+    for (op, primitive) in WIRE_OPERATIONS {
+        assert!(
+            !declared.contains(*op) || called.contains(primitive),
+            "no emit fixture lowers {op}: no module calls {primitive}"
+        );
     }
 }
 
 #[test]
-fn generated_lean_matches_the_emit_fixtures() {
+fn llvm_modules_match_the_emit_fixtures() {
     common::prepare_stdlib_package();
     let mut declared = BTreeSet::new();
-    let sources = emit_and_compare(CASES, &mut declared);
+    let called = emit_and_compare(CASES, &mut declared);
     // `WIRE_OPERATIONS` names each family of the frontend's table once, so a
     // family added to the table without an entry here fails this assertion,
     // and the declaration assertion below then requires a fixture for it.
@@ -401,9 +297,9 @@ fn generated_lean_matches_the_emit_fixtures() {
     // The cases together declare every wire primitive, and each case lowers
     // its primitives from an entry point. The declarations are read from the
     // wire that the frontend sends, so the frame cases count here although
-    // the frame test checks their generated Lean. Each op that `CASES`
-    // declare has its witness in their generated Lean. The other ops are the
-    // frame ops, whose witnesses the frame test checks.
+    // the frame test checks their modules. The modules of `CASES` call the
+    // primitive of each op that they declare. The other ops are the frame ops,
+    // whose primitives the frame test checks.
     let mut all = declared.clone();
     for (_, manifest, version) in FRAME_CASES {
         primitive_operations(&request(manifest, *version), &mut all);
@@ -421,17 +317,17 @@ fn generated_lean_matches_the_emit_fixtures() {
             .difference(&declared)
             .all(|op| op.starts_with("frame_"))
     );
-    assert_witnessed(&declared, &sources);
+    assert_witnessed(&declared, &called);
 }
 
-/// The generated Lean of the frame cases, and the witnesses of the frame ops.
-/// With `generated_lean_matches_the_emit_fixtures`, every wire
-/// operation is lowered by some fixture.
+/// The LLVM modules of the frame cases, and the primitives of the frame ops.
+/// With `llvm_modules_match_the_emit_fixtures`, every wire operation is
+/// lowered by some fixture.
 #[test]
-fn frame_lean_matches_the_emit_fixtures() {
+fn frame_programs_match_the_emit_fixtures() {
     common::prepare_stdlib_package();
     let mut declared = BTreeSet::new();
-    let sources = emit_and_compare(FRAME_CASES, &mut declared);
+    let called = emit_and_compare(FRAME_CASES, &mut declared);
     let frame_ops: BTreeSet<String> = common::primitive_operations()
         .into_iter()
         .filter(|op| op.starts_with("frame_"))
@@ -440,5 +336,5 @@ fn frame_lean_matches_the_emit_fixtures() {
     for op in &frame_ops {
         assert!(declared.contains(op), "no frame case declares {op}");
     }
-    assert_witnessed(&frame_ops, &sources);
+    assert_witnessed(&frame_ops, &called);
 }

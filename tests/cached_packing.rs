@@ -101,23 +101,13 @@ fn cached_pack_has_actual_repeated_consumer_and_erases_without_extra_copy() {
     ] {
         let s = fixture(&real, &complex);
         success(&command(&s, "check").output().unwrap());
-        let emission = common::renderer_model(captured(&s));
-        assert_eq!(emission["ok"], true, "{emission}");
-        let native = emission["lean_source"].as_str().unwrap();
-        assert_eq!(native.matches("pack3 arena").count(), 2 * branches);
-        assert_eq!(
-            native.matches("VastitasGemmNative.gemm arena").count(),
-            4 * branches
-        );
-        assert_eq!(native.matches("allocate arena").count(), 8 * branches);
-        for erased in [
-            "captureDependency",
-            "requireDependency",
-            "forgetDependency",
-            "copy arena",
-        ] {
-            assert!(!native.contains(erased), "{native}");
-        }
+        let native = common::lowered(captured(&s));
+        assert_eq!(native.count("vq_storage_pack3"), 2 * branches);
+        assert_eq!(native.count("vq_storage_gemm"), 4 * branches);
+        assert_eq!(native.count("vq_storage_allocate"), 8 * branches);
+        assert_eq!(native.count("vq_storage_copy"), 0);
+        // Capturing, requiring and forgetting a dependency are checks without a call.
+        assert!(!native.ir.contains("ependency"));
     }
 }
 #[test]

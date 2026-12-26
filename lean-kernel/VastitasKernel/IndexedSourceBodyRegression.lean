@@ -16,8 +16,8 @@ private def rejects (code : String) (p : Source.Program) : Bool :=
   match checked p with | .error error => error.code == code | .ok _ => false
 
 #eval check "unresolved package bodies and forward calls" (accepts packageFixture)
-#eval check "actual source bodies reach native codegen" (match checked packageFixture with
-  | .ok checked => (Core.Codegen.generate checked.executable.core).isOk
+#eval check "actual source bodies are lowered" (match checked packageFixture with
+  | .ok checked => (LoweringSupport.program checked.executable.core).any (·.entryValue.isSome)
   | .error _ => false)
 #eval check "source ordering does not select a different function" (accepts (program [make, unwrap, main (call "unwrap" [call "make" [num 2]])]))
 #eval check "empty library accepted but entrypoint required for build" (accepts (program []) false && !accepts (program []))
@@ -75,8 +75,8 @@ private def rejects (code : String) (p : Source.Program) : Bool :=
 #eval check "explicit conversion only" (rejects "E_TYPE" (program [main (var "n") [bind "n" (num 2) (some nat)]]))
 #eval check "malformed numeral" (rejects "E_LITERAL" (program [main (.integer "-1" {})]))
 
-#eval check "source scalar and Pair native generation" (match checked scalarFixture with
-  | .ok checked => (Core.Codegen.generate checked.executable.core).isOk
+#eval check "source scalars and Pairs are lowered" (match checked scalarFixture with
+  | .ok checked => (LoweringSupport.program checked.executable.core).any (·.entryValue.isSome)
   | .error _ => false)
 
 private def secret (isPublic : Bool) : Source.Function := { fn "secret" [] int (block (num 17)) with isPublic }

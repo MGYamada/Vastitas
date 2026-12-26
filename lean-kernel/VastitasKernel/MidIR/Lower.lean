@@ -1012,6 +1012,287 @@ def lowerObservedEntry (env : Environment) (origin : FunctionSource.Compiler.Key
   guard (validFunction env out)
   return (out, (written.map fun (i, output) => (i, output.label)).toArray)
 
+/-! ## Pure bodies end no block in a storage call
+
+The schedule of a resource entry adds the storage calls and the refusals of a
+module (`MidIR.StorageEntry`). The lowering of a Core body adds neither. -/
+
+/-- A terminator that performs no storage call and refuses nothing. -/
+def Terminator.pure : Terminator → Bool
+  | .ret .. | .jump _ | .branch .. => true
+  | .invoke .. | .fail .. => false
+
+private def Closed (blocks : Array Draft) : Prop :=
+  ∀ b ∈ blocks, ∀ term, b.terminator = some term → term.pure = true
+
+private def Keeps {α : Type} (step : Builder α) : Prop :=
+  ∀ blocks value after, step.run blocks = some (value, after) → Closed blocks → Closed after
+
+private theorem keeps_pure {α : Type} (a : α) : Keeps (pure a : Builder α) := by
+  intro blocks value after ran closed
+  cases ran
+  exact closed
+
+private theorem keeps_bind {α β : Type} {a : Builder α} {b : α → Builder β} (first : Keeps a)
+    (rest : ∀ x, Keeps (b x)) : Keeps (a >>= b) := by
+  intro blocks value after ran closed
+  simp only [StateT.run_bind, Option.bind_eq_bind, Option.bind_eq_some_iff] at ran
+  obtain ⟨⟨x, middle⟩, left, right⟩ := ran
+  exact rest x _ _ _ right (first _ _ _ left closed)
+
+private theorem keeps_lift {α : Type} (x : Option α) : Keeps (liftM x : Builder α) := by
+  intro blocks value after ran closed
+  cases x with
+  | none => cases ran
+  | some a => cases ran; exact closed
+
+private theorem keeps_failure {α : Type} : Keeps (failure : Builder α) := by
+  intro blocks value after ran _
+  cases ran
+
+private theorem keeps_guard (p : Prop) [Decidable p] : Keeps (guard p : Builder Unit) := by
+  unfold guard
+  split
+  · exact keeps_pure ()
+  · exact keeps_failure
+
+private theorem keeps_get {β : Type} {rest : Array Draft → Builder β}
+    (step : ∀ blocks value after, (rest blocks).run blocks = some (value, after) → Closed blocks → Closed after) :
+    Keeps (get >>= rest) := fun blocks value after ran closed => step blocks value after ran closed
+
+private theorem Closed.push {blocks : Array Draft} (closed : Closed blocks) {b : Draft}
+    (live : ∀ term, b.terminator = some term → term.pure = true) : Closed (blocks.push b) := by
+  intro c member
+  rcases Array.mem_push.mp member with member | rfl
+  · exact closed c member
+  · exact live
+
+private theorem Closed.set {blocks : Array Draft} (closed : Closed blocks) {i : Nat} {b : Draft}
+    (live : ∀ term, b.terminator = some term → term.pure = true) : Closed (blocks.set! i b) := by
+  intro c member
+  rw [Array.set!_eq_setIfInBounds] at member
+  rcases Array.mem_or_eq_of_mem_setIfInBounds member with member | rfl
+  · exact closed c member
+  · exact live
+
+private theorem keeps_newBlock (params : Array Ty) : Keeps (newBlock params) := by
+  intro blocks value after ran closed
+  cases ran
+  exact closed.push (fun _ h => nomatch h)
+
+private theorem keeps_active : Keeps active :=
+  keeps_get fun blocks value after ran closed =>
+    keeps_bind (keeps_guard _) (fun _ => keeps_pure _) blocks value after ran closed
+
+private theorem keeps_finishBlock (i : Nat) {term : Terminator} (ends : term.pure = true) :
+    Keeps (finishBlock i term) := by
+  refine keeps_get fun blocks value after ran closed => ?_
+  simp only [StateT.run_bind, Option.bind_eq_bind, Option.bind_eq_some_iff] at ran
+  obtain ⟨⟨b, _⟩, lookup, ⟨_, _⟩, live, written⟩ := ran
+  cases found : blocks[i]? with
+  | none => rw [found] at lookup; cases lookup
+  | some c =>
+    rw [found] at lookup
+    cases lookup
+    unfold guard at live
+    split at live
+    · cases live
+      cases written
+      exact closed.set fun t h => by cases h; exact ends
+    · cases live
+
+private theorem keeps_emit (code : Opcode .optimization) (args : List Ref) : Keeps (emit code args) := by
+  refine keeps_get fun blocks value after ran whole => ?_
+  refine keeps_bind keeps_active (fun i => ?_) blocks value after ran whole
+  intro _ value after ran _
+  simp only [StateT.run_bind, Option.bind_eq_bind, Option.bind_eq_some_iff] at ran
+  obtain ⟨⟨b, _⟩, lookup, ⟨_, _⟩, live, ⟨_, _⟩, written, last⟩ := ran
+  cases found : blocks[i]? with
+  | none => rw [found] at lookup; cases lookup
+  | some c =>
+    rw [found] at lookup
+    cases lookup
+    unfold guard at live
+    split at live
+    next empty =>
+      cases live
+      cases written
+      cases last
+      exact whole.set fun term h => by simp [show b.terminator = some term from h] at empty
+    next => cases live
+
+private theorem keeps_forM {α : Type} {step : α → Builder Unit} (each : ∀ x, Keeps (step x)) :
+    ∀ xs : List α, Keeps (xs.forM step)
+  | [] => keeps_pure ()
+  | x :: xs => keeps_bind (each x) fun _ => keeps_forM each xs
+
+/-- Follow the steps of a builder. -/
+local macro "keeps" : tactic => `(tactic| repeat' first
+  | assumption
+  | with_reducible refine keeps_bind ?_ fun _ => ?_
+  | with_reducible first
+    | exact keeps_pure _ | exact keeps_lift _ | exact keeps_failure | exact keeps_guard _
+    | exact keeps_newBlock _ | exact keeps_active | exact keeps_emit _ _ | exact keeps_finishBlock _ rfl
+    | refine keeps_forM (fun _ => ?_) _
+  | split)
+
+private theorem keeps_land (dest : Nat) (jumps : List Pending) : Keeps (land dest jumps) := by
+  unfold land; keeps
+
+private theorem keeps_carriedTypes (parameters : List Core.Parameter) : Keeps (carriedTypes parameters) := by
+  unfold carriedTypes; keeps
+
+private theorem keeps_meet (label : Nat) (params : Array Ty) (jumps : List Pending) :
+    Keeps (meet label params jumps) := by
+  unfold meet
+  have := keeps_land
+  keeps
+  all_goals exact keeps_land _ _
+
+private theorem keeps_close (header : Nat) (params : Array Ty) (jumps : List Pending) :
+    Keeps (close header params jumps) := by
+  unfold close
+  keeps
+  all_goals exact keeps_land _ _
+
+private theorem keeps_name (result : Core.Result) (ref : Ref) : Keeps (name result ref) := by
+  unfold name; keeps
+
+private theorem keeps_adapt (result : Core.Result) (want : Ty) (ref : Ref) : Keeps (adapt result want ref) := by
+  unfold adapt; keeps
+
+private theorem keeps_adaptAll : ∀ (args : List Core.Term) (wants : List Ty) (refs : List Ref),
+    Keeps (adaptAll args wants refs)
+  | _ :: args, _ :: wants, _ :: refs => by
+    unfold adaptAll
+    exact keeps_bind (keeps_adapt _ _ _) fun _ => keeps_bind (keeps_adaptAll args wants refs) fun _ => keeps_pure _
+  | [], _, _ | _ :: _, [], _ | _ :: _, _ :: _, [] => by unfold adaptAll; exact keeps_pure _
+
+private theorem keeps_openFields (application : Application) (type : ObjectType) (brand : Nat) (package witness : Ref) :
+    ∀ (index : Nat) (symbols : List Nat) (fields : List Application),
+      Keeps (openFields application type brand package witness index symbols fields)
+  | index, _ :: symbols, _ :: fields => by
+    unfold openFields
+    exact keeps_bind (keeps_emit _ _) fun _ => keeps_bind
+      (keeps_openFields application type brand package witness (index + 1) symbols fields) fun _ => keeps_pure _
+  | _, [], [] => by unfold openFields; exact keeps_pure _
+  | _, [], _ :: _ | _, _ :: _, [] => by unfold openFields; exact keeps_failure
+
+private theorem keeps_openPackage (links : Links) (application : Application) (ref : Ref) (witness : Nat)
+    (fields : List Nat) : Keeps (openPackage links application ref witness fields) := by
+  unfold openPackage
+  keeps
+  all_goals exact keeps_openFields _ _ _ _ _ _ _ _
+
+private theorem keeps_writeOutput (links : Links) (symbol : Nat) (result : Core.Result) (ref : Ref) :
+    Keeps (writeOutput links symbol result ref) := by
+  unfold writeOutput
+  keeps
+  intro blocks value after ran closed
+  cases ran
+  exact closed.push (fun _ h => nomatch h)
+
+mutual
+private theorem keeps_lowerTerm (resolve : Links) (ctx : List (Nat × Ref)) (term : Core.Term) :
+    Keeps (lowerTerm resolve ctx term) := by
+  unfold lowerTerm
+  split <;> keeps
+  all_goals with_reducible first
+    | exact keeps_lowerTerm _ _ _ | exact keeps_lowerFlow _ _ _ | exact keeps_lowerArguments _ _ _
+    | exact keeps_name _ _ | exact keeps_adapt _ _ _ | exact keeps_adaptAll _ _ _
+    | exact keeps_writeOutput _ _ _ _ | exact keeps_openPackage _ _ _ _ _
+    | exact keeps_carriedTypes _ | exact keeps_meet _ _ _
+termination_by sizeOf term
+
+private theorem keeps_lowerFlow (resolve : Links) (ctx : List (Nat × Ref)) (flow : Core.Flow) :
+    Keeps (lowerFlow resolve ctx flow) := by
+  unfold lowerFlow
+  split <;> keeps
+  all_goals with_reducible first
+    | exact keeps_lowerTerm _ _ _ | exact keeps_lowerFlow _ _ _ | exact keeps_lowerArguments _ _ _
+    | exact keeps_writeOutput _ _ _ _ | exact keeps_carriedTypes _ | exact keeps_meet _ _ _
+    | exact keeps_close _ _ _
+termination_by sizeOf flow
+
+private theorem keeps_lowerArguments (resolve : Links) (ctx : List (Nat × Ref)) (terms : List Core.Term) :
+    Keeps (lowerArguments resolve ctx terms) := by
+  cases terms with
+  | nil => unfold lowerArguments; exact keeps_pure _
+  | cons term rest =>
+    unfold lowerArguments
+    exact keeps_bind (keeps_lowerTerm resolve ctx term) fun _ =>
+      keeps_bind (keeps_lowerArguments resolve ctx rest) fun _ => keeps_pure _
+termination_by sizeOf terms
+end
+
+/-- No block of the function performs a storage call or stops the program. -/
+def Function.PureExits {p : Phase} (f : Function p) : Prop := ∀ b ∈ f.blocks, b.term.pure = true
+
+/-- Each output of a successful `Array.mapM` in `Option` is the image of an input. -/
+theorem mapM_image {α β : Type} {step : α → Option β} {xs : Array α} {ys : Array β} (made : xs.mapM step = some ys) :
+    ∀ y ∈ ys, ∃ x ∈ xs, step x = some y := by
+  have each : ∀ (as : List α) (bs : List β), as.mapM step = some bs → ∀ b ∈ bs, ∃ a ∈ as, step a = some b := by
+    intro as
+    induction as with
+    | nil => intro bs made; cases made; exact fun _ member => nomatch member
+    | cons a as ih =>
+      intro bs made
+      simp only [List.mapM_cons, bind, pure, Option.bind_eq_some_iff, Option.some.injEq] at made
+      obtain ⟨head, found, tail, rest, rfl⟩ := made
+      intro b member
+      rcases List.mem_cons.mp member with rfl | member
+      · exact ⟨a, List.mem_cons_self, found⟩
+      · obtain ⟨x, known, found⟩ := ih tail rest b member
+        exact ⟨x, List.mem_cons_of_mem a known, found⟩
+  have listed : xs.toList.mapM step = some ys.toList := by rw [← Array.toList_mapM, made]; rfl
+  intro y member
+  obtain ⟨x, known, found⟩ := each _ _ listed y (Array.mem_toList_iff.mpr member)
+  exact ⟨x, Array.mem_toList_iff.mp known, found⟩
+
+private theorem finished_pure {drafts : Array Draft} (closed : Closed drafts) {blocks : Array (Block .optimization)}
+    (made : (drafts.mapM fun d => d.terminator.bind fun term =>
+      (pure ⟨d.params, d.ops, term⟩ : Option (Block .optimization))) = some blocks) :
+    ∀ b ∈ blocks, b.term.pure = true := by
+  intro b member
+  obtain ⟨d, known, step⟩ := mapM_image made b member
+  obtain ⟨term, ended, same⟩ := Option.bind_eq_some_iff.mp step
+  cases same
+  exact closed d known term ended
+
+private theorem closed_start (params : Array Ty) : Closed #[{ params }] := by
+  intro b member
+  simp only [List.mem_toArray, List.mem_singleton] at member
+  subst member
+  exact fun _ h => nomatch h
+
+theorem lowerLinkedFunction_pure {env : Environment} {origin : FunctionSource.Compiler.Key} {f : Core.Function}
+    {resolve : Links} {out : Function .optimization} (lowered : lowerLinkedFunction env origin f resolve = some out) :
+    out.PureExits := by
+  simp only [lowerLinkedFunction, bind, Option.bind_eq_some_iff] at lowered
+  obtain ⟨params, _, result, _, lowered⟩ := lowered
+  split at lowered
+  · simp only [Option.bind_eq_some_iff] at lowered
+    obtain ⟨blocks, made, _, _, last⟩ := lowered
+    cases made
+    cases last
+    intro b member
+    simp only [List.mem_toArray, List.mem_singleton] at member
+    subst member
+    rfl
+  · simp only [Option.bind_eq_some_iff] at lowered
+    obtain ⟨⟨value, drafts⟩, body, ⟨_, ended⟩, close, blocks, made, _, _, last⟩ := lowered
+    cases last
+    refine finished_pure (keeps_finishBlock _ rfl _ _ _ close ?_) made
+    exact keeps_bind (keeps_lowerTerm _ _ _) (fun _ => keeps_adapt _ _ _) _ _ _ body (closed_start _)
+
+theorem lowerObservedEntry_pure {env : Environment} {origin : FunctionSource.Compiler.Key} {f : Core.Function}
+    {resolve : Links} {outputs : List Core.Output} {out : Function .optimization} {written : Array (Nat × Option String)}
+    (lowered : lowerObservedEntry env origin f resolve outputs = some (out, written)) : out.PureExits := by
+  simp only [lowerObservedEntry, bind, Option.bind_eq_some_iff] at lowered
+  obtain ⟨_, _, ⟨value, drafts⟩, body, ⟨_, ended⟩, close, blocks, made, _, _, _, _, last⟩ := lowered
+  cases last
+  exact finished_pure (keeps_finishBlock _ rfl _ _ _ close (keeps_lowerTerm _ _ _ _ _ _ body (closed_start _))) made
+
 /-- Complete lowering of the explicit conversion in a one-parameter method.
 The selected definition, local symbol and specialization carry through the
 ordinary function compiler and its SSA validator. -/
@@ -1191,6 +1472,12 @@ theorem linkPullbacks_nil {p : Phase} (f : Function p) : linkPullbacks [] f = f 
       | _ => op) = op := by
     cases op with | mk code args => cases code <;> rfl
   simp only [linkPullbacks, same, Array.map_id']
+
+theorem linkPullbacks_pure {p : Phase} (entries : List Core.Reverse.Entry) {f : Function p} (exits : f.PureExits) :
+    (linkPullbacks entries f).PureExits := by
+  intro b member
+  obtain ⟨c, known, rfl⟩ := Array.mem_map.mp member
+  exact exits c known
 
 /-- Full modules keep the original dense Core symbol numbers. -/
 def lowerFunction (env : Environment) (origin : FunctionSource.Compiler.Key)

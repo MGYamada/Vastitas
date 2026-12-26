@@ -255,11 +255,9 @@ fn a_changed_calibration_makes_the_comparison_stale() {
         .unwrap();
     let without = common::checked_replace(&changed, comparison, "");
     let emitted = |source: &str| {
-        let response = common::renderer_model(
-            package(source).captured("Vastitas.toml", common::CURRENT_PROTOCOL),
-        );
-        assert_eq!(response["ok"], true, "{response}");
-        response["lean_source"].as_str().unwrap().to_owned()
+        let response =
+            common::lowered(package(source).captured("Vastitas.toml", common::CURRENT_PROTOCOL));
+        response.ir
     };
     assert_eq!(
         emitted(&format!("{STD}{without}{MAIN}")),

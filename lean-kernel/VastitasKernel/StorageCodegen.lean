@@ -3,7 +3,8 @@ import VastitasKernel.StorageNativeText
 
 /-! Lower the exact checked resource schedule to synchronous native calls.
 Logical owners/loans are reconstructed at compile time, not interpreted in the
-element loop. A raw native plan is independently re-lowered before generation. -/
+element loop. `audit` lowers the schedule of a raw native plan again and accepts
+the plan only with exactly those instructions. -/
 namespace VastitasKernel.Storage.Native
 
 inductive Instruction where
@@ -154,105 +155,5 @@ attribute [local simp] Except.bind Except.map Except.pure bind pure Functor.map 
         split <;> rename_i equation <;> split at equation <;> simp_all
       · simp [compile, compileOnce, audit, source, lowered, same]
         split <;> rename_i equation <;> split at equation <;> simp_all [reject]
-
-private def layout (view : Layout) : String :=
-  s!"{view.offset} {view.rows} {view.columns} {view.leading} {view.transposed}"
-
-private def diagonal (value : Diagonal) : String :=
-  let digits := #["0", "1", "2", "3", "4", "5", "6", "7", "8", "9", "a", "b", "c", "d", "e", "f"]
-  let bytes := value.entries.flatMap fun bits => (List.range 8).map fun index =>
-    let byte := bits.toNat / 2^(8 * index) % 256
-    digits[byte / 16]! ++ digits[byte % 16]!
-  s!"{value.uniform} (VastitasStorageNative.diagonalData \"{String.join bytes}\")"
-
-private def render (instructions : List Instruction) (baseIndent : Nat := 4) : Except Error String := do
-  let mut indent := baseIndent
-  let mut result := ""
-  for instruction in instructions do
-    let spaces := NativeText.indentation indent
-    match instruction with
-    | .branch condition =>
-      result := result ++ spaces ++ s!"if {condition} then\n"
-      indent := indent + 2
-    | .otherwise =>
-      if indent < baseIndent + 2 then reject "unbalanced native branch"
-      result := result ++ NativeText.indentation (indent - 2) ++ "else\n"
-    | .finish =>
-      if indent < baseIndent + 2 then reject "unbalanced native branch"
-      indent := indent - 2
-    | other =>
-      let line := match other with
-        | .allocate id type count => s!"allocate arena {id} {NativeText.scalar type} {count}"
-        | .drop id => s!"drop arena {id}"
-        | .fill id view value => s!"fill arena {id} {layout view} {NativeText.literal value}"
-        | .store id view row column value => s!"store arena {id} {layout view} {row} {column} {NativeText.literal value}"
-        | .expect id view row column value => s!"expect arena {id} {layout view} {row} {column} {NativeText.literal value}"
-        | .copy source input target output => s!"copy arena {source} {layout input} {target} {layout output}"
-        | .pack3 source input target output i k j => s!"pack3 arena {source} {layout input} {target} {layout output} {i} {k} {j}"
-        | .diagonalAdjoint input inputView output outputView source target conjugate _ =>
-          s!"VastitasStorageNative.diagonalAdjoint arena {input} {layout inputView} {output} {layout outputView} {diagonal source} {diagonal target} {conjugate}"
-        | .diagonalScale input inputView output outputView weights conjugate _ =>
-          s!"VastitasStorageNative.diagonalScale arena {input} {layout inputView} {output} {layout outputView} {diagonal weights} {conjugate}"
-        | .diagonalPair left leftView right rightView output outputView scratch scratchView weights conjugateLeft conjugateRight _ =>
-          s!"VastitasGemmNative.diagonalPair arena {left} {layout leftView} {right} {layout rightView} {output} {layout outputView} {scratch} {layout scratchView} {diagonal weights} {conjugateLeft} {conjugateRight}"
-        | .regroup3 source input target output dimensions inputGrouping outputGrouping =>
-          s!"regroup3 arena {source} {layout input} {target} {layout output} {(dimensions[0]?).getD 0} {(dimensions[1]?).getD 0} {(dimensions[2]?).getD 0} {inputGrouping.code} {outputGrouping.code}"
-        | .gemm left leftView conjugateLeft right rightView conjugateRight output outputView mode _ alpha beta =>
-          let operands := s!"arena {left} {layout leftView} {conjugateLeft} {right} {layout rightView} {conjugateRight} {output} {layout outputView} {NativeText.gemmMode mode}"
-          NativeText.gemmCall operands <| if alpha == .default && beta == .default then none
-            else some (NativeText.coefficient alpha, NativeText.coefficient beta)
-        | _ => "pure ()"
-      result := result ++ spaces ++ line ++ "\n"
-  if indent != baseIndent then reject "unclosed native branch"
-  return result
-
-/-- One operation for a mixed checked schedule. Reconstruct both the logical
-transition and every native operand before rendering; the caller must additionally
-check the full mixed program and its closed resource projection. -/
-def generateAction (state : State) (operation : Action) (indent : Nat) :
-    Except Error (State × List Instruction × String) := do
-  let after ← checkAction state operation
-  let instructions ← action state operation
-  return (after, instructions, ← render instructions indent)
-
-def Plan.needsNumerical (plan : Plan) : Bool :=
-  plan.instructions.any fun instruction => match instruction with | .gemm .. | .diagonalPair .. => true | _ => false
-
-/-- Whether `render` writes a call on the arena for the instruction. The four
-markers of a branch are control flow and name no arena. The match lists every
-constructor, so a new instruction has to be classified here. -/
-def Instruction.usesArena : Instruction → Bool
-  | .allocate .. | .drop .. | .fill .. | .store .. | .expect .. | .copy .. | .pack3 .. | .regroup3 .. |
-      .gemm .. | .diagonalAdjoint .. | .diagonalScale .. | .diagonalPair .. => true
-  | .branch .. | .otherwise | .finish | .skip => false
-
-/-- Whether the plan has an operation on the static arena. A plan without one
-needs no arena: its instructions are at most the markers of branches. -/
-def Plan.needsArena (plan : Plan) : Bool := plan.instructions.any Instruction.usesArena
-
-/-- Structured cleanup for a body whose result is `IO Unit`. On success return
-the cleanup's Unit result directly, rather than rebuilding the body's result
-from a potentially shared cleanup constructor. On failure run cleanup once and
-rethrow; a cleanup failure keeps the same precedence as `finally`.
-The body already has `indent + 2` spaces; cleanup lines are unindented. -/
-def withUnitCleanup (indent : Nat) (body : String) (cleanup : List String) : String :=
-  let spaces := NativeText.indentation indent
-  let finish (extra : String) := String.join (cleanup.map fun line => spaces ++ extra ++ line ++ "\n")
-  spaces ++ "try\n" ++ body ++ spaces ++ "catch cleanupError =>\n" ++
-    finish "  " ++ spaces ++ "  throw cleanupError\n" ++ finish ""
-
-/-- Generation accepts a raw plan only after independently auditing it again.
-Cleanup is structured IO, including runtime assertion/allocation failures.
-The optional reporting entry point is for native regression/cost fixtures. -/
-def generate (plan : Plan) (report : Bool := false) (byteBudget : Nat := byteLimit) : Except Error String := do
-  let _ ← audit plan
-  if byteBudget > byteLimit then reject "native live-byte budget exceeds profile"
-  let operations ← render plan.instructions
-  let cleanup := ["close arena"] ++ if report then
-    ["let counters ← stats arena", "IO.println counters"] else []
-  let numericalImport := if plan.needsNumerical then "import VastitasGemmNative\n" else ""
-  return "import VastitasStorageNative\n" ++ numericalImport ++ "\nopen VastitasStorageNative\n\n" ++
-    "def main : IO Unit := do\n" ++ s!"  let arena ← newArena {byteBudget}\n" ++
-    withUnitCleanup 2 (operations ++ "    pure ()\n") cleanup
 
 end VastitasKernel.Storage.Native

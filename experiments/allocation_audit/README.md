@@ -17,6 +17,10 @@ uses the same physical layouts, arithmetic order and block-copy comparator.
 
 ## Run
 
+The commands need the checkout that a record names. They read the generated Lean
+of the kernel action `emit` and instrument the Lean FFI of storage. Later versions
+have neither. The verifier and its tests run in every checkout.
+
 ```sh
 lake build
 lake -d lean-kernel build

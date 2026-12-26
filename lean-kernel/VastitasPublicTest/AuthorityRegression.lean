@@ -1,5 +1,5 @@
 import VastitasKernel.IndexedSemantics
-import VastitasKernel.IndexedCodegen
+import VastitasKernel.LoweringSupport
 import VastitasKernel.ResourceProtocol
 
 /-! Actual public authority composition, starting from frontend JSON captured by
@@ -93,8 +93,8 @@ private def checkGood (name : String) (input : Json) (expected : Int) : IO Unit 
     | throw (IO.userError s!"public authority {name}: missing main")
   unless eval checked.module 512 (fun _ => none) main.body == some (.integer expected) do
     throw (IO.userError s!"public authority {name}: wrong executable Core result")
-  unless (Codegen.generate checked).isOk do
-    throw (IO.userError s!"public authority {name}: exact returned Core cannot be emitted")
+  unless (LoweringSupport.program checked).any (·.entryValue == some expected) do
+    throw (IO.userError s!"public authority {name}: exact returned Core cannot be lowered")
 
 private def checkBad (name : String) (input : Json) (code : String) : IO Unit := do
   -- Check and emit use different main policies. Neither may accept a forgery.

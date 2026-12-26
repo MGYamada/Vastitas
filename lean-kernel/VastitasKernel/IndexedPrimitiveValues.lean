@@ -8,7 +8,7 @@ set_option autoImplicit false
 /-! The values of the closed primitive registry (#622).
 
 The logical values the Core semantics computes (`Value`), the erased runtime
-values of generated programs (`PrimitiveRuntimeValue`), the erasure between
+values of a program (`PrimitiveRuntimeValue`), the erasure between
 them and the value builders of the variadic primitives live here so that each
 registry entry can carry its own evaluators. They are the definitions of
 `IndexedSemantics`, moved as they were; that module keeps the typing of values

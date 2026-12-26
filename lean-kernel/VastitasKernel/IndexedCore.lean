@@ -7,7 +7,7 @@ import VastitasKernel.OrderedDistinct
 import VastitasKernel.BinaryFloat
 
 /-! The declaration-driven Core data model. IndexedTypeAudit independently
-checks complete modules and IndexedCodegen lowers them to the minimal runtime.
+checks complete modules and MidIR lowers them.
 The public wire reaches this audit through the combined indexed checker;
 LegacyIndexed remains an internal adapter for old checked Core.
 `IndexedProgramSafety` proves typed total evaluation of the exact accepted Core

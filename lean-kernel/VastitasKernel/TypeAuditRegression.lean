@@ -1,7 +1,8 @@
 import VastitasKernel.TypeAudit
 import VastitasKernel.Dependency
 import VastitasKernel.Checker
-import VastitasKernel.Codegen
+import VastitasKernel.LegacyIndexed
+import VastitasKernel.LoweringSupport
 import VastitasKernel.RegressionSupport
 
 /-!
@@ -111,42 +112,30 @@ private def rawScalar : RawModule :=
   | .error _ => false)
 
 -- Even a manually obtained legacy annotation certificate cannot bypass the
--- independent checks at the retained old-Core code-generation boundary.
-private def codegenRejects (functions : List CheckedFunction) (message : String) : Bool :=
-  match certifyModule { functions, mainId := some 0 } with
-  | .error _ => false -- The fixture must pass the weaker, legacy certificate.
-  | .ok certified => match Codegen.generate certified with
-    | .ok _ => false
-    | .error actual => actual == message
+-- independent checks of the adapter to the common Core.
+private def adapterRejects (functions : List CheckedFunction) (main : Nat := 0) : Bool :=
+  -- The fixture must pass the weaker, legacy certificate.
+  match certifyModule { functions, mainId := some main } with
+  | .error _ => false
+  | .ok certified => !(LegacyIndexed.check certified.val true).isOk
 
-#eval check "codegen rejects unbound legacy certificate" (codegenRejects
-  [function 0 (.var 99 ⟨.int, none⟩)]
-  "checked IR failed declarative typing audit before code generation")
-#eval check "codegen rejects retagged legacy certificate" (codegenRejects
+#eval check "adapter rejects unbound legacy certificate" (adapterRejects
+  [function 0 (.var 99 ⟨.int, none⟩)])
+#eval check "adapter rejects retagged legacy certificate" (adapterRejects
   [function 0 (.var 2 (pointType 3)) (.point (objectRef 3) (.base .qq))
-    [⟨1, objectType 1⟩, ⟨2, pointType 1⟩, ⟨3, objectType 3⟩]]
-  "checked IR failed declarative typing audit before code generation")
-#eval check "codegen rejects recursive legacy certificate" (codegenRejects
-  [function 0 (scalarCall 0)]
-  "checked IR failed dependency-order audit before code generation")
-#eval check "codegen accepts valid scalar certificate" (match certifyModule
+    [⟨1, objectType 1⟩, ⟨2, pointType 1⟩, ⟨3, objectType 3⟩]])
+#eval check "adapter rejects recursive legacy certificate" (adapterRejects
+  [function 0 (scalarCall 0)])
+#eval check "adapter accepts valid scalar certificate, and its Core is lowered" (match certifyModule
     { functions := [function 0 (.literal .int 42)], mainId := some 0 } with
   | .error _ => false
-  | .ok certified => match Codegen.generate certified with
-    | .ok _ => true
+  | .ok certified => match LegacyIndexed.check certified.val true with
+    | .ok checked => (LoweringSupport.library checked [0]).any (LoweringSupport.value · 0 == some 42)
     | .error _ => false)
-
-#eval check "codegen rejects missing main ID" (match certifyModule
-    { functions := [function 0 (.literal .int 42)], mainId := some 99 } with
-  | .ok certified => match Codegen.generate certified with
-    | .error message => message == "native entrypoint refers to a missing function"
-    | .ok _ => false
-  | .error _ => false)
-#eval check "codegen rejects parameterized entrypoint" (codegenRejects
-  [function 0 (.literal .int 42) .int [⟨1, ⟨.int, none⟩⟩]]
-  "native entrypoint must have no parameters and return Int")
-#eval check "codegen rejects Bool entrypoint" (codegenRejects
-  [function 0 (.boolean true) .bool]
-  "native entrypoint must have no parameters and return Int")
+#eval check "adapter rejects missing main ID" (adapterRejects [function 0 (.literal .int 42)] 99)
+#eval check "adapter rejects parameterized entrypoint" (adapterRejects
+  [function 0 (.literal .int 42) .int [⟨1, ⟨.int, none⟩⟩]])
+#eval check "adapter rejects Bool entrypoint" (adapterRejects
+  [function 0 (.boolean true) .bool])
 
 end VastitasKernel.TypeAuditRegression

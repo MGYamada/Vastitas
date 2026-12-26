@@ -206,12 +206,10 @@ fn scalar_calls_and_runtime_bool_branches_execute_with_owned_results() {
         let scratch = fixture(&source(flag));
         success(&check(&scratch));
         let raw = request(&scratch);
-        let emitted = common::renderer_model(&raw);
-        assert_eq!(emitted["ok"], true, "{emitted}");
-        let emitted_source = emitted["lean_source"].as_str().unwrap();
-        assert_eq!(emitted_source.matches("allocate arena").count(), 1);
-        assert_eq!(emitted_source.matches("fill arena").count(), 2);
-        assert!(!emitted_source.contains("copy arena"));
+        let emitted_source = common::lowered(&raw);
+        assert_eq!(emitted_source.count("vq_storage_allocate"), 1);
+        assert_eq!(emitted_source.count("vq_storage_fill"), 2);
+        assert_eq!(emitted_source.count("vq_storage_copy"), 0);
         assert_eq!(scratch.build_and_run("Vastitas.toml"), common::exits(42));
     }
     // A demanded scalar result cannot report success after its actual callee
@@ -521,33 +519,20 @@ fn public_resource_function_recursion_is_rejected_directly_mutually_and_unused()
     }
 }
 
-/// The generated signature of pure fragment `index` and the arguments of its
-/// one call in `main`.
-fn fragment(lean: &str, index: usize) -> (usize, Vec<String>) {
-    let name = format!("f_{index}");
-    let signature = lean
-        .lines()
-        .find(|line| line.starts_with(&format!("def {name} ")))
-        .unwrap_or_else(|| panic!("no fragment {name}:\n{lean}"));
-    let call = format!("VastitasGenerated.{name}");
-    // The call of `f_5` is not a prefix of a call of `f_51`.
-    let rest = lean
-        .lines()
-        .find_map(|line| {
-            let (_, rest) = line.split_once(&call)?;
-            (!rest.starts_with(|c: char| c.is_ascii_digit())).then_some(rest)
-        })
-        .unwrap_or_else(|| panic!("no call of {name}:\n{lean}"));
-    // The terminal call stands inside the exit status (#836), so its
-    // arguments end at the first `)`.
-    let arguments = rest
-        .split(')')
-        .next()
-        .unwrap()
-        .split_whitespace()
-        .map(str::to_owned)
-        .collect();
-    (signature.matches("(v_").count(), arguments)
+/// The number of parameters of the function `index` of the program, and the
+/// arguments of its first call.
+fn fragment(program: &common::Lowered, index: usize) -> (usize, Vec<String>) {
+    let name = format!("vq_f{index}");
+    let list = |line: &str| -> Vec<String> {
+        let (_, rest) = line.split_once(&format!("@{name}(")).unwrap();
+        let arguments = &rest[..rest.find(')').unwrap()];
+        arguments
+            .split_terminator(", ")
+            .map(|argument| argument.split_once(' ').unwrap().1.to_owned())
+            .collect()
+    };
+    let parameters = list(program.functions()[index]);
+    (parameters.len(), list(program.calls(&name)[0]))
 }
 
 /// A `value` block becomes a function of the scalar bindings that it names,
@@ -566,36 +551,30 @@ fn value_fragments_take_only_the_scalar_bindings_they_name() {
 }
 ";
     let scratch = fixture(source);
-    let emitted = common::renderer_model(request(&scratch));
-    assert_eq!(emitted["ok"], true, "{emitted}");
-    let lean = emitted["lean_source"].as_str().unwrap();
-    let value = |index: usize| format!("resourceValue_{index}");
-    for index in 0..3 {
-        assert_eq!(fragment(lean, index), (0, vec![]), "{lean}");
-    }
+    let program = common::lowered(request(&scratch));
+    let value = |index: usize| format!("%b0v{index}");
+    // The entry holds the three constants, so three blocks are functions.
+    assert_eq!(program.functions().len(), 4, "{}", program.ir);
+    assert_eq!(program.count("vastitas_int_decimal_v1"), 3 + 2);
     // The branch and the block name `a` and `b`, in binding order; the
     // terminal block names `c` and `d`. `unused` is passed to nothing.
-    assert_eq!(fragment(lean, 3), (2, vec![value(0), value(1)]), "{lean}");
-    assert_eq!(fragment(lean, 4), (2, vec![value(0), value(1)]), "{lean}");
-    assert_eq!(fragment(lean, 5), (2, vec![value(3), value(4)]), "{lean}");
+    assert_eq!(fragment(&program, 0), (2, vec![value(0), value(1)]));
+    assert_eq!(fragment(&program, 1), (2, vec![value(0), value(1)]));
+    assert_eq!(fragment(&program, 2), (2, vec![value(3), value(4)]));
     assert_eq!(scratch.build_and_run("Vastitas.toml"), common::exits(5));
 
-    // Independent constants: no fragment takes a parameter, and the source
-    // grows linearly. 512 of them generated 4,477,420 bytes before, and 1,600
-    // exceeded the elaboration budget.
+    // Independent constants: none becomes a function with a parameter, and the
+    // module grows linearly. Quadratic growth would give 4 MB for 512 of them.
     let constants = |count: usize| {
         let body: String = (0..count)
             .map(|i| format!("    let s{i}: Int = value {{ {i} }};\n"))
             .collect();
         format!("resource fn main() -> Int {{\n{body}    value {{ 42 }}\n}}\n")
     };
-    let emitted = common::renderer_model(request(&fixture(&constants(512))));
-    assert_eq!(emitted["ok"], true, "{emitted}");
-    let lean = emitted["lean_source"].as_str().unwrap();
-    for index in [0, 255, 511, 512] {
-        assert_eq!(fragment(lean, index), (0, vec![]));
-    }
-    assert!(lean.len() < 100_000, "{} bytes", lean.len());
+    let program = common::lowered(request(&fixture(&constants(512))));
+    assert_eq!(fragment(&program, 0), (0, vec![]));
+    assert_eq!(program.functions().len(), 1);
+    assert!(program.ir.len() < 100_000, "{} bytes", program.ir.len());
     success(&check(&fixture(&constants(1600))));
 }
 

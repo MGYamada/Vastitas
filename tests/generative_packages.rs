@@ -52,12 +52,10 @@ fn owned_packages_preserve_public_contracts_and_reject_forged_wire() {
     let s = fixture(REAL, COMPLEX);
     success(&command(&s, "check").output().unwrap());
     let raw = capture(&s);
-    let response = common::renderer_model(&raw);
-    assert_eq!(response["ok"], true, "{response}");
-    let source = response["lean_source"].as_str().unwrap();
-    assert_eq!(source.matches("allocate arena").count(), 2);
-    assert!(!source.contains("copy arena"));
-    assert!(!source.contains("VastitasGemmNative"));
+    let source = common::lowered(&raw);
+    assert_eq!(source.count("vq_storage_allocate"), 2);
+    assert_eq!(source.count("vq_storage_copy"), 0);
+    assert!(!source.links("gemm"));
     let mut forged = raw.clone();
     function(&mut forged, "create")["results"][0]["type"]["dimension"] = json!(2);
     assert_rejected(forged, "E_NUMERICAL_TYPE");

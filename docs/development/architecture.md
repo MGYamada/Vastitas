@@ -146,8 +146,6 @@ for OpenBLAS.
 | Rust package in `llvm/connection` | `llvm-sys` 231.0.1 only |
 | Internal Rust package `vastitas` | The integration tests in `tests/` and the crates of `Cargo.lock`. It has no library and no executable |
 | Lake package `vastitas_kernel`, `lean-kernel/` | The Lean distribution only |
-| Lake package `vastitas_storage_native`, `lean-kernel/native/` | The Lean distribution and a C compiler |
-| Lake package `vastitas_gemm_native`, `lean-kernel/numerical/` | `vastitas_storage_native` and an OpenBLAS prefix that the build names |
 | Lake package `vastitas_oracle`, `lean/` | `vastitas_kernel` only |
 | Lake package `vastitas_bridge`, `lean-bridge/` | mathlib at a pinned commit, `vastitas_kernel` and `vastitas_oracle` |
 

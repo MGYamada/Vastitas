@@ -102,8 +102,8 @@ native heap refinement, numerical correctness, or Charter-amendment replay.
 General records/sums, finite categorical/scheme objects and admitted-scope
 manifests remain outside this increment.
 
-The public protocol 10 path in `Main.lean` passes the result of
-`ResourceSource.Wire.check` to `ResourceSource.Codegen.generateChecked`. `Context.ofExecution` can project the actual
+The public protocol 10 path in `Main.lean` lowers the result of
+`ResourceSource.Wire.check` with `LLVM.Emission.check`. `Context.ofExecution` can project the actual
 execution context, but it does not infer source acceptance from a standalone
 model certificate. This module is not imported by `Main`, and these adapters
 must never be used as a replacement public acceptance path.

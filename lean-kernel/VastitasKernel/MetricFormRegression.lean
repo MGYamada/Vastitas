@@ -1,6 +1,6 @@
 import VastitasKernel.IndexedSourceChecker
 import VastitasKernel.IndexedDeclarationProtocol
-import VastitasKernel.IndexedCodegen
+import VastitasKernel.LoweringSupport
 import VastitasKernel.IndexedSemantics
 import VastitasKernel.RegressionSupport
 
@@ -8,7 +8,7 @@ set_option autoImplicit false
 
 /-! Metrics, metric evidence, `flat` and `sharp` (Stage 3) through the actual
 common source checker, the independent declaration and Core audits, the Core
-semantics, code generation and the protocol decoder. These are executable
+semantics, the lowering and the protocol decoder. These are executable
 regressions, not proofs. -/
 namespace VastitasKernel.Indexed.MetricFormRegression
 
@@ -272,77 +272,51 @@ private def evaluate (term : Core.Term) : Option Core.Semantics.Value :=
     (cotangentType "Line")] (tangentType "Line")) ==
     some (.indexed (.fiber .tangent (some ⟨[7], [5]⟩))))
 
-/-! ## Generated code declares each matrix and each map once
+/-! ## The lowered module holds each declared matrix and map once
 
-A generated module declares each distinct matrix and each distinct declared
-map of the primitives that its functions call, and every call names the
-declaration (#629). The number of literals in the generated text does not
-depend on the number of calls, and a primitive that no function calls adds
+A lowered module holds the data of each declared primitive that its functions
+call, and every call names it by its index (#629). The size of this data does
+not depend on the number of calls, and a primitive that no function calls adds
 none. -/
 
-/-- The generated code of a module whose entry point is `function`. -/
-private def generatedCode (function : Core.Function) : Option String := do
-  let .ok checked := Core.Typing.checkModule ⟨resolved.getD default, [function], some 0⟩ true | none
-  (Core.Codegen.generate checked).toOption
-/-- The generated code of an entry point that returns 42 when every check holds. -/
-private def generatedChecks (checks : List Core.Term) : Option String :=
-  generatedCode { metricMain with body := checks.foldr (fun condition rest => guarded condition 1 rest) (.integer 42) }
-private def occurrences (part : String) (source : Option String) : Option Nat :=
-  source.map fun text => (text.splitOn part).length - 1
-
-private def matrixType : String := ": VastitasKernel.SmoothRuntime.Matrix)"
-private def matrixDefinition (index : Nat) (rows : String) : String :=
-  s!"def matrix_{index} : VastitasKernel.SmoothRuntime.Matrix :=\n  ([{rows}] {matrixType}\n"
-private def identityRows : String := "[(mkRat (1 : Int) 1), (mkRat (0 : Int) 1)], [(mkRat (0 : Int) 1), (mkRat (1 : Int) 1)]"
-private def skewRows : String := "[(mkRat (2 : Int) 1), (mkRat (1 : Int) 1)], [(mkRat (1 : Int) 1), (mkRat (1 : Int) 1)]"
-private def skewInverseRows : String :=
-  "[(mkRat (1 : Int) 1), (mkRat (-1 : Int) 1)], [(mkRat (-1 : Int) 1), (mkRat (2 : Int) 1)]"
-private def lorentzRows : String := "[(mkRat (1 : Int) 1), (mkRat (0 : Int) 1)], [(mkRat (0 : Int) 1), (mkRat (-1 : Int) 1)]"
-private def mapLiteral : String := "(VastitasKernel.AlgebraRuntime.Map.mk "
-private def sharpCall (index : Nat) : String := s!"(VastitasKernel.SmoothRuntime.sharp matrix_{index} "
-private def flatCall (index : Nat) : String := s!"(VastitasKernel.SmoothRuntime.flat matrix_{index} "
-private def mapCall : String := "(VastitasKernel.SmoothRuntime.Program.primitive map_0)"
+private def call (name : String) : Core.Semantics.PrimitiveCall := ((binding name).bind (·.erasedCall?)).getD .pack
+/-- An entry point that returns 42 when every check holds. -/
+private def lowered (checks : List Core.Term) : Option LLVM.ExactFlow.Code :=
+  LoweringSupport.compile ⟨resolved.getD default, [{ metricMain with
+    body := checks.foldr (fun condition rest => guarded condition 1 rest) (.integer 42) }], some 0⟩
+private def calls (code : Option LLVM.ExactFlow.Code) : List Core.Semantics.PrimitiveCall :=
+  (code.map LoweringSupport.calls).getD []
+/-- The matrices and maps that the module holds, in their order. -/
+private def held (code : Option LLVM.ExactFlow.Code) : List Core.Semantics.PrimitiveCall :=
+  (code.map (·.primitives.toList)).getD [] |>.filter fun
+    | .transform _ | .smoothMap _ => true
+    | _ => false
 
 /-- One call of `sharp_skew` and one call of the declared map `g`. -/
 private def skewGradient : Core.Term := sameVector (gradient "sharp_skew") (vplane p 1 0)
 /-- One call of `sharp_lorentz` and one call of `g`. -/
 private def lorentzGradient : Core.Term := sameVector (gradient "sharp_lorentz") (vplane p 2 (-1))
-private def oneCall : Option String := generatedChecks [skewGradient]
-private def sixCalls : Option String := generatedChecks (List.replicate 6 skewGradient)
-private def twoMatrices : Option String := generatedChecks [skewGradient, lorentzGradient, skewGradient]
+private def gradients (n : Nat) : Option LLVM.ExactFlow.Code := lowered (List.replicate n skewGradient)
+private def twoMatrices : Option LLVM.ExactFlow.Code := lowered [skewGradient, lorentzGradient, skewGradient]
 
-#eval check "the generated modules hold one call and six calls of sharp_skew and of g"
-  ([oneCall, sixCalls].map (occurrences (sharpCall 0)) == [some 1, some 6] &&
-    [oneCall, sixCalls].map (occurrences mapCall) == [some 1, some 6])
-#eval check "one call and six calls of a sharp give one matrix literal"
-  ([oneCall, sixCalls].map (occurrences matrixType) == [some 1, some 1] &&
-    [oneCall, sixCalls].map (occurrences (matrixDefinition 0 skewInverseRows)) == [some 1, some 1])
-#eval check "one call and six calls of a declared map give one map literal"
-  ([oneCall, sixCalls].map (occurrences mapLiteral) == [some 1, some 1] &&
-    [oneCall, sixCalls].map (occurrences ("def map_0 : VastitasKernel.AlgebraRuntime.Map :=\n  " ++ mapLiteral)) ==
-      [some 1, some 1])
-#eval check "two different matrices give two definitions, in declaration order"
-  (occurrences (matrixDefinition 0 skewInverseRows) twoMatrices == some 1 &&
-    occurrences (matrixDefinition 1 lorentzRows) twoMatrices == some 1 &&
-    occurrences matrixType twoMatrices == some 2 &&
-    occurrences (sharpCall 0) twoMatrices == some 2 && occurrences (sharpCall 1) twoMatrices == some 1 &&
-    occurrences mapLiteral twoMatrices == some 1)
-#eval check "a declared matrix or map that no function calls is not generated"
-  (occurrences "matrix_" (generatedChecks []) == some 0 && occurrences "map_" (generatedChecks []) == some 0 &&
-    occurrences "matrix_1" oneCall == some 0 && occurrences "map_1" oneCall == some 0)
-#eval check "the equal matrices of two primitives are one definition"
-  (let source := generatedChecks [sameVector (raise "sharp_euclid" (lower "flat_euclid" (vplane p 5 (-7))))
-    (vplane p 5 (-7))]
-  occurrences (matrixDefinition 0 identityRows) source == some 1 && occurrences matrixType source == some 1 &&
-    occurrences (sharpCall 0 ++ flatCall 0) source == some 1)
-#eval check "flat and sharp lower to the shared smooth runtime and name the declared matrices"
-  (let source := generatedCode metricMain
-  -- Euclid's Gram matrix is its own inverse: `flat_euclid` and `sharp_euclid` name one matrix.
-  [matrixDefinition 0 identityRows, matrixDefinition 1 skewRows, matrixDefinition 2 skewInverseRows,
-    matrixDefinition 3 lorentzRows].all (occurrences · source == some 1) &&
-    occurrences matrixType source == some 4 && occurrences mapLiteral source == some 1 &&
-    [flatCall 0, flatCall 1, sharpCall 0, sharpCall 2, sharpCall 3].all fun call =>
-      (occurrences call source).any (· > 0))
+#eval check "the runtime calls carry the declared Gram matrix or the certified inverse"
+  ([("flat_euclid", [[1, 0], [0, 1]]), ("sharp_euclid", [[1, 0], [0, 1]]), ("flat_skew", [[2, 1], [1, 1]]),
+      ("sharp_skew", [[1, -1], [-1, 2]]), ("sharp_lorentz", [[1, 0], [0, -1]])].all
+    fun (name, matrix) => call name == .transform matrix)
+#eval check "the lowered modules hold one call and six calls of sharp_skew and of g"
+  ([1, 6].all fun n => (gradients n).any (·.entryValue == some 42) &&
+    (calls (gradients n)).count (call "sharp_skew") == n && (calls (gradients n)).count (call "g") == n)
+#eval check "one call and six calls give one matrix and one map"
+  ([1, 6].all fun n => held (gradients n) == [call "g", call "sharp_skew"])
+#eval check "two different matrices are two entries, in declaration order"
+  (held twoMatrices == [call "g", call "sharp_skew", call "sharp_lorentz"] &&
+    (calls twoMatrices).count (call "sharp_skew") == 2 && (calls twoMatrices).count (call "sharp_lorentz") == 1)
+#eval check "a declared matrix or map that no function calls is not held"
+  ((lowered []).any fun code => code.entryValue == some 42 && code.primitives.isEmpty)
+#eval check "flat and sharp lower to runtime calls with the declared matrices, and the entry is 42"
+  ((LoweringSupport.compile metricFixture).any fun code => code.entryValue == some 42 &&
+    ["flat_euclid", "sharp_euclid", "flat_skew", "sharp_skew", "sharp_lorentz", "g"].all fun name =>
+      (LoweringSupport.calls code).contains (call name))
 
 /-! ## Static rejections in Core -/
 
@@ -746,20 +720,18 @@ private def skewForged : Declaration := .metricEvidence (id "Skew") (.nondegener
 
 /-! ## Metric declarations leave the metric-free program unchanged
 
-The generated code of a program that uses `differential` is byte-identical
-with and without the metric, evidence, `flat` and `sharp` declarations. -/
+The lowered module of a program that uses `differential` is the same with and
+without the metric, evidence, `flat` and `sharp` declarations. -/
 
 private def differentialMain : Core.Function := {
   id := 0, definition := id "main", parameters := [], returnType := .pure .int
   body := guarded (sameCovector dg (dplane p 2 1)) 1 (.integer 42) }
 
-private def generated (ds : List Source.Declaration) : Option String := do
-  let env ← resolvedOf (program ds)
-  let .ok checked := Core.Typing.checkModule ⟨env, [differentialMain], some 0⟩ true | none
-  (Core.Codegen.generate checked).toOption
+private def differentialCode (ds : List Source.Declaration) : Option LLVM.ExactFlow.Code := do
+  LoweringSupport.compile ⟨← resolvedOf (program ds), [differentialMain], some 0⟩
 
-#eval check "metric declarations do not change the generated code of a differential"
-  (generated metricFree == generated declarations && (generated metricFree).isSome)
+#eval check "metric declarations do not change the lowered module of a differential"
+  (differentialCode metricFree == differentialCode declarations && (differentialCode metricFree).isSome)
 #eval check "metric declarations do not change the differential's value"
   (match resolvedOf (program metricFree), resolved with
   | some free, some withMetrics =>

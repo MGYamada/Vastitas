@@ -44,7 +44,7 @@ jobs:
       - uses: ./.github/actions/setup-llvm
       - name: Build the public kernel and the compiler
         run: |
-          lake -d lean-kernel build vastitas-kernel VastitasKernel.ResourceCodegen
+          lake -d lean-kernel build vastitas-kernel
           lake build
       - name: Exercise all public native compiler suites
         env:
@@ -119,7 +119,7 @@ jobs:
             --output "$RUNNER_TEMP/llvm-qualification"
       - name: Build the public kernel and the compiler
         run: |
-          lake -d lean-kernel build vastitas-kernel VastitasKernel.ResourceCodegen
+          lake -d lean-kernel build vastitas-kernel
           lake build
       - name: Check the generated connection to LLVM and the immutable object handoff
         if: ${{ !inputs.distribution }}

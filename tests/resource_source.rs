@@ -171,9 +171,8 @@ fn exact_payload_spellings_emit_identical_bits_and_execute_without_blas() {
             common::assert_wire_rejected(&kernel(&changed, mode), "E_RESOURCE_SOURCE");
         }
     }
-    let emitted = common::renderer_model(&raw);
-    assert_eq!(emitted["ok"], true, "{emitted}");
-    assert_eq!(emitted["numerical_runtime"], false);
+    let emitted = common::lowered(&raw);
+    assert!(!emitted.links("gemm"));
     let root = module(&raw, "storage_example", json!([]));
     let body = raw
         .pointer(&format!("{root}/resource_functions/0/body"))
@@ -522,10 +521,8 @@ fn initialized_self_copy_is_checked_and_erased_before_native_generation() {
     let s = fixture(SELF_COPY, OPERATIONS);
     success(&check(&s));
     let raw = request(&s);
-    let accepted = common::renderer_model(&raw);
-    assert_eq!(accepted["ok"], true, "{accepted}");
-    let source = accepted["lean_source"].as_str().unwrap();
-    assert!(!source.contains("copy arena"), "{source}");
+    let source = common::lowered(&raw);
+    assert_eq!(source.count("vq_storage_copy"), 0);
     let output = s.0.join("self-copy");
     success(
         &cli()
@@ -689,14 +686,8 @@ fn cell_writes_initialize_padded_call_outputs_without_prefill() {
     let s = fixture(&main, OPERATIONS);
     success(&check(&s));
     let raw = request(&s);
-    let response = common::renderer_model(&raw);
-    assert_eq!(response["ok"], true, "{response}");
-    assert!(
-        !response["lean_source"]
-            .as_str()
-            .unwrap()
-            .contains("fill arena")
-    );
+    let response = common::lowered(&raw);
+    assert_eq!(response.count("vq_storage_fill"), 0);
     success(
         &cli()
             .args(["build", "--manifest-path"])
@@ -780,9 +771,8 @@ fn resource_wire_preserves_unresolved_names_and_rejects_misplaced_resource_funct
             .unwrap(),
         "make"
     );
-    let accepted = common::renderer_model(&raw);
-    assert_eq!(accepted["ok"], true, "{accepted}");
-    assert_eq!(accepted["storage_runtime"], true);
+    let accepted = common::lowered(&raw);
+    assert!(accepted.links("storage"));
     // Resource functions belong to a module, not to the envelope.
     let mut flat = common::request("fn main() -> Int { 42 }", "flat.vast");
     flat["resource_functions"] = json!([]);
@@ -1130,15 +1120,9 @@ fn resource_source_keeps_nonwinning_pure_bodies_and_library_entry_rules() {
     let s = fixture("use buffers::make; fn main() -> Int { 42 }", OPERATIONS);
     success(&check(&s));
     let raw = request(&s);
-    let response = common::renderer_model(raw);
-    assert_eq!(response["ok"], true, "{response}");
-    assert_eq!(response["storage_runtime"], false);
-    assert!(
-        !response["lean_source"]
-            .as_str()
-            .unwrap()
-            .contains("VastitasStorageNative")
-    );
+    let response = common::lowered(raw);
+    assert!(!response.links("storage"));
+    assert!(!response.ir.contains("storage"));
     assert_eq!(
         s.check_build_and_run("app/Vastitas.toml"),
         common::exits(42)

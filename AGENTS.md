@@ -82,7 +82,7 @@ Read the [book contracts](docs/SUMMARY.md) and [style guide](docs/development/do
 - Specs (`docs/spec/`): `python3 scripts/check_spec.py`. A changed cited Lean statement
   needs `--update-statements oracle|bridge` and a reviewed pin diff.
 - GEMM: `python3 scripts/check_gemm_native.py --prefix <prefix>`.
-  Checked GEMM/lowering/FFI: `python3 scripts/check_gemm_checked.py --prefix <prefix>`.
+  Checked GEMM/lowering: `python3 scripts/check_gemm_checked.py --prefix <prefix>`.
   Use pinned sequential LP64 OpenBLAS 0.3.34; Linux also uses `--valgrind`
   with a supported CPU target. Report native tests separately from proofs.
 - Report commands run, results and blockers.

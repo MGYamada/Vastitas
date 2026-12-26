@@ -25,12 +25,9 @@ The evaluators read the embedded frame data only, never the environment,
 except that `frame_vector` reads the variance of its array family, as
 `fiber_vector` reads the variance of its fiber family. The logical evaluator
 keeps the frame arrays apart from the fibers (`IndexedValue.frameArray`); the
-erased evaluator and the lowering apply the operations of `FrameRuntime` and
-`SmoothRuntime` that generated programs link, on the frame matrices `P` and
-`Q` that the binding embeds. A generated module declares each such matrix
-once (`SharedLiteral.frame`). `frame_equal` compares maps or arrays by the
-representation of its family, which the lowering reads from the module
-(`RenderContext.frameMaps`). No frame binding has a derivative rule of its
+erased evaluator applies the operations of `FrameRuntime` and `SmoothRuntime`
+that the runtime of a program holds, on the frame matrices `P` and `Q` that the
+binding embeds. No frame binding has a derivative rule of its
 own: `frame_matrix` runs the recomputing reverse pass inside its call. -/
 namespace VastitasKernel.Indexed.Core.Semantics
 
@@ -51,21 +48,10 @@ def Variance.role : Variance → String
   | .tangent => "vector"
   | .cotangent => "covector"
 
-/-- The runtime operation that encodes an operand of this variance. -/
-def Variance.encodeName : Variance → String
-  | .tangent => "encodeTangent"
-  | .cotangent => "encodeCotangent"
-
-/-- The runtime operation that decodes an array of this variance. -/
-def Variance.decodeName : Variance → String
-  | .tangent => "decodeTangent"
-  | .cotangent => "decodeCotangent"
-
 end VastitasKernel.Indexed
 
 namespace VastitasKernel.Indexed.FrameRegistry
 open VastitasKernel.Indexed.Core.Semantics (frameVectorValue fiberVectorRuntime)
-open VastitasKernel.Indexed.Lowering (application frame smooth renderFrame arityMismatch)
 
 /-- The entry of `frameEncode`: a vector or covector over the frame's object
 to its array in the frame. -/
@@ -81,11 +67,7 @@ to its array in the frame. -/
     (fun values => match values with
       | [.fiber value] => some (.fiber (frameRef.encode variance value))
       | _ => none)
-    (fun ctx args => match args with
-      | [value] => .ok (application (frame variance.encodeName) [renderFrame ctx (frameRef.encodeMatrix variance), value])
-      | _ => arityMismatch)
     .none
-    (literals := [.frame (frameRef.encodeMatrix variance)])
 
 /-- The entry of `frameDecode`: an array in the frame to its vector or covector
 over the frame's object. -/
@@ -101,11 +83,7 @@ over the frame's object. -/
     (fun values => match values with
       | [.fiber value] => some (.fiber (frameRef.decode variance value))
       | _ => none)
-    (fun ctx args => match args with
-      | [value] => .ok (application (frame variance.decodeName) [renderFrame ctx (frameRef.decodeMatrix variance), value])
-      | _ => arityMismatch)
     .none
-    (literals := [.frame (frameRef.decodeMatrix variance)])
 
 /-- The entry of `frameVector`: an array in the frame `frameId` on `object`,
 from a point of `object` and `dim object` integers. -/
@@ -121,9 +99,6 @@ from a point of `object` and `dim object` integers. -/
     (fun values => match values with
       | .smooth point :: components => fiberVectorRuntime point components
       | _ => none)
-    (fun _ args => match args with
-      | point :: components => .ok (application (smooth "vector") [point, s!"[{String.intercalate ", " components}]"])
-      | _ => arityMismatch)
     .none
 
 /-- The entry of `frameMatrix`: the matrix of the tangent map of a map `X → Y`
@@ -145,13 +120,7 @@ at a point of `X`, in the frame `source` on `X` and `target` on `Y`. -/
       | [.smooth function, .smooth point] =>
         some (.frameMatrix (FrameRuntime.frameMatrix function point source.matrix target.inverse))
       | _ => none)
-    (fun ctx args => match args with
-      | [function, point] =>
-        .ok (application (frame "frameMatrix")
-          [function, point, renderFrame ctx source.matrix, renderFrame ctx target.inverse])
-      | _ => arityMismatch)
     .none
-    (literals := [.frame source.matrix, .frame target.inverse])
 
 /-- The entry of `frameTransition`: the change from the frame `source` to the
 frame `target` of one object at a point. -/
@@ -168,12 +137,7 @@ frame `target` of one object at a point. -/
     (fun values => match values with
       | [.smooth point] => some (.frameMatrix (FrameRuntime.transition point source.matrix target.inverse))
       | _ => none)
-    (fun ctx args => match args with
-      | [point] =>
-        .ok (application (frame "transition") [point, renderFrame ctx source.matrix, renderFrame ctx target.inverse])
-      | _ => arityMismatch)
     .none
-    (literals := [.frame source.matrix, .frame target.inverse])
 
 /-- The entry of `frameApply`: `FrameMap<b, c>` applied to `Coords<b>`. -/
 @[simp] def frameApply (map coords : DeclId) : PrimitiveDescriptor :=
@@ -190,9 +154,6 @@ frame `target` of one object at a point. -/
     (fun values => match values with
       | [.frameMatrix matrix, .fiber value] => some (.fiber (FrameRuntime.apply matrix value))
       | _ => none)
-    (fun _ args => match args with
-      | [matrix, value] => .ok (application (frame "apply") [matrix, value])
-      | _ => arityMismatch)
     .none
 
 /-- The entry of `frameCoapply`: the transpose of `FrameMap<b, c>` applied to
@@ -211,9 +172,6 @@ frame `target` of one object at a point. -/
     (fun values => match values with
       | [.frameMatrix matrix, .fiber value] => some (.fiber (FrameRuntime.coapply matrix value))
       | _ => none)
-    (fun _ args => match args with
-      | [matrix, value] => .ok (application (frame "coapply") [matrix, value])
-      | _ => arityMismatch)
     .none
 
 /-- The entry of `frameCompose`: `FrameMap<c, d>` after `FrameMap<b, c>`. -/
@@ -231,9 +189,6 @@ frame `target` of one object at a point. -/
     (fun values => match values with
       | [.frameMatrix after, .frameMatrix before] => some (.frameMatrix (FrameRuntime.compose after before))
       | _ => none)
-    (fun _ args => match args with
-      | [after, before] => .ok (application (frame "compose") [after, before])
-      | _ => arityMismatch)
     .none
 
 /-- The entry of `framePairing`: `CoCoords<b>` paired with `Coords<b>`. -/
@@ -253,9 +208,6 @@ frame `target` of one object at a point. -/
         let (numerator, denominator) := SmoothRuntime.pairing covector vector
         some (.pairInt numerator denominator)
       | _ => none)
-    (fun _ args => match args with
-      | [covector, vector] => .ok (application (smooth "pairing") [covector, vector])
-      | _ => arityMismatch)
     .none
 
 /-- The entry of `frameComponent`: component `index` of an array, below the
@@ -275,9 +227,6 @@ dimension of its frame. -/
         let (numerator, denominator) := SmoothRuntime.component value index
         some (.pairInt numerator denominator)
       | _ => none)
-    (fun _ args => match args with
-      | [value] => .ok (application (smooth "component") [value, toString index])
-      | _ => arityMismatch)
     .none
 
 /-- The entry of `frameEntry`: the entry in row `row` and column `column` of a
@@ -297,9 +246,6 @@ map, below the dimensions of its target and source frames. -/
         let (numerator, denominator) := FrameRuntime.entry matrix row column
         some (.pairInt numerator denominator)
       | _ => none)
-    (fun _ args => match args with
-      | [matrix] => .ok (application (frame "entry") [matrix, toString row, toString column])
-      | _ => arityMismatch)
     .none
 
 /-- The entry of `frameEqual`: equality of two arrays, or of two maps, of one
@@ -319,11 +265,6 @@ type. The failure value equals nothing. -/
       | [.fiber left, .fiber right] => some (.boolean (SmoothRuntime.fiberEqual left right))
       | [.frameMatrix left, .frameMatrix right] => some (.boolean (FrameRuntime.matrixEqual left right))
       | _ => none)
-    (fun ctx args => match args with
-      | [left, right] =>
-        .ok (application (if ctx.frameMaps.contains family then frame "matrixEqual" else smooth "fiberEqual")
-          [left, right])
-      | _ => arityMismatch)
     .none
 
 /-- The entry of `frameAt`: whether an array lies over a point of its frame's
@@ -342,9 +283,6 @@ object. -/
     (fun values => match values with
       | [.fiber value, .smooth point] => some (.boolean (SmoothRuntime.fiberAt value point))
       | _ => none)
-    (fun _ args => match args with
-      | [value, point] => .ok (application (smooth "fiberAt") [value, point])
-      | _ => arityMismatch)
     .none
 
 end VastitasKernel.Indexed.FrameRegistry

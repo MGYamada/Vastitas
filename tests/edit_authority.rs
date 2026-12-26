@@ -238,10 +238,10 @@ fn module_recipients_are_unsupported_and_authority_keeps_optional_runtime_bounda
     let s = fixture(BASE, ADDON, "");
     s.write("app/main.vast", "resource fn main() -> Int { allocate data: F64<RR>[1]; borrow w = write(data, layout(0, 1, 1, 1, false)); fill(w, f64(2.0)); release(w); drop(data); value { base::choose(40, 2) + 42 } }");
     let raw = request(&s);
-    let response = common::renderer_model(&raw);
+    let response = common::lowered(&raw);
     assert_eq!(raw["version"], common::CURRENT_PROTOCOL);
-    assert_eq!(response["storage_runtime"], true, "{response}");
-    assert_eq!(response["numerical_runtime"], false);
+    assert!(response.links("storage"));
+    assert!(!response.links("gemm"));
     // No contribution is applied, so `choose` returns its fallback, 0.
     assert_eq!(
         s.check_build_and_run("app/Vastitas.toml"),

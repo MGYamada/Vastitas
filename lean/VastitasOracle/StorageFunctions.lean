@@ -100,10 +100,4 @@ theorem decoded_executable {json : Lean.Json} (input : Functions.Wire.CheckedInp
     input.checked.resources.finalState.allocations = [] ∧ input.checked.resources.finalState.loans = [] :=
   ⟨input.decoded, input.checked.expanded, input.checked.resources.accepted, input.checked.resources.closed⟩
 
-theorem generated_checked {program : Program} {report : Bool} {budget : Nat} {text : String} {environment}
-    (generated : generate program report budget environment = .ok text) : Nonempty (Checked program environment) := by
-  cases accepted : check program environment with
-  | error diagnostic => simp [generate, accepted] at generated
-  | ok checked => exact ⟨checked⟩
-
 end VastitasOracle.StorageFunctions

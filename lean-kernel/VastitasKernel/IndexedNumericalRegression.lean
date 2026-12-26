@@ -1,5 +1,4 @@
 import VastitasKernel.IndexedSourceChecker
-import VastitasKernel.IndexedCodegen
 import VastitasKernel.RegressionSupport
 
 namespace VastitasKernel.Indexed.NumericalRegression

@@ -1,6 +1,6 @@
 # Reviewed roots of the runtime models and the shared native components.
-# These are coverage inputs only. The LLVM driver never loads this file or a
-# generated Lake project. `lakefile.lean` compiles PrimitiveRuntime and the kernel
+# These are coverage inputs only. The LLVM driver never loads this file. The
+# storage and numerical runtimes are C sources. `lakefile.lean` compiles PrimitiveRuntime and the kernel
 # runtime modules that it imports into the archive that executables with
 # indexed primitives link.
 toolchain_libraries = ["Init", "Std", "Lean", "Lake"]
@@ -17,14 +17,14 @@ modules = ["VastitasKernel.PrimitiveRuntime", "VastitasKernel.IndexedRuntime", "
 id = "STORAGE"
 name = "storage runtime"
 directory = "native"
-files = ["lakefile.lean", "lake-manifest.json", "lean-toolchain", "storage.h", "storage.c", "ffi.c", "ffi_result.h", "diagonal.c", "diagonal.h", "diagonal_kernels.inc"]
-forbidden = ["lakefile.toml"]
-modules = ["VastitasStorageNative"]
+files = ["storage.h", "storage.c", "diagonal.c", "diagonal.h", "diagonal_kernels.inc"]
+forbidden = ["lakefile.toml", "lakefile.lean"]
+modules = []
 
 [[package]]
 id = "NUMERICAL"
 name = "numerical runtime"
 directory = "numerical"
-files = ["lakefile.lean", "lake-manifest.json", "lean-toolchain", "gemm.h", "gemm.c", "gemm_kernels.inc", "scalar.c", "scalar.h", "scalar_kernels.inc", "ffi.c"]
-forbidden = ["lakefile.toml"]
-modules = ["VastitasGemmNative"]
+files = ["gemm.h", "gemm.c", "gemm_kernels.inc", "scalar.c", "scalar.h", "scalar_kernels.inc"]
+forbidden = ["lakefile.toml", "lakefile.lean"]
+modules = []

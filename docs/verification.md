@@ -187,10 +187,8 @@ exist:
   decoder; the kernel checks the theorem that the decoder returns that value by
   evaluating the decoder, so no certificate depends on them.
 
-`IndexedCodegen.renderTerm` is total, and the nested `Statement` types
-derive no `partial` `BEq`; `==` uses their total `DecidableEq`. The audit excludes
-Lean distribution implementations and the separately built optional native/FFI
-packages. It also cannot see elaboration-time evaluation, such as the
+The nested `Statement` types derive no `partial` `BEq`; `==` uses their total
+`DecidableEq`. The audit excludes Lean distribution implementations. It also cannot see elaboration-time evaluation, such as the
 `IndexedPromotion` fixture reification (see the module header
 and the Validation section below), or
 `example` bodies, which create no declaration (`warningAsError` still rejects a
@@ -464,15 +462,11 @@ JSON that the namespace receipt prices. No theorem is about the retired
 versions 2 to 9 ([History](protocol.md#history)): the kernel rejects their
 requests by their version alone, so no `CheckedInput` exists for one.
 
-The historical source renderer survives as a reference model for proofs and fixtures. Its `generateChecked` takes the checked entry. For a program without a
-resource entry it passes the compiled pure Core to the indexed Core generator.
-For a resource entry it generates the value library with
-`Core.Codegen.generateLibrary`, compiles the checked entry schedule with
-`Storage.Native.compile` and requires the emitted instructions to equal that
-plan. The indexed Core generator repeats the Core audit, and
-`Native.compile` audits the schedule.
-`ResourceSource.Codegen.generate`, which checks a source program and then
-calls `generateChecked`, is an internal entry that `Main` does not call.
+`LLVM.Emission.check` lowers the program of exactly the certificate that
+`ResourceSource.check` returns. For a program without a resource entry that is
+the pure Core with its reverse passes compiled. For a resource entry it is the
+value library with the checked entry schedule, whose native plan
+`Storage.Native.compile` audits.
 [Code generation entries](#code-generation-entries) states the theorems.
 
 In the oracle module `ResourceSource`, `namespace_work_bound` and the
@@ -586,9 +580,9 @@ both `Typing.ModuleWellTyped` and `Dependency.ModuleOrdered`.
 compatible endpoint bases and agreement between each body's annotated result
 and its declared return type. `certifiedModule_annotation_property` is the
 projection of that subtype property. It does not establish the stronger
-typing, dependency, or source-correspondence results. The retained legacy
-`Codegen.generate` boundary repeats the independent audits, so constructing
-this weaker certificate directly cannot bypass them.
+typing, dependency, or source-correspondence results. The adapter
+`LegacyIndexed.check` repeats the independent audits, so constructing this
+weaker certificate directly cannot bypass them.
 
 ## Stage 0 source correspondence and type safety
 
@@ -979,68 +973,60 @@ resource projection alone does not establish their operational equivalence.
 
 ### Code generation entries
 
-**Historical source model.** The oracle defines `ResourceSource.Wire.emit`
-for the hypotheses of `ResourceCodegen.public_generated_checked` and
-`public_resource_plan`. The public kernel has no such action. The following
-theorems concern that model and give no LLVM execution guarantee.
-`IndexedReverseCore.public_resource_compiled` takes the `CheckedInput` of
-the public route. `ResourceSource.pure_entry_functions_total`,
-`pure_entry_main_total` and `pure_value_functions_total` take the
-certificate `Checked` of `ResourceSource.check`, which that `CheckedInput`
-holds. `generated_pure_entry` and
-`generated_pure_entry_total` have the internal entry
-`ResourceSource.Codegen.generate` as their hypothesis, as do
-`generated_resource_plan` and `generated_resource_closed`, which state the
-compiled plan and its audited, closed final state for that entry.
-`IndexedReverseCore.public_pure_entry_compiled`, in
-[Oracle theorems](#oracle-theorems), states the generated module for
-`Wire.emit`. The theorems of `IndexedCodegen` and
-`StorageCodegen` are about the generators that the routes call.
+**Current route.** The hypothesis of the theorems of
+`VastitasOracle.EmittedProgram` is a successful `LLVM.Emission.check` with a
+required entry, the kernel action behind `vastitas build`. They follow the
+checked source to the module that this action prints. What the module computes
+and which bytes it prints is the subject of
+[Closed finite LLVM executables](#closed-finite-llvm-executables).
+`ResourceSource.pure_entry_functions_total`, `pure_entry_main_total` and
+`pure_value_functions_total` take the certificate `Checked` of
+`ResourceSource.check`. The theorems of `StorageCodegen` are about the native
+plan of a resource schedule.
 
-The reference model has acceptance theorems, in addition to the older
-component-generation results. `StorageCodegen.compiled_checked` connects
-`Storage.Native.compile` to its exact original input and successful `Native.audit`;
-`compiled_closed` extracts the checked transition run, final audit and empty
-allocations/loans. `IndexedCodegen.library_checked` and `generated_checked` retain
-the actual repeated Core check, unchanged module, typing, dependency order and
-main signature. `library_roots_present` checks every requested root; the executable
-wrapper theorem records the actual generated library and selected main.
-`IndexedCodegen.generated_rechecked` states the text of the entry point
-without observations: the library of `main`, then
-`def main : IO UInt32 := pure (Codegen.exitStatus …)`, which returns the
-`Int` result of `main` modulo 256 and writes nothing. `observed_rechecked`
-states that a program with output statements is the same library followed
-by the text that `Codegen.entryPoint` writes for them. No theorem interprets
-that text: that the native program writes each observed value once, in order,
-and exits with the status of `main` is tested through native execution, not
-proved. The label of an observation is presentation only. The kernel checks
-where each observation stands and that its value can be displayed
-(`ResourceSource.checkObservations`), and never reads the label; code
-generation quotes it as a Lean string literal.
+`built_checked` decodes the request of a build, gives its accepted certificate
+and identifies each stage up to the printed bytes: the lowering of the retained
+Core functions, the execution phase and the LLVM module. `source_checked` states
+that `ResourceSource.check` accepts the decoded program. `core_checked` states
+that the Core checker accepts the module that the request lowers, with typed
+declarations and bodies, dependency order and the main signature.
+`retained_present` states that each retained function is a function of that Core
+module and that a function which a retained body calls is retained too.
 
-`ResourceCodegen.public_generated_checked` connects a successful
-`Wire.emit` to the exact `Wire.check` result, its namespace receipt and the
-successful `Codegen.generateChecked` call on that result. The public emitter
-reuses the accepted source program. The internal component entry's
-`generate_eq_checked` preserves its independently checkable equation.
-`public_resource_plan` identifies the `Native.compile` call on the same
-accepted entry schedule and its audited closed native plan. `generated_pure_entry` retains
-the same returned pure Core and the disabled optional-runtime flags when there
-is no resource entry, generated with the observations of the certificate,
-`checked.observations`. `generated_pure_entry_total` adds that this generated
-module is the certificate's `pureProgram.compiled` module, the executable Core
-with its reverse passes compiled into Core, that every function
-has typed, finite evaluation and that its `main` evaluates to an `Int`. `ResourceSource.pure_entry_functions_total` and
-`pure_entry_main_total` state the same for `checked.pureProgram.executable`,
-the module before that compilation,
-while `pure_value_functions_total` covers the value library of the mixed path
-before it. `pure_entry_functions_total` and `pure_value_functions_total`
-take a `Checked program requireMain`. `pure_entry_main_total` takes a
-`Checked program true`, the certificate of a check with a required `main`,
-and the hypothesis `program.entry = none`: the program has no resource
-entry. No theorem states a result for a `main` that is a resource function.
-These theorems establish acceptance and identify the exact
-inputs to native generation. Native heap and floating-point refinement remain open.
+For a program without a resource entry, `pure_entry` identifies the printed
+program with the certificate's `pureProgram.compiled` module, the executable
+Core with its reverse passes compiled into Core, and with the observations of
+the certificate, `checked.observations`. The program links neither the storage
+runtime nor the runtime of the matrix products. `published_entry` states that
+its entry is `main` of that module and that it has one output for each
+observation. `pure_entry_total` adds that every function of the module has
+typed, finite evaluation and that its `main` evaluates to an `Int`.
+`pure_entry_compiled` adds the ledger of the compiled reverse passes.
+`ResourceSource.pure_entry_functions_total` and `pure_entry_main_total` state
+totality for `checked.pureProgram.executable`, the module before that
+compilation, while `pure_value_functions_total` covers the value library of the
+mixed path before it. `pure_entry_functions_total` and
+`pure_value_functions_total` take a `Checked program requireMain`.
+`pure_entry_main_total` takes a `Checked program true`, the certificate of a
+check with a required `main`, and the hypothesis `program.entry = none`: the
+program has no resource entry. No theorem states a result for a `main` that is a
+resource function.
+
+The label of an observation is presentation only. The kernel checks where each
+observation stands and that its value can be displayed
+(`ResourceSource.checkObservations`), and never reads the label. That the native
+program writes each observed value once, in order, and exits with the status of
+`main` is tested through native execution; the proofs end at the module.
+
+For a program with a resource entry, `StorageCodegen.compiled_checked` connects
+`Storage.Native.compile` to its exact original input and successful
+`Native.audit`; `compiled_closed` extracts the checked transition run, final
+audit and empty allocations/loans. `EmittedProgram.resource_plan` states that a
+build compiled exactly the accepted entry schedule to such a plan.
+`resource_closed` adds that the published function performs the calls of that
+plan, with both arms of every branch. These theorems establish acceptance and
+identify the exact inputs to native generation. Native heap and floating-point
+refinement remain open.
 
 `IndexedReverseCore.public_resource_compiled` states three facts for every
 accepted request. The compiled module of the pure
@@ -1049,17 +1035,6 @@ their executable Core. Every entry of their ledgers resolves. Every function
 of both compiled modules has typed, finite evaluation.
 [Oracle theorems](#oracle-theorems) lists it with the other theorems on
 compiled reverse Core.
-
-`generated_pure_entry` and `generated_pure_entry_total` may be cited for
-`Wire.emit` on a request without a resource entry: both have the hypothesis
-`program.entry = none`. `public_generated_checked` gives the successful
-`generateChecked` call on the certificate of the request. The kernel theorem
-`generate_eq_checked` turns that call into the other hypothesis of the two
-theorems, a successful `Codegen.generate` on the decoded program. The proof
-of `IndexedReverseCore.public_pure_entry_compiled` composes them in this
-way. No single theorem states for `Wire.emit` that every function of the
-generated module has typed, finite evaluation and that its `main` evaluates
-to an `Int`.
 
 ### Numerical operations and runtime extents
 
@@ -1109,15 +1084,9 @@ call/probe work remains outside these per-frame equations.
 `StorageShapeNumerical` proves acceptance by the actual nominal `checkProduct`
 for the same maps and coefficients. `ResourceRuntimeShapes` connects those
 results to public entry projections, declaration origins, live integral slots
-and scalar returns after both resource components complete. Separately,
-[`prove_runtime_shape_guards.lean`](https://github.com/MGYamada/Vastitas/blob/main/scripts/prove_runtime_shape_guards.lean)
-proves and audits universal facts about the actual optional runtime helpers:
-Lean `UInt64` layout decisions equal the concrete checker, LP64 span arithmetic cannot
-wrap, narrowing agrees with actual Nat/Int admission, and the bound/equality/cell
-expressions agree with Nat arithmetic for representable constants. Its layout
-corollary reaches actual `Shapes.Guard.eval` under explicit representation
-premises. This validation-only import does not add runtime/FFI dependencies to
-the oracle, interpret generated text, or prove source execution/native refinement.
+and scalar returns after both resource components complete.
+`StorageShaped` connects the guards with the tests that the program computes
+([Resource entries in LLVM](#resource-entries-in-llvm)).
 Shape results and floating scalar expression interfaces remain open.
 
 The [numerical declaration profiles](linalg/maps-and-gemm.md#linear-implementations) use the same
@@ -1991,8 +1960,8 @@ remains unproved. See [the indexed checker](internals/indexed-checker.md#indexed
 ### Legacy translation
 
 **Retained composition.** `LegacyIndexed.check_acceptance` is about the
-retained translator `LegacyIndexed.check`, which no command reaches: only the
-retained entry `VastitasKernel.Codegen.generate` and its regressions call it.
+retained translator `LegacyIndexed.check`, which no command reaches: only its
+regressions call it.
 The last paragraph of the subsection is about components: the signature
 table of the Core audit and the distinctness check that the audits share.
 
@@ -2094,7 +2063,7 @@ relative to `VastitasOracle`.
 | Module | Theorems | Statement |
 | --- | --- | --- |
 | `IndexedPrimitiveSoundness` | `descriptorWorld_pure`, `descriptorWorld_allocating`, `Sound.ofBinding`, `Sound.ofPure` | The structure `Sound` states the obligations of one registry entry on the entry's own shape, validity contract and evaluators. Typed totality: the world after a call is `descriptorWorld`; an allocating entry binds the returned object to the result's brand, any other entry leaves the world unchanged. Erasure: the logical evaluator erases to the erased one. `Sound.ofBinding` builds an instance from a binding's totality and erasure lemmas. `Sound.ofPure` builds one from the same two lemmas and a proof that the binding does not allocate, when the totality lemma leaves the world unchanged |
-| `IndexedDescriptorDemo` | `directionalDerivative_shape`, `directionalDerivative_association`, `directionalDerivative_total`, `directionalDerivative_sound`, `directionalDerivative_outcome`, `directionalDerivative_world`, `directionalDerivative_erasure`, `directionalDerivative_render`, `directionalDerivative_render_arity`, `directionalDerivative_render_mismatch`, `directionalDerivative_sharedLiterals`, `wireArgument_kind`, `familyPrimitive_wireForm`, `directionalDerivative_wireForm`, `directionalDerivative_unregistered`, `directionalDerivative_rejected`, `directionalDerivative_reverseSound` | A hypothetical directional derivative, a `PrimitiveDescriptor` value that the registry does not contain, has its `Sound` instance, proved from the structure's fields and not through `Sound.ofBinding` or `Sound.ofPure`. An accepted call on typed operand values evaluates by the value's own evaluator to a value of the checked type, leaves the world unchanged and erases to the erased evaluator. Its lowering is that of `differential` and then `fiber_pairing`, it accepts only the checked operand count, and it adds no shared literal. For every primitive family, a form that `Wire.familyPrimitive` accepts has the family's `op` and its field names and kinds, in wire order. The trusted decoder `Wire.primitive` rejects the value's `op`, which no family of the registry has. Its derivative rule is `none`, so its `ReverseSound` holds trivially |
+| `IndexedDescriptorDemo` | `directionalDerivative_shape`, `directionalDerivative_association`, `directionalDerivative_total`, `directionalDerivative_sound`, `directionalDerivative_outcome`, `directionalDerivative_world`, `directionalDerivative_erasure`, `directionalDerivative_run`, `directionalDerivative_run_arity`, `wireArgument_kind`, `familyPrimitive_wireForm`, `directionalDerivative_wireForm`, `directionalDerivative_unregistered`, `directionalDerivative_rejected`, `directionalDerivative_reverseSound` | A hypothetical directional derivative, a `PrimitiveDescriptor` value that the registry does not contain, has its `Sound` instance, proved from the structure's fields and not through `Sound.ofBinding` or `Sound.ofPure`. An accepted call on typed operand values evaluates by the value's own evaluator to a value of the checked type, leaves the world unchanged and erases to the erased evaluator. Its erased evaluator is that of the runtime calls of `differential` and then `fiber_pairing`, and it has no value for another operand count. For every primitive family, a form that `Wire.familyPrimitive` accepts has the family's `op` and its field names and kinds, in wire order. The trusted decoder `Wire.primitive` rejects the value's `op`, which no family of the registry has. Its derivative rule is `none`, so its `ReverseSound` holds trivially |
 
 `IndexedSemantics.registry_sound` dispatches by constructor to the `Sound`
 instances of the Stage 1 and 2 bindings in `IndexedSemantics` and to those of
@@ -2129,7 +2098,7 @@ descriptor from its fields and local proofs, and instantiates them and
 derivations that each derived table reads (`Shape.infer`,
 `Shape.Association`, `Shape.roles`, `Shape.argumentHint`, `Shape.arity` and
 `Shape.allocates`), and the descriptor's validity contract, evaluators and
-lowering. It instantiates `Shape.roles_sound`, the kernel lemma that
+runtime calls. It instantiates `Shape.roles_sound`, the kernel lemma that
 `roleTable_sound` applies at a binding's shape. It runs the steps of the
 decoder and the resolver that take a primitive family on the family outside
 the registry. The regression and the oracle module both import the
@@ -2150,10 +2119,10 @@ decoded form for every family; the tests below cover the rest.
 
 The following are Tested, not proved:
 
-- The lowering of every registry entry (its `render` and `literals` fields):
-  the pinned generated code of `tests/emit_golden.rs`, the lowering checks
-  of the kernel regressions and the generated programs that
-  `scripts/check_indexed_native.sh` compiles and runs.
+- The native program of every registry entry: the pinned LLVM modules of
+  `tests/emit_golden.rs` and the modules that `scripts/check_indexed_native.sh`
+  links and runs. `PrimitiveBinding.erasedCall_run` proves that the runtime
+  operation of a call is the entry's erased evaluator.
 - The wire form of every primitive, beyond the field list of a decoded form:
   `scripts/check_primitive_table.py`
   compares `primitives` of `cli/Frontend/Indexed.lean` with the families of
@@ -2256,8 +2225,8 @@ is stated by `pure_value_bodies_typed` and `IndexedAuthority.both_passes`.
 Native generation receives
 the compiled module of the pure program, the executable Core with its reverse
 passes compiled into Core, checked again and validated.
-`IndexedReverseCore.public_pure_entry_compiled` and `public_resource_compiled`
-identify that module, and `compiled_functions_total` gives its functions
+`EmittedProgram.pure_entry_compiled` and
+`IndexedReverseCore.public_resource_compiled` identify that module, and `compiled_functions_total` gives its functions
 typed, finite evaluation. `compiled_main_total` states that the `main` of a
 compiled module evaluates to an `Int` when its source Core was checked with a
 required `main`.
@@ -2863,7 +2832,7 @@ All of these are Proved (oracle). Names are relative to `VastitasOracle`.
 | `SmoothReverse` | `core_cotangent_pullback`, `core_differential`, `core_linearize`, `core_cotangent_backward`, `core_backward_linearize`, `core_pullback_compose`, `smooth_differential_metric_free` | An accepted Core node of each reverse-pass binding evaluates to the runtime operation on its operand values, with its checked type; a pullback along a Core `compose` node runs on the program node; `differential` and `cotangent_pullback` take no environment |
 | `SmoothJacobian` | `coordinates_ratPoint`, `coordinates_applyPoint`, `transposeApply_jacobian`, `jacobianStep_eq_of_output`, `jacobianStep_eq`, `pullback_congr_point`, `pullback_stepwise_applyPoint`, `smoothApply_sound`, `cotangentJacobian_sound`, `registry_reverse_sound` | The steps of compiled reverse Core: an evaluated point has the coordinates it was built from; a step by a Jacobian table is the pullback along its declared map when the saved output is the image of the input, in either mode; the two step bindings have their `Sound` instances; every registry entry keeps the promise of its derivative rule (`ReverseSound`) |
 | `SmoothReverseCore` | `forwardLets_evaluates`, `forwardLets_primal`, `saved_function_evaluates`, `saved_function_pullback`, `saved_function_foreign_seed`, `recomputed_function_evaluates`, `recomputed_function_pullback`, `saved_eq_recomputed`, `pullback_chain_cot`, `saved_function_cot`, `site_saved_core`, `site_recomputed_core`, `site_differential_core`, `site_saved_rewrite`, `site_recomputed_rewrite`, `site_differential_rewrite`, `site_tape_rewrite` | The Core of one reverse site, under premises about its module and its operands: the forward Core binds the evaluated images, which satisfy the residual relation, the last with the coordinates of the primal value; the generated function pulls the seed back along the steps, last map first, at any points; with saved points that are the images, this is the pullback along the chain of the step programs in the site's mode; a seed over another point gives the failure value; for a map operand whose value is a composition tree of the step programs, the source call and its compiled Core evaluate to the same covector, for a pullback, a differential and a tape. Only `pullback_chain_cot` and `saved_function_cot` use the chain rule |
-| `IndexedReverseCore` | `termEq_sound`, `moduleEq_sound`, `validate_iff`, `compile_fails_only_by_audit`, `generate_shape`, `generate_entries_nil_iff`, `compiled_entry_resolves`, `compiled_functions_total`, `generated_pure_entry_compiled`, `public_pure_entry_compiled`, `public_resource_compiled` | Validation holds exactly when the generated module and the ledger are the compilation of the source module, so `compile` fails only when the Core audit rejects the generated module; the compilation keeps the source declarations, `main` and function headers, adds the declarations and the generated function of every entry, and leaves a module without a site unchanged; every entry resolves by its ids; the compiled module of the public path is the compilation of its executable Core, and its functions all have typed, finite evaluation. That the emit path generates code from it is proved for a program without a resource entry |
+| `IndexedReverseCore` | `termEq_sound`, `moduleEq_sound`, `validate_iff`, `compile_fails_only_by_audit`, `generate_shape`, `generate_entries_nil_iff`, `compiled_entry_resolves`, `compiled_functions_total`, `public_resource_compiled` | Validation holds exactly when the generated module and the ledger are the compilation of the source module, so `compile` fails only when the Core audit rejects the generated module; the compilation keeps the source declarations, `main` and function headers, adds the declarations and the generated function of every entry, and leaves a module without a site unchanged; every entry resolves by its ids; the compiled module of the public path is the compilation of its executable Core, and its functions all have typed, finite evaluation. `EmittedProgram.pure_entry_compiled` proves that a build lowers it, for a program without a resource entry |
 | `SmoothReverseCompiled` | `resolve_declared`, `stepsOf_declared`, `compileSite_entry`, `generate_formed`, `entry_well_formed`, `compiled_saved_entry`, `compiled_recomputed_entry`, `compiled_saved_entry_foreign_seed`, `compiled_saved_entry_cot`, `compiled_recomputed_entry_cot`, `resolve_factors`, `compileSite_term`, `compiled_rules`, `compiled_site_evaluates`, `public_resource_entries`, `public_pure_entry_computes` | Every entry of a compiled module satisfies the module premises of `SmoothReverseCore`; a call of its generated function on one map per opaque step, the points and a seed evaluates to the pullback along the chain of the step programs passed as arguments, in its mode, with saved points in the residual relation; a seed over another point gives the failure value; in coordinates this is `cot` of the composite map (chain rule). When the `let` definitions in scope agree with the activation, the maps that `resolve` reads compose to the map operand's value, and the term that `compileSite` returns evaluates as the source call; a compiled module keeps the bindings of the source declarations. Every entry of every compiled module that a public path accepts or emits satisfies `EntryComputes`. Composability of the programs stays a premise on the arguments; that consecutive steps share their objects is not proved |
 | `SmoothMetrics` | `checkNondegenerate_spec`, `checkGram_sound`, `certifyNondegenerate_sound`, `checkRiemannian_spec`, `certifyRiemannian_sound`, `zero_row_not_nondegenerate`, `diag_one_zero_rejected` | An accepted certificate is an exact two-sided inverse, or an exact `L D Lᵀ` factorization with positive pivots and an inverse of `L`, whatever search produced it; diag(1, 0) has no nondegenerate evidence |
 | `SmoothMetricForms` | `metric_sound`, `metric_bounded`, `nondegenerate_evidence_sound`, `riemannian_evidence_sound`, `flat_uses_declared_gram`, `sharp_requires_nondegenerate`, `sharp_rejects_riemannian`, `sharp_inverse_certified`, `flat_fiberAt`, `sharp_fiberAt`, `metricFlat_total`, `metricSharp_total`, `flat_sharp_erasure`, `metricFlat_sound`, `metricSharp_sound` | In a valid environment, metrics and evidence satisfy their checks, and the Gram matrix of a metric is within the entry bound and the matrix bound; `flat` embeds its metric's Gram matrix and `sharp` the certified inverse of nondegenerate evidence for its metric; both keep the basepoint and have their `Sound` instance |
@@ -3168,7 +3137,7 @@ the proofs use, not the imports.
 - Byte identity of the generated code with and without nature declarations
   (`generated_code_is_byte_identical_without_the_nature_declarations`).
 - The generated code of the frame primitives, byte for byte
-  (`frame_lean_matches_the_emit_fixtures` in `tests/emit_golden.rs`), and the
+  (`frame_programs_match_the_emit_fixtures` in `tests/emit_golden.rs`), and the
   native fixture `frame_programs` of `scripts/check_indexed_native.sh`.
 - That the two arrays of one map in two frame pairs differ, which the
   acceptance programs observe and no theorem states: for some frames they

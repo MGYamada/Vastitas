@@ -75,7 +75,7 @@ private def cleanup : List Functions.Statement := [
         | .regroup3 source input target output dimensions grouping regrouping =>
           .regroup3 source input target output dimensions grouping {regrouping with order := [2,0,1]}
         | other => other
-      ensure "regroup code forgery rejected by exact regeneration" (!(Native.generate {native with instructions := forged}).isOk)
+      ensure "regroup code forgery rejected by exact regeneration" (!(Native.audit {native with instructions := forged}).isOk)
       ensure "only caller allocation/copy costs" (result.statements.countP (fun s => match s with
         | .action (.allocate ..) => true | _ => false) == 6)
   -- A disconnected cycle beside a boundary component passes n-1 edges and

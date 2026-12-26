@@ -9,9 +9,9 @@ smooth function `f : X → L` at a point `p` of `X` along a tangent vector `v`
 at `p`, as the reduced fraction `⟨df_p, v⟩`, which today takes `differential`
 and then `fiber_pairing`. It is one `PrimitiveDescriptor` value built from the
 data its binding would carry, outside `PrimitiveBinding.contract`: the
-registry gains no constructor and no table names it. Its evaluators and its
-lowering apply `SmoothRuntime.differential` and `SmoothRuntime.pairing`, which
-generated programs already link, so the demo adds no runtime code.
+registry gains no constructor and no table names it. Its evaluators apply
+`SmoothRuntime.differential` and `SmoothRuntime.pairing`, which linked
+programs already hold, so the demo adds no runtime code.
 
 The wire form is a `PrimitiveFamily` value, `directionalDerivativeFamily`,
 also outside the registry (`families`). `directional_derivative` takes the
@@ -58,12 +58,6 @@ def directionalDerivative (smooth tangent line : DeclId) : PrimitiveDescriptor w
           SmoothRuntime.pairing (SmoothRuntime.differential function point) vector
         some (.pairInt numerator denominator)
     | _ => none
-  -- The text of the erased evaluator's expression; it shares no literal.
-  render := fun _ args => match args with
-    | [function, point, vector] =>
-        .ok (Lowering.application (Lowering.smooth "pairing")
-          [Lowering.application (Lowering.smooth "differential") [function, point], vector])
-    | _ => Lowering.arityMismatch
   -- The derivative rule. The call runs a reverse pass inside its own
   -- evaluator, so compiled reverse Core treats it as an opaque call: it is not
   -- a reverse pass that the compilation replaces, and it builds no map.

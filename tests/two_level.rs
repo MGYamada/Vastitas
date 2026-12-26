@@ -43,17 +43,15 @@ fn shown() -> Run {
     common::shows(&EXPECTED.map(|(_, line)| line))
 }
 
-/// The Lean that the kernel generates for the application.
+/// The LLVM module that the kernel prints for the application.
 fn generated(main: &str) -> String {
     generated_in(&app(main))
 }
 
-/// The Lean that the kernel generates for the application of `s`.
+/// The LLVM module that the kernel prints for the application of `s`.
 fn generated_in(s: &Scratch) -> String {
     let wire = s.captured("app/Vastitas.toml", common::CURRENT_PROTOCOL);
-    let emitted = common::renderer_model(wire);
-    assert_eq!(emitted["ok"], true, "{emitted}");
-    emitted["lean_source"].as_str().unwrap().to_owned()
+    common::lowered(wire).ir
 }
 
 /// The text from the line that begins with `start` through the next line

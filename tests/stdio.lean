@@ -650,6 +650,17 @@ macro both($a: expr, $b: literal) -> expr { quote { 1 } }"#, "E_MACRO")]
     discard <| expectCode (← ((((← cli).arg "build").args args).arg "-o" |>.arg out).output) code
     expect! (← read out) == "keep me"
 
+@[test] def vector_literals_infer_int_elements_without_a_macro_or_dependency : IO Unit := do
+  let s ← Scratch.empty "inferred vectors"
+  for (source, code) in #[
+      ("fn main() -> Int { let xs = [1, 2]; int(xs.len()) }", 2),
+      ("fn main() -> Int { int([].len()) + int(len([3, 4, 5])) }", 3),
+      ("fn main() -> StdIO<Int> !{result()} { pure(int([7].len())) }", 1)] do
+    let file ← s.write "main.vast" source
+    run (← compile s #[file.toString]) .empty (exits code)
+  let file ← s.write "main.vast" "fn main() -> Int { let xs = [1, true]; int(xs.len()) }"
+  discard <| expectCode (← (((← cli).arg "check").arg file).output) "E_TYPE"
+
 @[test] def plain_source_checks_statements_strings_and_boolean_coverage : IO Unit := do
   let s ← Scratch.empty "value statements"
   let src ← s.write "plain.vast" r#"

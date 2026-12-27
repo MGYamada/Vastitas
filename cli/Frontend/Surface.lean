@@ -35,7 +35,7 @@ def needed (file : Source) (packages : Std.HashSet String := {}) : Bool := Id.ru
     -- In the ordinary value language, a call or a value can be a Unit
     -- statement. Keep schema strings, stream methods and loops on the
     -- indexed path and distinguish Vec<Int> from a geometric Vec<X>.
-    if body == 0 && ["", "pub", ";", "}"].contains previous &&
+    if body == 0 && ["", "pub", ";", "{", "}"].contains previous &&
         ["indexed", "generic", "method", "resource", "abstract", "assemble", "grant",
          "delegation", "transfer", "contribution", "subtype"].contains t.value then
       return false
@@ -56,10 +56,14 @@ def needed (file : Source) (packages : Std.HashSet String := {}) : Bool := Id.ru
       if previous == "=" then
         if t.value == "if" || (pending && !["bind", "StdIO"].contains t.value) then return true
         pending := ["pure", "bind", "StdIO"].contains t.value
-    if t.value == "{" && (named || body > 0) then
+    -- A signature's !{...} precedes the function body.
+    if t.value == "{" && (body > 0 || (named && previous != "!")) then
       body := body + 1
       named := false
     if body > 0 then
+      -- A vector literal needs no type annotation. Indexed pack and
+      -- unpack also use brackets for their fields.
+      if t.value == "[" && !(before == "fields" && previous == ":") then return true
       if previous == "let" && t.value == "_" then return true
       if t.kind == .text && !(previous == "(" && before == "!") then return true
       if ["{", ";"].contains previous then

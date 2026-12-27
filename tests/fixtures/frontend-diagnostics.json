@@ -962,10 +962,7 @@
    "issue": 1163,
    "input": "flat",
    "source": "fn main() -> Int { let a = [1, 2, 3]; 0 }\n",
-   "code": "E_UNSUPPORTED",
-   "line": 1,
-   "column": 28,
-   "message": "array literals are not supported"
+   "code": null
   },
   {
    "issue": 1163,

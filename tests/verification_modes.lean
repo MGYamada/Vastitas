@@ -87,6 +87,11 @@ def finiteTable (values : Nat) : String := Id.run do
       "}\nfn main() -> Int { if finite::lookup::<plus>(D::d5, D::d9) == D::d0 { 0 } else { 1 } }\n"
   return source
 
+/-- The rows of a side of the large tables that the proof jobs of CI prove.
+The worker that decodes 22 × 22 rows takes 4.7 GiB. The macOS runner has 7 GB
+of memory, and this worker exceeded its 120 seconds there. -/
+def largeTable (linux : Nat) : Nat := if System.Platform.isOSX then 16 else linux
+
 /-- `text` followed by `x` up to `size` bytes. -/
 def padded (text : String) (size : Nat) : String := s!"{text}{"x".times (size - text.utf8ByteSize)}"
 
@@ -441,13 +446,13 @@ def cyclicGroup (order : Nat) : String := Id.run do
 /-- Needs the pinned Lean toolchain and the built proof oracle; the compiler
 proof jobs of CI run it. The lines of a library are checked in parts, so
 its size has no bound of its own. Both modes prove 80 additions, about
-16 KB, and the composition table of the cyclic group of order 20. Every
-proof worker stays within its time and memory budget. -/
+16 KB, and the composition table of the cyclic group of order 20, on macOS of
+order 16. Every proof worker stays within its time and memory budget. -/
 @[test ignore "needs the pinned Lean toolchain and the built proof oracle" limit 1800]
 def longer_libraries_prove_within_the_worker_limits : IO Unit := do
   let s ← Scratch.empty "verification mode library budget"
   discard <| s.write "lib.vast" (libraryBindings 80)
-  s.writePackage "group" (cyclicGroup 20) ""
+  s.writePackage "group" (cyclicGroup (largeTable 20)) ""
   for input in #[#["lib.vast"], #["--manifest-path", "group/Vastitas.toml"]] do
     let receipt := fun mode => do
       let started ← IO.monoMsNow
@@ -466,13 +471,14 @@ def longer_libraries_prove_within_the_worker_limits : IO Unit := do
 
 /-- Needs the pinned Lean toolchain and the built proof oracle; the compiler
 proof jobs of CI run it. Both modes prove a program with an addition table on
-22 values, whose declarations have 380 KB of Lean text. Every proof worker
-stays within its time and memory budget. Larger tables come close to the
-memory limit of a worker, so the hosts of CI do not run them. -/
+22 values, whose declarations have 380 KB of Lean text, on macOS on 16 values.
+Every proof worker stays within its time and memory budget. Larger tables come
+close to the memory limit of a worker, so the hosts of CI do not run them. -/
 @[test ignore "needs the pinned Lean toolchain and the built proof oracle" limit 1800]
 def a_large_finite_table_proves_within_the_worker_limits : IO Unit := do
   let s ← Scratch.empty "verification mode finite budget"
-  s.writePackage "app" (finiteTable 22) ""
+  let values := largeTable 22
+  s.writePackage "app" (finiteTable values) ""
   let receipt := fun mode => do
     let started ← IO.monoMsNow
     let output ← (← s.cli).args #["check", "--manifest-path", "app/Vastitas.toml", mode]
@@ -483,7 +489,7 @@ def a_large_finite_table_proves_within_the_worker_limits : IO Unit := do
     let receipt ← parseBytes output.stdout
     expect! receipt["status"] == "passed", s!"{receipt.compress}"
     expect! receipt["integer_result"] == "1", s!"{receipt.compress}"
-    let label := s!"table of 22 values {mode}"
+    let label := s!"table of {values} values {mode}"
     printWorkers label seconds receipt
     finiteReplayMargin label receipt
     return receipt

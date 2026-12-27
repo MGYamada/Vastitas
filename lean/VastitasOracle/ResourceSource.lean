@@ -430,7 +430,7 @@ theorem physical_implementation {json : Lean.Json} (input : Wire.CheckedInput js
       FiniteSourceFiles.Corresponds layout checked.finiteSites ⟨pkg.id.source, scope.path, d.span, d.isPublic, .indexedHeader "implementation" d.name
         (FiniteSourceFiles.implementationFields marker repr caps)⟩) ∧
     ∃ entry ∈ input.checked.pureProgram.compiled.core.module.declarations.indexed,
-      ((do let markerId ← Indexed.Source.resolveId index scope marker
+      ((do let markerId ← Indexed.Source.resolveMarker index scope marker
            let representation ← Indexed.Source.resolveRepresentation index scope repr
            return ⟨⟨scope, d.name⟩, .implementation markerId representation caps⟩) :
         Indexed.Source.ResolveM Indexed.Entry).run' [] = .ok entry := by

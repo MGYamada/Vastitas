@@ -408,9 +408,11 @@ and an indexed primitive remain direct-call only. -/
 
 @[test] def geometry_package_does_not_depend_on_differential : IO Unit := do
   let s ← fixture (← MAIN) #[]
-  expect! !(← read (s.path / "stdlib/src/geometry/Vastitas.toml")).contains "[dependencies]"
   let wire ← request s
-  expect! (← package wire "vastitas_geometry")["dependencies"] == json% []
+  let algebra ← (← package wire "vastitas_geometry")["dependencies"].items
+  expect! algebra.size == 1
+  expect! (← algebra[0]?.must)["alias"] == "algebra"
+  expect! (← algebra[0]?.must)["target"] == "vastitas_algebra@0.1.0/Vastitas.toml"
   let dependencies ← (← package wire "vastitas_differential")["dependencies"].items
   expect! dependencies.size == 1
   expect! (← dependencies[0]?.must)["alias"] == "geometry"
@@ -418,10 +420,8 @@ and an indexed primitive remain direct-call only. -/
   -- The geometry package checks on its own.
   success (← s.checkManifest "stdlib/src/geometry/Vastitas.toml")
   -- A geometry package that depends on differential forms a cycle.
-  let manifest :=
-      (← read
-              (s.path / "stdlib/src/geometry/Vastitas.toml")) ++
-          "\n[dependencies]\ndifferential = { path = \"../differential\" }\n"
+  let manifest ← checkedReplace (← read (s.path / "stdlib/src/geometry/Vastitas.toml"))
+      "[dependencies]\n" "[dependencies]\ndifferential = { path = \"../differential\" }\n"
   discard <| s.write "stdlib/src/geometry/Vastitas.toml" manifest
   discard <| expectCode (← check s) "E_CYCLE"
 

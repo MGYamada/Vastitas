@@ -10,6 +10,7 @@ and addition.
 
 | Name | Kind | Contract |
 | --- | --- | --- |
+| `Coeff` | marker | The coefficient marker shared by ordinary and presented rational geometry. |
 | `fraction(n, d)` | function | Construct the reduced rational for the integers `n` and `d`, returning zero for `d = 0`. |
 | `zero()` | function | Return `pair(0, 1)`. |
 | `one()` | function | Return `pair(1, 1)`. |
@@ -34,7 +35,9 @@ python3 scripts/check_conformance_corpus.py --run --case package.rational-meadow
 lake -d lean build VastitasOracle.RationalMeadow
 ```
 
-Import the module with `use std::algebra::field::QQ;`. In geometry the
-coefficient marker is now [`RationalBase`](../../geometry/scheme.md).
-Replace `Affine(QQ, n)` and `Base(QQ)` with `Affine(RationalBase, n)` and
-`Base(RationalBase)`. The global object `BaseQQ` keeps its name.
+Import the module with `use std::algebra::field::QQ;`. The same import
+provides `QQ::fraction(1, 2)` for arithmetic and `QQ` in `Affine(QQ, 2)`
+and `Point<X, Base(QQ)>` for [geometry](../../geometry/scheme.md).
+In a coefficient position, a module path selects its public marker
+`Coeff`. An alias such as `use std::algebra::field::QQ as K;` therefore
+also works in `Affine(K, 2)` and `Base(K)`.

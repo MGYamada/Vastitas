@@ -104,7 +104,7 @@ target/lake/release/vastitas build examples/book/geometry/pointed.vast -o target
 The executable writes no line and exits with status 0. The program builds an
 affine space of dimension 3 with its origin and passes the two around as one
 value. `main` returns 0 when the object that comes back has dimension 3, and
-1 otherwise. The type `Point<X, Base(RationalBase)>` of a point names the object `X`
+1 otherwise. The type `Point<X, Base(QQ)>` of a point names the object `X`
 that the point lies on. The compiler follows that object through every call.
 It accepts `preserve(X, x)` because `x` is a point of `X`, and it rejects a
 point of another object, even an object of the same dimension.

@@ -217,7 +217,7 @@ class BookGrammarTests(unittest.TestCase):
         for text in ('"a\\b"', '"a\tb"', '"\u03a9"', '"open'):
             self.assertFalse(loaded.matches("STRING_LITERAL", text), text)
         valid = ("fn main() -> Int { let p: Pair<Int>= pair(1, 2); if a < b { 1 } else { 2 } }\n"
-                 "fn g(x: Point<X, Base(RationalBase)>) -> Int { 0 }\n"
+                 "fn g(x: Point<X, Base(QQ)>) -> Int { 0 }\n"
                  "fn h(x: F64<RR>) -> F64<RR> { float NativeFast { x * 1.5 } }\n")
         self.assertIsNone(loaded.parse(valid))
         for invalid in ("fn main() -> Int { if a { 1 } }", "let a = 1;", "fn f() -> Int { 1.5 2.5 }",

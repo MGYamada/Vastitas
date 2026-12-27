@@ -1,7 +1,7 @@
 // Ordinary affine geometry over QQ. These are finite implementation contracts.
 pub mod affine;
-pub indexed marker RationalBase;
-pub indexed implementation GridQQ(RationalBase, affine_descriptor) capabilities(origin, dim);
+use algebra::field::QQ;
+pub indexed implementation GridQQ(QQ, affine_descriptor) capabilities(origin, dim);
 pub indexed classification Scheme { parents(super::Objects); domain(GridQQ); };
 pub indexed global BaseQQ(GridQQ);
 
@@ -13,11 +13,11 @@ pub use super::apply;
 
 pub indexed primitive Affine = descriptor(GridQQ);
 pub indexed primitive base = global(BaseQQ);
-pub indexed primitive origin = origin((Scheme, RationalBase), Point, BaseQQ);
-pub indexed primitive id = identity((Scheme, RationalBase), Morphism);
-pub indexed primitive dim = dim((Scheme, RationalBase));
+pub indexed primitive origin = origin((Scheme, QQ), Point, BaseQQ);
+pub indexed primitive id = identity((Scheme, QQ), Morphism);
+pub indexed primitive dim = dim((Scheme, QQ));
 
-pub fn pointed(n: Nat) -> self::Pointed<Scheme, RationalBase> {
-    let X: Object<Scheme, RationalBase> = Affine(n);
-    pack self::Pointed<Scheme, RationalBase> { witness: X, fields: [origin(X)] }
+pub fn pointed(n: Nat) -> self::Pointed<Scheme, QQ> {
+    let X: Object<Scheme, QQ> = Affine(n);
+    pack self::Pointed<Scheme, QQ> { witness: X, fields: [origin(X)] }
 }

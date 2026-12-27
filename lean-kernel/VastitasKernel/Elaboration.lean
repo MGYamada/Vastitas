@@ -9,7 +9,7 @@ namespace VastitasKernel.Elaboration
 open Checker.Internal
 
 inductive Ring : RawExpr → BaseKind → Prop
-  | qq (span) : Ring (.variable "RationalBase" span) .qq
+  | qq (span) : Ring (.variable "QQ" span) .qq
   | cinfReal (span) : Ring (.variable "CInfReal" span) .cinfReal
 
 def Annotation (ctx : Context) (annotation : Option RawType) (ty : Ty) : Prop :=

@@ -4,6 +4,9 @@ name = "vastitas_geometry"
 version = "0.1.0"
 root = "mod.vast"
 
+[dependencies]
+algebra = { path = "../algebra" }
+
 # Explicit program-wide interpretation of the preserved legacy syntax.
 # The independent checker resolves and validates every contract in this table.
 [geometry_compat]
@@ -15,7 +18,7 @@ apply = "self::apply"
 
 [geometry_compat.scheme]
 domain = "self::scheme::Scheme"
-marker = "self::scheme::RationalBase"
+marker = "algebra::field::QQ"
 base_object = "self::scheme::BaseQQ"
 affine = "self::scheme::Affine"
 base = "self::scheme::base"

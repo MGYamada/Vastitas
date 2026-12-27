@@ -107,7 +107,7 @@ private def rejected (label : String) (json : Json) (code part : String) : IO Un
     ("domain", domain), ("marker", marker), ("base_object", s!"Base{suffix}"), ("affine", s!"affine{suffix}"),
     ("base", s!"base{suffix}"), ("origin", s!"origin{suffix}"), ("identity", s!"identity{suffix}"),
     ("dim", s!"dimension{suffix}")].map fun (key, value) => (key, toJson value))
-  let exported := Json.mkObj ([("scheme", setting "QQ" "Scheme" "RationalBase"), ("smooth", setting "Smooth" "CInfScheme" "CInfReal")] ++
+  let exported := Json.mkObj ([("scheme", setting "QQ" "Scheme" "QQ"), ("smooth", setting "Smooth" "CInfScheme" "CInfReal")] ++
     [("point", "Point"), ("morphism", "Morphism"), ("pointed", "Pointed"), ("compose", "compose"),
      ("apply", "apply")].map fun (key, value) => (key, toJson value))
   rejected "the field beside a geometry_compat export" (packageRequest (extra := [("geometry_compat", exported)]))

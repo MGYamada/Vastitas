@@ -152,7 +152,7 @@ fn relay(a: Fn<Int, Int>, b: Fn<Int, Int>) -> Fn<Int, Int> {
   for source in #[
     "fn main() -> Int { let x = 41; let f = fn(x: Int) -> Int { x + 1 }; f(x) }",
     "fn outer(x: Int) -> Int { let f = fn() -> Int { let x = 1; x }; f() }",
-    "fn main() -> Int { let X = Affine(RationalBase, 1); let f = fn() -> Int { let p = { let Y = Affine(RationalBase, 1); pack { scheme: Y, point: origin(Y) } }; unpack p as { scheme: X, point: point }; 0 }; f() }"] do
+    "fn main() -> Int { let X = Affine(QQ, 1); let f = fn() -> Int { let p = { let Y = Affine(QQ, 1); pack { scheme: Y, point: origin(Y) } }; unpack p as { scheme: X, point: point }; 0 }; f() }"] do
     discard <| reject source "E_SHADOW"
   let forged ← Place.of (← request
       "fn main() -> Int { let x = 41; let f = fn(y: Int) -> Int { y + 1 }; f(x) }")
@@ -198,7 +198,7 @@ fn main() -> Int {
 @[test] def native_nested_independent_lambdas_and_geometry_inside_bodies : IO Unit := do
   native "fn main() -> Int {
  let factory = fn(ignored: Int) -> Fn<Nat, Int> {
-   fn(n: Nat) -> Int { let X = Affine(RationalBase, n); let p = origin(X); let q = apply(id(X), p); int(dim(X)) }
+   fn(n: Nat) -> Int { let X = Affine(QQ, n); let p = origin(X); let q = apply(id(X), p); int(dim(X)) }
  };
  factory(0)(42)
 }"
@@ -213,7 +213,7 @@ fn main() -> Int {
   native source #[] (exits 0)
   discard <| reject "fn main() -> Int {
  let callback = fn(x: Int) -> Int { x };
- let X = Affine(RationalBase, 1); let Y = Affine(RationalBase, 1);
+ let X = Affine(QQ, 1); let Y = Affine(QQ, 1);
  let p = origin(X); let q = apply(id(Y), p); callback(0)
 }"
       "E_ENDPOINT"
@@ -271,7 +271,7 @@ fn main() -> Int {
     "fn main() -> Int { let x = 1; let f = fn(y: Int) -> Int { x + y }; f(41) }",
     "fn outer(callback: Fn<Int, Int>) -> Fn<Int, Int> { fn(x: Int) -> Int { callback(x) } }",
     "fn main() -> Int { let x = 1; let f = fn() -> Fn<(), Int> { fn() -> Int { x } }; 0 }",
-    "fn main() -> Int { let X = Affine(RationalBase, 1); let f = fn() -> Int { let Y = Affine(RationalBase, 1); let p: Point<X, Base(RationalBase)> = origin(Y); 0 }; 0 }"] do
+    "fn main() -> Int { let X = Affine(QQ, 1); let f = fn() -> Int { let Y = Affine(QQ, 1); let p: Point<X, Base(QQ)> = origin(Y); 0 }; 0 }"] do
     discard <| reject source "E_CAPTURE"
 
 @[test] def invalid_function_contracts_and_unresolved_targets_are_rejected : IO Unit := do
@@ -341,7 +341,7 @@ fn main() -> Int { 0 }" "E_TYPE"
       (json% "secret")
   assertRejected (← raw.get) "E_CAPTURE"
   let raw ← Place.of (← request
-      "fn main() -> Int { let X = Affine(RationalBase, 1); let f = fn() -> Int { let Y = Affine(RationalBase, 1); let p: Point<Y, Base(RationalBase)> = origin(Y); 0 }; 0 }")
+      "fn main() -> Int { let X = Affine(QQ, 1); let f = fn() -> Int { let Y = Affine(QQ, 1); let p: Point<Y, Base(QQ)> = origin(Y); 0 }; 0 }")
   (functions
           raw)[0]["body"]["statements"][1]["value"]["body"]["statements"][1]["annotation"]["target"]["name"].set
       (json% "X")
@@ -399,7 +399,7 @@ fn main() -> Int { 0 }" "E_TYPE"
   let declarations := "fn keep(x) domain((Nat), (Int));
 fn keep(x: Nat) -> Nat { x }
 fn keep(x: Int) -> Int { x }
-fn point(X: Scheme) -> Point<X, Base(RationalBase)> { origin(X) }
+fn point(X: Scheme) -> Point<X, Base(QQ)> { origin(X) }
 fn natural(n: Nat) -> Nat { let zero: Nat = { let z: Nat = 0 + 0; z }; if true { 0 } else { keep(n) + zero } }
 "
   let mut nested := "42"
@@ -408,10 +408,10 @@ fn natural(n: Nat) -> Nat { let zero: Nat = { let z: Nat = 0 + 0; z }; if true {
   for lambda in #["", "fn unused() -> Int { let f = fn(x: Int) -> Int { keep(x) }; f(0) }"] do
     let source := s!"{declarations}{lambda}
 fn main() -> Int \{
- let X = Affine(RationalBase, 1);
- let Y = Affine(RationalBase, 1);
- let p: Point<X, Base(RationalBase)> = \{ let alias = X; point(alias) };
- let q: Point<X, Base(RationalBase)> = apply(id(X), p);
+ let X = Affine(QQ, 1);
+ let Y = Affine(QQ, 1);
+ let p: Point<X, Base(QQ)> = \{ let alias = X; point(alias) };
+ let q: Point<X, Base(QQ)> = apply(id(X), p);
  {nested} + int(natural(1))
 }"
     native source #[] (exits 42)

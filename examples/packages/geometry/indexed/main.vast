@@ -1,8 +1,8 @@
 mod geo;
 
-fn make(n: Nat) -> geo::Pointed<geo::Scheme, geo::RationalBase> {
+fn make(n: Nat) -> geo::Pointed<geo::Scheme, geo::QQ> {
     let X = geo::affine(n);
-    pack geo::Pointed<geo::Scheme, geo::RationalBase> { witness: X, fields: [geo::origin(X)] }
+    pack geo::Pointed<geo::Scheme, geo::QQ> { witness: X, fields: [geo::origin(X)] }
 }
 
 fn main() -> Int {

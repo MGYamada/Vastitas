@@ -45,7 +45,7 @@ name one declaration.
 | [`std::algebra::field::QQ`](algebra/field/QQ.md) | `vastitas_algebra` | Exact rationals with total inverse |
 | [`std::category`](category.md) | `vastitas_category` | Finite category, functor, natural transformation and Monad schemas, and category identities and composition |
 | [`std::geometry`](geometry.md) | `vastitas_geometry` | Points, morphisms and existential packages of the two settings of descriptor objects |
-| [`std::geometry::scheme`](geometry/scheme.md) | `vastitas_geometry` | The ordinary setting `Scheme` over the marker `RationalBase` |
+| [`std::geometry::scheme`](geometry/scheme.md) | `vastitas_geometry` | The ordinary setting `Scheme` over [`QQ`](algebra/field/QQ.md) |
 | [`std::geometry::scheme::affine`](geometry/scheme/affine.md) | `vastitas_geometry` | Presented affine objects over the rational numbers and morphisms over a base |
 | [`std::geometry::smooth`](geometry/smooth.md) | `vastitas_geometry` | The smooth setting `CInfScheme` over the marker `CInfReal` |
 | [`std::geometry::smooth::affine`](geometry/smooth/affine.md) | `vastitas_geometry` | Smooth affine objects, smooth maps, vectors, covectors and tapes |

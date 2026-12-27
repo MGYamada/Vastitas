@@ -11,7 +11,7 @@ def id (name : String) : Indexed.DeclId :=
   ⟨⟨⟨"vastitas:compat:2-6", "legacy-profile", "1"⟩, []⟩, name⟩
 
 def marker : BaseKind → Indexed.DeclId
-  | .qq => id "RationalBase" | .cinfReal => id "CInfReal"
+  | .qq => id "QQ" | .cinfReal => id "CInfReal"
 
 def implementation : BaseKind → Indexed.DeclId
   | .qq => id "AffineQQ" | .cinfReal => id "AffineCInf"

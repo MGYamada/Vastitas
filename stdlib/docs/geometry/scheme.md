@@ -14,25 +14,21 @@ the shared families and primitives of [`std::geometry`](../geometry.md), and
 its module [`affine`](scheme/affine.md) declares presented affine geometry
 over the rational numbers.
 
-The coefficient marker `RationalBase` and the base object `BaseQQ` are different
+Import [`std::algebra::field::QQ`](../algebra/field/QQ.md) to use `QQ`
+in coefficient positions. Its marker `QQ::Coeff` and the base object
+`BaseQQ` are different
 declarations, as
 [Markers](https://github.com/MGYamada/Vastitas/blob/main/docs/indexed-source.md#markers)
 says. The classification `Scheme` is the setting `Scheme` of the core
 syntax: the export `[geometry_compat.scheme]` of the manifest names `Scheme`,
-`RationalBase`, `BaseQQ` and the primitives of this module.
-
-Code that used the former marker `scheme::QQ` must use
-`scheme::RationalBase`. In the core syntax write `Affine(RationalBase, n)`
-and `Base(RationalBase)`. The name `QQ` is available for
-[the rational meadow](../algebra/field/QQ.md).
+`QQ`, `BaseQQ` and the primitives of this module.
 
 ## Exports
 
 | Name | Kind | Contract |
 | --- | --- | --- |
-| `affine` | module | Presented affine geometry over `RationalBase` ([page](scheme/affine.md)) |
-| `RationalBase` | marker | The coefficient marker of the setting |
-| `GridQQ` | implementation | `GridQQ(RationalBase, affine_descriptor)`, with the capabilities `origin` and `dim`: the descriptor objects over `RationalBase` |
+| `affine` | module | Presented affine geometry over `QQ` ([page](scheme/affine.md)) |
+| `GridQQ` | implementation | `GridQQ(QQ, affine_descriptor)`, with the capabilities `origin` and `dim`: the descriptor objects over `QQ` |
 | `Scheme` | classification | The domain `GridQQ`, with the parent `Objects` of `std::geometry` |
 | `BaseQQ` | global | The global object of `GridQQ`, of dimension 0: the test object of every origin |
 | `Point<X, S>` | re-export | The family `std::geometry::Point` |
@@ -40,15 +36,15 @@ and `Base(RationalBase)`. The name `QQ` is available for
 | `Pointed<D, K>` | re-export | The package declaration `std::geometry::Pointed` |
 | `compose(after, before)` | re-export | The primitive `std::geometry::compose` |
 | `apply(map, point)` | re-export | The primitive `std::geometry::apply` |
-| `Affine(n)` | primitive | `descriptor(GridQQ)`: a fresh object of dimension `n: Nat`, of the object type `Object<GridQQ, RationalBase>` |
+| `Affine(n)` | primitive | `descriptor(GridQQ)`: a fresh object of dimension `n: Nat`, of the object type `Object<GridQQ, QQ>` |
 | `base()` | primitive | `global(BaseQQ)`: the object `BaseQQ` |
-| `origin(X)` | primitive | `origin((Scheme, RationalBase), Point, BaseQQ)`: the origin of `X`, a `Point<X, BaseQQ>` |
-| `id(X)` | primitive | `identity((Scheme, RationalBase), Morphism)`: the identity morphism of `X`, a `Morphism<X, X>` |
-| `dim(X)` | primitive | `dim((Scheme, RationalBase))`: the dimension of `X`, a `Nat`, which is the dimension of the vector space of translations of the affine space `X` over the rational numbers |
-| `pointed(n)` | function | `pointed(n: Nat) -> Pointed<Scheme, RationalBase>`: the fresh object `Affine(n)`, annotated `Object<Scheme, RationalBase>`, packed with its origin |
+| `origin(X)` | primitive | `origin((Scheme, QQ), Point, BaseQQ)`: the origin of `X`, a `Point<X, BaseQQ>` |
+| `id(X)` | primitive | `identity((Scheme, QQ), Morphism)`: the identity morphism of `X`, a `Morphism<X, X>` |
+| `dim(X)` | primitive | `dim((Scheme, QQ))`: the dimension of `X`, a `Nat`, which is the dimension of the vector space of translations of the affine space `X` over `QQ` |
+| `pointed(n)` | function | `pointed(n: Nat) -> Pointed<Scheme, QQ>`: the fresh object `Affine(n)`, annotated `Object<Scheme, QQ>`, packed with its origin |
 
 A type names these declarations by their paths, as in
-`scheme::Point<X, scheme::BaseQQ>` and `Object<scheme::Scheme, scheme::RationalBase>`.
+`scheme::Point<X, scheme::BaseQQ>` and `Object<scheme::Scheme, QQ>`.
 A `Point<X, S>` keeps its test object `S` through calls and repacking.
 
 ## Use
@@ -67,7 +63,7 @@ Packages that depend on `std`, built and run by `tests/examples.lean` and
   `scheme::dim(Y) = 3` and exits with status 0.
 - [`examples/packages/geometry/geometry-compat/`](../../../examples/packages/geometry/geometry-compat)
   writes the same declarations in the core syntax, as in
-  `let X = Affine(RationalBase, n);`. It writes `int(scheme::dim(Y)) = 42` and exits
+  `let X = Affine(QQ, n);`. It writes `int(scheme::dim(Y)) = 42` and exits
   with status 0.
 
 The book chapter

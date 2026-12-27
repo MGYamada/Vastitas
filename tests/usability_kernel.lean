@@ -78,7 +78,7 @@ partial def diagnostic (response : Json) (code : String) : IO Json := do
 
 @[test] def named_endpoint_notes_are_deduplicated_and_aliases_keep_identity : IO Unit := do
   let source :=
-      "fn main() -> Int {\n let X = Affine(RationalBase, 2);\n let Alias = X;\n let Y = Affine(RationalBase, 2);\n let p = apply(id(Alias), origin(Y));\n 0\n}"
+      "fn main() -> Int {\n let X = Affine(QQ, 2);\n let Alias = X;\n let Y = Affine(QQ, 2);\n let p = apply(id(Alias), origin(Y));\n 0\n}"
   let d ← diagnostic (← check (← request source)) "E_ENDPOINT"
   expect! d["message"] ==
         "apply requires a point with target X (the map's source), but the supplied point has target Y",
@@ -94,15 +94,15 @@ partial def diagnostic (response : Json) (code : String) : IO Json := do
 @[test] def generative_constructions_keep_their_own_introduction_reason : IO Unit := do
   let examples :=
       #[
-        ("fn create() -> Scheme { Affine(RationalBase, 2) }\nfn main() -> Int {\n let X = create();\n let Y = create();\n let p: Point<X, Base(RationalBase)> = origin(Y);\n 0\n}",
+        ("fn create() -> Scheme { Affine(QQ, 2) }\nfn main() -> Int {\n let X = create();\n let Y = create();\n let p: Point<X, Base(QQ)> = origin(Y);\n 0\n}",
          "function call 'create'",
          3,
          4),
-        ("fn main() -> Int {\n let X = Affine(RationalBase, 2);\n let package = pack { scheme: X, point: origin(X) };\n unpack package as { scheme: A, point: p };\n unpack package as { scheme: B, point: q };\n let r: Point<A, Base(RationalBase)> = q;\n 0\n}",
+        ("fn main() -> Int {\n let X = Affine(QQ, 2);\n let package = pack { scheme: X, point: origin(X) };\n unpack package as { scheme: A, point: p };\n unpack package as { scheme: B, point: q };\n let r: Point<A, Base(QQ)> = q;\n 0\n}",
          "unpack",
          4,
          5),
-        ("fn main() -> Int {\n let X = Affine(RationalBase, 2);\n let Y = Affine(RationalBase, 2);\n let Z = if true { X } else { Y };\n let p: Point<X, Base(RationalBase)> = origin(Z);\n 0\n}",
+        ("fn main() -> Int {\n let X = Affine(QQ, 2);\n let Y = Affine(QQ, 2);\n let Z = if true { X } else { Y };\n let p: Point<X, Base(QQ)> = origin(Z);\n 0\n}",
          "if merge of distinct objects",
          2,
          4)]
@@ -117,7 +117,7 @@ partial def diagnostic (response : Json) (code : String) : IO Json := do
 
 @[test] def anonymous_and_escaped_objects_have_source_locations : IO Unit := do
   let source :=
-      "fn main() -> Int {\n let p = origin(Affine(RationalBase, 2));\n let f = id(Affine(RationalBase, 2));\n let q = apply(f, p);\n 0\n}"
+      "fn main() -> Int {\n let p = origin(Affine(QQ, 2));\n let f = id(Affine(QQ, 2));\n let q = apply(f, p);\n 0\n}"
   let d ← diagnostic (← check (← request source)) "E_ENDPOINT"
   let message ← d["message"].text
   expect! message.contains "Scheme from Affine at 2:", s!"{d.compress}"
@@ -127,7 +127,7 @@ partial def diagnostic (response : Json) (code : String) : IO Json := do
   expect! notes.size == 3
   expect! (← (← notes[2]?.must)["message"].text).contains "bind the object once"
   let source :=
-      "fn main() -> Int {\n let p = {\n let Hidden = Affine(RationalBase, 2);\n origin(Hidden)\n };\n 0\n}"
+      "fn main() -> Int {\n let p = {\n let Hidden = Affine(QQ, 2);\n origin(Hidden)\n };\n 0\n}"
   let d ← diagnostic (← check (← request source)) "E_ESCAPE"
   expect! (← d["message"].text).contains "Point<Hidden,"
   let notes ← d["notes"].items
@@ -135,7 +135,7 @@ partial def diagnostic (response : Json) (code : String) : IO Json := do
   expect! (← notes[0]?.must)["span"]["line"] == 3
 
 @[test] def dependent_parameter_notes_refer_to_the_parameter_declarations : IO Unit := do
-  let source := "fn bad(X: Scheme, Y: Scheme) -> Point<X, Base(RationalBase)> { origin(Y) }"
+  let source := "fn bad(X: Scheme, Y: Scheme) -> Point<X, Base(QQ)> { origin(Y) }"
   let d ← diagnostic (← check (← request source)) "E_TYPE"
   let notes ← d["notes"].items
   expect! notes.size == 2
@@ -149,7 +149,7 @@ def explained (source : String) : IO Json := do
 @[test] def rejected_apply_names_the_point_target_and_the_map_source : IO Unit := do
   -- The #602 reproduction: equal dimensions never identify X and Y.
   let source :=
-      "fn main() -> Int {\n    let X = Affine(RationalBase, 3);\n    let Y = Affine(RationalBase, 3);\n    let point_x = origin(X);\n    let crossed = apply(id(Y), point_x);\n    0\n}"
+      "fn main() -> Int {\n    let X = Affine(QQ, 3);\n    let Y = Affine(QQ, 3);\n    let point_x = origin(X);\n    let crossed = apply(id(Y), point_x);\n    0\n}"
   let d ← explained source
   expect! d["message"] ==
         "apply requires a point with target Y (the map's source), but the supplied point has target X",
@@ -165,16 +165,16 @@ def explained (source : String) : IO Json := do
 
 @[test] def rejected_compose_names_the_disagreeing_intermediate_endpoints : IO Unit := do
   let d ← explained
-      "fn main() -> Int { let X = Affine(RationalBase, 2); let Y = Affine(RationalBase, 2); let f = compose(id(X), id(Y)); 0 }"
+      "fn main() -> Int { let X = Affine(QQ, 2); let Y = Affine(QQ, 2); let f = compose(id(X), id(Y)); 0 }"
   expect! d["message"] ==
         "compose requires a second map with target X (the first map's source), but the supplied second map has target Y",
     s!"{d.compress}"
   expect! (← d["notes"].items).size == 2, s!"{d.compress}"
   -- Objects over different coefficient markers also name that difference.
   let d ← explained
-      "fn main() -> Int { let X = Affine(RationalBase, 2); let Y = Affine(CInfReal, 2); let f = compose(id(X), id(Y)); 0 }"
+      "fn main() -> Int { let X = Affine(QQ, 2); let Y = Affine(CInfReal, 2); let f = compose(id(X), id(Y)); 0 }"
   expect! d["message"] ==
-        "compose requires a second map with target X (the first map's source), but the supplied second map has target Y, whose coefficient marker CInfReal differs from RationalBase",
+        "compose requires a second map with target X (the first map's source), but the supplied second map has target Y, whose coefficient marker CInfReal differs from QQ",
     s!"{d.compress}"
 
 @[test] def family_failures_are_not_reported_as_endpoint_disagreements : IO Unit := do
@@ -194,13 +194,13 @@ def explained (source : String) : IO Json := do
      2)
   ] do
     let d ← explained
-        s!"fn main() -> Int \{ let X = Affine(RationalBase, 2); let Y = Affine(RationalBase, 2); let p = {call}; 0 }"
+        s!"fn main() -> Int \{ let X = Affine(QQ, 2); let Y = Affine(QQ, 2); let p = {call}; 0 }"
     expect! d["message"] == message, s!"{d.compress}"
     expect! (← d["notes"].items).size == notes, s!"{d.compress}"
 
 @[test] def tampered_primitive_calls_remain_rejected_with_the_same_explanation : IO Unit := do
   let raw ← Place.of (← request
-      "fn main() -> Int { let X = Affine(RationalBase, 2); let Y = Affine(RationalBase, 2); let p = apply(id(X), origin(X)); 0 }")
+      "fn main() -> Int { let X = Affine(QQ, 2); let Y = Affine(QQ, 2); let p = apply(id(X), origin(X)); 0 }")
   expect! (← check (← raw.get))["ok"] == true
   let call := "/packages/0/modules/0/functions/0/body/statements/2/value"
   let point ← raw.pointer s!"{call}/args/1/args/0"

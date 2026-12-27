@@ -723,8 +723,11 @@ mutual
       if Source.Bodies.legacyFallback input.body scope path then
         let name := path.path.head!
         let (base, arguments) ← if name == "Affine" || name == "Base" then do
-          let .variable marker _ :: rest := arguments | error span "E_RING" "Affine/Base requires an explicit coefficient marker"
-          pure (some (← body (Source.Bodies.legacyMarker marker span)), rest)
+          let (marker, rest) ← match arguments with
+            | .variable id place :: rest => pure ((⟨[id], place⟩ : Source.Path), rest)
+            | .functionValue path _ :: rest => pure (path, rest)
+            | _ => error span "E_RING" "Affine/Base requires a coefficient marker or module path"
+          pure (some (← body (Source.Bodies.legacyMarker input.body scope ctx.data marker)), rest)
         else pure (none, arguments)
         let hint := if name == "Affine" then some (Core.DataType.pure .nat) else none
         let values ← arguments.mapM fun argument => do data (← expression fuel input scope ctx argument hint) span

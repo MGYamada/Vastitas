@@ -115,7 +115,7 @@ use, apart from the exceptions that the rules give. These names are reserved:
 | --- | --- |
 | `Nat`, `Int`, `Bool`, `Unit`, `Pair`, `Fn`, `Any`, `Number` | [Types](types.md) and [dispatch selectors](../stage1a.md#method-declarations) |
 | `Scheme`, `CInfScheme`, `Point`, `Morphism`, `Pointed` | [Geometric types](geometric-types.md) |
-| `RationalBase`, `CInfReal` | [Coefficient markers](geometric-types.md#settings-and-markers) |
+| `CInfReal` | [Coefficient markers](geometric-types.md#settings-and-markers) |
 | `int`, `pair`, `pair_first`, `pair_second` | [Built-in functions](expressions.md#built-in-functions) |
 | `Affine`, `Base`, `origin`, `id`, `compose`, `apply`, `dim` | [Geometric operations](geometric-types.md#operations) |
 | Every name that begins with `__vastitas_` | Names that the compiler generates |
@@ -126,8 +126,8 @@ Rules:
 
 - A reserved name as the name of a declaration or of a binding, or as a name
   that `use` binds, is an error (`E_RESERVED`).
-- An `indexed` declaration may use one of the fourteen names of the geometric
-  core: the names of the geometric types, the two markers and the seven
+- An `indexed` declaration may use one of the thirteen reserved names of the geometric
+  core: the names of the geometric types, `CInfReal` and the seven
   geometric operations. A `use` without `as` that imports such a declaration
   binds that name too. This is how a package declares its own `Point` or
   `origin`, as [Indexed declarations](../indexed-source.md) describes.

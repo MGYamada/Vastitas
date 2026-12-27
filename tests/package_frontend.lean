@@ -8,9 +8,8 @@ request and every diagnostic that the test suite of that compiler had,
 each with the SHA-256 of its request or with its diagnostics. One of them
 declares every primitive, and others call each primitive with a missing, an
 additional or an unnamed argument. A diagnostic that depends on the file
-system of the host is not among them. The legacy geometry cases and the
-reserved marker diagnostic track the rename from QQ to RationalBase.
-Locally declared markers in independent profiles keep their original names. -/
+system of the host is not among them. The two reserved-marker diagnostics
+use CInfReal since ordinary coefficient module names are now legal. -/
 namespace Vastitas.Test.PackageFrontend
 
 open Lean (Json toJson)

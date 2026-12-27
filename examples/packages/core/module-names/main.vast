@@ -2,7 +2,7 @@ mod dim;
 use dim::length;
 
 fn main() -> Int {
-    let X = Affine(RationalBase, 2);
+    let X = Affine(QQ, 2);
     // A path through `dim` names the module. The bare name in a call
     // is the geometric operation.
     if length() + self::dim::width() + int(dim(X)) == 42 { 0 } else { 1 }

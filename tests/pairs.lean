@@ -68,7 +68,7 @@ def rejects (raw : Json) (code : String) : IO Unit := do
     ("fn f() -> Pair<Int> { pair(true, false) }", "E_TYPE"),
     ("fn f() -> Pair<Int> { pair((), ()) }", "E_TYPE"),
     ("fn f() -> Pair<Int> { pair(pair(1, 2), pair(3, 4)) }", "E_TYPE"),
-    ("fn f() -> Pair<Int> { let x = Affine(RationalBase, 1); pair(x, x) }", "E_TYPE"),
+    ("fn f() -> Pair<Int> { let x = Affine(QQ, 1); pair(x, x) }", "E_TYPE"),
     ("fn f() -> Pair<Int> { pair(1) }", "E_ARITY"),
     ("fn f() -> Int { pair_first(1) }", "E_TYPE"),
     ("fn f() -> Int { pair_second(pair(1, 2), 3) }", "E_ARITY"),

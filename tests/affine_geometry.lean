@@ -66,7 +66,7 @@ declaration names has the place of that path (#736). It used to have the
 place of the declaration. -/
 @[test] def an_affine_error_about_a_named_object_is_reported_at_its_path : IO Unit := do
   let global :=
-      "indexed implementation Grid(profile::RationalBase, affine_descriptor) capabilities();\nindexed global G(Grid);\n"
+      "indexed implementation Grid(profile::QQ, affine_descriptor) capabilities();\nindexed global G(Grid);\n"
   for (declaration, at', expected) in #[
     ("indexed morphism bad: Over<D, Line, S> = pullback(t -> e);",
      "S>",
@@ -219,7 +219,7 @@ place of the declaration. -/
     ("indexed affine Bad(AffineQQ) = spec[e] relations(e^9 * e^8) over SpecQQ;", "E_LIMIT"),
     ("indexed affine A(AffineQQ) = spec[a] over B by(b -> a);\nindexed affine B(AffineQQ) = spec[b] over A by(a -> b);",
      "E_AFFINE_BASE"),
-    ("indexed implementation Grid(profile::RationalBase, affine_descriptor) capabilities();\nindexed global G(Grid);\nindexed affine Bad(AffineQQ) = spec[] over G;",
+    ("indexed implementation Grid(profile::QQ, affine_descriptor) capabilities();\nindexed global G(Grid);\nindexed affine Bad(AffineQQ) = spec[] over G;",
      "E_AFFINE_BASE"),
     ("indexed global Plain(AffineQQ);", "E_TYPE"),
     ("indexed family BadPoint(object(profile::AffineScheme), object(profile::AffineScheme)) = point constraints(same_base(0, 1));",
@@ -380,7 +380,7 @@ it is a coordinate, unqualified or qualified. -/
     ("indexed primitive bad = relative_coefficient(Over, D, Line, u, e);", "E_AFFINE_COORDINATE"),
     ("indexed primitive bad = relative_coefficient(Over, D, Line, t, e + 1);",
      "E_AFFINE_COORDINATE"),
-    ("indexed implementation Grid(profile::RationalBase, affine_descriptor) capabilities();\nindexed classification Grids { parents(); domain(Grid); };\nindexed family Bad(object(Grids), object(Grids), object(Grids)) = relative constraints(structural(0, 2), structural(1, 2));",
+    ("indexed implementation Grid(profile::QQ, affine_descriptor) capabilities();\nindexed classification Grids { parents(); domain(Grid); };\nindexed family Bad(object(Grids), object(Grids), object(Grids)) = relative constraints(structural(0, 2), structural(1, 2));",
      "E_TYPE"),
     ("indexed family Bad(object(profile::AffineScheme), object(profile::AffineScheme), object(profile::AffineScheme)) = relative constraints(structural(0, 2));",
      "E_TYPE")] do

@@ -37,9 +37,9 @@ def rejected (source : String) (code : String) : IO String := do
 stays a rule on calls (#737): the declaration is valid, and a call whose
 result `P<Y, S>` is not a type is `E_ENDPOINT`. -/
 @[test] def an_apply_call_into_a_point_family_that_does_not_admit_the_target_is_rejected_at_the_call : IO Unit := do
-  let declarations := "indexed marker RationalBase;
-indexed implementation Grid(RationalBase, affine_descriptor) capabilities(origin);
-indexed implementation Plain(RationalBase, affine_descriptor) capabilities();
+  let declarations := "indexed marker QQ;
+indexed implementation Grid(QQ, affine_descriptor) capabilities(origin);
+indexed implementation Plain(QQ, affine_descriptor) capabilities();
 indexed classification Scheme { parents(); domain(Grid); };
 indexed classification All { parents(); domain(Grid, Plain); };
 indexed global Base(Grid);
@@ -50,7 +50,7 @@ fn main() -> Int { 0 }
 "
   success (← check (← fixture declarations))
   let call :=
-      s!"{declarations}fn f(X: Object<Grid, RationalBase>, Y: Object<Plain, RationalBase>, m: self::Mor<X, Y>, p: self::Point<X, Base>) -> Int \{ let q = ap(m, p); 0 }\n"
+      s!"{declarations}fn f(X: Object<Grid, QQ>, Y: Object<Plain, QQ>, m: self::Mor<X, Y>, p: self::Point<X, Base>) -> Int \{ let q = ap(m, p); 0 }\n"
   let stderr ← rejected call "E_ENDPOINT"
   expect! stderr.contains "main.vast:11:" &&
         stderr.contains "ap would produce Point<Y, Base>, which is not a valid type",
@@ -58,7 +58,7 @@ fn main() -> Int { 0 }
 
 @[test] def declaration_package_and_static_fn_compile_to_native : IO Unit := do
   let adjacent :=
-      ((← MAIN).replace "let q:" "let same: Object<geo::Scheme, geo::RationalBase>= Y;\n    let q:").replace
+      ((← MAIN).replace "let q:" "let same: Object<geo::Scheme, geo::QQ>= Y;\n    let q:").replace
           "> =" ">="
   let s ← fixture adjacent
   success (← check s)
@@ -129,13 +129,13 @@ fn main() -> Int { 0 }
       "mod geo; fn main() -> Int { let X = geo::affine(2); let f = fn(n: Int) -> Int { n + int(geo::dim(X)) }; 0 }"
       "E_CAPTURE"
   discard <| rejected
-      "mod geo; fn main() -> Int { let escaped = { let X = geo::affine(2); let packed = pack geo::Pointed<geo::Scheme, geo::RationalBase> { witness: X, fields: [geo::origin(X)] }; unpack packed as { witness: Y, fields: [p] }; p }; 0 }"
+      "mod geo; fn main() -> Int { let escaped = { let X = geo::affine(2); let packed = pack geo::Pointed<geo::Scheme, geo::QQ> { witness: X, fields: [geo::origin(X)] }; unpack packed as { witness: Y, fields: [p] }; p }; 0 }"
       "E_ESCAPE"
 
 @[test] def invalid_callable_types_point_to_the_innermost_fn_in_source : IO Unit := do
   for line in #[
     "fn bad(f: Fn<geo::Point<geo::Base, geo::Base>, Int>) -> Int { 0 }",
-    "fn bad() -> Int { let f: Fn<Object<geo::Scheme, geo::RationalBase>, Int> = fn(x: Int) -> Int { x }; 0 }",
+    "fn bad() -> Int { let f: Fn<Object<geo::Scheme, geo::QQ>, Int> = fn(x: Int) -> Int { x }; 0 }",
     "fn bad() -> Fn<(), Coords<c>> { fn() -> Int { 0 } }",
     "fn bad(f: Fn<(Int, Pair<Int>), Int>) -> Int { 0 }",
     "fn bad(f: Fn<Int, Fn<Int, geo::Point<geo::Base, geo::Base>>>) -> Int { 0 }"] do
@@ -178,7 +178,7 @@ fn main() -> Int { 0 }
 
 @[test] def all_package_fields_and_unapplied_method_bodies_are_checked : IO Unit := do
   discard <| rejected
-      "mod geo; fn main() -> Int { let X = geo::affine(2); let packed = pack geo::Pointed<geo::Scheme, geo::RationalBase> { witness: X, fields: [] }; 0 }"
+      "mod geo; fn main() -> Int { let X = geo::affine(2); let packed = pack geo::Pointed<geo::Scheme, geo::QQ> { witness: X, fields: [] }; 0 }"
       "E_ENDPOINT"
   discard <| rejected
       "mod geo; fn choose(x) domain((Int)); fn choose(x: Int) -> Int { x } contribution bad: choose { fn choose(x: Int) -> Int { true } } fn main() -> Int { choose(42) }"
@@ -191,10 +191,10 @@ fn main() -> Int { 0 }
 
 @[test] def nongeometric_indexed_family_uses_the_same_annotation_checker : IO Unit := do
   let source :=
-      "mod geo; indexed family Record(domain, marker, natural, object(geo::Scheme)) = token constraints(over(3, 1)); fn inspect(X: Object<geo::Scheme, geo::RationalBase>, token: Record<geo::Scheme, geo::RationalBase, 18446744073709551616, X>) -> Int { int(geo::dim(X)) } fn main() -> Int { 42 }"
+      "mod geo; indexed family Record(domain, marker, natural, object(geo::Scheme)) = token constraints(over(3, 1)); fn inspect(X: Object<geo::Scheme, geo::QQ>, token: Record<geo::Scheme, geo::QQ, 18446744073709551616, X>) -> Int { int(geo::dim(X)) } fn main() -> Int { 42 }"
   success (← check (← fixture source))
-  discard <| rejected (source.replace "18446744073709551616" "geo::RationalBase") "E_TYPE"
+  discard <| rejected (source.replace "18446744073709551616" "geo::QQ") "E_TYPE"
   discard <| rejected
-      (source.replace "geo::RationalBase, 18446744073709551616, X" "geo::RationalBase, 18446744073709551616") "E_TYPE"
+      (source.replace "geo::QQ, 18446744073709551616, X" "geo::QQ, 18446744073709551616") "E_TYPE"
 
 end Vastitas.Test.Indexed

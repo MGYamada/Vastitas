@@ -16,16 +16,17 @@ declared presentations only through a checked isomorphism. A program
 declares its own objects, morphisms, isomorphisms, fiber products, principal
 opens and further primitives against this profile.
 
-The implementation `AffineQQ` names the marker `RationalBase` of
-[`std::geometry::scheme`](../scheme.md), but its objects are presented affine
-objects, not descriptor objects: they index the family `Over` and not the
-families `Point` and `Morphism` of [`std::geometry`](../../geometry.md).
+The implementation `AffineQQ` shares the coefficient module
+[`std::algebra::field::QQ`](../../algebra/field/QQ.md) with
+[`std::geometry::scheme`](../scheme.md). Its presented affine objects
+index the family `Over`. The families `Point` and `Morphism` of
+[`std::geometry`](../../geometry.md) require descriptor objects.
 
 ## Exports
 
 | Name | Kind | Contract |
 | --- | --- | --- |
-| `AffineQQ` | implementation | `AffineQQ(RationalBase, presented_affine(rational))`, with no capabilities: the presented affine objects over the rational numbers |
+| `AffineQQ` | implementation | `AffineQQ(QQ, presented_affine(rational))`, with no capabilities: the presented affine objects over the rational numbers |
 | `AffineScheme` | classification | The domain `AffineQQ`, with no parents |
 | `Over<X, Y, S>` | family | `relative`, over `AffineScheme` three times, with `structural(0, 2), structural(1, 2)`: the morphisms from `X` to `Y` over the base `S` |
 | `SpecQQ` | affine | `spec[]`: Spec ℚ, the base of every object of the module |

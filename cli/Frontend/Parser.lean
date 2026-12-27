@@ -16,7 +16,7 @@ def exactOperators : List String := ["add", "sub", "neg", "mul", "div"]
 
 def scalar (name : String) : Bool := ["Nat", "Int", "Bool", "Unit"].contains name
 def setting (name : String) : Bool := name == "Scheme" || name == "CInfScheme"
-def ring (name : String) : Bool := name == "RationalBase" || name == "CInfReal"
+def ring (name : String) : Bool := name == "CInfReal"
 def abstractSelector (name : String) : Bool := name == "Any" || name == "Number"
 def concreteType (name : String) : Bool :=
   scalar name || setting name || ["Point", "Morphism", "Pointed", "Fn", "Pair"].contains name
@@ -212,13 +212,12 @@ private def index : Parser Index := do
   let t ← identifier
   if t.value == "Base" then
     discard (expect "(")
-    let r ← identifier
-    unless ring r.value do throw ⟨"E_TYPE", "Base expects RationalBase or CInfReal", r.span⟩
+    let r ← typePath
     discard (expect ")")
-    return .base r.value
+    return .base (joined r.parts)
   if t.value.startsWith "__vastitas_" then throw (privateName t.span)
   if reserved t.value then
-    throw ⟨"E_TYPE", "an endpoint index must name an object or use Base(RationalBase)/Base(CInfReal)", t.span⟩
+    throw ⟨"E_TYPE", "an endpoint index must name an object or use Base(K)", t.span⟩
   return .name t.value
 
 private def callable : Ty → Bool
@@ -335,11 +334,11 @@ partial def ty : Parser Ty := nested do
     discard (expect "<")
     let a ← identifier
     discard (expect ",")
-    let b ← identifier
+    let b ← typePath
     discard closeType
-    unless setting a.value && ring b.value do
-      throw ⟨"E_TYPE", "Pointed expects a geometric setting and base, such as Pointed<Scheme, RationalBase>", t.span⟩
-    return .pointed a.value b.value
+    unless setting a.value do
+      throw ⟨"E_TYPE", "Pointed expects a geometric setting and coefficient path", t.span⟩
+    return .pointed a.value (joined b.parts)
   | _ => throw ⟨"E_UNSUPPORTED", s!"type `{name}` is not supported", t.span⟩
 
 /-- The name of a function parameter, with advice for `mut` before it. -/

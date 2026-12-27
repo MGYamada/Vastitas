@@ -673,13 +673,13 @@ name = "VastitasBridge"
 
     def test_std_packages_depend_only_on_the_listed_packages(self):
         self.library_packages()
-        # Geometry depends on no package of stdlib/src/, and differential and
+        # Geometry depends on algebra alone, and differential and
         # linalg on geometry alone: no edge from geometry to linalg, none
         # between differential and linalg, and none to the std root.
         for directory, dependencies, expected in [
             ("stdlib/src/geometry", 'linalg = { path = "../linalg" }\n',
              "dependency `linalg` on ../linalg is not a package that it may depend on; "
-             "it may depend on no package"),
+             "it may depend on stdlib/src/algebra/"),
             ("stdlib/src/linalg", 'geometry = { path = "../geometry" }\ndifferential = { path = "../differential" }\n',
              "dependency `differential` on ../differential is not a package that it may depend on; "
              "it may depend on stdlib/src/geometry/"),

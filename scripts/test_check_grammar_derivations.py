@@ -71,7 +71,7 @@ class DerivationTests(unittest.TestCase):
         deriver = derivations.Deriver(GRAMMAR, seed=2)
         endpoints = {" ".join(deriver.derive("Endpoint").leaves()) for _ in range(300)}
         self.assertNotIn("Base", endpoints)
-        self.assertIn("Base ( RationalBase )", endpoints)
+        self.assertTrue(any(e.startswith("Base ( ") and "::" in e for e in endpoints))
         for name in ("INTEGER_LITERAL", "FLOAT_LITERAL"):
             for _ in range(50):
                 token = deriver.token(name)

@@ -1,7 +1,7 @@
-pub indexed marker RationalBase;
+pub indexed marker QQ;
 // ANCHOR: implementations
-pub indexed implementation Grid(RationalBase, affine_descriptor) capabilities(dim);
-pub indexed implementation Plain(RationalBase, affine_descriptor) capabilities();
+pub indexed implementation Grid(QQ, affine_descriptor) capabilities(dim);
+pub indexed implementation Plain(QQ, affine_descriptor) capabilities();
 // ANCHOR_END: implementations
 // ANCHOR: classifications
 pub indexed classification Shape { parents(); domain(Grid, Plain); };
@@ -12,12 +12,12 @@ pub indexed family Label(object(Shape), marker, natural) = token constraints(ove
 // ANCHOR_END: token
 // ANCHOR: package
 pub indexed package Hidden {
-    case(Shape, RationalBase) { }
-    case(Measured, RationalBase) { }
+    case(Shape, QQ) { }
+    case(Measured, QQ) { }
 };
 // ANCHOR_END: package
 // ANCHOR: primitives
 pub indexed primitive grid = descriptor(Grid);
 pub indexed primitive plain = descriptor(Plain);
-pub indexed primitive size = dim((Measured, RationalBase));
+pub indexed primitive size = dim((Measured, QQ));
 // ANCHOR_END: primitives

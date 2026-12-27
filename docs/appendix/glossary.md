@@ -422,7 +422,7 @@ Core. See
 ## Core syntax
 
 The spelling of the built-in types and operations of the geometric core, such
-as `Point<X, Base(RationalBase)>` and `origin(X)`. In a package with indexed
+as `Point<X, Base(QQ)>` and `origin(X)`. In a package with indexed
 declarations, an [export](#export) gives the core syntax its meaning. See
 [Core geometry syntax](../indexed-source.md#core-geometry-syntax).
 
@@ -516,7 +516,7 @@ The dual space or a conjugate space of a [space](#space), declared with
 ## Descriptor object
 
 An object of an implementation with the representation `affine_descriptor`,
-such as an object of type `Scheme` or `CInfScheme`, which `Affine(RationalBase, n)` or
+such as an object of type `Scheme` or `CInfScheme`, which `Affine(QQ, n)` or
 `Affine(CInfReal, n)` builds. It records only its dimension. See
 [Implementations](../indexed-source.md#implementations) and
 [Geometric types](../language/geometric-types.md).
@@ -692,7 +692,7 @@ See [Literal expressions](../language/expressions.md#literal-expressions).
 ## Export
 
 The `[geometry_compat]` table of a manifest. It maps the
-[core syntax](#core-syntax), such as `Point<X, Base(RationalBase)>` and `origin(X)`, to
+[core syntax](#core-syntax), such as `Point<X, Base(QQ)>` and `origin(X)`, to
 indexed declarations for a program in manifest mode. See
 [Geometry compatibility exports](../packages.md#geometry-compatibility-exports)
 and [Core geometry syntax](../indexed-source.md#core-geometry-syntax).
@@ -1188,10 +1188,10 @@ be the [failure value](#failure-value). See
 
 ## Marker
 
-A **coefficient marker**, such as `RationalBase`. A package declares a marker with
-`indexed marker`, and the [core syntax](#core-syntax) spells the markers
-`RationalBase` and `CInfReal`. An implementation records its marker. A marker is not an object:
-`RationalBase` and the [base object](#base-object) `Base(RationalBase)` differ. See
+A package declares a **coefficient marker** with `indexed marker`.
+An implementation records its marker. In a coefficient position, a module
+path such as `QQ` selects its public marker `QQ::Coeff`. The marker and
+the [base object](#base-object) `Base(QQ)` differ. See
 [Markers](../indexed-source.md#markers) and the
 [guide](../guide/indexed-profile.md#a-marker-and-an-implementation).
 
@@ -1330,7 +1330,7 @@ identity. See [Object identity](../language/geometric-types.md#object-identity) 
 ## Nominal object
 
 An object with [nominal identity](#nominal-identity), such as the result of
-`Affine(RationalBase, 2)`. A point's type names the object that the point lies on. See
+`Affine(QQ, 2)`. A point's type names the object that the point lies on. See
 [Object identity](../language/geometric-types.md#object-identity) and the
 [guide](../guide/indexed-geometry.md#identity-is-nominal).
 

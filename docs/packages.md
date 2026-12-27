@@ -123,7 +123,7 @@ with status 0.
 
 The optional `[geometry_compat]` table of a manifest maps the
 [core syntax](indexed-source.md#core-geometry-syntax), such as
-`Point<X, Base(RationalBase)>` and `origin(X)`, to `indexed` declarations, for a
+`Point<X, Base(QQ)>` and `origin(X)`, to `indexed` declarations, for a
 program in manifest mode.
 Its `scheme` and `smooth` subtables map the two settings. Each path of the
 table is resolved in the root module of the exporting package, so it may name

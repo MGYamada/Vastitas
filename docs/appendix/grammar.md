@@ -317,7 +317,7 @@ PointType -> `Point` `<` Endpoint `,` Endpoint `>`
 MorphismType -> `Morphism` `<` Endpoint `,` Endpoint `>`
 PointedType -> `Pointed` `<` SettingType `,` Marker `>`
 Endpoint -> IDENTIFIER except `Base` | `Base` `(` Marker `)`
-Marker -> `RationalBase` | `CInfReal`
+Marker -> Path
 ```
 
 ## Generics and dispatch

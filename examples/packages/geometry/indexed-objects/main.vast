@@ -1,12 +1,12 @@
 mod shapes;
 
 // ANCHOR: object-types
-fn measure(X: Object<shapes::Measured, shapes::RationalBase>) -> Nat {
+fn measure(X: Object<shapes::Measured, shapes::QQ>) -> Nat {
     shapes::size(X)
 }
 
-fn hide(X: Object<shapes::Shape, shapes::RationalBase>) -> shapes::Hidden<shapes::Shape, shapes::RationalBase> {
-    pack shapes::Hidden<shapes::Shape, shapes::RationalBase> { witness: X, fields: [] }
+fn hide(X: Object<shapes::Shape, shapes::QQ>) -> shapes::Hidden<shapes::Shape, shapes::QQ> {
+    pack shapes::Hidden<shapes::Shape, shapes::QQ> { witness: X, fields: [] }
 }
 
 fn main() -> Int {
@@ -19,7 +19,7 @@ fn main() -> Int {
 // ANCHOR_END: object-types
 
 // ANCHOR: label
-fn labelled(X: Object<shapes::Shape, shapes::RationalBase>, label: shapes::Label<X, shapes::RationalBase, 7>) -> Nat {
+fn labelled(X: Object<shapes::Shape, shapes::QQ>, label: shapes::Label<X, shapes::QQ, 7>) -> Nat {
     7
 }
 // ANCHOR_END: label

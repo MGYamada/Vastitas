@@ -575,7 +575,7 @@ fn main() -> Int {
      "expected `;`, found `=`"),
     ("for i in 0..3 { };", "E_PARSE", "remove this `;`"),
     ("for i in 0..3 { let x = show!(i); }", "E_UNSUPPORTED", "top level of `fn main`"),
-    ("for i in 0..3 { let X = Affine(RationalBase, 2); }", "E_UNSUPPORTED", "geometric objects"),
+    ("for i in 0..3 { let X = Affine(QQ, 2); }", "E_UNSUPPORTED", "geometric objects"),
     ("if true { 5 }", "E_PARSE", "expected `else`"),
     ("while let x = 3 { }", "E_UNSUPPORTED", "`while let`"),
     -- No declaration can bind these names, so no message advises one.

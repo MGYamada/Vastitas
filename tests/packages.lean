@@ -302,10 +302,10 @@ mod compose {}
 mod apply {}
 mod dim { pub fn extra() -> Int { 40 } }
 fn main() -> Int {
-    let X = Affine(RationalBase, Affine::size());
-    let p: Point<X, Base(RationalBase)> = origin(X);
+    let X = Affine(QQ, Affine::size());
+    let p: Point<X, Base(QQ)> = origin(X);
     let f = compose(id(X), id(X));
-    let q: Point<X, Base(RationalBase)> = apply(f, p);
+    let q: Point<X, Base(QQ)> = apply(f, p);
     dim::extra() + int(dim(X))
 }"
       ""
@@ -319,7 +319,7 @@ mod child { pub fn twice() -> Int { super::dim::width() + package::dim::width() 
 use dep::dim::length;
 use dep::dim as measure;
 fn main() -> Int {
-    let X = Affine(RationalBase, 9);
+    let X = Affine(QQ, 9);
     length() + measure::length() + dep::dim::length() + child::twice()
         + self::dim::width() + int(dim(X))
 }"
@@ -347,7 +347,7 @@ aliases. Other reserved names are no names of modules either. -/
     ("use dep::dim::length as dim;", "1:25", "`dim` is reserved for builtin geometry operations"),
     ("mod int {}", "1:5", "`int` is reserved for builtin Nat-to-Int conversion"),
     ("mod Nat {}", "1:5", "`Nat` is reserved and cannot be used as a declaration or binding name"),
-    ("mod RationalBase {}", "1:5", "`RationalBase` is reserved and cannot be used as a declaration or binding name")] do
+    ("mod CInfReal {}", "1:5", "`CInfReal` is reserved and cannot be used as a declaration or binding name")] do
     package s "app" source dep
     let error ← rejects s "E_RESERVED"
     expect! error.contains s!"app/src/main.vast:{place}: E_RESERVED: {message}",
@@ -402,7 +402,7 @@ that points to `dim` and to `nature::dimension`. -/
   -- other `dimension`.
   package s "lib" "pub mod dimension { pub fn length() -> Int { 10 } }" ""
   package s "app" "fn main() -> Int {
-    let X = Affine(RationalBase, 3);
+    let X = Affine(QQ, 3);
     dimension::dimension::length() + int(dim(X)) + 29
 }"
       "dimension = { path = '../lib' }"
@@ -418,7 +418,7 @@ mod child {
 }
 use units::dimension::width;
 fn main() -> Int {
-    let X = Affine(RationalBase, 3);
+    let X = Affine(QQ, 3);
     child::two() + width() + units::dimension::width() + int(dim(X)) + 35
 }"
       ""
@@ -435,8 +435,8 @@ fn main() -> Int { dimension::value() + twice(1) }" ""
   -- An unresolved call explains `dim` and `nature::dimension`, at the root
   -- and in a child module.
   for source in #[
-    "fn main() -> Int {\n    let X = Affine(RationalBase, 3);\n    int(dimension(X))\n}",
-    "mod units { pub fn f() -> Int { let X = Affine(RationalBase, 3); int(dimension(X)) } }\nfn main() -> Int { units::f() }"] do
+    "fn main() -> Int {\n    let X = Affine(QQ, 3);\n    int(dimension(X))\n}",
+    "mod units { pub fn f() -> Int { let X = Affine(QQ, 3); int(dimension(X)) } }\nfn main() -> Int { units::f() }"] do
     package s "app" source ""
     let error ← rejects s "E_NAME"
     expect! error.contains
@@ -480,7 +480,7 @@ too (#778). -/
   let dim ← at' (json% ["dim"])
   let root ← at' (json% [])
   -- Other reserved names of modules, and `dimension`, which is ordinary.
-  for name in #["int", "Nat", "RationalBase", "self"] do
+  for name in #["int", "Nat", "CInfReal", "self"] do
     let forged ← Place.of raw
     forged["packages"][0]["modules"][dim]["path"].set (json% [$(name)])
     assertWireRejected (← kernel (← forged.get) "check") "E_RESERVED"
@@ -522,7 +522,7 @@ too (#778). -/
       (fun (package : Json) => package["source"] == raw["root"])).must
   let root ← ((← raw["packages"][app]["modules"].items).findIdx?
       (fun (module : Json) => module["path"] == json% [])).must
-  for alias in #["origin", "compose", "id", "Base", "Point", "RationalBase"] do
+  for alias in #["origin", "compose", "id", "Base", "Point", "CInfReal"] do
     let forged ← Place.of raw
     let import' := forged["packages"][app]["modules"][root]["imports"][0]
     expect! (← import'["alias"].get) == Json.str "measure"
@@ -544,11 +544,11 @@ standard library, calls the operation through its `geometry_compat`
 export. -/
 @[test] def the_kernel_resolves_dim_and_dimension_by_spelling : IO Unit := do
   let s ← Scratch.empty "packages"
-  let geometry := "pub indexed marker RationalBase;
-pub indexed implementation Grid(RationalBase, affine_descriptor) capabilities(origin, dim);
+  let geometry := "pub indexed marker QQ;
+pub indexed implementation Grid(QQ, affine_descriptor) capabilities(origin, dim);
 pub indexed classification Scheme { parents(); domain(Grid); };
 pub indexed primitive affine = descriptor(Grid);
-pub indexed primitive size = dim((Scheme, RationalBase));
+pub indexed primitive size = dim((Scheme, QQ));
 "
   package s "app"
       s!"{geometry}fn helper(n: Int) -> Int \{ n }\nfn main() -> Int \{ let X = affine(2); helper(int(size(X))) }"
@@ -569,7 +569,7 @@ pub indexed primitive size = dim((Scheme, RationalBase));
     expect! response["diagnostics"][0]["message"] == message, s!"{response.compress}"
   s.copyStdlib stdlibPackages #[]
   package s "app"
-      "fn helper(n: Int) -> Int { n }\nfn main() -> Int { let X = Affine(RationalBase, 2); helper(int(dim(X))) }"
+      "use std::algebra::field::QQ;\nfn helper(n: Int) -> Int { n }\nfn main() -> Int { let X = Affine(QQ, 2); helper(int(dim(X))) }"
       "std = { path = '../stdlib' }"
   let exported ← capturedWire ((← s.cli).args #["check", "--manifest-path", "app/Vastitas.toml"])
       currentProtocol
@@ -728,7 +728,7 @@ pub indexed primitive size = dim((Scheme, RationalBase));
 @[test] def dependent_geometry_survives_namespaces_and_unpack : IO Unit := do
   let s ← Scratch.empty "packages"
   package s "app"
-      "mod geometry { pub fn retain(X: Scheme, p: Point<X, Base(RationalBase)>) -> Pointed<Scheme, RationalBase> { pack { scheme: X, point: p } } } fn main() -> Int { let X = Affine(RationalBase, 42); let p = origin(X); let parcel = geometry::retain(X, p); unpack parcel as { scheme: Y, point: q }; int(dim(Y)) }"
+      "mod geometry { pub fn retain(X: Scheme, p: Point<X, Base(QQ)>) -> Pointed<Scheme, QQ> { pack { scheme: X, point: p } } } fn main() -> Int { let X = Affine(QQ, 42); let p = origin(X); let parcel = geometry::retain(X, p); unpack parcel as { scheme: Y, point: q }; int(dim(Y)) }"
       ""
   expect! (← s.checkBuildAndRun "app/Vastitas.toml") == exits 42
 
@@ -783,7 +783,7 @@ at the declaration of the module in the parent's file. -/
         ("fn main() -> Int { 42 }\nmod a;\n", some "fn m() -> Int { 1 }\nmod m { pub fn f() -> Int { 1 } }\n", "E_DUPLICATE", #["a.vast:2:1: E_DUPLICATE:", "a.vast:1:1: note: first declaration is here"]),
         -- A reserved name of an `indexed` declaration of a module file. The
         -- frontend reports it at the name (#736).
-        ("fn main() -> Int { 42 }\n\n  mod a;\n", some "pub indexed marker RationalBase;\npub indexed marker Nat;\n", "E_RESERVED", #["a.vast:2:20: E_RESERVED: `Nat` is reserved and cannot be used as a declaration or binding name"])
+        ("fn main() -> Int { 42 }\n\n  mod a;\n", some "pub indexed marker QQ;\npub indexed marker Nat;\n", "E_RESERVED", #["a.vast:2:20: E_RESERVED: `Nat` is reserved and cannot be used as a declaration or binding name"])
       ]
   for (root, module, code, expected) in cases do
     package s "app" root ""

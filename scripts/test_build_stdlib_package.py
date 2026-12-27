@@ -91,9 +91,9 @@ class PackageGenerationTests(unittest.TestCase):
         )
         algebra = tomllib.loads((stdlib / "src/algebra/Vastitas.toml").read_text())
         self.assertEqual(algebra["dependencies"], {"category": {"path": "../category"}})
-        # Differential and linalg depend on geometry; geometry depends on nothing.
+        # Differential and linalg depend on geometry, which imports algebra.
         geometry = tomllib.loads((stdlib / "src/geometry/Vastitas.toml").read_text())
-        self.assertNotIn("dependencies", geometry)
+        self.assertEqual(geometry["dependencies"], {"algebra": {"path": "../algebra"}})
         for name in ("differential", "linalg"):
             library = tomllib.loads((stdlib / f"src/{name}/Vastitas.toml").read_text())
             self.assertEqual(library["dependencies"], {"geometry": {"path": "../geometry"}}, name)

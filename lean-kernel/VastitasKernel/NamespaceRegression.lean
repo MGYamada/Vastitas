@@ -111,7 +111,7 @@ private def ownerModule : Module := { mod [] with generics := [generic], methods
     imports := [⟨["units", "dim"], "dim", false, {}⟩] }
   [mod ["units"], mod ["units", "dim"] [fn "value" (.integer "42" {})]]))
 #eval check "other reserved names are no module names" (
-  ["int", "Nat", "RationalBase", "Point", "self"].all fun name =>
+  ["int", "Nat", "Point", "self"].all fun name =>
     rejects "E_RESERVED" (replaceRoot (mod []) [mod [name] [fn "value" (.integer "42" {})]]))
 
 #eval check "QQ is an ordinary module name and import alias" ((assembled (replaceRoot
@@ -158,7 +158,7 @@ private def validated (p : Indexed) : Option String :=
     validated (withIndexed [⟨["other", "dim"], "measure", false, {}⟩]) == none &&
     validated (withIndexed [⟨["other", "dim"], "dimension", false, {}⟩]) == none)
 #eval check "a use with as binds no indexed spelling, also to an indexed declaration" (
-  ["origin", "compose", "id", "Base", "Point", "RationalBase", "apply", "Affine", "Scheme", "CInfReal"].all fun alias =>
+  ["origin", "compose", "id", "Base", "Point", "apply", "Affine", "Scheme", "CInfReal"].all fun alias =>
     validated (withIndexed [⟨["other", "dim"], alias, false, {}⟩]) == some "E_RESERVED")
 #eval check "a use with as cannot bind dim, to a function or a module" (
   rejects "E_RESERVED" (replaceRoot

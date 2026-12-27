@@ -38,7 +38,7 @@ the last segment of its path. They do not select a declaration kind,
 representation, or operation. Scalar/Fn/Pair and language keywords remain
 reserved. -/
 def indexedSpelling (name : String) : Bool :=
-  ["Scheme", "CInfScheme", "Point", "Morphism", "Pointed", "RationalBase", "CInfReal",
+  ["Scheme", "CInfScheme", "Point", "Morphism", "Pointed", "CInfReal",
     "Affine", "Base", "origin", "id", "compose", "apply", "dim"].contains name
 
 def declarationName (kind : Kind) (name : String) (span : Span) : Result Unit :=

@@ -14,11 +14,6 @@ edit authority, and its identity is reserved (`reservedSource`), so no request
 can supply or name it. -/
 namespace VastitasKernel.Indexed.CompatibilityProfile
 
-/-- The identity of the profile package. It is independent of display
-filenames, and the original namespace of a request validates before the
-profile is added. -/
-def profileId : Namespace.PackageId := ⟨"vastitas:compat:2-6", "legacy_geometry", "1.0.0"⟩
-
 private def rootModule : Namespace.Module := {
   path := [], isPublic := true, imports := [], functions := [], generics := [], methods := [], span := {} }
 
@@ -27,7 +22,7 @@ private def declaration (name : String) (body : Source.Body) : Source.Declaratio
 private def setting (base : BaseKind) : GeometrySetting Source.Path :=
   let suffix := if base == .qq then "QQ" else "Smooth"
   ⟨reference (if base == .qq then "Scheme" else "CInfScheme"),
-   reference (if base == .qq then "RationalBase" else "CInfReal"), reference ("Base" ++ suffix),
+   reference base.ringName, reference ("Base" ++ suffix),
    reference ("affine" ++ suffix), reference ("base" ++ suffix), reference ("origin" ++ suffix),
    reference ("identity" ++ suffix), reference ("dimension" ++ suffix)⟩
 

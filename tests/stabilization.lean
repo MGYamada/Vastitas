@@ -35,7 +35,7 @@ open System (FilePath)
       expect! error.code == "E_RESERVED"
       expect! error.message.contains "reserved"
       expect! error.rest.startsWith word
-  let message ← reject "fn f(p: Pointed<Scheme, RationalBase>) -> Int { p as { scheme: X, point: x }; 0 }"
+  let message ← reject "fn f(p: Pointed<Scheme, QQ>) -> Int { p as { scheme: X, point: x }; 0 }"
       "E_PARSE" "unpack.vast"
   expect! message.contains "unpack value as", message
 
@@ -49,14 +49,14 @@ open System (FilePath)
     expect! message.contains "int(...)", message
   expect! !(← reject "fn f(i: Int) -> Nat { i }" "E_TYPE" "conversion.vast").contains "int(...)"
   for body in #[
-    "let p = apply(id(Affine(RationalBase, 2)), origin(Affine(RationalBase, 2))); 0",
+    "let p = apply(id(Affine(QQ, 2)), origin(Affine(QQ, 2))); 0",
     "let p = apply(id(space()), origin(space())); 0",
-    "let p = pack { scheme: Affine(RationalBase, 2), point: origin(Affine(RationalBase, 2)) }; 0"] do
-    let message ← reject s!"fn space() -> Scheme \{ Affine(RationalBase, 2) } fn main() -> Int \{ {body} }"
+    "let p = pack { scheme: Affine(QQ, 2), point: origin(Affine(QQ, 2)) }; 0"] do
+    let message ← reject s!"fn space() -> Scheme \{ Affine(QQ, 2) } fn main() -> Int \{ {body} }"
         "E_ENDPOINT" "identity.vast"
     expect! message.contains "bind the object once", message
   let different ← reject
-      "fn space() -> Scheme { Affine(RationalBase, 2) } fn main() -> Int { let p = apply(id(space()), origin(Affine(RationalBase, 2))); 0 }"
+      "fn space() -> Scheme { Affine(QQ, 2) } fn main() -> Int { let p = apply(id(space()), origin(Affine(QQ, 2))); 0 }"
       "E_ENDPOINT" "identity.vast"
   expect! !different.contains "bind the object once"
 

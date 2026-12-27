@@ -56,7 +56,7 @@ def fixture (source : String) (rewrite : String → String) : IO Scratch := do
       "[package]\nedition = \"2026\"\nname='vastitas_std'\nversion='0.1.0'\nroot='lib.vast'\n[dependencies]\ngeometry_library={path='../geo'}\ndifferential_library={path='../differential'}\nlinalg_library={path='../linalg'}\ncategory_library={path='../category'}\nalgebra_library={path='../algebra'}\n"
   discard <| s.write "app/Vastitas.toml"
       "[package]\nedition = \"2026\"\nname='app'\nversion='0.1.0'\nroot='main.vast'\n[dependencies]\nstd={path='../standard'}\ngeo={path='../geo'}\nsame={path='../geo'}\n"
-  discard <| s.write "app/main.vast" source
+  discard <| s.write "app/main.vast" (source ++ "\nuse std::algebra::field::QQ;\n")
   return s
 
 def check (s : Scratch) : IO Output := do
@@ -80,7 +80,7 @@ def native (s : Scratch) : IO Unit := do
   nativeResult (← fixture (← read "examples/packages/stdlib/stdlib-geometry/smooth/main.vast") id)
       (shows #["smooth::dim(X) = 2"])
 
-@[test] def unchanged_legacy_examples_use_the_declared_stdlib_profile : IO Unit := do
+@[test] def legacy_examples_with_import_use_the_declared_stdlib_profile : IO Unit := do
   nativeResult (← fixture (← read "examples/book/geometry/pointed.vast") id) (exits 0)
   nativeResult (← fixture (← read "examples/book/geometry/smooth.vast") id) (exits 0)
 
@@ -91,11 +91,11 @@ fn act(X: Scheme, S: Scheme, f: geo::Morphism<X, X>, p: Point<X, S>) -> geo::Poi
 }
 fn main() -> Int {
     let X: Scheme = geo::scheme::Affine(42);
-    let S = Base(RationalBase);
+    let S = Base(QQ);
     let p = act(X, S, id(X), geo::scheme::origin(X));
-    let boxed: geo::Pointed<geo::scheme::Scheme, geo::scheme::RationalBase> = pack { scheme: X, point: p };
+    let boxed: geo::Pointed<geo::scheme::Scheme, std::algebra::field::QQ> = pack { scheme: X, point: p };
     unpack boxed as { witness: Y, fields: [q] };
-    let again: Pointed<Scheme, RationalBase> = pack geo::Pointed<geo::scheme::Scheme, geo::scheme::RationalBase> { witness: Y, fields: [apply(geo::scheme::id(Y), q)] };
+    let again: Pointed<Scheme, QQ> = pack geo::Pointed<geo::scheme::Scheme, std::algebra::field::QQ> { witness: Y, fields: [apply(geo::scheme::id(Y), q)] };
     unpack again as { scheme: Z, point: z };
     int(geo::scheme::dim(Z))
 }
@@ -104,31 +104,47 @@ fn main() -> Int {
 
 @[test] def legacy_profile_paths_can_be_coherently_renamed : IO Unit := do
   nativeResult (← fixture (← read "examples/book/geometry/pointed.vast") fun text =>
-    (((text.replace "Scheme" "Space").replace "RationalBase" "Rational").replace "Point" "Position").replace "Morphism" "Arrow") (exits 0)
+    (((text.replace "Scheme" "Space").replace "GridQQ" "GridRational").replace "Point" "Position").replace "Morphism" "Arrow") (exits 0)
+
+@[test] def the_export_selects_a_user_coefficient_module_by_identity : IO Unit := do
+  let source := r#"use std::algebra::field::Scalars as K;
+fn main() -> Int {
+    let X = Affine(K, 42);
+    let p: Point<X, Base(K)> = origin(X);
+    int(dim(X))
+}"#
+  let s ← fixture source fun text =>
+    (text.replace "use algebra::field::QQ;" "use algebra::field::Scalars as QQ;").replace
+      "algebra::field::QQ" "algebra::field::Scalars"
+  let field ← read (s.path / "algebra/field/mod.vast")
+  discard <| s.write "algebra/field/mod.vast" (field ++ "\npub mod Scalars { pub indexed marker Coeff; }\n")
+  native s
+  discard <| s.write "app/main.vast" (source.replace "field::Scalars" "field::QQ")
+  discard <| expectCode (← check s) "E_RING"
 
 @[test] def legacy_geometry_inside_independent_lambdas_is_checked : IO Unit := do
   native (← fixture r#"
 fn run(f: Fn<Nat, Int>, n: Nat) -> Int { f(n) }
 fn main() -> Int {
-    run(fn(n: Nat) -> Int { let X: Scheme = Affine(RationalBase, n); int(dim(X)) }, 42)
+    run(fn(n: Nat) -> Int { let X: Scheme = Affine(QQ, n); int(dim(X)) }, 42)
 }
 "#
           id)
   reject
-      "fn main() -> Int { let X = Affine(RationalBase, 2); let f = fn(n: Int) -> Int { let p: Point<X, Base(RationalBase)> = origin(X); n }; 0 }"
+      "fn main() -> Int { let X = Affine(QQ, 2); let f = fn(n: Int) -> Int { let p: Point<X, Base(QQ)> = origin(X); n }; 0 }"
       "E_CAPTURE"
   reject
-      "fn unused(f: Fn<Int, Int>) -> Int { let X = Affine(RationalBase, 2); let Y = Affine(RationalBase, 2); let p = apply(id(X), origin(Y)); f(0) } fn main() -> Int { 0 }"
+      "fn unused(f: Fn<Int, Int>) -> Int { let X = Affine(QQ, 2); let Y = Affine(QQ, 2); let p = apply(id(X), origin(Y)); f(0) } fn main() -> Int { 0 }"
       "E_ENDPOINT"
 
 @[test] def legacy_alias_branches_and_anonymous_outer_endpoints_survive_library_lowering : IO Unit := do
   native (← fixture r#"
 fn main() -> Int {
-    let X = Affine(RationalBase, 42);
+    let X = Affine(QQ, 42);
     let Y = X;
     let Z = if false { X } else { Y };
-    let p: Point<Z, Base(RationalBase)> = apply(compose(id(X), id(Y)), origin(X));
-    let anonymous = origin(Affine(RationalBase, 2));
+    let p: Point<Z, Base(QQ)> = apply(compose(id(X), id(Y)), origin(X));
+    let anonymous = origin(Affine(QQ, 2));
     let kept = { anonymous };
     let boxed = pack { scheme: Z, point: p };
     unpack boxed as { scheme: W, point: q };
@@ -140,26 +156,26 @@ fn main() -> Int {
 @[test] def legacy_endpoint_base_and_scope_failures_preserve_existing_output : IO Unit := do
   let cases :=
       #[
-        ("let X = Affine(RationalBase, 2); let Y = Affine(RationalBase, 2); let p = apply(id(X), origin(Y));",
+        ("let X = Affine(QQ, 2); let Y = Affine(QQ, 2); let p = apply(id(X), origin(Y));",
          "E_ENDPOINT"),
-        ("let X = Affine(RationalBase, 2); let Y = Affine(RationalBase, 2); let f = compose(id(X), id(Y));",
+        ("let X = Affine(QQ, 2); let Y = Affine(QQ, 2); let f = compose(id(X), id(Y));",
          "E_ENDPOINT"),
-        ("let X = Affine(RationalBase, 2); let p: Point<X, Base(CInfReal)> = origin(X);", "E_BASE"),
-        ("let X = Affine(RationalBase, 2); let p: Point<X, RationalBase> = origin(X);", "E_TYPE"),
-        ("let X = Affine(RationalBase, 2); let S = Affine(RationalBase, 0); let p: Point<X, S> = origin(X);", "E_TYPE"),
-        ("let X = Affine(RationalBase, 2); let Y = Affine(RationalBase, 2); let p = pack { scheme: X, point: origin(Y) };",
+        ("let X = Affine(QQ, 2); let p: Point<X, Base(CInfReal)> = origin(X);", "E_BASE"),
+        ("let X = Affine(QQ, 2); let p: Point<X, QQ> = origin(X);", "E_TYPE"),
+        ("let X = Affine(QQ, 2); let S = Affine(QQ, 0); let p: Point<X, S> = origin(X);", "E_TYPE"),
+        ("let X = Affine(QQ, 2); let Y = Affine(QQ, 2); let p = pack { scheme: X, point: origin(Y) };",
          "E_ENDPOINT"),
-        ("let p = { let X = Affine(RationalBase, 2); origin(X) };", "E_ESCAPE"),
-        ("let f = { let X = Affine(RationalBase, 2); id(X) };", "E_ESCAPE"),
-        ("let p = { let X = Affine(RationalBase, 2); let a = pack { scheme: X, point: origin(X) }; unpack a as { scheme: Y, point: q }; q };",
+        ("let p = { let X = Affine(QQ, 2); origin(X) };", "E_ESCAPE"),
+        ("let f = { let X = Affine(QQ, 2); id(X) };", "E_ESCAPE"),
+        ("let p = { let X = Affine(QQ, 2); let a = pack { scheme: X, point: origin(X) }; unpack a as { scheme: Y, point: q }; q };",
          "E_ESCAPE"),
-        ("let X = Affine(RationalBase, 2); let a: Pointed<CInfScheme, CInfReal> = pack { scheme: X, point: origin(X) };",
+        ("let X = Affine(QQ, 2); let a: Pointed<CInfScheme, CInfReal> = pack { scheme: X, point: origin(X) };",
          "E_TYPE"),
-        ("let X = Affine(RationalBase, 2); let Y = same_object(X); let p: Point<Y, Base(RationalBase)> = origin(X);",
+        ("let X = Affine(QQ, 2); let Y = same_object(X); let p: Point<Y, Base(QQ)> = origin(X);",
          "E_TYPE"),
-        ("let X = Affine(RationalBase, 2); let a = pack { scheme: X, point: origin(X) }; unpack a as { scheme: Y, point: p }; unpack a as { scheme: Z, point: q }; let bad: Point<Y, Base(RationalBase)> = q;",
+        ("let X = Affine(QQ, 2); let a = pack { scheme: X, point: origin(X) }; unpack a as { scheme: Y, point: p }; unpack a as { scheme: Z, point: q }; let bad: Point<Y, Base(QQ)> = q;",
          "E_TYPE"),
-        ("let X = Affine(RationalBase, 2); let Y = Affine(RationalBase, 2); let Z = if true { X } else { Y }; let p: Point<Z, Base(RationalBase)> = origin(X);",
+        ("let X = Affine(QQ, 2); let Y = Affine(QQ, 2); let Z = if true { X } else { Y }; let p: Point<Z, Base(QQ)> = origin(X);",
          "E_TYPE")]
   for (body, code) in cases do
     let s ← fixture s!"fn same_object(X: Scheme) -> Scheme \{ X } fn main() -> Int \{ {body} 0 }" id
@@ -176,7 +192,7 @@ fn main() -> Int {
       expect! (← IO.FS.readBinFile (s.path / "program")) == "preserve this output".toUTF8
 
 @[test] def missing_or_ambiguous_profiles_do_not_supply_legacy_meaning : IO Unit := do
-  let source := "fn main() -> Int { let X = Affine(RationalBase, 42); int(dim(X)) }"
+  let source := "fn main() -> Int { let X = Affine(QQ, 42); int(dim(X)) }"
   let s ← fixture source id
   discard <| s.write "geo/Vastitas.toml" (← ((← MANIFEST).pieces "[geometry_compat]")[0]?.must)
   expect! !(← check s).success
@@ -191,7 +207,7 @@ fn main() -> Int {
   discard <| s.write "app/Vastitas.toml" manifest
   -- two independent libraries work through explicit names
   native s
-  discard <| s.write "app/main.vast" source
+  discard <| s.write "app/main.vast" (source ++ "\nuse std::algebra::field::QQ;\n")
   let output ← check s
   expect! !output.success
   expect! output.err.contains "exactly one"
@@ -207,7 +223,7 @@ def demo : Run :=
 @[test] def coherent_renaming_retains_contracts_without_privileged_geometry_names : IO Unit := do
   let rename := fun (text : String) =>
     ((((text.replace
-                        "Scheme" "Space").replace "RationalBase" "Rational").replace "CInfReal"
+                        "Scheme" "Space").replace "GridQQ" "GridRational").replace "CInfReal"
                 "SmoothScalar").replace "Point" "Position").replace "Morphism" "Arrow"
   nativeResult (← fixture (rename (← DEMO)) rename) demo
 
@@ -235,7 +251,7 @@ def endpointMessage (source : String) (rewrite : String → String) : IO String 
   let respelledFamilies := fun (text : String) =>
     (text.replace "Point" "Position").replace "Morphism" "Arrow"
   expect! (← endpointMessage
-          "fn main() -> Int { let X = Affine(RationalBase, 2); let p = apply(origin(X), origin(X)); 0 }"
+          "fn main() -> Int { let X = Affine(QQ, 2); let p = apply(origin(X), origin(X)); 0 }"
           respelledFamilies) ==
       "apply requires a map of family Arrow, but the supplied map has family Position"
   expect! (← endpointMessage
@@ -246,18 +262,18 @@ def endpointMessage (source : String) (rewrite : String → String) : IO String 
   let source :=
       "fn main() -> Int { let X = geo::scheme::Affine(2); let d = geo::smooth::dim(X); 0 }"
   expect! (← endpointMessage source id) ==
-      "dim requires an object with coefficient marker CInfReal, but the supplied object X has coefficient marker RationalBase"
+      "dim requires an object with coefficient marker CInfReal, but the supplied object X has coefficient marker field::QQ::Coeff"
   let respelled := fun (text : String) =>
-    ((text.replace "Scheme" "Space").replace "CInfReal" "SmoothScalar").replace "RationalBase" "Rational"
+    ((text.replace "Scheme" "Space").replace "CInfReal" "SmoothScalar").replace "GridQQ" "GridRational"
   expect! (← endpointMessage (respelled source) respelled) ==
-      "dim requires an object with coefficient marker SmoothScalar, but the supplied object X has coefficient marker Rational"
+      "dim requires an object with coefficient marker SmoothScalar, but the supplied object X has coefficient marker field::QQ::Coeff"
 
 @[test] def domains_coefficients_and_base_objects_are_separate : IO Unit := do
   reject
-      "fn main() -> Int { let X: Object<geo::scheme::Scheme, geo::scheme::RationalBase> = geo::smooth::Affine(2); 0 }"
+      "fn main() -> Int { let X: Object<geo::scheme::Scheme, std::algebra::field::QQ> = geo::smooth::Affine(2); 0 }"
       "E_TYPE"
   reject
-      "fn main() -> Int { let X = geo::scheme::Affine(2); let p: geo::Point<X, geo::scheme::RationalBase> = geo::scheme::origin(X); 0 }"
+      "fn main() -> Int { let X = geo::scheme::Affine(2); let p: geo::Point<X, std::algebra::field::QQ> = geo::scheme::origin(X); 0 }"
       "E_TYPE"
   reject
       "fn main() -> Int { let X = geo::scheme::Affine(2); let Y = geo::smooth::Affine(2); let p: geo::Point<X, Y> = geo::scheme::origin(X); 0 }"
@@ -276,7 +292,7 @@ def endpointMessage (source : String) (rewrite : String → String) : IO String 
 def openedObjectSource (module : String) (domain : String) (marker : String) (base : String)
     (body : String) : String :=
   ((s!"use std::geometry::{module} as g;\n\
-         fn open(packed: g::Pointed<g::{domain}, g::{marker}>) -> Object<g::{domain}, g::{marker}> \{\n\
+         fn open(packed: g::Pointed<g::{domain}, {marker}>) -> Object<g::{domain}, {marker}> \{\n\
          unpack packed as \{ witness: Y, fields: [p] }; Y\n\
          }\nfn main() -> Int \{ {body} }".replace "DOMAIN" domain).replace "MARKER" marker).replace "BASE" base
 
@@ -287,8 +303,8 @@ def capturedWire (s : Scratch) : IO Json := do
 
 @[test] def opened_objects_survive_blocks_in_both_geometry_modules : IO Unit := do
   for (module, domain, marker, base) in #[
-    ("scheme", "Scheme", "RationalBase", "BaseQQ"),
-    ("smooth", "CInfScheme", "CInfReal", "BaseSmooth")] do
+    ("scheme", "Scheme", "std::algebra::field::QQ", "BaseQQ"),
+    ("smooth", "CInfScheme", "g::CInfReal", "BaseSmooth")] do
     let source := openedObjectSource module domain marker base r#"
     let packed = g::pointed(41);
     let Z = { unpack packed as { witness: Y, fields: [p] }; Y };
@@ -296,7 +312,7 @@ def capturedWire (s : Scratch) : IO Json := do
     let q: g::Point<Alias, g::BASE> = g::apply(g::id(Z), g::origin(Z));
     let repacked = {
         unpack packed as { witness: W, fields: [r] };
-        pack g::Pointed<g::DOMAIN, g::MARKER> { witness: W, fields: [g::apply(g::id(W), r)] }
+        pack g::Pointed<g::DOMAIN, MARKER> { witness: W, fields: [g::apply(g::id(W), r)] }
     };
     unpack repacked as { witness: R, fields: [s] };
     let RAlias = R;
@@ -323,11 +339,11 @@ def capturedWire (s : Scratch) : IO Json := do
          "E_TYPE"),
         ("let Z = { unpack packed as { witness: Y, fields: [p] }; Y }; let X = g::Affine(2); let wrong: g::Point<X, g::BASE> = g::origin(Z);",
          "E_TYPE"),
-        ("let Z = { unpack packed as { witness: Y, fields: [p] }; Y }; unpack packed as { witness: W, fields: [q] }; let wrong = pack g::Pointed<g::DOMAIN, g::MARKER> { witness: Z, fields: [q] };",
+        ("let Z = { unpack packed as { witness: Y, fields: [p] }; Y }; unpack packed as { witness: W, fields: [q] }; let wrong = pack g::Pointed<g::DOMAIN, MARKER> { witness: Z, fields: [q] };",
          "E_ENDPOINT")]
   for (module, domain, marker, base) in #[
-    ("scheme", "Scheme", "RationalBase", "BaseQQ"),
-    ("smooth", "CInfScheme", "CInfReal", "BaseSmooth")] do
+    ("scheme", "Scheme", "std::algebra::field::QQ", "BaseQQ"),
+    ("smooth", "CInfScheme", "g::CInfReal", "BaseSmooth")] do
     for (body, code) in cases do
       let source :=
           openedObjectSource module domain marker base s!"let packed = g::pointed(2); {body} 0"
@@ -348,7 +364,7 @@ def capturedWire (s : Scratch) : IO Json := do
         assertWireRejected response code
 
 @[test] def legacy_opened_objects_remain_first_class : IO Unit := do
-  for (domain, marker) in #[("Scheme", "RationalBase"), ("CInfScheme", "CInfReal")] do
+  for (domain, marker) in #[("Scheme", "QQ"), ("CInfScheme", "CInfReal")] do
     let source := s!"
 fn make(n: Nat) -> Pointed<{domain}, {marker}> \{
     let X = Affine({marker}, n);
@@ -413,7 +429,7 @@ fn main() -> Int {
 
 @[test] def copying_the_library_package_does_not_copy_its_nominal_identity : IO Unit := do
   let s ← fixture
-      "fn main() -> Int { let X: Object<geo::scheme::Scheme, geo::scheme::RationalBase> = other::scheme::Affine(2); 0 }"
+      "fn main() -> Int { let X: Object<geo::scheme::Scheme, std::algebra::field::QQ> = other::scheme::Affine(2); 0 }"
       id
   discard <| s.write "other/Vastitas.toml" (← otherVersion)
   for (name, source) in ← LIBRARY do
@@ -436,14 +452,14 @@ fn main() -> Int {
 
 @[test] def dependent_morphism_calls_retain_the_point_test_object_through_repacking : IO Unit := do
   let source := r#"
-fn act(X: Object<geo::scheme::Scheme, geo::scheme::RationalBase>, Y: Object<geo::scheme::Scheme, geo::scheme::RationalBase>, S: Object<geo::scheme::Scheme, geo::scheme::RationalBase>, f: geo::Morphism<X, Y>, p: geo::Point<X, S>) -> geo::Point<Y, S> {
+fn act(X: Object<geo::scheme::Scheme, std::algebra::field::QQ>, Y: Object<geo::scheme::Scheme, std::algebra::field::QQ>, S: Object<geo::scheme::Scheme, std::algebra::field::QQ>, f: geo::Morphism<X, Y>, p: geo::Point<X, S>) -> geo::Point<Y, S> {
     geo::apply(f, p)
 }
 fn main() -> Int {
     let X = geo::scheme::Affine(42);
     let S = geo::scheme::base();
     let p = act(X, X, S, geo::scheme::id(X), geo::scheme::origin(X));
-    let packed = pack geo::Pointed<geo::scheme::Scheme, geo::scheme::RationalBase> { witness: X, fields: [p] };
+    let packed = pack geo::Pointed<geo::scheme::Scheme, std::algebra::field::QQ> { witness: X, fields: [p] };
     unpack packed as { witness: Y, fields: [q] };
     int(geo::scheme::dim(Y))
 }
@@ -485,7 +501,7 @@ fn main() -> Int {
   discard <| s.write "app/Vastitas.toml"
       s!"[package]\nedition = \"2026\"\nname='app'\nversion='0.1.0'\nroot='main.vast'\n[dependencies]\nstd=\{path='{(← root) / "stdlib"}'}\n"
   discard <| s.write "app/main.vast"
-      "fn main() -> Int { let X = Affine(RationalBase, 20); std::arithmetic::generic::add(int(dim(X)), 22) }"
+      "use std::algebra::field::QQ; fn main() -> Int { let X = Affine(QQ, 20); std::arithmetic::generic::add(int(dim(X)), 22) }"
   native s
 
 @[test] def kernel_reconstructs_module_visibility_and_geometry_contracts_from_wire : IO Unit := do
@@ -532,9 +548,9 @@ manifest. The checker names only the package label and role (#704, #730). -/
      " does not match its declared finite contracts: `scheme.base_object` names `vastitas_geometry::smooth::BaseSmooth`, which does not fit that entry"),
     ("smooth.marker",
      "marker = \"self::smooth::CInfReal\"",
-     "marker = \"self::scheme::RationalBase\"",
+     "marker = \"algebra::field::QQ\"",
      "E_TYPE",
-     " does not match its declared finite contracts: `scheme.marker` and `smooth.marker` name one marker, `vastitas_geometry::scheme::RationalBase`"),
+     " does not match its declared finite contracts: `scheme.marker` and `smooth.marker` name one marker, `vastitas_algebra::field::QQ::Coeff`"),
     ("point",
      "point = \"self::Point\"",
      "point = \"self::Morphism\"",
@@ -605,7 +621,7 @@ manifest. The checker names only the package label and role (#704, #730). -/
       package["geometry_compat"]["scheme"]["base_object"].set (json% "self::smooth::BaseSmooth")
     | "wrong origin" =>
       package["geometry_compat"]["scheme"]["origin"].set (json% "self::scheme::dim")
-    | "same marker" => package["geometry_compat"]["smooth"]["marker"].set (json% "self::scheme::RationalBase")
+    | "same marker" => package["geometry_compat"]["smooth"]["marker"].set (json% "algebra::field::QQ")
     | "wrong point" => package["geometry_compat"]["point"].set (json% "self::Morphism")
     | "unknown field" => package["geometry_compat"]["trusted"].set (json% true)
     -- The wire spells the slot of `dim(…)` `dim`; the manifest's key

@@ -67,15 +67,15 @@ fn recursive(x: Int) -> Int { recursive(x) }" "E_RECURSION"
 @[test] def native_dispatch_lowering_preserves_dependent_geometry_and_packages : IO Unit := do
   native "fn scalar_dimension(n) domain((Nat));
 fn scalar_dimension(n: Nat) -> Int { int(n) }
-fn make_ordinary(n: Nat) -> Pointed<Scheme, RationalBase> {
-    let A = Affine(RationalBase, n);
+fn make_ordinary(n: Nat) -> Pointed<Scheme, QQ> {
+    let A = Affine(QQ, n);
     pack { scheme: A, point: origin(A) }
 }
 fn make_smooth(n: Nat) -> Pointed<CInfScheme, CInfReal> {
     let B = Affine(CInfReal, n);
     pack { scheme: B, point: origin(B) }
 }
-fn keep_ordinary(X: Scheme, p: Point<X, Base(RationalBase)>) -> Point<X, Base(RationalBase)> {
+fn keep_ordinary(X: Scheme, p: Point<X, Base(QQ)>) -> Point<X, Base(QQ)> {
     apply(id(X), p)
 }
 fn keep_smooth(Y: CInfScheme, p: Point<Y, Base(CInfReal)>) -> Point<Y, Base(CInfReal)> {
@@ -83,10 +83,10 @@ fn keep_smooth(Y: CInfScheme, p: Point<Y, Base(CInfReal)>) -> Point<Y, Base(CInf
 }
 fn main() -> Int {
     unpack make_ordinary(3) as { scheme: X, point: p };
-    let q: Point<X, Base(RationalBase)> = keep_ordinary(X, p);
+    let q: Point<X, Base(QQ)> = keep_ordinary(X, p);
     let ordinary = pack { scheme: X, point: apply(id(X), q) };
     unpack ordinary as { scheme: Z, point: r };
-    let checked: Point<Z, Base(RationalBase)> = keep_ordinary(Z, r);
+    let checked: Point<Z, Base(QQ)> = keep_ordinary(Z, r);
     unpack make_smooth(4) as { scheme: Y, point: s };
     let t: Point<Y, Base(CInfReal)> = keep_smooth(Y, s);
     scalar_dimension(dim(Z)) + scalar_dimension(dim(Y)) + 35

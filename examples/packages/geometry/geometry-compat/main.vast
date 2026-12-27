@@ -1,14 +1,15 @@
+use std::algebra::field::QQ;
 use std::geometry::scheme as scheme;
 
-fn make(n: Nat) -> Pointed<Scheme, RationalBase> {
-    let X = Affine(RationalBase, n);
+fn make(n: Nat) -> Pointed<Scheme, QQ> {
+    let X = Affine(QQ, n);
     pack { scheme: X, point: origin(X) }
 }
 
 fn main() -> Int {
     let packed = make(42);
     unpack packed as { witness: Y, fields: [p] };
-    let q: Point<Y, Base(RationalBase)> = p;
+    let q: Point<Y, Base(QQ)> = p;
     let r: scheme::Point<Y, scheme::BaseQQ> = apply(scheme::id(Y), q);
     let size = show!(int(scheme::dim(Y)));
     0

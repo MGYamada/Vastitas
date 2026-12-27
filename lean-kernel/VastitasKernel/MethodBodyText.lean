@@ -1,5 +1,6 @@
 import VastitasKernel.SourceText
 import VastitasKernel.Keywords
+import VastitasKernel.JsonDecode
 import VastitasKernel.IndexedFunctionSource
 
 set_option autoImplicit false
@@ -133,7 +134,10 @@ private def decimal (expected : String) : Parser Unit := do
 
 private def rawIndex : RawIndex → Parser Unit
   | .name name => identifier name
-  | .base ring => spell ["Base", "(", ring, ")"]
+  | .base ring => do
+    spell ["Base", "("]
+    path (JsonDecode.splitPath ring)
+    takeText ")"
 
 private def twoArgs (name : String) (a b : Parser Unit) : Parser Unit := do
   spell [name, "<"]
@@ -153,7 +157,7 @@ private def dataType : Source.DataType → Parser Unit
   | .legacy (.named name) => identifier name
   | .legacy (.point a b) => twoArgs "Point" (rawIndex a) (rawIndex b)
   | .legacy (.morphism a b) => twoArgs "Morphism" (rawIndex a) (rawIndex b)
-  | .legacy (.pointed setting base) => twoArgs "Pointed" (identifier setting) (identifier base)
+  | .legacy (.pointed setting base) => twoArgs "Pointed" (identifier setting) (path (JsonDecode.splitPath base))
   | .object obj => twoArgs "Object" (reference obj.domain) (reference obj.marker)
   | .finiteHom cat src dst => do
     spell ["Hom", "<"]

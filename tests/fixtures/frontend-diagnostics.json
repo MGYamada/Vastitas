@@ -739,7 +739,7 @@
   {
    "issue": 552,
    "input": "flat",
-   "source": "fn f(X: Scheme) -> Int { let g = fn(p: Point<X, Base(RationalBase)>) -> Int { 0 }; 0 }\n",
+   "source": "fn f(X: Scheme) -> Int { let g = fn(p: Point<X, Base(QQ)>) -> Int { 0 }; 0 }\n",
    "code": "E_CAPTURE",
    "line": 1,
    "column": 37,
@@ -859,7 +859,7 @@
   {
    "issue": 747,
    "input": "flat",
-   "source": "fn make_origin(n: Nat) -> Pointed<Scheme, RationalBase> {\n    let X = Affine(RationalBase, n);\n    pack { scheme: X, point: origin(X) }\n}\nfn main() -> Int {\n    let package = make_origin(3);\n    unpack package as { scheme: mod, point: p };\n    0\n}\n",
+   "source": "fn make_origin(n: Nat) -> Pointed<Scheme, QQ> {\n    let X = Affine(QQ, n);\n    pack { scheme: X, point: origin(X) }\n}\nfn main() -> Int {\n    let package = make_origin(3);\n    unpack package as { scheme: mod, point: p };\n    0\n}\n",
    "code": "E_RESERVED",
    "line": 7,
    "column": 33,

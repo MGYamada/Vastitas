@@ -1,15 +1,15 @@
-fn make_origin(n: Nat) -> Pointed<Scheme, RationalBase> {
-    let X = Affine(RationalBase, n);
+fn make_origin(n: Nat) -> Pointed<Scheme, QQ> {
+    let X = Affine(QQ, n);
     pack { scheme: X, point: origin(X) }
 }
 
-fn keep(X: Scheme, p: Point<X, Base(RationalBase)>) -> Point<X, Base(RationalBase)> {
+fn keep(X: Scheme, p: Point<X, Base(QQ)>) -> Point<X, Base(QQ)> {
     apply(id(X), p)
 }
 
 fn main() -> Int {
     let package = make_origin(3);
     unpack package as { scheme: X, point: p };
-    let q: Point<X, Base(RationalBase)> = keep(X, p);
+    let q: Point<X, Base(QQ)> = keep(X, p);
     if dim(X) == 3 { 0 } else { 1 }
 }

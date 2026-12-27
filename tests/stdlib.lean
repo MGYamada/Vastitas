@@ -252,19 +252,36 @@ fn main() -> Int {
     |>.env "VASTITAS_ZZ_REQUEST" path
   success (← proof.output)
 
-@[test] def rational_meadow_and_geometry_have_distinct_names : IO Unit := do
+@[test] def rational_meadow_and_geometry_share_the_coefficient_module : IO Unit := do
   let s ← Scratch.empty "rational meadow"
   s.copyStdlib stdlibPackages #[]
   let source := r#"use std::algebra::field::QQ;
+use std::algebra::field::QQ as K;
+use std::geometry::scheme as g;
+mod Scalars { pub use std::algebra::field::QQ::Coeff; }
 fn main() -> Int {
-    let X = Affine(RationalBase, 2);
+    let X = Affine(QQ, 2);
+    let S = Base(QQ);
+    let p: Point<X, Base(K)> = origin(X);
+    let q: Point<X, Base(std::algebra::field::QQ)> = p;
+    let boxed: Pointed<Scheme, std::algebra::field::QQ> = pack { scheme: X, point: p };
+    let Y: Object<g::Scheme, K> = Affine(Scalars, 2);
+    let r: Point<Y, Base(Scalars)> = origin(Y);
+    let Z = Affine(std::algebra::field::QQ, 2);
+    let t: Point<Z, Base(QQ::Coeff)> = origin(Z);
     if QQ::eq(QQ::fraction(int(dim(X)), 2), QQ::one()) { 0 } else { 1 }
 }"#
   s.writePackage "app" source "std = { path = '../stdlib' }"
   success (← s.checkManifest "app/Vastitas.toml")
+  -- No implicit import, and neither the module's spelling nor a matching
+  -- member name establishes identity with the declared coefficient marker.
   for (bad, code) in #[
-    (source.replace "Affine(RationalBase," "Affine(QQ,", "E_RING"),
-    (source.replace "algebra::field::QQ" "geometry::scheme::QQ", "E_NAME")] do
+    ("fn main() -> Int { let X = Affine(QQ, 2); 0 }", "E_NAME"),
+    ("mod QQ { pub indexed marker Coeff; } fn main() -> Int { let X = Affine(QQ, 2); 0 }", "E_RING"),
+    (source.replace "pub use std::algebra::field::QQ::Coeff;" "indexed marker Coeff;", "E_RING"),
+    (source.replace "pub use std::algebra::field::QQ::Coeff;" "pub indexed marker Coeff;", "E_RING"),
+    (source.replace "Base(K)" "Base(g)", "E_RING"),
+    (source.replace "Base(QQ)" "Base(g)", "E_RING")] do
     discard <| s.write "app/main.vast" bad
     discard <| failure (← s.checkManifest "app/Vastitas.toml") code
 

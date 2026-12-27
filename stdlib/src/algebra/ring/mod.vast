@@ -1,0 +1,95 @@
+pub mod ZZ;
+
+fn unit_and_inverse(
+    x: Int, zero: Int, one: Int, opposite: Fn<Int, Int>,
+    plus: Fn<(Int, Int), Int>, times: Fn<(Int, Int), Int>
+) -> Bool {
+    let nx = opposite(x);
+    plus(zero, x) == x && plus(x, zero) == x
+        && plus(nx, x) == zero && plus(x, nx) == zero
+        && times(one, x) == x && times(x, one) == x
+}
+
+// Expanding (1 + 1)(x + y) both ways gives
+// x + y + x + y = x + x + y + y. Cancellation gives y + x = x + y.
+fn associative_and_distributive(
+    x: Int, y: Int, z: Int,
+    plus: Fn<(Int, Int), Int>, times: Fn<(Int, Int), Int>
+) -> Bool {
+    let xy = times(x, y);
+    let xz = times(x, z);
+    let yz = times(y, z);
+    let sum_xy = plus(x, y);
+    let sum_yz = plus(y, z);
+    plus(sum_xy, z) == plus(x, sum_yz)
+        && times(xy, z) == times(x, yz)
+        && times(x, sum_yz) == plus(xy, xz)
+        && times(sum_xy, z) == plus(xz, yz)
+}
+
+fn commutes(x: Int, y: Int, times: Fn<(Int, Int), Int>) -> Bool {
+    times(x, y) == times(y, x)
+}
+
+// A finite carrier has the codes 0, ..., n - 1. The two identities are
+// chosen by the caller and may coincide.
+fn member(n: Int, x: Int) -> Bool {
+    0 <= x && x < n
+}
+
+// Check closure before passing the result of any operation to another.
+fn closed(
+    n: Int, opposite: Fn<Int, Int>,
+    plus: Fn<(Int, Int), Int>, times: Fn<(Int, Int), Int>
+) -> Bool {
+    let mut ok = true;
+    for x in 0..n {
+        ok = member(n, opposite(x));
+        if !ok { break; }
+        for y in 0..n {
+            ok = member(n, plus(x, y)) && member(n, times(x, y));
+            if !ok { break; }
+        }
+        if !ok { break; }
+    }
+    ok
+}
+
+pub fn Ring(
+    n: Int, zero: Int, one: Int, opposite: Fn<Int, Int>,
+    plus: Fn<(Int, Int), Int>, times: Fn<(Int, Int), Int>
+) -> Bool {
+    if member(n, zero) && member(n, one) && closed(n, opposite, plus, times) {
+        let mut ok = true;
+        for x in 0..n {
+            ok = unit_and_inverse(x, zero, one, opposite, plus, times);
+            if !ok { break; }
+            for y in 0..n {
+                for z in 0..n {
+                    ok = associative_and_distributive(x, y, z, plus, times);
+                    if !ok { break; }
+                }
+                if !ok { break; }
+            }
+            if !ok { break; }
+        }
+        ok
+    } else { false }
+}
+
+pub fn CommRing(
+    n: Int, zero: Int, one: Int, opposite: Fn<Int, Int>,
+    plus: Fn<(Int, Int), Int>, times: Fn<(Int, Int), Int>
+) -> Bool {
+    let mut ok = Ring(n, zero, one, opposite, plus, times);
+    if ok {
+        for x in 0..n {
+            for y in 0..x {
+                ok = commutes(x, y, times);
+                if !ok { break; }
+            }
+            if !ok { break; }
+        }
+    }
+    ok
+}

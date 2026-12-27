@@ -33,6 +33,8 @@ exports of its module.
 | `std::arithmetic` | `vastitas_std` | [`arithmetic.md`](docs/arithmetic.md) |
 | `std::algebra` | `vastitas_algebra` | [`algebra.md`](docs/algebra.md) |
 | `std::algebra::group` | `vastitas_algebra` | [`group.md`](docs/algebra/group.md) |
+| `std::algebra::ring` | `vastitas_algebra` | [`ring.md`](docs/algebra/ring.md) |
+| `std::algebra::ring::ZZ` | `vastitas_algebra` | [`ZZ.md`](docs/algebra/ring/ZZ.md) |
 | `std::category` | `vastitas_category` | [`category.md`](docs/category.md) |
 | `std::geometry` | `vastitas_geometry` | [`geometry.md`](docs/geometry.md) |
 | `std::geometry::scheme` | `vastitas_geometry` | [`geometry/scheme.md`](docs/geometry/scheme.md) |

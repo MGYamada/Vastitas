@@ -1,0 +1,17 @@
+// ZZ uses Int itself. Neither the inputs nor the intermediate values are
+// reduced modulo a bound.
+pub fn zero() -> Int { 0 }
+pub fn one() -> Int { 1 }
+pub fn neg(x: Int) -> Int { -x }
+pub fn add(x: Int, y: Int) -> Int { x + y }
+pub fn mul(x: Int, y: Int) -> Int { x * y }
+
+// Instantiate the same equations as the finite checker at arbitrary integers.
+pub fn Ring(x: Int, y: Int, z: Int) -> Bool {
+    super::unit_and_inverse(x, zero(), one(), self::neg, self::add, self::mul)
+        && super::associative_and_distributive(x, y, z, self::add, self::mul)
+}
+
+pub fn CommRing(x: Int, y: Int, z: Int) -> Bool {
+    Ring(x, y, z) && super::commutes(x, y, self::mul)
+}

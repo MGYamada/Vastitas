@@ -238,4 +238,18 @@ fn main() -> Int {
       |>.output
   discard <| failure result s!"{first}:"
 
+-- Check the laws on the public frontend's current output. No saved Core or
+-- hand-written wire fixture can outlive the operations it describes.
+@[test] def integer_ring_laws_on_checked_core : IO Unit := do
+  prepareStdlibPackage
+  let manifest := "examples/packages/integer-ring/Vastitas.toml"
+  let request ← capturedBytes (← manifestCommand "check" manifest)
+  let s ← Scratch.empty "integer ring"
+  let path := s.path / "request.json"
+  IO.FS.writeBinFile path request
+  let proof := (Command.new "lean").args #["-s65536", "-DwarningAsError=true", "scripts/check_integer_ring.lean"]
+    |>.env "LEAN_PATH" ((← root) / "lean-kernel/.lake/build/lib/lean")
+    |>.env "VASTITAS_ZZ_REQUEST" path
+  success (← proof.output)
+
 end Vastitas.Test.Stdlib

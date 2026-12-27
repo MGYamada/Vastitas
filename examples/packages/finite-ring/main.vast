@@ -1,0 +1,68 @@
+use std::algebra::ring::Ring;
+use std::algebra::ring::CommRing;
+
+fn mod4(x: Int) -> Int { x - 4 * (x / 4) }
+fn opposite4(x: Int) -> Int { mod4(4 - x) }
+fn plus4(x: Int, y: Int) -> Int { mod4(x + y) }
+fn times4(x: Int, y: Int) -> Int { mod4(x * y) }
+
+// A row-major matrix over F2 has code a + 2b + 4c + 8d.
+fn bit(x: Int) -> Int { x - 2 * (x / 2) }
+
+fn matrix(a: Int, b: Int, c: Int, d: Int) -> Int {
+    bit(a) + 2 * bit(b) + 4 * bit(c) + 8 * bit(d)
+}
+
+fn self_opposite(x: Int) -> Int { x }
+
+fn matrix_sum(x: Int, y: Int) -> Int {
+    matrix(x + y, x / 2 + y / 2, x / 4 + y / 4, x / 8 + y / 8)
+}
+
+fn matrix_product(x: Int, y: Int) -> Int {
+    let a = bit(x);
+    let b = bit(x / 2);
+    let c = bit(x / 4);
+    let d = x / 8;
+    let e = bit(y);
+    let f = bit(y / 2);
+    let g = bit(y / 4);
+    let h = y / 8;
+    matrix(a * e + b * g, a * f + b * h, c * e + d * g, c * f + d * h)
+}
+
+fn constant_zero(x: Int, y: Int) -> Int { 0 }
+
+// The two low bits give f(0) and f(1). Composition distributes over
+// pointwise addition on only one side. Reversing it tests the other side.
+fn compose_maps(x: Int, y: Int) -> Int {
+    let a = bit(x);
+    let b = x / 2;
+    let u = if bit(y) == 0 { a } else { b };
+    let v = if y / 2 == 0 { a } else { b };
+    u + 2 * v
+}
+
+fn reverse_compose(x: Int, y: Int) -> Int { compose_maps(y, x) }
+
+// This representative would satisfy the inverse equations modulo four.
+fn outside4(x: Int) -> Int { 4 - x }
+
+fn main() -> Int {
+    let residues = Ring(4, 0, 1, opposite4, plus4, times4)
+        && CommRing(4, 0, 1, opposite4, plus4, times4)
+        && times4(2, 2) == 0;
+    let matrices = Ring(16, 0, 9, self_opposite, matrix_sum, matrix_product)
+        && !CommRing(16, 0, 9, self_opposite, matrix_sum, matrix_product)
+        && matrix_product(2, 4) == 1 && matrix_product(4, 2) == 8;
+    let trivial = Ring(1, 0, 0, self_opposite, constant_zero, constant_zero)
+        && CommRing(1, 0, 0, self_opposite, constant_zero, constant_zero);
+    let invalid = Ring(0, 0, 0, self_opposite, constant_zero, constant_zero)
+        || Ring(4, 0, 1, outside4, plus4, times4)
+        || Ring(4, 0, 1, self_opposite, plus4, times4)
+        || CommRing(4, 0, 2, opposite4, plus4, times4)
+        || Ring(4, 0, 2, self_opposite, matrix_sum, compose_maps)
+        || Ring(4, 0, 2, self_opposite, matrix_sum, reverse_compose);
+    if !residues { 1 } else if !matrices { 2 } else if !trivial { 3 }
+    else if invalid { 4 } else { 0 }
+}

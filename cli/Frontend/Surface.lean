@@ -11,11 +11,9 @@ private def types := ["String", "I64", "StdIn", "Result", "IOError", "UTF8Error"
 private def markers := ["macro", "stringify", "match",
   "read_token", "next_token", "read_token_into", "next_token_into", "read_vec"]
 
-/-- A lexical decision, never a retry after a failed semantic check. -/
+/-- Decide from the token stream before semantic checking. Let the lexer
+skip comments once instead of searching the full file for each marker. -/
 def needed (file : Source) (packages : Std.HashSet String := {}) : Bool := Id.run do
-  if !["Vec", "StdIO", "!", "::", "_", ";", "\""].any (file.text.contains ·) &&
-      !types.any (file.text.contains ·) &&
-      !markers.any (file.text.contains ·) then return false
   let mut p : Position := {}
   let mut previous := ""
   let mut before := ""

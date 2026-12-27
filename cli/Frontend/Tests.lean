@@ -22,6 +22,8 @@ private def rejects (texts : Array String) (code : String) : Bool :=
   | .error #[d] => d.code == code
   | _ => false
 
+#guard !Surface.needed ⟨.empty, "// macro stringify!(x) StdIn\nfn main() -> Int { 0 }", 0⟩
+#guard Surface.needed ⟨.empty, "// plain comment\nfn main() -> Int { let _ = stringify!(x); 0 }", 0⟩
 #guard !Surface.needed ⟨.empty, "fn main() -> StdIO<Int> {
   StdIO::from_fn(fn(String: &mut StdOut) -> Int !{io.stdout(String)} {
     String.write_line_or_exit(42); 0

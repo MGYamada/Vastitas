@@ -79,3 +79,13 @@ pub fn Meadow(x: Pair<Int>, y: Pair<Int>, z: Pair<Int>) -> Bool {
     let ix = inv(x);
     comm_ring(x, y, z) && eq(inv(ix), x) && eq(self::mul(x, self::mul(x, ix)), x)
 }
+
+// An explicit alternative totalization. Only k = 0 preserves both meadow laws.
+// Test rational equality so every representation of zero selects k.
+pub fn inv_with_zero(k: Int, x: Pair<Int>) -> Pair<Int> {
+    if eq(x, zero()) { fraction(k, 1) } else { inv(x) }
+}
+
+pub fn div_with_zero(k: Int, x: Pair<Int>, y: Pair<Int>) -> Pair<Int> {
+    self::mul(x, inv_with_zero(k, y))
+}

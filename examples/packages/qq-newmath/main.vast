@@ -1,0 +1,58 @@
+use monad::newmath;
+use std::algebra::field::QQ;
+
+fn reflection(k: Int, x: Pair<Int>) -> Bool {
+    QQ::eq(QQ::inv_with_zero(k, QQ::inv_with_zero(k, x)), x)
+}
+
+fn restriction(k: Int, x: Pair<Int>) -> Bool {
+    QQ::eq(QQ::mul(x, QQ::mul(x, QQ::inv_with_zero(k, x))), x)
+}
+
+fn check_policy(k: Int) -> Bool {
+    let z = QQ::zero();
+    let o = QQ::one();
+    let a = QQ::fraction(2, 3);
+    let selected = newmath k { 1 / 0 };
+    let unchanged = newmath k {
+        QQ::Meadow(z, o, a) && QQ::eq(QQ::inv(z), z)
+            && QQ::eq(QQ::div(o, z), z) && QQ::eq(QQ::inv(a), QQ::fraction(3, 2))
+    };
+    let first = QQ::inv_with_zero(selected, z);
+    let second = QQ::inv_with_zero(selected, first);
+    selected == k && unchanged
+        && newmath::admits_meadow(k) == (k == 0)
+        && pair_first(first) == k && pair_second(first) == 1
+        && QQ::eq(second, QQ::fraction(1, k))
+        && reflection(selected, z) == (k == 0)
+        && reflection(selected, pair(7, 0)) == (k == 0)
+        && reflection(selected, pair(0, -5)) == (k == 0)
+        && reflection(selected, a)
+        && restriction(selected, z) && restriction(selected, a)
+        && restriction(selected, first)
+        && QQ::eq(QQ::div_with_zero(selected, a, z), QQ::fraction(2 * k, 3))
+        && QQ::eq(QQ::div_with_zero(selected, a, pair(7, 0)), QQ::fraction(2 * k, 3))
+        && QQ::eq(QQ::div_with_zero(selected, z, z), z)
+        && QQ::eq(QQ::div_with_zero(selected, a, pair(6, -8)), QQ::fraction(-8, 9))
+}
+
+fn main() -> Int {
+    let k = show!(newmath 3 { 1 / 0 });
+    let admitted = show!(newmath::admits_meadow(k));
+    let original = show!(newmath 3 { QQ::Meadow(QQ::zero(), QQ::one(), QQ::one()) });
+    let second = QQ::inv_with_zero(k, QQ::inv_with_zero(k, QQ::zero()));
+    let n = show!(pair_first(second));
+    let d = show!(pair_second(second));
+    let standard = show!(reflection(0, QQ::zero()));
+    let modified = show!(reflection(k, QQ::zero()));
+    let other = show!(restriction(k, QQ::zero()));
+    let mut ok = true;
+    for key in -8..=8 {
+        ok = ok && check_policy(key);
+    }
+    if ok && check_policy(123456789012345678901234567890123456789)
+        && check_policy(-123456789012345678901234567890123456789)
+        && k == 3 && !admitted && original
+        && n == 1 && d == 3 && standard && !modified && other
+    { 0 } else { 1 }
+}

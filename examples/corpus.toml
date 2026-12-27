@@ -1615,6 +1615,15 @@ stdout = ""
 stderr = ""
 
 [[case]]
+id = "package.qq-newmath"
+kind = "package"
+path = "packages/qq-newmath/Vastitas.toml"
+expect = "accept"
+exit_code = 0
+stdout = ""
+stderr = "newmath 3 { 1 / 0 } = 3\nnewmath::admits_meadow(k) = false\nnewmath 3 { QQ::Meadow(QQ::zero(), QQ::one(), QQ::one()) } = true\npair_first(second) = 1\npair_second(second) = 3\nreflection(0, QQ::zero()) = true\nreflection(k, QQ::zero()) = false\nrestriction(k, QQ::zero()) = true\n"
+
+[[case]]
 id = "package.float-complex-identity"
 kind = "package"
 path = "packages/float-complex-identity/Vastitas.toml"

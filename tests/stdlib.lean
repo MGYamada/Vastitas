@@ -285,4 +285,28 @@ fn main() -> Int {
     discard <| s.write "app/main.vast" bad
     discard <| failure (← s.checkManifest "app/Vastitas.toml") code
 
+-- The mathematical parameter is explicit. A std-only client can supply it
+-- without loading the optional Reader or replacing the ordinary operators.
+@[test] def rational_zero_choice_is_a_typed_argument : IO Unit := do
+  let s ← Scratch.empty "rational zero choice"
+  s.copyStdlib stdlibPackages #[]
+  let source := r#"use std::algebra::field::QQ;
+fn main() -> Int {
+    let z = QQ::zero();
+    let a = QQ::fraction(1, 2);
+    let x = QQ::inv_with_zero(-3, z);
+    let y = QQ::div_with_zero(-3, a, z);
+    if QQ::eq(x, QQ::fraction(-3, 1)) && QQ::eq(y, QQ::fraction(-3, 2))
+        && QQ::eq(QQ::div_with_zero(0, a, z), QQ::div(a, z))
+        && QQ::eq(QQ::inv(z), z) && QQ::Meadow(z, x, y)
+    { 0 } else { 1 }
+}"#
+  s.writePackage "app" source "std = { path = '../stdlib' }"
+  expect! (← s.checkBuildAndRun "app/Vastitas.toml") == exits 0
+  for bad in #[
+    source.replace "inv_with_zero(-3, z)" "inv_with_zero(true, z)",
+    source.replace "div_with_zero(-3, a, z)" "div_with_zero(-3, a, 0)"] do
+    discard <| s.write "app/main.vast" bad
+    discard <| failure (← s.checkManifest "app/Vastitas.toml") "E_TYPE"
+
 end Vastitas.Test.Stdlib

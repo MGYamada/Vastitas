@@ -219,10 +219,59 @@ stdout = ""
 stderr = "int_abs(int_sub(8, 50)) = 42\n"
 
 [[case]]
+id = "packages.stdio"
+kind = "package"
+path = "packages/stdio/Vastitas.toml"
+expect = "accept"
+stdin = "5\n"
+stdout = "00000101\n"
+stderr = "x = 5\n"
+exit_code = 0
+
+[[case]]
 id = "book.programs.hello"
 kind = "source"
 path = "book/programs/hello.vast"
+dependencies = { monad = "monad" }
 expect = "accept"
+stdout = "42\n"
+stderr = "40 + 2 = 42\n"
+
+[[case]]
+id = "book.programs.macros"
+kind = "source"
+path = "book/programs/macros.vast"
+expect = "accept"
+exit_code = 0
+stdout = ""
+stderr = ""
+
+[[case]]
+id = "book.programs.tokens"
+kind = "source"
+path = "book/programs/tokens.vast"
+dependencies = { monad = "monad", std = "stdlib" }
+expect = "accept"
+stdin = "λ あ🌱\n"
+stdout = "λ あ🌱 2 true\n"
+stderr = ""
+exit_code = 0
+
+[[case]]
+id = "book.programs.stdio"
+kind = "source"
+path = "book/programs/stdio.vast"
+expect = "accept"
+exit_code = 0
+stdout = "42\n"
+stderr = "40 + 2 = 42\n"
+
+[[case]]
+id = "book.programs.stdio-bind"
+kind = "source"
+path = "book/programs/stdio-bind.vast"
+expect = "accept"
+exit_code = 0
 stdout = "42\n"
 stderr = "40 + 2 = 42\n"
 

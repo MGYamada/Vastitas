@@ -1007,6 +1007,12 @@ coefficients and complex conjugation for complex ones. `involution` declares
 a binding of it. See
 [Dual and conjugate spaces](../linalg/transforms-and-metrics.md#dual-and-conjugate-spaces).
 
+## IO action
+
+A value of type `StdIO<T>` that describes a computation the host can run
+once. It produces a `T` and can perform the [declared stream
+effects](../language/macros-and-io.md#functions-and-effects).
+
 ## Isomorphism
 
 An `indexed iso` declaration: the checked statement that two declared
@@ -1146,6 +1152,11 @@ construct. The lowering of a [primitive](#primitive) call is the operation of th
 and coordinates of its binding as data. Other passes lower checked source to [Core](#core), and their checked
 records keep the lowering equation. See
 [Add an indexed primitive](../development/primitives.md#terms).
+
+## Macro
+
+A declaration that matches token trees and produces syntax for an
+expression. See [Macro declarations](../language/macros-and-io.md#macro-declarations).
 
 ## Manifest
 

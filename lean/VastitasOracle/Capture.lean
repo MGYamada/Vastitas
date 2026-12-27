@@ -1,4 +1,4 @@
-import VastitasOracle.FlowCertificate
+import VastitasOracle.FlowDependencies
 import VastitasOracle.CertificatePublicSource
 import VastitasOracle.ManifestCursor
 import VastitasOracle.SourceIdentity
@@ -216,6 +216,11 @@ private def traceRequests (file trace : String) : IO Unit := do
   let publication ← IO.ofExcept (Json.parse (← IO.FS.readFile file))
   let rev ← IO.ofExcept (publication.getObjVal? "revision")
   let wire ← IO.ofExcept (rev.getObjVal? "input")
+  -- Trace the very same physical texts as the public source decoder.
+  -- The model capture below checks the redundant token table as well.
+  let wire ← if (wire.getObjVal? "effects").isOk then
+      IO.ofExcept (VastitasKernel.ResourceSource.Wire.without wire "effects")
+    else pure wire
   let raw ← IO.ofExcept (VastitasKernel.ResourceSource.Wire.decodeFields wire)
   let layout ← IO.ofExcept (VastitasKernel.PhysicalSources.layout wire)
   let r ← IO.ofExcept (VastitasKernel.ExactModelSource.request raw)
@@ -322,11 +327,17 @@ private def captureModel (file triple layout kind : String) : IO Unit := do
   let some t := checkTargetText .triple triple.toUTF8.data.toList | throw (IO.userError "invalid target")
   let some l := checkTargetText .dataLayout layout.toUTF8.data.toList | throw (IO.userError "invalid layout")
   let flow := fun requireMain => do
-    let some ⟨s,_⟩ := VastitasOracle.FlowCertificate.capture wire ⟨t,l⟩ requireMain
-      | throw (IO.userError s!"expected a checked {kind}")
+    let (s, revision) ← if (wire.getObjVal? "effects").isOk then do
+        let some d := VastitasOracle.FlowCertificate.DependencyCapture.capture wire ⟨t,l⟩ requireMain
+          | throw (IO.userError "expected an indexed entry and checked dependency tokens")
+        pure (d.subject, d.revision)
+      else do
+        let some ⟨s,_⟩ := VastitasOracle.FlowCertificate.capture wire ⟨t,l⟩ requireMain
+          | throw (IO.userError s!"expected a checked {kind}")
+        pure (s, s.revision)
     -- A program returns an integer, and a library has no entry.
     unless s.value.isSome == requireMain do throw (IO.userError s!"expected a checked {kind}")
-    return (s.revision,s.bytes,toJson s.code.entry,s.value,s.code.functions.map flowFunction,
+    return (revision,s.bytes,toJson s.code.entry,s.value,s.code.functions.map flowFunction,
       some (Json.mkObj [("outputs", toJson s.code.outputs),
         ("tables", toJson (s.code.tables.map fun t => [t.dims, t.rows])),
         ("diagonals", toJson (s.code.diagonals.map (·.map UInt64.toNat)))]))

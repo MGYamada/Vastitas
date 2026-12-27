@@ -4,7 +4,10 @@ assemble base::choose {
   }
 }
 
-fn main() -> Int {
-    let chosen = show!(base::choose(40, 2));
-    0
+fn main() -> StdIO<Int> {
+    StdIO::from_fn(fn(log: &mut StdErr) -> Int
+        !{io.stderr(log)} {
+        let chosen = log.show_or_exit(base::choose(40, 2));
+        0
+    })
 }

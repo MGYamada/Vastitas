@@ -258,9 +258,10 @@ chapter.
   `// ANCHOR: name` and `// ANCHOR_END: name` comments to include only that
   part.
 - List the program in `BOOK_PROGRAMS` or `BOOK_PACKAGES` in
-  `tests/examples.lean` with the lines of `show!` that the chapter states.
-  For a program with `println!`, list its standard output in
-  `book_programs_print_their_output`. Name the stream of each
+  `tests/examples.lean` with its expected standard error lines. Record the
+  dependency aliases for a flat program in `withLibs`. For a program
+  that reads or prints data, list its input and expected standard output
+  in `book_programs_print_their_output`. Name the stream of each
   line in the paragraph after the build commands, as in
   [Printing a value](../guide/hello-vastitas.md#printing-a-value).
   `lake test -- --file examples` builds and runs it, requires exit

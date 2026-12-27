@@ -66,33 +66,36 @@ fn reads(component: Pair<Int>, n: Int, d: Int) -> Bool {
 // ANCHOR_END: helpers
 
 // ANCHOR: main
-fn main() -> Int {
-    // ANCHOR: pullbacks
-    let x: Smooth<Pt, Line> = line_at(3);
-    let seed: Cotangent<Line> = dline(line_at(18), 1);
-    let gAfterF: Smooth<Line, Line> = compose_smooth(g(), f());
-    // Pull the seed back along g at f(3) = (3, 9), then along f at 3.
-    let stepped: Cotangent<Line> = pullback(f(), x, pullback(g(), compose_smooth(f(), x), seed));
-    // ANCHOR_END: pullbacks
-    let p: Smooth<Pt, Plane> = plane_at(1, 2);
-    let dg: Cotangent<Plane> = differential(g(), p);
-    let grad: Tangent<Plane> = gradient(g(), p, using = Skew, evidence = SkewInvertible);
-    let failures = verdict(reads(dt(stepped), 12, 1), 1)
-        + verdict(same_covector(stepped, pullback(gAfterF, x, seed)), 2)
-        + verdict(lies_over(stepped, x), 3)
-        // Saved, recomputed and tape-based pullbacks agree.
-        + verdict(same_covector(pullback_recomputed(gAfterF, x, seed), stepped), 4)
-        + verdict(same_covector(backward(linearize(gAfterF, x), seed), stepped), 5)
-        // A seed over another point gives the failure value.
-        + verdict(!lies_over(pullback(gAfterF, x, dline(line_at(17), 1)), x), 6)
-        // dg = (2, 1) at (1, 2); no metric is involved.
-        + verdict(reads(dx(dg), 2, 1) && reads(dy(dg), 1, 1), 7)
-        // The Skew gradient is (1, 0), flat of it is dg, and dg(grad) = 2.
-        + verdict(reads(vx(grad), 1, 1) && reads(vy(grad), 0, 1), 8)
-        + verdict(same_covector(flat_skew(grad), dg), 9)
-        + verdict(reads(pairing(dg, grad), 2, 1), 10)
-        + verdict(same_vector(grad, vplane(p, 1, 0)), 11);
-    let shown = show!(failures);
-    if failures == 0 { 0 } else { 1 }
+fn main() -> StdIO<Int> {
+    StdIO::from_fn(fn(log: &mut StdErr) -> Int
+        !{io.stderr(log)} {
+        // ANCHOR: pullbacks
+        let x: Smooth<Pt, Line> = line_at(3);
+        let seed: Cotangent<Line> = dline(line_at(18), 1);
+        let gAfterF: Smooth<Line, Line> = compose_smooth(g(), f());
+        // Pull the seed back along g at f(3) = (3, 9), then along f at 3.
+        let stepped: Cotangent<Line> = pullback(f(), x, pullback(g(), compose_smooth(f(), x), seed));
+        // ANCHOR_END: pullbacks
+        let p: Smooth<Pt, Plane> = plane_at(1, 2);
+        let dg: Cotangent<Plane> = differential(g(), p);
+        let grad: Tangent<Plane> = gradient(g(), p, using = Skew, evidence = SkewInvertible);
+        let failures = verdict(reads(dt(stepped), 12, 1), 1)
+            + verdict(same_covector(stepped, pullback(gAfterF, x, seed)), 2)
+            + verdict(lies_over(stepped, x), 3)
+            // Saved, recomputed and tape-based pullbacks agree.
+            + verdict(same_covector(pullback_recomputed(gAfterF, x, seed), stepped), 4)
+            + verdict(same_covector(backward(linearize(gAfterF, x), seed), stepped), 5)
+            // A seed over another point gives the failure value.
+            + verdict(!lies_over(pullback(gAfterF, x, dline(line_at(17), 1)), x), 6)
+            // dg = (2, 1) at (1, 2); no metric is involved.
+            + verdict(reads(dx(dg), 2, 1) && reads(dy(dg), 1, 1), 7)
+            // The Skew gradient is (1, 0), flat of it is dg, and dg(grad) = 2.
+            + verdict(reads(vx(grad), 1, 1) && reads(vy(grad), 0, 1), 8)
+            + verdict(same_covector(flat_skew(grad), dg), 9)
+            + verdict(reads(pairing(dg, grad), 2, 1), 10)
+            + verdict(same_vector(grad, vplane(p, 1, 0)), 11);
+        let shown = log.show_or_exit(failures);
+        if failures == 0 { 0 } else { 1 }
+    })
 }
 // ANCHOR_END: main

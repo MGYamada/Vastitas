@@ -91,6 +91,7 @@ import VastitasOracle.SourceScanRegression
 import VastitasOracle.ScanRequestRegression
 import VastitasOracle.PrimitiveCall
 import VastitasOracle.FlowCertificate
+import VastitasOracle.FlowDependencies
 import VastitasOracle.FlowOrigins
 import VastitasOracle.FlowRefinement
 import VastitasOracle.StorageEntry

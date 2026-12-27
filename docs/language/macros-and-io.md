@@ -1,0 +1,284 @@
+# Macros, IO and UTF-8
+
+A **macro** turns input tokens into an expression before type checking.
+An **IO action** of type `StdIO<T>` describes a computation that receives
+its streams when the host runs it. The two features work together in
+[Reading and writing](programs.md#reading-and-writing). A macro can also
+compute a pure expression in a program with no dependencies.
+
+## Macro declarations
+
+> **Syntax**
+>
+> ```text
+> EffectItem -> `pub`? ( MacroDeclaration | EffectFunction | UseDeclaration | `mod` IDENTIFIER `;` )
+> MacroDeclaration -> `macro` IDENTIFIER `(` MacroParameters? `)` `->` `expr`
+>     `{` `quote` `{` TokenTree+ `}` `}`
+> MacroParameters -> MacroParameter ( `,` MacroParameter )* ( `,` MacroRepeat? | MacroAppend )?
+>     | MacroRepeat | `$` `(` `$` IDENTIFIER `:` `tt` `)` ( `*` | `+` )
+> MacroParameter -> `$` IDENTIFIER `:` Fragment
+> Fragment -> `expr` | `ident` | `literal` | `string_literal` | `tt`
+> MacroRepeat -> `$` `(` MacroParameter `)` `,` ( `*` | `+` )
+> MacroAppend -> `$` `(` `,` MacroParameter `)` ( `*` | `+` )
+> MacroCall -> Path `!` `(` TokenTree* `)`
+> TokenTree -> IDENTIFIER_OR_KEYWORD | INTEGER_LITERAL | FLOAT_LITERAL | TEXT_LITERAL
+>     | PUNCTUATION except ( `(` | `)` | `[` | `]` | `{` | `}` )
+>     | `(` TokenTree* `)` | `[` TokenTree* `]` | `{` TokenTree* `}`
+> ```
+
+Declare one `macro` per input pattern. The result of `quote` must be one
+expression. In the template, `$x` inserts the fragment matched by `$x`.
+For example, a temporary named `value` in `twice!` can coexist with a
+binding named `value` in the caller.
+
+```vast
+{{#include ../../examples/book/programs/macros.vast}}
+```
+
+The program exits with status 0. The first invocation of `kind!` selects
+the literal pattern even though the expression pattern was declared first.
+
+- A `tt` is one token or a balanced group. An `expr` may contain several
+  tokens. A literal and an identifier each match one token. A
+  `string_literal` also matches `literal`. The token `+` is a `tt`, and
+  `x + y` is an `expr`. For `(42)` both match. With only these two patterns
+  the call is ambiguous (`E_MACRO`).
+- A final `$($x:expr),*` accepts comma-separated expressions. The form
+  `$(, $x:expr)*` adds arguments after a fixed prefix. Use one separator,
+  and write `+` for one or more. A sole `$($t:tt)*` matches an arbitrary
+  token sequence, including an empty sequence. In the quote,
+  `$( + $x )*` inserts one addition per match.
+- The compiler compares whole patterns, including every arity. The
+  winning pattern accepts a strict subset of the inputs accepted by every
+  other matching declaration. A tie, incomparable winners or no match is
+  an error. Types, expected results and declaration order play no part.
+- Names in a splice keep their original bindings. Names introduced in
+  a quote have a fresh identity, and names of helpers resolve in the
+  defining module. A macro cannot capture a caller's locals by guessing
+  their spelling. Imports, aliases and visibility apply to the group.
+- The compiler audits the parameters, substitutions and template syntax
+  of each declaration. It type checks each expansion in its calling
+  function, including those in unused functions. Expansion, token counts
+  and nesting have finite budgets (`E_LIMIT`).
+
+### Stringifying tokens
+
+`stringify!(tokens)` returns a `String`. It accepts balanced token trees
+before any nested expansion. An argument need not denote a value.
+`stringify!(twice!(x))` gives `"twice!(x)"`. It drops comments and edge
+whitespace, reduces each gap between tokens to one space and preserves
+the spelling of string literals. Parentheses inserted by the expander to
+preserve precedence are invisible. If two adjacent splices would form
+a single token or start a comment, the result includes a separating space.
+For example, splicing `left` next to `right` gives `"left right"`.
+
+## Functions and effects
+
+> **Syntax**
+>
+> ```text
+> EffectFunction -> `fn` IDENTIFIER EffectSignature EffectBlock
+> EffectSignature -> `(` ( EffectParameter ( `,` EffectParameter )* `,`? )? `)`
+>     `->` EffectType EffectContract?
+> EffectParameter -> IDENTIFIER `:` EffectType
+> EffectType -> ScalarType | PairType | `I64` | `String` | `IOError` | `UTF8Error`
+>     | `&` `String` | `&` `mut` ( `String` | `StdIn` | `StdOut` | `StdErr` )
+>     | ( `Option` | `StdIO` ) `<` EffectType `>`
+>     | `Vec` `<` ( `Int` | `I64` ) `>`
+>     | `Result` `<` EffectType `,` EffectType `>`
+> EffectContract -> `!` `{` ( EffectClause ( `,` EffectClause )* `,`? )? `}`
+> EffectClause -> EffectStream `(` IDENTIFIER `)`
+>     | `result` `(` ( ResultEffect ( `,` ResultEffect )* `,`? )? `)`
+>     | `borrow` `(` IDENTIFIER `)`
+>     | `mutation` `::` `write` `(` IDENTIFIER `)`
+> ResultEffect -> EffectStream | `effects` `(` IDENTIFIER `)`
+> EffectStream -> `io` `.` ( `stdin` | `stdout` | `stderr` )
+> ```
+
+A function can perform IO when it takes a stream parameter and declares
+the matching effect. For a function `report` with parameter
+`log: &mut StdErr`, write `!{io.stderr(log)}`. A caller can lend its
+own parameter with `report(&mut err, 42)`. Each capability must occur
+once, with its own name. It cannot escape the call or be borrowed twice
+during one operation. The binding determines the target of a macro.
+
+- `StdIO::from_fn(program)` delays a named or closed inline callback.
+  The host lends the declared streams. A callback may also receive one
+  final data argument, supplied as `StdIO::from_fn(program, value)`.
+- `bind(m, k)` consumes the computation. Its continuation takes the
+  precise result type of `m` and returns another action. It receives an
+  `Err` in the same way as an `Ok`. Handle failures through `Result`,
+  `match` or a continuation such as `monad::error::exit_status`. The last
+  maps `Ok(code)` to `pure(code)` and `Err(_)` to `pure(1)`.
+- A public function returning an action declares an upper bound on the
+  streams that action will use, for example `!{result(io.stdin, io.stdout)}`.
+  Write `result()` for an empty bound. The compiler infers the bound for
+  private functions and the entry point. It combines the effects of both
+  stages of a bind. The type stays `StdIO<T>`.
+- The clause `result(effects(m), io.stderr)` allows the effects of the
+  action parameter `m` and standard error. For example, passing `pure(5)`
+  leaves only standard error in this bound. Passing an action that reads
+  a token adds standard input. Each call substitutes its own arguments,
+  including when another helper forwards the action. Naming an effect
+  here grants no permission to write while constructing the action.
+- A public result that borrows data names the source in a `borrow(input)`
+  clause. Borrowing across `bind` requires a traceable source and an
+  unexpired loan. A local string cannot outlive its owner. A function
+  that updates a caller's string declares `mutation::write(dst)`.
+- Equality of actions means agreement on the returned value, observable
+  IO in order and the final stream states of the contract. Rearranging
+  binds cannot reorder writes or skip a call after an `Err`.
+
+## Expressions and failure
+
+> **Syntax**
+>
+> ```text
+> EffectBlock -> `{` EffectStatement* EffectExpression? `}`
+> EffectStatement -> ( `let` `mut`? IDENTIFIER ( `:` EffectType )? `=` )? EffectExpression `;`
+> EffectExpression -> EffectOperand ( BinaryOperator EffectOperand )*
+> EffectOperand -> ( `-` | `!` | `&` `mut`? )* EffectPrimary EffectSuffix*
+> EffectPrimary -> INTEGER_LITERAL | TEXT_LITERAL | `true` | `false` | Path | MacroCall
+>     | `(` EffectExpression? `)` | `[` EffectArguments? `]` | EffectBlock
+>     | Path ( `::` `<` EffectType `>` )? `(` EffectArguments? `)`
+>     | `fn` EffectSignature EffectBlock | EffectConditional
+>     | `match` EffectExpression `{` MatchArm ( `,` MatchArm )* `,`? `}`
+> EffectArguments -> EffectExpression ( `,` EffectExpression )* `,`?
+> EffectConditional -> `if` EffectExpression EffectBlock `else` ( EffectBlock | EffectConditional )
+> EffectSuffix -> `?` | `[` EffectExpression `]` | `.` IDENTIFIER ( `(` EffectArguments? `)` )?
+> MatchArm -> EffectPattern `=>` EffectExpression
+> EffectPattern -> `true` | `false` | Path ( `(` EffectPattern `)` )?
+> ```
+
+The block result is the last expression without a semicolon, or `()`.
+Operators follow the [expression precedence](expressions.md#operator-expressions).
+Use `match` with exhaustive, reachable arms for `Bool`, `Option`,
+`Result` and `IOError`. For example, `Ok(Some(token))` binds the token
+on a successful read.
+
+- Only a `Unit` expression can stand alone as a statement. Use
+  `let _ = show!(x);` to discard an ordinary displayed value.
+- `expr?` extracts an `Ok` value and returns an `Err` immediately from
+  the enclosing function. The error types must agree. No path, including
+  this early return, may silently discard a whole `Result` or an unrun
+  action (`E_UNUSED`). Reusing a consumed action is an error (`E_MOVE`).
+- The host accepts `main() -> Int` for a pure entry and
+  `main() -> StdIO<Int>` to run an action. A fallible callback returns
+  `Result<Int, IOError>`. Resolve the error before returning the final status.
+
+## Output macros
+
+Import `monad::io::show` and `monad::io::println` or use their qualified
+names. They expand an internal `?`. Both therefore require a matching
+`Result` return type.
+
+- `show!(e)` evaluates `e` once, stores the result in `value` and takes
+  `label` from `stringify!(e)`. For `io.stderr(err)` the final expression
+  is `_show(&mut err, value, &label)?`. The borrow starts after evaluation.
+  Success writes `label = value` and a line feed to standard error and
+  returns the value. For `show!(show!(x))` the inner line comes first.
+- `println!()` writes a line feed. Otherwise the first argument is a
+  literal format string, including in a single-argument call. Use
+  `println!("{}", 42);` or `println!("{x}");`. Escape braces as `{{` and
+  `}}`. Each `{}` consumes one supplied argument in order. Evaluate the
+  arguments once, left to right. Unknown names, extra arguments and
+  invalid formats are errors.
+- Integers support decimal, binary (`{:b}`) and zero padding
+  (`{:05}` or `{x:08b}`). The width includes the sign. For example, −5
+  with `{:08b}` gives `-0000101`. The maximum width is 1,000,000.
+  Strings, booleans, `Unit` and integer pairs use their default display.
+- The host buffers up to 64 KiB of standard output and flushes a terminal
+  at each line. Before writing standard error it tries to flush standard
+  output. The host keeps any failure on standard output until the next
+  write there, `flush(out)` or exit. A final flush failure changes status
+  0 to 1 and preserves a nonzero status after reduction modulo 256.
+
+## UTF-8 and input
+
+`std::utf8` defines well-formed bytes as the image of UTF-8 encoding of
+finite sequences of Unicode scalar values. A scalar lies in U+0000 through
+U+D7FF or U+E000 through U+10FFFF. This excludes surrogate code points.
+`is_scalar` checks this predicate. `encoded_width` gives the byte count
+or zero for an invalid scalar.
+
+`from_bytes` checks a `Vec<Int>` and returns `Result<String, UTF8Error>`.
+An error's `offset` is a zero-based byte offset. `s.as_bytes()` allocates a
+vector. `s.byte_len()` counts bytes, `s.scalar_len()` counts scalars
+and `s.is_boundary(i)` checks the start of a scalar or the end of the
+string. A scalar count need not equal the number of visible characters.
+
+Use `s.slice(i, j)` or `std::utf8::slice(&s, i, j)` for the half-open
+byte interval `[i, j)` of a named string or a loan. The result has type
+`Option<&String>`. It is `Some` exactly when both offsets are in bounds,
+both are scalar boundaries and `i ≤ j`. For `"Aあ"` the boundaries are
+0, 1 and 4. The interval from 1 to 4 gives `"あ"`, from 1 to 1 gives the
+empty string and from 1 to 3 gives `None`. A view keeps the original
+loan, even through a second slice. No bytes are copied. Counting the
+scalars in a partial view scans its bytes.
+
+The following program uses `--dep monad=./monad --dep std=./stdlib`.
+Generate the [standard package](../guide/installation.md) first with
+`python3 scripts/build_stdlib_package.py`.
+
+```vast
+{{#include ../../examples/book/programs/tokens.vast}}
+```
+
+With input `λ あ🌱` the program writes `λ あ🌱 2 true` on standard output
+and exits with status 0. The first token survives the second read because
+the caller supplied storage.
+
+| Operation | Success | End of input |
+| --- | --- | --- |
+| `next_token(input)` | `Ok(Some(t))` | `Ok(None)` |
+| `read_token(input)` | `Ok(t)` | `Err(UnexpectedEOF)` |
+| `next_token_into(input, &mut dst)` | `Ok(Some(()))` | `Ok(None)` |
+| `read_token_into(input, &mut dst)` | `Ok(())` | `Err(UnexpectedEOF)` |
+
+Tokens are nonempty sequences separated by Unicode `White_Space`.
+A borrowed `t: &String` must have its last use before the next read from
+that input. Only success replaces the destination of an `_into` call.
+End of input, malformed bytes and read faults preserve the old contents.
+
+An invalid token yields `IOError::InvalidUTF8(e)` after consuming that
+token. The next read begins at the next token. A host read failure yields
+`ReadFault(code)` and persists for later reads. `WriteFault(code)`
+reports a failed write.
+
+`read::<Int>(input)` accepts a signed decimal integer with unbounded
+precision. `read::<I64>(input)` checks the signed 64-bit range. Use
+`int(x)` before arithmetic on an `I64`. `read_vec::<Int>(input, n)` and
+`read_vec::<I64>(input, n)` read exactly `n` integers. Zero consumes no
+input. A negative or unrepresentable count fails with `OutOfRange`.
+The first invalid integer, range error, malformed token, read fault or
+premature end stops a batch. No partial vector is returned. Indexing
+`xs[i]` and `xs.get(i)` return `Option`.
+
+## Checking boundary
+
+The compiler accepts these items in single files, with `--lib` and in a
+manifest project using external modules. A module using this grammar
+cannot also declare indexed families or resource functions. Use
+[indexed callbacks](programs.md#indexed-callbacks) for those programs.
+
+A macro or IO program can import ordinary functions from a package
+written in the common data language. For example, with
+`--dep answers=examples/packages/core/dependency/answers`, the import
+`use answers::answer;` makes `answer()` available to `println!("{}", answer())`.
+The package and its dependencies must use the same data expressions,
+external modules and direct functions on `Int`, `Nat`, `Bool`, `Unit` or
+the supported pairs. Private helpers stay in the defining module.
+A `pub use` can forward a public function.
+
+The [compiler limits](limits.md) also apply to unused declarations. A
+file can contain at most 65,536 tokens. The program has a budget of
+1,000,000 tokens and 4,096 declarations, counting each import, function
+and macro overload separately. The delimiter stack admits 64 levels.
+Expression and pattern parsing each start with a depth budget of 128.
+Expansion and body checking also charge work, so a program within the
+source limits can still fail with `E_LIMIT`.
+
+The kernel replays byte positions and tokens, resolves definitions and
+checks all function bodies before generating LLVM from the checked
+module. The [verification chapter](../verification.md) distinguishes
+these checks from the proofs about action composition and UTF-8.

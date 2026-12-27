@@ -19,7 +19,7 @@ private def compile (inputs : Inputs) (program : Wire.Program) : IO Compiled := 
   let request ← inputs.accept (Wire.request program)
   let observed := program.packages.any fun p => p.modules.any fun m =>
     m.functions.any (!·.observations.isEmpty)
-  let files := inputs.files.map ({ · with text := "" })
+  let files := inputs.files.map ({ · with text := "", surface := none })
   return { inputs := { inputs with files }, request, observed }
 
 /-- The identity that the kernel reserves for a flat unit, which it reads as
@@ -27,9 +27,14 @@ the package `legacy_flat`. -/
 def flatPackage := "vastitas:compat:flat"
 
 /-- A program without a manifest: the input file and the files of `--lib`. -/
-def compileFlat (paths : Array FilePath) (output : Option FilePath) :
+def compileFlat (paths : Array FilePath) (output : Option FilePath) (deps : Array FilePath := #[]) :
     IO Compiled := do
   let output ← output.bindM Host.Files.inspect
+  if !deps.isEmpty then
+    let (inputs, packages) ← Packages.flat paths deps output
+    let root := packages.back!
+    let entry := inputs.fileAt root.modules[0]!.span.start
+    return ← compile inputs ⟨root.source, entry, inputs.files, packages, false⟩
   let mut inputs : Inputs := {}
   let mut seen : Std.HashSet FilePath := {}
   for path in paths do
@@ -40,6 +45,12 @@ def compileFlat (paths : Array FilePath) (output : Option FilePath) :
       Host.fail s!"E_INPUT: source file supplied more than once: {Host.shown path}"
     seen := seen.insert canonical
     inputs ← inputs.add output path canonical
+  if inputs.files.any (Surface.needed ·.toSource) then
+    let files ← inputs.files.mapM fun f => inputs.accept (Surface.read f flatPackage #[])
+    let entry := files[0]!
+    let package : Package := { source := flatPackage, name := "legacy_flat", version := "1.0.0",
+                               edition, modules := #[{ span := {} }] }
+    return ← compile { inputs with files } ⟨Host.lossy entry.path, entry, files, #[package], false⟩
   let module ← match parse limits (inputs.files.map File.toSource) with
     | .ok module => pure module
     | .error errors => Host.fail ("\n".intercalate (errors.toList.map inputs.diagnostic))
@@ -57,6 +68,6 @@ def compilePackages (manifest : FilePath) (output : Option FilePath) :
   -- The span of a root module starts at the first token of its file, or at
   -- the end of an empty one.
   let entry := inputs.fileAt root.modules[0]!.span.start
-  compile inputs ⟨root.source, entry, inputs.files, packages, legacyGeometry packages⟩
+  compile inputs ⟨root.source, entry, inputs.files, packages, entry.surface.isNone && legacyGeometry packages⟩
 
 end Vastitas.Frontend

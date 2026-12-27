@@ -25,6 +25,10 @@ def reserved (name : String) : Bool :=
   name.startsWith "__vastitas_" || builtins.contains name || keywords.contains name ||
   concreteType name || abstractSelector name || ring name
 
+def formatName (name : String) : Bool :=
+  name.toSlice.front?.any (fun c => c.isAlpha || c == '_') &&
+    name.all (fun c => c.isAlphanum || c == '_') && !reserved name && name != "_"
+
 def privateName (span : Span) : Diagnostic :=
   ⟨"E_RESERVED", "the `__vastitas_` prefix is reserved for compiler-generated names", span⟩
 
@@ -45,6 +49,8 @@ structure Cursor where
   package : Bool := false
   /-- The current module is the root module, which can hold `fn main`. -/
   entry : Bool := true
+  /-- The host lends these streams to the current StdIO callback. -/
+  action : Entry := .direct
   previous : Span := {}
   nesting : Nat := 0
   elseIf : Nat := 0
@@ -76,7 +82,7 @@ def lookahead (n : Nat := 1) : Parser Token := do
   let mut p := cursor.next
   let mut token := cursor.token
   for _ in [:n] do
-    let (t, next) ← ofExcept (lex cursor.file p)
+    let (t, next) ← ofExcept (lex cursor.file p (token.value == ":"))
     token := t
     p := next
   return token
@@ -87,7 +93,7 @@ def advance : Parser Token := do
   let c ← get
   let t := c.token
   unless t.kind == .eof do
-    let (token, next) ← ofExcept (lex c.file c.next)
+    let (token, next) ← ofExcept (lex c.file c.next (c.token.value == ":"))
     set { c with token, next, previous := t.span }
   return t
 
@@ -158,6 +164,9 @@ def checkAssigned (name : String) (span : Span) : Except Diagnostic Unit := do
 def bindingName : Parser Token := do
   let t ← identifier
   ofExcept (checkBinding t.value t.span)
+  if let .fromFn out err := (← get).action then
+    if out == some t.value || err == some t.value then
+      throw ⟨"E_EFFECT", "a stream parameter cannot be rebound", t.span⟩
   return t
 
 /-- The keyword `generic` can still name a module in a path. -/

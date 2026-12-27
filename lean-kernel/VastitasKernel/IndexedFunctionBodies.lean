@@ -350,7 +350,7 @@ private def enterNative (input : Input) (scope : Namespace.Scope) (ctx : Context
   let target ← body (Source.Bodies.lookupPath input.body.index scope callee)
   let some id := input.named[target.owner]? | error callee.span "E_NAME" "`float::native_fast` is not a function"
   let profile ← prepared input id callee.span
-  unless profile.paramTypes.isEmpty && profile.result == .pure .unit do
+  unless !profile.definition.function.stdio && profile.paramTypes.isEmpty && profile.result == .pure .unit do
     error callee.span "E_TYPE" "`float::native_fast` is not the profile of a `float` block"
   return { input with native := true }
 
@@ -484,9 +484,9 @@ private def annotationNote (ctx : Context) (expr : Expr) (expected : Option Core
     | _ => []
   | _, _ => []
 
-/-- Where a `println!` can stand. -/
+/-- Where a `write_line_or_exit` can stand. -/
 private def misplacedPrint : String :=
-  "`println!` is allowed only as a statement of `fn main`: at its top level, or in a loop or an `if` there that is not a part of a larger expression"
+  "`write_line_or_exit` is allowed only as a statement of a stream callback, at its top level or in a statement loop or conditional"
 
 /-- Record that the program writes the value of `symbol` each time that it
 binds it. -/
@@ -497,8 +497,9 @@ private def print (input : Input) (value : Value) (symbol : Nat) (span : Span) :
     | _, some ref => some s!"fn family {ref.target.owner.qualified}"
     | _, _ => if Core.Observation.displayable value.term.result.type then none else some (label value.term.result.type)
   if let some label := refused then
-    error span "E_TYPE" s!"`println!` cannot display a value of type {label}; it displays Int, Nat, Bool, Unit and Pair values"
-  modify fun state => { state with printed := symbol :: state.printed }
+    error span "E_TYPE" s!"`write_line_or_exit` cannot display a value of type {label}; it displays Int, Nat, Bool, Unit and Pair values"
+  if (← get).active.head?.any (fun k => input.entry == some k.definition) then
+    modify fun state => { state with printed := symbol :: state.printed }
 
 private def misplaced (word : String) (span : Span) : M α :=
   error span "E_UNSUPPORTED"
@@ -772,6 +773,17 @@ mutual
         | .pure .bool => pure 2 | .pure .unit => pure 3
         | _ => error span "E_TYPE" "dispatch keys require Nat, Int, Bool or Unit"
       let selected ← selectFamily input ref key span
+      let caller ← prepared input ref.caller.definition span
+      if caller.definition.function.stdio && caller.definition.bodyScope != scope && ref.scope == scope then
+        -- The call is emitted in a different module from its source
+        -- callback. Select from the actual arguments first, then carry
+        -- that exact method through the usual typed Fn transport check.
+        let method ← prepared input selected.definition span
+        let some signature := method.callable
+          | error span "E_TYPE" "the selected callback method requires a scalar signature"
+        let fixed ← coerceAnnotation input signature { term := .unit, family := some ref } span
+        unless (fixed.target.bind (·.selected)) == some selected do
+          error span "E_INTERNAL_DISPATCH" "callback transfer changed the selected method"
       emitCall input selected.definition [] values [] span (some selected)
 
   def invokeDefinition : Nat → Input → Namespace.Scope → Context → Nat → List Expr → Span → Option DispatchSelection → M Value

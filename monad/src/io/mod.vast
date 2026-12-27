@@ -1,0 +1,51 @@
+// The two private helpers reborrow the receiver named by the effect
+// declaration at the call site. The expression is evaluated only once.
+pub macro show($value: expr) -> expr {
+    quote {
+        {
+            let value = $value;
+            let label = stringify!($value);
+            _show(&mut io.stderr, value, &label)?
+        }
+    }
+}
+
+pub macro println() -> expr {
+    quote { _println!()? }
+}
+
+pub macro println($format: string_literal $(, $arg: expr)*) -> expr {
+    quote { _println!($format $(, $arg)*)? }
+}
+
+// A named callback can be passed directly to StdIO::from_fn. Borrowed
+// tokens are tied to this input, while _into commits to caller storage.
+pub fn next_token(input: &mut StdIn) -> Result<Option<&String>, IOError>
+    !{io.stdin(input), borrow(input)} {
+    _next_token(input)
+}
+
+pub fn read_token(input: &mut StdIn) -> Result<&String, IOError>
+    !{io.stdin(input), borrow(input)} {
+    _read_token(input)
+}
+
+pub fn next_token_into(input: &mut StdIn, dst: &mut String) -> Result<Option<Unit>, IOError>
+    !{io.stdin(input), mutation::write(dst)} {
+    _next_token_into(input, dst)
+}
+
+pub fn read_token_into(input: &mut StdIn, dst: &mut String) -> Result<Unit, IOError>
+    !{io.stdin(input), mutation::write(dst)} {
+    _read_token_into(input, dst)
+}
+
+pub fn flush(out: &mut StdOut) -> Result<Unit, IOError> !{io.stdout(out)} {
+    _flush(out)
+}
+
+// The host first reduces the user's code modulo 256. Preserve that
+// nonzero status when the final host flush fails.
+pub fn final_status(status: Int, flush_failed: Bool) -> Int {
+    if status == 0 && flush_failed { 1 } else { status }
+}

@@ -36,9 +36,49 @@ def LITERAL_COMPARISON : IO String := read "llvm/fixtures/LiteralComparison.vast
 
 def BOXED_PAIRS : IO String := read "llvm/fixtures/BoxedPairs.vast"
 
+@[test] def stdio_entry_wrappers_leave_the_checked_llvm_unchanged : IO Unit := do
+  let s ← Scratch.empty "LLVM StdIO entry"
+  for (direct, action) in #[
+      ("fn main() -> Int { 42 }", "fn main() -> StdIO<Int> { pure(42) }"),
+      ("fn main() -> StdIO<Int> { StdIO::from_fn(fn(out: &mut StdOut, err: &mut StdErr) -> Int !{io.stdout(out), io.stderr(err)} { let answer = err.show_or_exit(40 + 2); out.write_line_or_exit(answer); 0 }) }",
+       ← read "examples/book/programs/stdio.vast")] do
+    let expected ← preview s direct
+    let actual ← preview s action
+    success expected
+    success actual
+    expect! actual.stdout == expected.stdout
+
+@[test] def the_entry_owns_only_the_invoked_stdio_output : IO Unit := do
+  let s ← Scratch.empty "LLVM StdIO bind"
+  let source ← read "examples/book/programs/stdio-bind.vast"
+  let output ← preview s source
+  success output
+  let ir ← utf8 output.stdout
+  let calls := ir.textLines.filter (·.contains "call void @vastitas_print_v1")
+  expect! calls.size == 2
+  expect! (← calls[0]?.must).contains "ptr @show"
+  expect! (← calls[1]?.must).contains "ptr null"
+  let once := source.replace "bind(StdIO::from_fn(program), finish)" "StdIO::from_fn(program)"
+  let identity := source.replace ", finish)" ", pure)"
+  let direct ← preview s once
+  let bound ← preview s identity
+  success direct
+  success bound
+  expect! bound.stdout == direct.stdout
+  let library := "pub fn echo(out: &mut StdOut) -> Int !{io.stdout(out)} { out.write_line_or_exit(42); 0 }
+    pub fn later() -> StdIO<Int> !{result(io.stdout)} { StdIO::from_fn(echo) }
+    pub fn inc(x: Int) -> Int { x + 1 }"
+  let module ← preview s library
+  success module
+  let text ← utf8 module.stdout
+  expect! !text.contains "call void @vastitas_print_v1"
+  expect! !text.contains "; public echo\n"
+  expect! !text.contains "; public later\n"
+  expect! text.contains "; public inc\n"
+
 @[test] def output_calls_borrow_the_once_computed_values_in_statement_order : IO Unit := do
   let s ← Scratch.empty "LLVM output"
-  let r ← preview s "fn main() -> Int { let x = show!(20 + 22); println!(x); x }"
+  let r ← preview s "fn main() -> StdIO<Int> { StdIO::from_fn(fn(out: &mut StdOut, log: &mut StdErr) -> Int !{io.stdout(out), io.stderr(log)} { let x = log.show_or_exit(20 + 22); out.write_line_or_exit(x); x }) }"
   success r
   expect! r.stderr.isEmpty
   let ir ← utf8 r.stdout
@@ -601,13 +641,13 @@ that the program needs (#1191). -/
   -- The statements before `last` stay below the limit.
   let source :=
       s!"{doubled
-          4096}fn main() -> Int \{\n    let a = s1024(0);\n    let b = s2048(a);\n    let last = show!(s4096(b));\n    0\n}"
+          4096}fn main() -> StdIO<Int> \{ StdIO::from_fn(fn(log: &mut StdErr) -> Int !\{io.stderr(log)} \{\n    let a = s1024(0);\n    let b = s2048(a);\n    let last = log.show_or_exit(s4096(b));\n    0\n}) }"
   rejected source "s1(s1(x))"
       "; this program needs 57340; the limit is reached in the call of `s1` in this expression"
       #[("s2(s2(x))", "called from this expression"), ("let last", "called from this statement")]
   let source :=
       s!"{doubled
-          262144}fn skipped(n: Int) -> Int \{ if n == 0 \{ 0 } else \{ s262144(n) } }\nfn main() -> Int \{\n    let first = show!(1);\n    let last = show!(skipped(0));\n    0\n}"
+          262144}fn skipped(n: Int) -> Int \{ if n == 0 \{ 0 } else \{ s262144(n) } }\nfn main() -> StdIO<Int> \{ StdIO::from_fn(fn(log: &mut StdErr) -> Int !\{io.stderr(log)} \{\n    let first = log.show_or_exit(1);\n    let last = log.show_or_exit(skipped(0));\n    0\n}) }"
   rejected source "if n == 0" "; the call of `s262144` in this expression needs 14155726"
       #[("let last", "called from this statement")]
   -- No call of `main` needs more than half of the work.
@@ -627,7 +667,7 @@ that the program needs (#1191). -/
 comes before the root package in the checked program (#1222). -/
 @[test] def a_work_limit_keeps_its_place_with_an_unused_dependency : IO Unit := do
   let s ← Scratch.empty "work limit dependency"
-  let source := s!"{doubled 8192}fn main() -> Int \{\n    let last = show!(s8192(0));\n    0\n}"
+  let source := s!"{doubled 8192}fn main() -> StdIO<Int> \{ StdIO::from_fn(fn(log: &mut StdErr) -> Int !\{io.stderr(log)} \{\n    let last = log.show_or_exit(s8192(0));\n    0\n}) }"
   s.writePackage "app" source "dep = { path = \"../dep\" }"
   let rejected := fun (dependency : String) => do
     s.writePackage "dep" dependency ""
@@ -738,7 +778,7 @@ fn main() -> Int { relay(keep(42)) }"
 
 @[test] def boxed_output_records_the_separate_output_shim : IO Unit := do
   let s ← Scratch.empty "boxed output"
-  s.writePackage "app" "fn main() -> Int { println!(42); 0 }" ""
+  s.writePackage "app" "fn main() -> StdIO<Int> { StdIO::from_fn(fn(out: &mut StdOut) -> Int !{io.stdout(out)} { out.write_line_or_exit(42); 0 }) }" ""
   success (← (← s.command "build" "app/Vastitas.toml").args #["-o", "program"] |>.output)
   let path := s.path / "program"
   let record ← nativeBuildRecord path
@@ -770,9 +810,9 @@ fn main() -> Int { relay(keep(42)) }"
 /-- The affine example with its `main` replaced by `body`. -/
 def affineProgram (prefix' : String) (body : String) : IO Scratch := do
   let source ← read "examples/packages/geometry/affine-geometry/src/main.vast"
-  let (declarations, _) ← (source.splitOnce? "fn main() -> Int {").must
+  let (declarations, _) ← (source.splitOnce? "fn main() -> StdIO<Int> {").must
   examplePackage prefix' "examples/packages/geometry/affine-geometry"
-      #[("src/main.vast", s!"{declarations}fn main() -> Int \{ {body} }\n")]
+      #[("src/main.vast", s!"{declarations}fn main() -> StdIO<Int> \{ StdIO::from_fn(fn(out: &mut StdOut) -> Int !\{io.stdout(out)} \{ {body} }) }\n")]
 
 /-- The runtime of the indexed primitives, in the order of the linker, joins the
 boxed runtime only for a program that calls one (#1018). -/
@@ -780,11 +820,11 @@ boxed runtime only for a program that calls one (#1018). -/
   let PARTS := #["primitive.c", "libvastitas_llvm_primitive.a", "libInit.a"]
   -- t^2 at -7 is 49, and at the larger point it has more than 64 bits. The
   -- coefficient of t in (t + 1)^2 is 2, and t^2 + 1 is another map.
-  let s ← affineProgram "native primitive calls" "println!(value(compose(sq(), at(-7))));
-         println!(value(compose(sq(), at(123456789012345678901234567890))));
-         println!(slope(compose(sq(), shift())));
-         println!(same(compose(sq(), shift()), compose(shift(), sq())));
-         println!(same(compose(toS(), toX()), dsToS()));
+  let s ← affineProgram "native primitive calls" "out.write_line_or_exit(value(compose(sq(), at(-7))));
+         out.write_line_or_exit(value(compose(sq(), at(123456789012345678901234567890))));
+         out.write_line_or_exit(slope(compose(sq(), shift())));
+         out.write_line_or_exit(same(compose(sq(), shift()), compose(shift(), sq())));
+         out.write_line_or_exit(same(compose(toS(), toX()), dsToS()));
          5"
   expect! (← s.checkBuildAndRun "Vastitas.toml") ==
       { status := 5,
@@ -801,7 +841,7 @@ boxed runtime only for a program that calls one (#1018). -/
   expect! archives == archives.sorted, s!"{repr arguments}"
   let ir ← record["llvm"]["ir"].text
   expect! ir.contains "call ptr (ptr, i32, ...) @vastitas_primitive_pair_v1("
-  let plain ← affineProgram "native program without primitives" "println!(7 / 2); 0"
+  let plain ← affineProgram "native program without primitives" "out.write_line_or_exit(7 / 2); 0"
   discard <| plain.buildAndRun "Vastitas.toml"
   let record ← nativeBuildRecord (plain.path / "program")
   for name in PARTS do
@@ -824,7 +864,7 @@ degree of the map: the last one has degree 2^4096. -/
 /-- `main` has no call in the source, so a loop that it runs itself is the place
 of the limit. A loop of another function keeps the call as its place (#1216). -/
 @[test] def a_work_limit_in_main_points_to_its_loop : IO Unit := do
-  let compose := "println!(value(compose(sq(), at(-7)))); 0"
+  let compose := "out.write_line_or_exit(value(compose(sq(), at(-7)))); 0"
   let rejected := fun (body : String) (functions : String) => do
     let s ← affineProgram "work limit in main" body
     let path := s.path / "src/main.vast"
@@ -838,26 +878,26 @@ of the limit. A loop of another function keeps the call as its place (#1216). -/
     let column := before.utf8ByteSize - ((before.lastOffset? "\n").map (fun i => i + 1)).getD 0 + 1
     return s!"main.vast:{line}:{column}: E_LIMIT: "
   let (source, message) ← rejected
-      s!"let mut x = 0;\nfor i in 0..3 \{ x = x + i; }\nfor i in 0..150000 \{ x = x + i; }\nprintln!(x);\n{compose}"
+      s!"let mut x = 0;\nfor i in 0..3 \{ x = x + i; }\nfor i in 0..150000 \{ x = x + i; }\nout.write_line_or_exit(x);\n{compose}"
       ""
   expect! message.contains (← place source "for i in 0..150000") &&
         message.contains
             "; the limit is reached in `main` itself, in or after the loop of this statement",
     message
-  let (source, message) ← rejected s!"println!(sum(150000));\n{compose}"
+  let (source, message) ← rejected s!"out.write_line_or_exit(sum(150000));\n{compose}"
       "fn sum(n: Int) -> Int { let mut x = 0; for i in 0..n { x = x + i; } x }\n"
-  expect! message.contains (← place source "println!(sum(150000))") &&
+  expect! message.contains (← place source "out.write_line_or_exit(sum(150000))") &&
         message.contains "; the limit is reached in the call of `sum` in this statement",
     message
   -- The compiler never runs the work past the limit to find its place: the
   -- exponent of this map is 2^61. A loop before it is the last known place.
   let steps :=
       String.join ((Array.range 60).map (fun i => s!"let m{i + 1} = compose(sq(), m{i});\n")).toList
-  let power := s!"let m0 = sq();\n{steps}println!(value(compose(m60, at(1)))); 0"
+  let power := s!"let m0 = sq();\n{steps}out.write_line_or_exit(value(compose(m60, at(1)))); 0"
   let (_, message) ← rejected power ""
   expect! !message.contains "is reached in", message
   let (source, message) ← rejected
-      s!"let mut x = 0;\nfor i in 0..3 \{ x = x + i; }\nprintln!(x);\n{power}" ""
+      s!"let mut x = 0;\nfor i in 0..3 \{ x = x + i; }\nout.write_line_or_exit(x);\n{power}" ""
   expect! message.contains (← place source "for i in 0..3"), message
 
 /-- The exponent of the composite map is 2^61. Its value at zero needs no
@@ -866,7 +906,7 @@ with the zero polynomial has no work that a budget could count. -/
 @[test] def a_huge_power_of_zero_ends_in_the_compiler_and_in_the_program : IO Unit := do
   let steps :=
       String.join ((Array.range 60).map (fun i => s!"let m{i + 1} = compose(sq(), m{i});\n")).toList
-  let body := fun point => s!"let m0 = sq();\n{steps}println!(value(compose(m60, at({point})))); 0"
+  let body := fun point => s!"let m0 = sq();\n{steps}out.write_line_or_exit(value(compose(m60, at({point})))); 0"
   let zero ← affineProgram "huge power of zero" (body 0)
   let run ← zero.checkBuildAndRun "Vastitas.toml"
   expect! (run.status, run.stdout) == (0, "(0, 1)\n")
@@ -1101,7 +1141,7 @@ and of a resource function that no entry reaches. Neither adds code, and
 the program keeps its value. -/
 @[test] def a_declaration_without_an_instance_adds_no_function : IO Unit := do
   let s ← Scratch.empty "LLVM source exports"
-  let printing := "fn main() -> Int { println!(3); 7 }"
+  let printing := "fn main() -> StdIO<Int> { StdIO::from_fn(fn(out: &mut StdOut) -> Int !{io.stdout(out)} { out.write_line_or_exit(3); 7 }) }"
   let plain ← preview s printing
   success plain
   for extra in #[
@@ -1286,7 +1326,7 @@ same programs with the same diagnostics (#1184). -/
 @[test] def check_native_refuses_what_build_refuses_and_installs_nothing : IO Unit := do
   let s ← Scratch.empty "LLVM native check"
   let power := fun (last : String) =>
-    s!"fn square(x: Int) -> Int \{ x * x }\nfn pow16(x: Int) -> Int \{ square(square(square(square(x)))) }\nfn main() -> Int \{\n    println!({last});\n    0\n}"
+    s!"fn square(x: Int) -> Int \{ x * x }\nfn pow16(x: Int) -> Int \{ square(square(square(square(x)))) }\nfn main() -> StdIO<Int> \{ StdIO::from_fn(fn(out: &mut StdOut) -> Int !\{io.stdout(out)} \{\n    out.write_line_or_exit({last});\n    0\n}) }"
   let small := power "pow16(pow16(2))"
   let large := power "pow16(pow16(pow16(2)))"
   s.writePackage "app" small ""

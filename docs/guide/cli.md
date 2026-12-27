@@ -11,7 +11,7 @@ diagnostic and the exit status. This appendix repeats none of their rules.
 ## Synopsis
 
 ```text
-SOURCE = INPUT.vast [--lib LIBRARY.vast]... | --manifest-path Vastitas.toml
+SOURCE = INPUT.vast [--lib LIBRARY.vast]... [--dep NAME=PATH]... | --manifest-path Vastitas.toml
 TARGET = --target-triple TRIPLE --data-layout LAYOUT
 MODE   = --mode=fast | --mode=official
 
@@ -55,6 +55,7 @@ Rules:
 | --- | --- | --- |
 | `INPUT.vast` | `check`, `build` | The entry file of [flat mode](../language/programs.md#flat-mode) |
 | `--lib LIBRARY.vast` | `check`, `build` | A library of flat mode. The option may repeat |
+| `--dep NAME=PATH` | `check`, `build` | A local package directory with a `Vastitas.toml` manifest. Repeat for distinct dependency names |
 | `--manifest-path Vastitas.toml` | `check`, `build` | The root manifest of [manifest mode](../language/programs.md#manifest-mode) |
 | `-o OUTPUT` | `build` | The file of the executable. `build` requires it |
 | `--openblas-prefix PREFIX` | `build` | The directory of the OpenBLAS library for a [numerical build](#numerical-builds) |
@@ -87,8 +88,12 @@ Rules:
 
 - The options and the entry file may stand in any order after the command.
 - A command names either one entry file or one manifest. Both, neither or a
-  second entry file is an error (`E_USAGE`), and so is `--lib` with a
+  second entry file is an error (`E_USAGE`), and so is `--lib` or `--dep` with a
   manifest.
+- Use `--dep monad=./monad` to import `monad::io` in a single file. The
+  path starts at the working directory. A dependency does not import its
+  names or grant access to any stream. `--lib` still adds a source file to
+  the entry namespace.
 - `--manifest-path`, `-o`, `--openblas-prefix` and `--native-cc` may each
   appear once. A second one is an error (`E_USAGE`).
 - The argument of an option must not begin with `-`. Write a path with such a
@@ -267,6 +272,11 @@ compiles the fixed numerical adapter, and links it with the checked object.
 Other LLVM entries reject the prefix. The host determines the build target.
 
 ## Verification modes
+
+The [macro and IO language](../language/macros-and-io.md#checking-boundary)
+supports ordinary `check`, `check --native`, LLVM preview and `build`.
+It has no proof input for the verification modes or MidIR census.
+Requests for those operations fail with `E_UNSUPPORTED`.
 
 `check --mode=fast` and `check --mode=official` prove that the LLVM module of
 a program is the module of its checked model. Then they replay that proof
@@ -456,16 +466,20 @@ Rules:
 
 `build` writes one file, the executable `OUTPUT`. An executable exits with
 the exit status of its
-[entry point](../language/programs.md#the-entry-point). The exact control-flow backend supports
-[`println!` and `show!`](../language/programs.md#showing-values-with-show).
-The first writes a value to standard output. The second writes the expression
-and its value to standard error. Neither changes the exit status.
+[entry point](../language/programs.md#the-entry-point).
 
-Both forms work beside finite values, such as the result of a `finite::lookup`.
-The [output rules](../language/programs.md#showing-values-with-show)
-also cover finite category composition and Kleisli calls.
+A `StdIO<Int>` entry can use the
+[output macros](../language/macros-and-io.md#output-macros).
+`println!("{}", x)` writes a line to standard output. `show!(x)` writes
+`x = value` to standard error and yields the value. Both require stream
+parameters. A failed write propagates through `Result`. A failed final
+flush changes a successful exit to status 1 and preserves a nonzero
+status.
 
-Each output statement adds one control-flow block. The
+For [indexed callbacks](../language/programs.md#indexed-callbacks),
+`write_line_or_exit` and `show_or_exit` accept scalar values, including
+the results of finite category composition and Kleisli calls.
+Each such output statement adds one control-flow block. The
 [LLVM build limits](../language/limits.md#limits-of-llvm-builds) include
 20,482 blocks per function and 4096 bits per executed integer. A program
 outside these limits can still pass source checking. For an integer beyond

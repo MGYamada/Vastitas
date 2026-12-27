@@ -18,6 +18,7 @@ structure Request where
   /-- The kernel's mode, or `native-check`. -/
   mode : String
   program : Program
+  dependencies : Array Path := #[]
   output : Option Path := none
   openblas : Option Path := none
   nativeCC : Option Path := none
@@ -46,8 +47,8 @@ def run (r : Request) : IO Unit := do
   if let some output := r.output then Files.probe output
   let (compiled,shownInput) ← match r.program with
     | .package manifest => pure (← Frontend.compilePackages manifest r.output, manifest)
-    | .files input libraries => pure (← Frontend.compileFlat (#[input] ++ libraries) r.output, input)
-  let mut inputs := compiled.inputs.files.map (·.protected)
+    | .files input libraries => pure (← Frontend.compileFlat (#[input] ++ libraries) r.output r.dependencies, input)
+  let mut inputs := (compiled.inputs.files.filter (!·.synthetic)).map (·.protected)
   let mut request := compiled.request
   if let some path := r.expectedRevision then
     let (joined,file) ← Revision.attach request path

@@ -1,0 +1,22 @@
+use monad::io::println;
+use monad::error::exit_status;
+use std::utf8::from_bytes;
+
+fn program(input: &mut StdIn, out: &mut StdOut) -> Result<Int, IOError>
+    !{io.stdin(input), io.stdout(out)} {
+    let mut first = String::new();
+    read_token_into(input, &mut first)?;
+    let second = read_token(input)?;
+    let count = second.scalar_len();
+    let bytes = first.as_bytes();
+    let same = match from_bytes(bytes) {
+        Ok(copy) => copy == first,
+        Err(_) => false,
+    };
+    println!("{first} {second} {count} {same}");
+    Ok(0)
+}
+
+fn main() -> StdIO<Int> {
+    bind(StdIO::from_fn(program), exit_status)
+}

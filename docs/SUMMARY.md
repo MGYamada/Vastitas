@@ -31,6 +31,7 @@
 - [Notation](language/notation.md)
 - [Lexical structure](language/lexical-structure.md)
 - [Programs](language/programs.md)
+- [Macros, IO and UTF-8](language/macros-and-io.md)
 - [Items](language/items.md)
 - [Functions](language/functions.md)
 - [Statements](language/statements.md)

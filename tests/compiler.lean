@@ -36,7 +36,7 @@ def functions (request : Place) : Place := (flatModule request)["functions"]
 
 @[test] def native_nat_subtraction_and_unit : IO Unit := do
   native
-      "fn empty() -> Unit {} fn main() -> Int { let u: Unit = empty(); let n: Nat = 2; let shown = show!(if n - 5 == 0 { -42 } else { 1 }); 0 }"
+      "fn empty() -> Unit {} fn main() -> StdIO<Int> { StdIO::from_fn(fn(log: &mut StdErr) -> Int !{io.stderr(log)} { let u: Unit = empty(); let n: Nat = 2; let shown = log.show_or_exit(if n - 5 == 0 { -42 } else { 1 }); 0 }) }"
       (shows #["if n - 5 == 0 { -42 } else { 1 } = -42"])
 
 @[test] def aliases_preserve_object_identity : IO Unit := do

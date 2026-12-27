@@ -3,7 +3,10 @@ use shapes::area::rectangle;
 
 fn unit() -> Int { 1 }
 
-fn main() -> Int {
-    let total = show!(rectangle(4, 8) + shapes::square(3) + self::unit());
-    0
+fn main() -> StdIO<Int> {
+    StdIO::from_fn(fn(log: &mut StdErr) -> Int
+        !{io.stderr(log)} {
+        let total = log.show_or_exit(rectangle(4, 8) + shapes::square(3) + self::unit());
+        0
+    })
 }

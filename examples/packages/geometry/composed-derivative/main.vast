@@ -14,10 +14,13 @@ indexed morphism shift: Smooth<Line, Line> = pullback(t -> t + 1);
 indexed morphism square: Smooth<Line, Line> = pullback(t -> t^2);
 indexed primitive dt = fiber_component(Cotangent, Line, t);
 
-fn main() -> Int {
-    let point = line_at(2);
-    let composition = compose_smooth(square(), shift());
-    let slope = show!(dt(differential(composition, point)));
-    if pair_first(slope) == 6 && pair_second(slope) == 1 { 0 } else { 1 }
+fn main() -> StdIO<Int> {
+    StdIO::from_fn(fn(log: &mut StdErr) -> Int
+        !{io.stderr(log)} {
+        let point = line_at(2);
+        let composition = compose_smooth(square(), shift());
+        let slope = log.show_or_exit(dt(differential(composition, point)));
+        if pair_first(slope) == 6 && pair_second(slope) == 1 { 0 } else { 1 }
+    })
 }
 // ANCHOR_END: all

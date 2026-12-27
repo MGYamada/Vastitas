@@ -353,19 +353,13 @@
    "issue": 531,
    "input": "flat",
    "source": "fn main() -> Int { \"abc\" }\n",
-   "code": "E_UNSUPPORTED",
-   "line": 1,
-   "column": 20,
-   "message": "string literals are not supported"
+   "code": null
   },
   {
    "issue": 531,
    "input": "flat",
    "source": "fn main() -> Int { \"a\\qb\" }\n",
-   "code": "E_UNSUPPORTED",
-   "line": 1,
-   "column": 20,
-   "message": "string literals are not supported"
+   "code": null
   },
   {
    "issue": 531,
@@ -398,10 +392,7 @@
    "issue": 565,
    "input": "flat",
    "source": "fn main() -> Int { \"\\u001b[2J\\u001b]8;;http://example.invalid\\u0007click\\u001b]8;;\\u0007\" }\n",
-   "code": "E_UNSUPPORTED",
-   "line": 1,
-   "column": 20,
-   "message": "string literals are not supported"
+   "code": null
   },
   {
    "issue": 565,
@@ -953,10 +944,7 @@
    "issue": 1163,
    "input": "flat",
    "source": "fn main() -> Int { match true { true => 1 } }\n",
-   "code": "E_UNSUPPORTED",
-   "line": 1,
-   "column": 20,
-   "message": "`match` is not supported; choose between values with `if \u2026 { \u2026 } else { \u2026 }`"
+   "code": null
   },
   {
    "issue": 1163,

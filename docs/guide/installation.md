@@ -13,8 +13,10 @@ for every check and every build, and it accepts no program without it.
 ## Install a release archive
 
 The [v0.1.6 release](https://github.com/MGYamada/Vastitas/releases/tag/v0.1.6)
-has an archive for each of two hosts. Use the
-[source build](#build-from-a-checkout) on another host.
+has an archive for each of two hosts. For the v0.1.7 examples with
+`--dep`, [macros and standard IO](../language/macros-and-io.md), use the
+[source build](#build-from-a-checkout). The v0.1.6 archives use the
+earlier output syntax.
 
 | Host | Archive | Tested on |
 | --- | --- | --- |
@@ -144,7 +146,7 @@ target/lake/release/vastitas --version
 target/lake/release/vastitas check examples/book/geometry/pointed.vast
 ```
 
-For the v0.1.6 sources the version line reads `vastitas 0.1.6 (wire protocol 10)`.
+The v0.1.7 source tree reports `vastitas 0.1.7 (wire protocol 10)`.
 Keep the checkout and the matching kernel together. To invoke the command
 as `vastitas` from elsewhere, run `export PATH="$PWD/target/lake/release:$PATH"`
 in the same source directory. Repeat these settings in any shell that still

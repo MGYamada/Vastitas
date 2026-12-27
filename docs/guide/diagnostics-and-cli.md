@@ -9,8 +9,8 @@ the Reference chapters that state each of these things in full.
 ## The commands
 
 ```text
-vastitas check INPUT.vast [--lib LIBRARY.vast]...
-vastitas build INPUT.vast [--lib LIBRARY.vast]... -o OUTPUT
+vastitas check INPUT.vast [--lib LIBRARY.vast]... [--dep NAME=PATH]...
+vastitas build INPUT.vast [--lib LIBRARY.vast]... [--dep NAME=PATH]... -o OUTPUT
 vastitas check --manifest-path Vastitas.toml
 vastitas build --manifest-path Vastitas.toml -o OUTPUT [--openblas-prefix PREFIX] [--native-cc COMPILER]
 ```
@@ -19,11 +19,13 @@ vastitas build --manifest-path Vastitas.toml -o OUTPUT [--openblas-prefix PREFIX
   generates an executable. `build` needs an entry point, a function `main`.
   `check` also accepts a library without one.
 - The first two forms are [flat mode](../appendix/glossary.md#flat-mode):
-  one entry file, and one `--lib` option for each library file. The other
+  one entry file, a `--lib` option for each library file and a `--dep`
+  option for each named package dependency. The other
   two are [manifest mode](../appendix/glossary.md#manifest-mode): the
   manifest of a [package](creating-a-package.md). One command cannot use both
   modes.
-- Modules, imports, `pub`, `indexed` declarations, edit authority and
+- Use `--dep monad=./monad` for imports such as `use monad::io::show;`.
+  Modules, `indexed` declarations, edit authority and
   resource functions exist only in packages. In flat mode the compiler
   rejects such a declaration, and the diagnostic says to use a manifest.
 - A program that multiplies matrices uses `--openblas-prefix` and can select
@@ -230,11 +232,11 @@ the sizes of the inputs, the handling of signals and concurrent builds.
 
 An executable writes one line each time that an output statement runs, in the
 order of execution.
-`println!(e);` writes the value to standard output. `let x = show!(e);`
+`println!("{}", e);` writes the value to standard output. `let x = show!(e);`
 writes `label = value` to standard error, where the label is the text of
-the expression. The executable then exits with the result of `main` as its
-exit status. The status is the result modulo 256, a number from 0 to 255, so 300 gives 44 and
-−1 gives 255. A program returns 0 when it succeeds.
+the expression. Both macros require a `StdIO<Int>` entry. The host runs
+its action once to obtain the exit status. The status is the result modulo 256, a number from 0 to 255, so 300 gives 44 and
+−1 gives 255. A failed final flush changes status 0 to 1.
 [The entry point](../language/programs.md#the-entry-point) and
 [Showing values with `show!`](../language/programs.md#showing-values-with-show)
 give the rules.

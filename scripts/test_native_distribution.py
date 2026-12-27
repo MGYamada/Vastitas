@@ -29,6 +29,10 @@ class BundledLibrariesTests(unittest.TestCase):
                     for dependency in package.get("dependencies", {}).values():
                         self.assertTrue((manifest.parent / dependency["path"] / "Vastitas.toml").is_file())
             self.assertIn("vastitas_std", names)
+            self.assertIn("vastitas_monad", names)
+            for nested in ["monad/src/io/mod.vast", "monad/src/error/mod.vast",
+                           "stdlib/target/package/utf8/mod.vast"]:
+                self.assertTrue((data / nested).is_file(), nested)
             for name, contents in build_stdlib_package.package_sources().items():
                 self.assertEqual((data / "stdlib/target/package" / name).read_bytes(), contents)
 

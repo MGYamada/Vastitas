@@ -444,7 +444,8 @@ def Code.preludeLines (c : Code) : List Line :=
   let ops := c.functions.toList.flatMap fun f => f.blocks.toList.flatMap fun b =>
     b.ops.filterMap fun op => match op with | .exact s => some s | _ => none
   let outputs : List Line := if c.outputs.isEmpty then [] else
-    ["declare void @vastitas_print_v1(ptr, i64, i32, ptr, i32)"] :: c.outputs.toList.map outputGlobal
+    ["declare void @vastitas_print_v1(ptr, i64, i32, ptr, i32)"] ::
+    ["declare i32 @vastitas_output_finish_v1(i32)"] :: c.outputs.toList.map outputGlobal
   -- The caller of a library initializes the runtime before its first call.
   let start : List Line := if c.entry.isSome && (c.boxed || !c.outputs.isEmpty) then [["declare void ", initializer c]] else []
   let status : List Line := if c.entry.all c.printsStatus then [] else [["declare i32 @vastitas_exit_status_v1(ptr)"]]
@@ -462,8 +463,12 @@ def Code.mainLines (c : Code) : List Line := (c.entry.map fun entry =>
   let status := c.printsStatus entry
   let call (arguments : String) : Line :=
     (if status then "  %status = call i32 " else "  %result = call ptr ") :: fnName entry ++ [arguments]
-  let exit : List Line := if status then [["  ret i32 %status"]] else
-    [["  %status = call i32 @vastitas_exit_status_v1(ptr %result)"], ["  ret i32 %status"]]
+  -- A finite-only entry may already produce a machine status. Both it
+  -- and a boxed Int must discharge the same pending stream operations.
+  let code : List Line := if status then [] else
+    [["  %status = call i32 @vastitas_exit_status_v1(ptr %result)"]]
+  let exit : List Line := code ++ (if c.outputs.isEmpty then [["  ret i32 %status"]] else
+    [["  %final = call i32 @vastitas_output_finish_v1(i32 %status)"], ["  ret i32 %final"]])
   let body : List Line := if effects then
     [["  %arena = call ptr @vq_storage_new(i64 ", toString Storage.byteLimit, ")"],
      ["  %created = icmp ne ptr %arena, null"], ["  br i1 %created, label %run, label %failed"], ["run:"],

@@ -73,13 +73,16 @@ fn reads(value: Pair<Int>, n: Int, d: Int) -> Bool {
     pair_first(value) == n && pair_second(value) == d
 }
 
-fn main() -> Int {
-    let p: Smooth<Pt, C> = chart_at(1, 2);
-    // The gradients of h(x, t) = x + t under G and under M.
-    let grad: Tangent<C> = sharp_g(differential(h(), p));
-    let lorentz: Tangent<C> = sharp_m(differential(h(), p));
-    let failures = verdict(reads(vx(grad), 9, 1) && reads(vt(grad), 4, 1), 1)
-        + verdict(reads(vx(lorentz), 1, 1) && reads(vt(lorentz), -1, 9), 2);
-    let shown = show!(failures);
-    if failures == 0 { 0 } else { 1 }
+fn main() -> StdIO<Int> {
+    StdIO::from_fn(fn(log: &mut StdErr) -> Int
+        !{io.stderr(log)} {
+        let p: Smooth<Pt, C> = chart_at(1, 2);
+        // The gradients of h(x, t) = x + t under G and under M.
+        let grad: Tangent<C> = sharp_g(differential(h(), p));
+        let lorentz: Tangent<C> = sharp_m(differential(h(), p));
+        let failures = verdict(reads(vx(grad), 9, 1) && reads(vt(grad), 4, 1), 1)
+            + verdict(reads(vx(lorentz), 1, 1) && reads(vt(lorentz), -1, 9), 2);
+        let shown = log.show_or_exit(failures);
+        if failures == 0 { 0 } else { 1 }
+    })
 }

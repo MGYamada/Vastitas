@@ -75,6 +75,7 @@ private def adapter := #[
 private def shims (r : Runtime) : Array (String × String) :=
   #[("exact.c", include_str "../llvm/runtime/exact.c")] ++
   (if r.storage then #[("extent.c", include_str "../llvm/runtime/extent.c")] else #[]) ++
+  (if r.stdio then #[("stdio.c", include_str "../llvm/runtime/stdio.c")] else #[]) ++
   (if r.output then #[("output.c", include_str "../llvm/runtime/output.c")] else #[]) ++
   (if r.primitive then #[("primitive.c", include_str "../llvm/runtime/primitive.c")] else #[])
 
@@ -98,6 +99,8 @@ private def boxedLinker (cc : Option Path) (r : Runtime) : Staging Linker := do
     linker := (linker.add #["-L"]).addFile (join lean "lib")
   else linker := { linker with updates := linker.updates.push "LEAN_CC".toUTF8 }
   linker := linker.add #["-O2"]
+  if r.stdio || r.output then
+    write "stage stream buffer" "streams.h" (include_str "../llvm/runtime/streams.h").toUTF8
   for (name,text) in shims r do
     write s!"write runtime shim {name}" name text.toUTF8
     linker := linker.addFile (join directory name)

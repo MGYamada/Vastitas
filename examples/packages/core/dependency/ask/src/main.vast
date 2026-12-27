@@ -1,6 +1,9 @@
 use answers::answer;
 
-fn main() -> Int {
-    let reply = show!(answer());
-    0
+fn main() -> StdIO<Int> {
+    StdIO::from_fn(fn(log: &mut StdErr) -> Int
+        !{io.stderr(log)} {
+        let reply = log.show_or_exit(answer());
+        0
+    })
 }

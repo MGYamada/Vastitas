@@ -108,6 +108,17 @@ structure Proof where
   module : String
   roots : Array String
 
+/-- DependencyCapture.subject binds the original physical source table.
+The public revision and the capture worker also retain the redundant
+token rows. No projected or substitute source text enters the proof. -/
+def sourceRevision (revision : Json) : Gen Json := do
+  let wire ← revision.field "input"
+  unless (wire.get? "effects").isSome do return revision
+  let .obj fields := wire | throw "invalid source input"
+  let decoded := Json.obj (fields.filter (·.1 != "effects"))
+  let .obj rows := revision | throw "invalid revision"
+  return .obj (rows.map fun (k,v) => (k, if k == "input" then decoded else v))
+
 /-- Write the modules of the certificate for the captured `model` to `work`. -/
 def proofModules (work : Path) (publication model : Json) (triple layout : String)
     (package : Bool) : IO Proof := do
@@ -121,7 +132,7 @@ def proofModules (work : Path) (publication model : Json) (triple layout : Strin
       save batch
   let sources ← IO.ofExcept (sourcesOf publication package)
   let stage ← IO.ofExcept do
-    let revision ← publication.field "revision"
+    let revision ← sourceRevision (← publication.field "revision")
     let ir ← (← publication.field "llvm").strField "ir"
     return (← declarationModules (← revision.field "input")) ++
       (← authorityModules revision model triple layout ir sources.toPhysicalInputs sources.texts) ++

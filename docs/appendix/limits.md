@@ -147,6 +147,17 @@ is within `generatedLets`, and a body of 2049 is beyond it. A body of 1364
 `unpack` statements of the three-binding form and four `let` statements
 whose values generate no binding is at the limit: 1364 × 3 + 4 = 4096.
 
+For a [standard IO action](../language/programs.md#standard-io), each group
+of nested `bind` calls has at most `parseNesting` links. Each saved action,
+the final action and each link count one against `bodyChecking`. A chain
+with an initial binding, 2047 more bindings of one `bind` each and a final
+move therefore takes 4096 units. The compiler also limits the total number
+of composite actions and callbacks expanded into the entry in each
+checking pass to `specializations`. It charges the body work for each
+expansion. The chain of expanded definitions, including the entry,
+has at most `sourceNesting` levels. Other definitions share checked
+callees through the ordinary call limits.
+
 A path of the checker through a body takes these units of `bodyChecking`:
 
 - one for each block that it enters, and one for each statement of that

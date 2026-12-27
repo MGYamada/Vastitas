@@ -1,4 +1,5 @@
 import cli.Frontend.Parser
+import cli.Frontend.TokenTree
 
 /-! Pratt expressions and block statements. Descent and tree depth are
 separate limits: parsing a left-associated chain uses no recursive descent
@@ -19,17 +20,24 @@ private def power : String → Nat
   | "*" | "/" => 11
   | _ => 0
 
-def macroError (name : String) (span : Span) : Diagnostic :=
-  let message := match name with
-    | "show" => "`show!` is allowed only as the whole initializer of a `let` statement at the top level of `fn main`"
-    | "println" => "`println!` is allowed only as a statement of `fn main`: at its top level, or in a loop or an `if` there that is not a part of a larger expression"
-    | _ => s!"`{name}!` is not supported: the built-in macros are `show!` and `println!`"
-  ⟨"E_UNSUPPORTED", message, span⟩
+def macroError (name : String) (span : Span) (_action : Entry := .direct) : Diagnostic :=
+  if name == "println" || name == "show" then
+    let spelling := if name == "println" then "println!(\"{}\", value)" else "let value = show!(x)"
+    ⟨"E_EFFECT", "output requires `fn main() -> StdIO<Int>` and a fallible stream callback; " ++
+      s!"import `use monad::io::{name};` and write `{spelling}` in the callback", span⟩
+  else ⟨"E_NAME", s!"unknown macro `{name}!`", span⟩
 
 def macroInvocation : Parser Bool := do
   if (← peek).kind != .name then return false
   unless ← secondIs "!" do return false
   return (← lookahead 2).value == "("
+
+/-- The explicit receiver is checked even in an unused indexed callback.
+These two fail-fast stream methods take one exact value. Quoted macros
+enter through the library and propagate a Result in their own callback. -/
+private def streamMethod (name : String) : Parser Bool := do
+  unless (← peek).kind == .name && (← secondIs ".") do return false
+  return (← lookahead 2).value == name
 
 private def field (name : String) : Parser Unit := do
   unless ← consume name do
@@ -65,8 +73,10 @@ private def elseBraces (file : Source) (p : Position) : Except Diagnostic (Std.H
   let mut p := p
   let mut opened : Array Nat := #[]
   let mut closed : Option Nat := none
+  let mut afterColon := false
   repeat
-    let (t, next) ← lex file p
+    let (t, next) ← lex file p afterColon
+    afterColon := t.value == ":"
     p := next
     if let some start := closed then
       if t.value == "else" then found := found.insert start
@@ -143,10 +153,9 @@ private def assigns : Parser Bool := do
   return false
 
 private def beginsStatement (observing : Bool) : Parser Bool := do
+  if observing && (← streamMethod "write_line_or_exit") then return true
   match (← peek).value with
   | "let" | "unpack" | "for" | "while" => return true
-  -- Without `!(` after it, `println` is a name.
-  | "println" => (observing && ·) <$> macroInvocation <||> assigns
   | "break" | "continue" =>
     if (← get).inLoop then return true
     if ← assigns then return true
@@ -231,13 +240,25 @@ private def beginsSubject : Parser Bool := do
   let t ← peek
   return t.kind == .number || (t.kind == .name && t.value != "as")
 
+private def spelling (file : Source) (span : Span) : String :=
+  String.Pos.Raw.extract file.text ⟨span.start - file.offset⟩ ⟨span.stop - file.offset⟩
+
+private def actionLet : Parser Bool := do
+  unless ← atToken "let" do return false
+  unless (← lookahead 2).value == "=" do return false
+  let head := (← lookahead 3).value
+  return (head == "StdIO" && (← lookahead 4).value == "::") ||
+    (["pure", "bind"].contains head && (← lookahead 4).value == "(")
+
 mutual
-  partial def block (outputs : Outputs := .none) : Parser Block := do
-    let start ← expect "{"
+  partial def statementsBeforeResult (outputs : Outputs) (actions := false) :
+      Parser (Array Statement × Option Expr × Nat) := do
     let mut statements := #[]
     let mut deepest := 0
     let mut value := none
     repeat
+      if actions then
+        if ← actionLet then break
       let mut item := none
       let position := outputs.position statements.size
       if ← beginsStatement position.isSome then item := some (← statement position (outputs matches .entry))
@@ -248,6 +269,11 @@ mutual
       let some stmt := item | break
       deepest := max deepest (stmt.depth + 1)
       statements := statements.push stmt
+    return (statements, value, deepest)
+
+  partial def block (outputs : Outputs := .none) : Parser Block := do
+    let start ← expect "{"
+    let (statements, value, deepest) ← statementsBeforeResult outputs
     if value.isNone && (← atToken "}") then
       let stop := (← advance).span
       return ⟨statements, ⟨.unit, stop, 1⟩, start.through stop, 1 + max deepest 1⟩
@@ -267,8 +293,11 @@ mutual
     let inner := Outputs.within position
     let t ← advance
     let start := t.span
-    if t.value == "println" && (← atToken "!") then
+    if (← atToken ".") && (← secondIs "write_line_or_exit") then
+      let .fromFn out _ := (← get).action | throw ⟨"E_EFFECT", "a stream write requires a callback", start⟩
+      unless out == some t.value do throw ⟨"E_EFFECT", "expected the io.stdout receiver", start⟩
       discard advance
+      discard (expect "write_line_or_exit")
       discard (expect "(")
       let value ← expression 0
       let close ← expect ")"
@@ -281,9 +310,8 @@ mutual
       let name := (← bindingName).value
       let annotation ← if ← consume ":" then some <$> ty else pure none
       discard (expect "=")
-      if isMutable && (← peek).value == "show" && (← macroInvocation) then
-        throw ⟨"E_UNSUPPORTED", "`show!` cannot initialize a variable of `let mut`; bind its value with a `let` " ++
-          "statement without `mut` first", (← peek).span⟩
+      if isMutable && (← streamMethod "show_or_exit") then
+        throw ⟨"E_UNSUPPORTED", "use an immutable let for show_or_exit", (← peek).span⟩
       let value ← if ← atToken "loop" then loopValue inner
         else if let (true, false, some position) := (entry, isMutable, position) then initializer position
         else expression 0
@@ -391,15 +419,21 @@ mutual
     return .inl (← conditional.statement)
 
   private partial def initializer (i : Nat) : Parser Expr := do
-    unless ← macroInvocation do return ← expression 0
+    unless ← streamMethod "show_or_exit" do return ← expression 0
     let t ← advance
-    let bang ← advance
-    unless t.value == "show" do throw (macroError t.value (t.span.through bang.span))
-    discard advance
+    let .fromFn _ err := (← get).action | throw ⟨"E_EFFECT", "a stream write requires a callback", t.span⟩
+    unless err == some t.value do throw ⟨"E_EFFECT", "expected the io.stderr receiver", t.span⟩
+    discard (expect ".")
+    discard (expect "show_or_exit")
+    discard (expect "(")
     let value ← expression 0
     let stop ← expect ")"
-    unless ← atToken ";" do throw (macroError "show" (t.span.through stop))
-    observe i (some (label (← get).file value.span)) (t.span.through stop)
+    unless ← atToken ";" do
+      throw ⟨"E_UNSUPPORTED", "show_or_exit must initialize a whole let", t.span.through stop⟩
+    let file := (← get).file
+    let fragment := { file with text := spelling file value.span, offset := value.span.start }
+    let text := (← ofExcept (Macro.capture fragment (← get).limits)).stringify
+    observe i (some text) (t.span.through stop)
     return value
 
   private partial def expression (minPower : Nat) : Parser Expr := nested do
@@ -489,7 +523,7 @@ private partial def reference (t : Token) : Parser Expr := do
           return ← node kind (← through t.span) args.depth
         name := name ++ "::" ++ (← if package then pathComponent else identifier).value
     if ← atToken "!" then
-      if ← secondIs "(" then throw (macroError name (t.span.through (← peek).span))
+      if ← secondIs "(" then throw (macroError name (t.span.through (← peek).span) (← get).action)
     node (.variable name) (← through t.span)
 
   /-- An `if` after its keyword. Only a statement can be without `else`, and
@@ -567,6 +601,8 @@ private partial def reference (t : Token) : Parser Expr := do
     node (.pack scheme point) (← through start) (max scheme.depth point.depth)
 
   private partial def leading : Parser Expr := do
+    if (← streamMethod "show_or_exit") || (← streamMethod "write_line_or_exit") then
+      throw ⟨"E_EFFECT", "a stream method requires its statement position in a stream callback", (← peek).span⟩
     if ← atToken "{" then
       let body ← block
       return ← node (.block body) body.span body.depth
@@ -631,5 +667,9 @@ private partial def reference (t : Token) : Parser Expr := do
     | .eof => pure ()
     throw ⟨"E_PARSE", s!"expected an expression, found {t.description}", start⟩
 end
+
+/-- Parse an expression fragment under the ordinary nesting and depth limits.
+The caller checks the fragment's terminator. -/
+def expressionFragment : Parser Expr := expression 0
 
 end Vastitas.Frontend.Parser

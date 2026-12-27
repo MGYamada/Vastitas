@@ -19,10 +19,14 @@ use std::ffi::{c_char, c_uint};
 """
 VALUE = re.compile(r"const _: \(\) = assert!\(LLVM\w+::LLVM\w+ as u32 == \d+\);\n")
 TYPE = r"(?:\*(?:mut|const) )*(?:LLVM\w+|c_char|c_uint|usize)"
+# A wrapped function type has a trailing comma on every parameter.
+# Permit line breaks only at the three places emitted by rustConstant.
+BREAK = r"(?: |\n    )"
+ARGUMENTS = r"(?:" + TYPE + r"(?:, " + TYPE + r")*|\n(?:    " + TYPE + r",\n)+)?"
 FUNCTION = re.compile(
     r'#\[unsafe\(no_mangle\)\]\n'
-    r'static vllvm_sys_(LLVM\w+): unsafe extern "C" fn\((?:' + TYPE + r'(?:, ' + TYPE + r')*)?\)(?: -> ' + TYPE + r')?'
-    r' = (LLVM\w+);\n')
+    r'static vllvm_sys_(LLVM\w+):' + BREAK + r'unsafe extern "C" fn\(' + ARGUMENTS + r'\)'
+    r'(?: -> ' + TYPE + r')? =' + BREAK + r'(LLVM\w+);\n')
 
 
 def functions(source):

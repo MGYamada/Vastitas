@@ -18,6 +18,10 @@ private structure Stream where
   policies : List (String × Bool) := []
   -- Inside the body of a loop, outside a function value.
   inLoop : Bool := false
+  /-- Stream names are reserved throughout their callback body. A plan
+  belongs only to the outer block of a function returning StdIO. -/
+  entry : FunctionSource.Entry := .direct
+  plan : Option ActionPlan := none
 
 private abbrev Parser := ReaderT File (EStateM String Stream)
 
@@ -89,6 +93,9 @@ private def separated {α : Type} (items : List α) (check : α → Parser Unit)
   takeText endToken
 
 private def identifier (name : String) (allowGeneric := false) : Parser Unit := do
+  if let .fromFn out err := (← get).entry then
+    if out == some name || err == some name then
+      throw "a standard stream parameter cannot be rebound or used as data"
   unless (name.toList.head?.any fun ch => ch.isAlpha || ch == '_') &&
       (!strictKeywords.contains name || (allowGeneric && name == "generic")) do
     throw "invalid identifier in family method"
@@ -332,6 +339,45 @@ private def resultForm : Stmt → Bool
   | .loopE .. => true
   | s => complete s
 
+/-- Match the transfer of each saved action exactly once. Reversing the
+opening binds recovers the order in which the closing arguments occur. -/
+private def actionGroups (groups : List ActionGroup) (base : Parser Unit) : Parser Unit := do
+  if groups.isEmpty then return ← base
+  let mut pending := none
+  let mut used : Std.HashSet String := {}
+  for g in groups do
+    if let some name := g.save then
+      takeText "let"
+      identifier name
+      takeText "="
+      used := used.insert name
+    for _ in g.continuations do
+      if ← optional "StdIO" then takeText "::"
+      spell ["bind", "("]
+    if let some name := pending then identifier name
+    else base
+    for k in g.continuations do
+      takeText ","
+      if let [name] := k.path then
+        if used.contains name then throw "a moved action cannot be a continuation"
+      reference k
+      takeText ")"
+    if g.save.isSome then takeText ";"
+    pending := g.save
+
+private def resultEffects (effects : Option (List String)) : Parser Unit := do
+  if let some names := effects then
+    spell ["!", "{", "result", "("]
+    separated names (fun name => spell ["io", ".", name]) ")" false
+    takeText "}"
+
+/-- The receiver and method must agree with the checked stream binding.
+There is no observation spelling for a direct (pure) entry. -/
+private def streamWrite (printed : Bool) : Parser Unit := do
+  let .fromFn out err := (← get).entry | throw "output outside a stream callback"
+  let some stream := (if printed then out else err) | throw "missing stream permission"
+  spell [stream, ".", if printed then "write_line_or_exit" else "show_or_exit", "("]
+
 mutual
   private def expr : Nat → Nat → Expr → Parser Unit
     | 0, _, _ => throw "method expression nesting limit"
@@ -452,6 +498,8 @@ mutual
   private def block (shown : List Nat) : Nat → Block → Parser Unit
     | 0, _ => throw "method block nesting limit"
     | fuel + 1, .mk statements result span => do
+      let plan := (← get).plan
+      if plan.isSome then modify fun s => { s with plan := none }
       let start ← here
       takeText "{"
       let mut pending := shown
@@ -467,7 +515,31 @@ mutual
           if (next == "-" || next == "(") && valuedArm s then throw "an operator after a conditional takes its value"
       -- An output in the result has the number of the statements.
       unless pending.isEmpty || pending == [statements.length] do throw "observation outside the source block"
-      if (← peek) == "}" then
+      if let some p := plan then
+        actionGroups p.groups do
+          match (← get).entry with
+          | .pure =>
+            if ← optional "StdIO" then takeText "::"
+            spell ["pure", "("]
+            expr fuel 0 result
+            takeText ")"
+          | .named | .factory =>
+            let .call callee args site := result | throw "expected a StdIO target"
+            let named := (← get).entry == .named
+            if named then spell ["StdIO", "::", "from_fn", "("]
+            else if callee.path.head?.any (["StdIO", "pure", "bind"].contains ·) then
+              throw "a StdIO constructor cannot name an ordinary action builder"
+            let first ← here
+            path callee.path
+            if !named then takeText "("
+            if let [arg] := args then
+              if named then takeText ","
+              expr fuel 0 arg
+            else unless args.isEmpty do throw "expected at most one argument"
+            takeText ")"
+            sameSpan first site
+          | _ => throw "expected a StdIO computation"
+      else if (← peek) == "}" then
         let .unit s := result | throw "an empty method block returns Unit"
         unless s == (← here) do throw "invalid implicit Unit span"
         if statements.getLast?.any resultForm then throw "the last form of a method block is its result"
@@ -488,7 +560,7 @@ mutual
           let printing := printBinding name annotation span
           let observed := observed && !(value matches .loopE ..)
           if printing then
-            spell ["println", "!", "("]
+            streamWrite true
           else
             takeText "let"
             identifier name
@@ -496,7 +568,7 @@ mutual
               takeText ":"
               fnType ty
             takeText "="
-            if observed then spell ["show", "!", "("]
+            if observed then streamWrite false
           expr fuel 0 value
           if observed || printing then takeText ")"
           takeText ";"
@@ -617,6 +689,36 @@ private def emptyRequires (permitted : Bool) : Parser Bool := do
     return true
   return false
 
+/-- Match the stream parameters and the effect list independently. Order
+may differ, but every parameter is bound once to its own stream. -/
+private def streamList (out err : Option String) (effects : Bool)
+    (params : List Param := []) : Parser Unit := do
+  let mut remaining := [("stdout", "StdOut", out), ("stderr", "StdErr", err)].filter
+    (fun p => p.2.2.isSome)
+  let close := if effects then "}" else ")"
+  for i in [:remaining.length] do
+    if i > 0 then takeText ","
+    if effects then spell ["io", "."]
+    let key ← peek
+    let some (stream, ty, some name) := remaining.find? (fun p =>
+        if effects then p.1 == key else p.2.2 == some key)
+      | throw "unexpected standard stream binding"
+    if name.startsWith "__vastitas_" || name == "_" then throw "invalid standard stream name"
+    if effects then
+      spell [stream, "("]
+      identifier name
+      takeText ")"
+    else
+      identifier name
+      spell [":", "&", "mut", ty]
+    remaining := remaining.filter (·.1 != stream)
+  if let [p] := params then
+    if out == some p.name || err == some p.name then throw "duplicate callback parameter"
+    takeText ","
+    parameter p
+  else unless params.isEmpty do throw "expected a single data argument"
+  takeText close
+
 /-- Replay the whole named declaration, including finite binder and schema
 spans. The scanner supplied the original fn token in the declaring module. -/
 def checkFunction (file : File) (first : Token) (function : Function) (shown : List Nat) : Except Diagnostic Unit := do
@@ -627,12 +729,45 @@ def checkFunction (file : File) (first : Token) (function : Function) (shown : L
       takeText "<"
       separated function.finiteBinders staticBinder ">"
     takeText "("
-    separated function.params parameter ")"
-    let before ← emptyRequires function.finiteBinders.isEmpty
-    operator "->"
-    fnType function.result
-    discard <| emptyRequires (function.finiteBinders.isEmpty && !before)
-    block shown Limits.sourceNesting function.body
+    if let .callback out err := function.entry then
+      streamList out err false function.params
+      operator "->"
+      fnType function.result
+      spell ["!", "{"]
+      streamList out err true
+      modify fun s => { s with entry := .fromFn out err }
+      block shown Limits.sourceNesting function.body
+    else
+      separated function.params parameter ")"
+      let before ← emptyRequires function.finiteBinders.isEmpty
+      operator "->"
+      if function.entry == .direct then
+        fnType function.result
+        discard <| emptyRequires (function.finiteBinders.isEmpty && !before)
+        block shown Limits.sourceNesting function.body
+      else
+        if before then throw "unexpected requirements on the StdIO declaration"
+        spell ["StdIO", "<"]
+        fnType function.result
+        takeText ">"
+        resultEffects function.plan.effects
+        if let .fromFn out err := function.entry then
+          takeText "{"
+          actionGroups function.plan.groups do
+            spell ["StdIO", "::", "from_fn", "(", "fn", "("]
+            streamList out err false
+            operator "->"
+            fnType (.data (.pure (function.plan.callbackResult.getD .int)))
+            spell ["!", "{"]
+            streamList out err true
+            modify fun s => { s with entry := function.entry }
+            block shown Limits.sourceNesting function.body
+            modify fun s => { s with entry := .direct }
+            takeText ")"
+          takeText "}"
+        else
+          modify fun s => { s with entry := function.entry, plan := some function.plan }
+          block shown Limits.sourceNesting function.body
     sameSpan first.span function.span
   let code := if function.finiteBinders.isEmpty then "E_FUNCTION_SOURCE" else "E_FINITE_SOURCE"
   unless first.kind matches .word "fn" do

@@ -101,18 +101,24 @@ private def operators : List (Char × Char) :=
 /-- The only symbol of three characters. -/
 private def inclusiveRange := ('.', '.', '=')
 
-private def punctuation := "(){}[]<>,:;=+-*/!.^"
+private def punctuation := "(){}[]<>,:;=+-*/!.^&"
 
 /-- Do not decode or echo a rejected string literal. It can contain newlines. -/
-private def literal (file : Source) (start : Position) : Except Diagnostic (Token × Position) := do
+private def literal (file : Source) (start : Position) (quoted : Bool) :
+    Except Diagnostic (Token × Position) := do
   let mut p := start.step '"'
   let mut escaped := false
   while p.byte < file.text.utf8ByteSize do
     let c := charAt file.text p.byte
     checkBreak file p c
     p := p.step c
-    if !escaped && c == '"' then break
+    if !escaped && c == '"' then
+      let spelling := if quoted then
+          String.Pos.Raw.extract file.text ⟨start.byte⟩ ⟨p.byte⟩
+        else ""
+      return (⟨.text, spelling, start.span file p.byte⟩, p)
     escaped := !escaped && c == '\\'
+  if quoted then throw ⟨"E_LEX", "unterminated string literal", start.span file p.byte⟩
   return (⟨.text, "", start.span file p.byte⟩, p)
 
 /-- ASCII space and tab advance one column. In comments the same holds
@@ -129,7 +135,8 @@ termination_by s.utf8ByteSize - i
 
 def closureError := "closures `|x| …` are not supported; write a function value as `fn(x: Int) -> Int { … }`"
 
-def lex (file : Source) (start : Position) : Except Diagnostic (Token × Position) := do
+private def scanToken (file : Source) (start : Position) (quoted afterColon : Bool) :
+    Except Diagnostic (Token × Position) := do
   let s := file.text
   let mut p := start
   let mut comment := false
@@ -153,7 +160,7 @@ def lex (file : Source) (start : Position) : Except Diagnostic (Token × Positio
   let i := p.byte
   if i == s.utf8ByteSize then return (⟨.eof, "", p.span file i⟩, p)
   let c := charAt s i
-  if c == '"' then return ← literal file p
+  if c == '"' then return ← literal file p quoted
   let mut kind := TokenKind.symbol
   let mut j := i+1
   if nameStart c then
@@ -177,10 +184,12 @@ def lex (file : Source) (start : Position) : Except Diagnostic (Token × Positio
     if (c, charAt s (i+1), charAt s j) == inclusiveRange then j := j+1
   else if c == '|' then
     throw ⟨"E_UNSUPPORTED", s!"{closureError}; logical or is `||`", p.span file j⟩
+  else if quoted && "$?".contains c then
+    pure ()
   else if c == '?' then
     throw ⟨"E_UNSUPPORTED", "the operator `?` is not supported; choose between values with `if … { … } else { … }`",
       p.span file j⟩
-  else unless punctuation.contains c do
+  else unless punctuation.contains c && (c != '&' || quoted || afterColon) do
     let stop := if nameStart (charAt s j) then scan s j nameChar else j
     if c == '\'' && stop > j && charAt s stop != '\'' then
       throw ⟨"E_UNSUPPORTED", "loop labels are not supported; leave the inner loop with `break;` and test after it " ++
@@ -191,5 +200,15 @@ def lex (file : Source) (start : Position) : Except Diagnostic (Token × Positio
     throw ⟨"E_LEX", s!"unsupported character {description}{advice}", p.span file (i + c.utf8Size)⟩
   let value := String.Pos.Raw.extract s ⟨i⟩ ⟨j⟩
   return (⟨kind, value, p.span file j⟩, ⟨j, p.line, p.column + (j-i)⟩)
+
+/-- A single ampersand introduces a borrow after a colon. In particular it
+is still a lexical error between operands. The lexer matches && first. -/
+def lex (file : Source) (start : Position) (afterColon := false) : Except Diagnostic (Token × Position) :=
+  scanToken file start false afterColon
+
+/-- Pre-expansion syntax retains the literal spelling and recognizes
+interpolation and propagation punctuation. -/
+def lexQuoted (file : Source) (start : Position) : Except Diagnostic (Token × Position) :=
+  scanToken file start true false
 
 end Vastitas.Frontend

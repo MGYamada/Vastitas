@@ -19,10 +19,12 @@ the commands.
 > **Syntax**
 >
 > ```text
-> SourceFile -> Item*
+> SourceFile -> Item* | EffectItem+
 > ```
 
-A source file is a sequence of [items](items.md).
+A source file is a sequence of [items](items.md). A file that declares
+macros or uses the [IO and text language](macros-and-io.md) uses
+`EffectItem`. Each form has its own block and expression grammar.
 
 Rules:
 
@@ -36,8 +38,11 @@ Rules:
 
 In flat mode the entry file and its libraries form one namespace. Every
 function of every file is visible in every other file, in both directions.
-Flat mode has no modules, imports or visibility; [Items](items.md#kinds-of-items)
-lists the items that it accepts.
+A flat program can name path dependencies explicitly. For example,
+`vastitas check app.vast --lib lib.vast --dep monad=./monad` makes
+`monad::io` available to both files. The package keeps its own namespace
+and visibility. [Items](items.md#kinds-of-items) lists the other items
+of a flat program.
 
 Rules:
 
@@ -54,8 +59,12 @@ Rules:
 - When two files define a function `main`, such as the entry file and a
   library, the rule on equal names reports the second one
   (`E_DUPLICATE`), and the compiler reports no `E_LIBRARY`.
-- A program contains only the files that the command names. The compiler
-  loads no library without a `--lib` option.
+- Each `--dep alias=directory` names one package directory containing
+  `Vastitas.toml`. Repeat the option for distinct aliases. Paths are
+  relative to the working directory. The compiler follows the named
+  packages' dependencies. There is no automatic import of a package.
+- An ordinary flat program can use `use` for its named dependencies and
+  its own macro definitions. Declaring a module requires a manifest.
 - Flat mode and `--manifest-path` must not be combined. Both together are an
   error (`E_USAGE`).
 
@@ -98,19 +107,23 @@ Rules:
 
 The **entry point** of a program is the function `main` of its entry file in
 flat mode, or of the root module of its root package in manifest mode. An
-executable evaluates `main` and exits with the **exit status** of its result:
-the `Int` result modulo 256, which is never negative, as in C and POSIX. The
+executable evaluates `main`. If it returns a standard IO action, the host runs
+that action once. The **exit status** is the resulting `Int` modulo 256,
+which is never negative, as in C and POSIX. The
 executable writes nothing for the result. A program returns 0 on success. The
-entry point may use [`println!` and `show!`](#showing-values-with-show)
-to write to standard output and standard error respectively.
+entry point `fn main() -> Int` is pure. To write a line, return
+`StdIO<Int>` and perform the write in a callback that borrows a stream.
+See [`println!` and `show!`](#showing-values-with-show).
 The compiler checks every function of a
 program, whether or not `main` calls it, before it generates any code.
 
 Rules:
 
-- The entry point must have the signature `fn main() -> Int`. Another
+- The entry point must have the signature `fn main() -> Int` or
+  [`fn main() -> StdIO<Int>`](#standard-io). Another
   signature is an error (`E_MAIN`). In manifest mode, a function named `main`
-  in another module is an ordinary function.
+  in another module can be an ordinary function. The `StdIO` entry must
+  be in the root module of the root package.
 - A [generic](../stage1a.md#generic-declarations) named `main` is an error (`E_MAIN`)
   in flat mode and in the root module of the root package.
 - `vastitas build` requires an entry point. A program without one is an error
@@ -134,64 +147,146 @@ it shows the difference:
 
 The executable writes `n - 5 = 0` and exits with status 0.
 
-## Showing values with `show!`
+## Standard IO
+
+An action of type `StdIO<T>` describes a computation that will produce a
+`T`. The host runs the action returned by `main` once. `pure(x)` returns an
+action that delivers `x`. `StdIO::from_fn(program)` delays a callback.
+`bind(m, finish)` consumes `m` and returns an action that runs `m`, gives
+its result to `finish` once and runs the resulting action. A program cannot
+call `main`, take it as a function value or execute actions itself.
+
+### Reading and writing
+
+This program reads a decimal integer, shows it on standard error and
+writes its binary representation on standard output. The
+[macro and IO rules](macros-and-io.md) explain the declarations and `?`.
+
+```vast
+{{#include ../../examples/packages/stdio/src/main.vast}}
+```
+
+Build the example with
+`vastitas build --manifest-path examples/packages/stdio/Vastitas.toml -o target/stdio-demo`.
+With input `5`, the executable writes `x = 5` on standard error and
+`00000101` on standard output and exits with status 0. End of input or
+a malformed integer gives status 1 through the `Err` arm. The same file
+works with `--dep monad=./monad` in place of its manifest.
+
+### Indexed callbacks
+
+Programs using indexed declarations, generic dispatch, geometric objects
+or loops can write scalar values through the following stream methods.
+Their callbacks use the existing [expression](expressions.md) language.
 
 > **Syntax**
 >
 > ```text
-> PrintlnStatement -> `println` `!` `(` Expression `)` `;`
-> ShowStatement -> `let` IDENTIFIER ( `:` Type )? `=` `show` `!` `(` Expression `)` `;`
+> StdIOFunction -> `fn` IDENTIFIER `(` ( StdIOParameter `,`? )? `)` `->` `StdIO` `<` StdIOType `>`
+>     ResultEffects? `{` Statement* StdIOBinding* StdIOAction `}`
+> StdIOParameter -> IDENTIFIER `:` StdIOType
+> StdIOType -> ScalarType | PairType
+> ResultEffects -> `!` `{` `result` `(` ( OutputEffect ( `,` OutputEffect )* )? `)` `}`
+> StdIOBinding -> `let` IDENTIFIER `=` StdIOAction `;`
+> StdIOAction -> ( `StdIO` `::` )? `pure` `(` Expression `)`
+>     | `StdIO` `::` `from_fn` `(` `fn` `(` StreamParameters? `)` `->` StdIOType
+>       `!` `{` StreamEffects? `}` BlockExpression `)`
+>     | `StdIO` `::` `from_fn` `(` Path ( `,` Expression )? `)`
+>     | ( `StdIO` `::` )? `bind` `(` StdIOAction `,` Path `)`
+>     | Path `(` Expression? `)`
+>     | IDENTIFIER
+> StreamCallback -> `fn` IDENTIFIER `(` StreamParameters ( `,` StdIOParameter )? `)`
+>     `->` StdIOType `!` `{` StreamEffects `}` BlockExpression
+> StreamParameters -> StreamParameter ( `,` StreamParameter )*
+> StreamParameter -> IDENTIFIER `:` `&` `mut` ( `StdOut` | `StdErr` )
+> StreamEffects -> StreamEffect ( `,` StreamEffect )*
+> StreamEffect -> OutputEffect `(` IDENTIFIER `)`
+> OutputEffect -> `io` `.` ( `stdout` | `stderr` )
 > ```
 
-`println!(e);` evaluates one expression and writes its value followed by a
-line feed to standard output. It binds no name. For example, `println!(40 + 2);`
-writes `42` on its own line. The parentheses and the semicolon are required.
-There is no empty, string, format or multiple-argument form.
+A callback in this grammar computes an `Int`, `Nat`, `Bool`, `Unit`,
+`Pair<Int>` or `Pair<Nat>`. A bare value in place of an action is an
+error (`E_TYPE`). In this example `program` writes `40 + 2 = 42` to
+standard error. Its result becomes the argument of `finish`. The action
+returned by `finish` writes `42` to standard output and returns `0`.
 
-`let x = show!(e);` at the top level of the body of `main` is a
-[`let` statement](statements.md#let-statements) that binds `x` to the value of
-`e`, and the executable writes the **label** of `e`, ` = `, the value and a line
-feed on standard error when it binds `x`. The label is the source text of `e`,
-with each run of whitespace replaced by one space and without leading or
-trailing whitespace. Both macros are built into the compiler.
+```vast
+{{#include ../../examples/book/programs/stdio-bind.vast}}
+```
+
+- Each stream may appear once. Its parameter needs a distinct name and
+  exactly one matching effect. The order of the effects is free.
+  `io.stdout(out)` binds `out: &mut StdOut`, and `io.stderr(err)` binds
+  `err: &mut StdErr`. A missing or
+  mismatched binding is an error (`E_EFFECT`). The names cannot be rebound
+  or used as data.
+- `StdIO::from_fn(write, answer)` supplies one data argument after the
+  streams. A named function with no streams can also supply the result.
+  Both forms require a concrete function returning data. A callback
+  borrowing a stream cannot be called directly or taken as a `Fn` value.
+- `bind` and `StdIO::bind` take a named continuation with one data
+  parameter of the preceding result type. It must return an action.
+  The built-in continuation `pure` or `StdIO::pure` carries the value
+  forward unchanged, with the same effects. For example,
+  `bind(bind(start(), step), finish)` runs the three actions
+  in order. All names in each function resolve in its defining module.
+  A callback or action builder cannot be a method or a finite template.
+- To name an action, write `let m = StdIO::from_fn(program);` followed
+  by `bind(m, finish)`. Each such binding moves the preceding action into
+  the next binding or the final result. A move consumes the action.
+  Reusing it or dropping it, including through `let _ =`, is an error.
+  Data statements precede the chain of action bindings. Actions cannot
+  be stored in data or passed to ordinary calls.
+- A public function in a package returning an action with output effects
+  must declare an upper bound, for example `!{result(io.stdout, io.stderr)}`.
+  The checker combines the effects of successive actions and checks the
+  bound. Private functions, flat files and the entry point may omit the
+  bound and use the inferred effects.
+
+`StdIO::from_fn` also accepts a closed inline function. It can return
+any of the intermediate types above. It cannot capture a surrounding
+binding. Place any data statements it needs inside its body. This example
+has the same output and exit status as the named version.
+
+```vast
+{{#include ../../examples/book/programs/stdio.vast}}
+```
+
+## Showing values with `show!`
+
+For the [library macros](macros-and-io.md#output-macros), import
+`monad::io::show` and `monad::io::println`. In a callback returning
+`Result<Int, IOError>`, write `let x = show!(40 + 2);` and
+`println!("{x}");`. The first writes `40 + 2 = 42` to standard error,
+then the second writes `42` to standard output. Both propagate failure.
+To migrate an old `println!(42);`, use `println!("{}", 42);`. An old
+direct output statement in a pure entry is an error (`E_EFFECT`).
+
+The indexed callback grammar above provides two explicit methods.
+
+> **Syntax**
+>
+> ```text
+> PrintlnStatement -> IDENTIFIER `.` `write_line_or_exit` `(` Expression `)` `;`
+> ShowStatement -> `let` IDENTIFIER ( `:` Type )? `=` IDENTIFIER `.` `show_or_exit` `(` Expression `)` `;`
+> ```
 
 Rules:
 
-- `println!` may stand only as a statement of the entry point `fn main`: at
-  the top level of its body, in the body of a loop there, or in a block of an
-  `if` there. The loop or the `if` must be a statement or the result of its
-  block, and it can stand in another such loop or `if`. Using `println!` as an
-  expression, in another function, in a block of a larger expression or in the
-  value of a `let` other than a `loop` is an error (`E_UNSUPPORTED`).
-- `show!` may stand only as the whole initializer of a `let` statement without
-  `mut` at the top level of the body of the entry point `fn main`. `show!` anywhere else,
-  such as in another function, in a nested block, in a function expression, in
-  an argument, in an operand or as the result of `main`, is an error
-  (`E_UNSUPPORTED`).
-- Either macro in a resource entry point `resource fn main` is an error
-  (`E_UNSUPPORTED`).
-- Any other macro invocation `name!(…)` is an error (`E_UNSUPPORTED`). There are
-  no user macros.
-- The value must have type `Int`, `Nat`, `Bool`, `Unit` or `Pair<T>`. A value of
-  another type, including a function value or an object, is an error
-  (`E_TYPE`), and the message names the type.
-- `Int` and `Nat` values are written in decimal, `Bool` values as `true` or
-  `false`, the `Unit` value as `()`, and a `Pair<T>` as `(a, b)`.
-- The executable evaluates each expression once each time that its statement
-  runs, and writes the lines in the order of execution. A `show!` binding has the same value and type as an
-  ordinary `let`. The text of its label is presentation data.
-- `vastitas check` checks both forms without running the program.
-- `vastitas build` supports both forms in every program with a pure `main`,
-  also in one that uses a
-  [finite value or table lookup](../indexed-source.md#finite-carriers-and-tables).
-- A flat program that uses either macro may use the legacy geometry of flat mode,
-  such as `Scheme`, `Point`, `pack` or `Affine`, as a flat program without
-  it does. A value of such a type is not shown (`E_TYPE`). In manifest mode,
-  a package program that uses either macro has geometry only from a
-  `geometry_compat` export or an `indexed` profile, as in
-  [Indexed declarations](../indexed-source.md). Such a program that uses a
-  legacy form such as `Affine(QQ, 2)` without a `geometry_compat` export is an
-  error at the legacy form (`E_TYPE`), with a note about output statements.
+- `out.write_line_or_exit(e);` writes the value and a line feed. It can
+  stand at the top level of the callback, inside a loop or on a branch
+  of an `if` statement or the final conditional.
+- `let x = err.show_or_exit(e);` binds the evaluated value of `e`.
+  It writes the expression label, ` = `, the value and a line feed to
+  standard error. Use it as a whole immutable initializer at the top
+  level of a callback. Each method requires its declared receiver.
+- An explicit write failure exits with status 1. The host preserves a
+  prior nonzero status on a failed final flush. These methods accept
+  the six data types of indexed callbacks. To handle write errors in
+  source code, use the fallible [output macros](macros-and-io.md#output-macros).
+- A display evaluates its expression once. Decimal integers, `true`,
+  `false`, `()` and pairs such as `(1, 2)` have the same spelling on both
+  streams. Checking and building never run the program.
 
 ```vast
 {{#include ../../examples/book/functions/calls.vast}}
@@ -199,7 +294,7 @@ Rules:
 
 The executable writes `add_twice(2, 20) = 42` and exits with status 0.
 
-The `println!` in the loop of this program writes one line for each prime:
+The `write_line_or_exit` in the loop of this program writes one line for each prime:
 
 ```vast
 {{#include ../../examples/book/programs/lines-in-loops.vast}}
@@ -208,13 +303,13 @@ The `println!` in the loop of this program writes one line for each prime:
 The executable writes the eight primes from `2` to `19` to standard output and
 `count = 8` to standard error, and it exits with status 0.
 
-> **Implementation note.** A program that uses either macro is sent to the kernel
-> with an `observations` field on `main`
-> ([The wire protocol](../protocol.md#observations-of-show)). A flat program
-> becomes the root module of one package. The kernel checks that only the
-> entry point has observations, that each names a top-level statement in
-> order and that each value has a displayable type. Observations are metadata
-> of the entry point. Core stays pure and code generation sequences the writes.
+> **Implementation note.** The [wire protocol](../protocol.md#observations-of-show)
+> carries `observations` on the declaration containing each indexed callback
+> body. Each label must agree with the source tokens of its initializer. A flat program becomes the root module of one package.
+> The kernel checks that each observation names a top-level statement in
+> order and that each value has a displayable type. It associates each use
+> of a callback in the entry with its own bindings. Core stays pure and
+> code generation sequences the writes.
 > The value of an output enters a block of its own, so the program writes it
 > each time that control reaches this block.
 >

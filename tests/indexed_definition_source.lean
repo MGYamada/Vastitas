@@ -357,7 +357,7 @@ fn main() -> Int { 10 }"
   let s ← examplePackage "primitive frame coordinate" "examples/packages/geometry/frames" #[]
   let declarations :=
       (← ((← read "examples/packages/geometry/frames/src/main.vast").splitOnce?
-          "fn main() -> Int {").must).1
+          "fn main() -> StdIO<Int> {").must).1
   let source :=
       s!"{declarations}fn main() -> Int \{ pair_first(first(in_b(plane_at(1, 2), 7, 19))) }\n"
   discard <| s.write "src/main.vast" source
@@ -509,7 +509,7 @@ def native_cells_follow_the_written_linear_implementation : IO Unit := do
   let s ← examplePackage "native metric and frame source" "examples/packages/geometry/frames" #[]
   let declarations :=
       (← ((← read "examples/packages/geometry/frames/src/main.vast").splitOnce?
-          "fn main() -> Int {").must).1
+          "fn main() -> StdIO<Int> {").must).1
   let original :=
       s!"{declarations}fn main() -> Int \{ pair_first(cofirst(gram_column(plane_at(1, 2), 1, 0))) }\n"
   -- The observed entry is b_0ᵀ G b_0 for the first written frame column.

@@ -21,6 +21,7 @@ generates. It exports:
 
 | Name | Kind | Contract |
 | --- | --- | --- |
+| `utf8` | module | Test Unicode scalars and inspect the UTF-8 representation of a string. [API](utf8.md) |
 | `arithmetic` | module | Exact arithmetic on `Int` and `Nat`, generated from the flat sources of [`stdlib/src/arithmetic/`](../src/arithmetic) ([page](arithmetic.md)) |
 | `category` | re-export | Finite categories, identities and composition from the package `vastitas_category` ([page](category.md)) |
 | `geometry` | re-export | The root module of the package `vastitas_geometry` of [`stdlib/src/geometry/`](../src/geometry), the dependency `geometry_library` ([page](geometry.md)) |

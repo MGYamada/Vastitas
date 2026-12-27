@@ -16,6 +16,7 @@ private def limit (key : String) : Nat :=
 structure Limits where
   nesting : Nat := limit "parseNesting"
   depth : Nat := limit "astDepth"
+  bodyChecking : Nat := limit "bodyChecking"
   bytes : Nat := limit "requestBytes"
   moduleNesting : Nat := limit "moduleNesting"
   packageNesting : Nat := limit "packageNesting"
@@ -31,7 +32,7 @@ structure Limits where
 
 def limits : Limits := {}
 
-#guard [limits.nesting, limits.depth, limits.bytes, limits.moduleNesting, limits.packageNesting,
+#guard [limits.nesting, limits.depth, limits.bodyChecking, limits.bytes, limits.moduleNesting, limits.packageNesting,
   limits.events, limits.algebraNesting, limits.digits, limits.generators, limits.points,
   limits.recordText].all (· > 0)
 
@@ -202,7 +203,7 @@ def Node.tagged (tag : String) (fields : Array (String × Node) := #[]) (key := 
 
 def Node.names (path : Array String) : Node := .list (path.map .text)
 
-/-- A statement of the body of `fn main` that writes lines. A label selects
+/-- A statement of the entry or a callback that writes lines. A label selects
 `show!`. A statement without a label is a `println!`, or a loop or an `if` with
 one. The span of the first macro invocation is not on the wire. -/
 structure Observation where
@@ -219,11 +220,37 @@ structure Signature where
   span : Span
   deriving Inhabited
 
+inductive Entry where
+  | direct
+  | pure
+  | fromFn (stdout stderr : Option String)
+  | callback (stdout stderr : Option String)
+  | named
+  | factory
+  deriving Inhabited, BEq
+
+/-- A sequence of nested binds, in execution order. A name transfers
+the resulting action to the next group, which must consume it. -/
+structure ActionGroup where
+  save : Option String
+  continuations : Array Path
+  deriving Inhabited
+
+structure ActionPlan where
+  groups : Array ActionGroup := #[]
+  effects : Option (Array String) := none
+  /-- A callback returning a type other than the original inline Int.
+  The continuation can change this type before the final result. -/
+  callbackResult : Option Ty := none
+  deriving Inhabited
+
 structure Function extends Signature where
   binders : Array Binder
   body : Block
   observations : Array Observation
   isPublic : Bool := true
+  entry : Entry := .direct
+  plan : ActionPlan := {}
   deriving Inhabited
 
 structure Generic where

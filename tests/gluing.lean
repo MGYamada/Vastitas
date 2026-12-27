@@ -64,10 +64,13 @@ indexed manifold circle = manifold(RP1, 1) by(u -> M2::y);
 /-- The entry point: the declared transition and its inverse compose to the
 identity of U1. -/
 def MAIN : String := "
-fn main() -> Int {
-    let inverse = if same(compose(back(), there()), stay()) { 1 } else { 0 };
-    let shown = show!(inverse);
-    if inverse == 1 { 0 } else { 1 }
+fn main() -> StdIO<Int> {
+    StdIO::from_fn(fn(log: &mut StdErr) -> Int
+        !{io.stderr(log)} {
+        let inverse = if same(compose(back(), there()), stay()) { 1 } else { 0 };
+        let shown = log.show_or_exit(inverse);
+        if inverse == 1 { 0 } else { 1 }
+    })
 }
 "
 

@@ -12,7 +12,11 @@ def MAIN : IO String := read "examples/packages/geometry/indexed/main.vast"
 /-- The example without its observation (#836), so that the requests of this
 file carry no observations. -/
 def unobservedMain : IO String := do
-  checkedReplace (← MAIN) "show!(" "("
+  let plain ← checkedReplace (← MAIN) "log.show_or_exit(" "("
+  let plain ← checkedReplace plain "fn main() -> StdIO<Int> {
+    StdIO::from_fn(fn(log: &mut StdErr) -> Int
+        !{io.stderr(log)} {" "fn main() -> Int {"
+  checkedReplace plain "\n    })\n}" "\n}"
 
 def fixture (source : String) : IO Scratch := do
   let s ← Scratch.empty "indexed wire"

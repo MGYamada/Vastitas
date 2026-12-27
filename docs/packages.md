@@ -8,6 +8,13 @@ standard library is the package of `stdlib/Vastitas.toml`. Its
 [README](https://github.com/MGYamada/Vastitas/blob/main/stdlib/README.md)
 lists its packages and modules.
 
+For a [single file](language/programs.md) use `--dep alias=directory` to
+make a package available by name. For example, `--dep monad=./monad`
+lets a program import `monad::io::println`. Files supplied with `--lib`
+share the entry file's namespace. The dependency keeps its own package
+identity and visibility rules. In manifest mode, put the alias and
+directory in `[dependencies]` instead.
+
 ## Manifests
 
 A manifest is a TOML file with these tables and keys:

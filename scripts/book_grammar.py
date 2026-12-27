@@ -100,7 +100,8 @@ class Range:
 
 
 POSTFIX = {"?": (0, 1), "*": (0, None), "+": (1, None)}
-NOTATION_TOKEN = re.compile(r"\s*(?:(`[^`]+`)|\[`([^`])`-`([^`])`\]|([A-Za-z_][A-Za-z0-9_]*)|([|()?*+]))")
+NOTATION_TOKEN = re.compile(r"\s*(?:(`[^`]+`)|\[`([^`])`-`([^`])`\]|([A-Za-z_][A-Za-z0-9_]*)|([|()?*+])"
+                            r"|\[U\+([0-9A-F]{4,6})-U\+([0-9A-F]{4,6})\])")
 LEXICAL_NAME = re.compile(r"[A-Z][A-Z0-9_]*")
 SYNTACTIC_NAME = re.compile(r"[A-Z][A-Za-z0-9]*")
 
@@ -123,6 +124,11 @@ def notation_tokens(body):
             tokens.append(("terminal", match[1][1:-1]))
         elif match[2]:
             tokens.append(("range", (match[2], match[3])))
+        elif match[6]:
+            low, high = (int(match[i], 16) for i in (6, 7))
+            if high > 0x10FFFF or low > high or low <= 0xDFFF and high >= 0xD800:
+                raise ValueError(f"invalid scalar range {match[0]!r}")
+            tokens.append(("range", (chr(low), chr(high))))
         elif match[4]:
             tokens.append(("except", None) if match[4] == "except" else ("name", match[4]))
         else:
@@ -197,6 +203,8 @@ def render(expression, top=True):
     if isinstance(expression, Terminal):
         return f"`{expression.text}`"
     if isinstance(expression, Range):
+        if not (expression.low.isascii() and expression.high.isascii()):
+            return f"[U+{ord(expression.low):04X}-U+{ord(expression.high):04X}]"
         return f"[`{expression.low}`-`{expression.high}`]"
     if isinstance(expression, Symbol):
         return expression.name
@@ -433,11 +441,19 @@ class Grammar:
             if source.startswith("/*", offset):
                 raise LexError(offset, "a block comment")
             if ch == '"':
-                end = source.find('"', offset + 1)
-                end = len(source) if end < 0 else end + 1
-                for index in range(offset, end):
-                    if separates(source, index):
-                        raise LexError(index, f"U+{ord(source[index]):04X} in a string literal")
+                # Preserve the spelling. Only escaped quotes and backslashes
+                # affect the boundary. The token classes validate the escapes.
+                end = offset + 1
+                while end < len(source):
+                    if separates(source, end):
+                        raise LexError(end, f"U+{ord(source[end]):04X} in a string literal")
+                    if source[end] == '"':
+                        end += 1
+                        break
+                    if source[end] == "\\" and end + 1 < len(source) and source[end + 1] in '\\"':
+                        end += 2
+                    else:
+                        end += 1
                 tokens.append(Token("STRING_LITERAL", source[offset:end], offset, end))
                 offset = end
                 continue
@@ -467,6 +483,8 @@ class Grammar:
         keys = set()
         if token.kind in ("KEYWORD", "IDENTIFIER", "PUNCTUATION"):
             keys.add(("T", token.text))
+        if token.kind == "PUNCTUATION":
+            keys.add(("C", "PUNCTUATION"))
         if token.kind in ("KEYWORD", "IDENTIFIER", "INTEGER_LITERAL", "FLOAT_LITERAL", "STRING_LITERAL"):
             keys |= {("C", name) for name in self.token_classes if self.matches(name, token.text)}
         return frozenset(keys)

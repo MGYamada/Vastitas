@@ -30,8 +30,11 @@ private def letE (name : String) (value : Json) (annotation : Json := Json.null)
   ("kind", toJson "let"), ("name", toJson name), ("annotation", annotation), ("value", value), ("span", span)]
 private def fn (name : String) (statements : List Json) (result : Json)
     (observations : Option (List Json) := none) : Json :=
+  let ty := if name == "main" then Json.mkObj [
+      ("kind", toJson "stdio"), ("action", toJson "from_fn"), ("result", named "Int"),
+      ("stdout", toJson "out"), ("stderr", toJson "log")] else named "Int"
   let function := Json.mkObj [
-    ("name", toJson name), ("params", toJson ([] : List Json)), ("return_type", named "Int"),
+    ("name", toJson name), ("params", toJson ([] : List Json)), ("return_type", ty),
     ("body", Json.mkObj [("statements", toJson statements), ("result", result), ("span", span)]),
     ("public", toJson false), ("span", span)]
   match observations with
@@ -78,9 +81,10 @@ private def code {α : Type} (result : Except Diagnostic α) : String :=
 
 #eval show IO Unit from do
   let rejected : List (String × Json × String) := [
-    ("an observation outside main", input [mod [observed none,
-      fn "helper" [letE "x" (integer "1") (named "Int")] (var "x") (some [observation 0 "1"])]], "E_UNSUPPORTED"),
-    ("main of another module", input [mod [observed none], mod [observed] ["inner"]], "E_UNSUPPORTED"),
+    ("an observation in a pure main", input [mod [withField observed "return_type" (named "Int")]], "E_EFFECT"),
+    ("an observation in a pure helper", input [mod [observed none,
+      fn "helper" [letE "x" (integer "1") (named "Int")] (var "x") (some [observation 0 "1"])]], "E_EFFECT"),
+    ("main of another module", input [mod [observed none], mod [observed] ["inner"]], "E_MAIN"),
     ("no such statement", input [mod [observed (some [observation 5 "x"])]], "E_PROTOCOL"),
     ("statements out of order", input [mod [observed (some [observation 1 "7", observation 0 "20 + 22"])]], "E_PROTOCOL"),
     ("a statement twice", input [mod [observed (some [observation 0 "a", observation 0 "a"])]], "E_PROTOCOL"),
@@ -100,11 +104,13 @@ private def code {α : Type} (result : Except Diagnostic α) : String :=
     ("a label on a loop", input [mod [fn "main" [loop] (integer "0") (some [observation 0 "i"])]], "E_UNSUPPORTED"),
     ("a function value in a loop", input [mod [helper, fn "main" [range "i" (block [print (var "helper")])]
       (integer "0") (some [printed 0])]], "E_TYPE")]
+  let mut failures := #[]
   for (name, json, expected) in rejected do
     for requireMain in [false, true] do
       let actual := code (check json requireMain)
       unless actual == expected do
-        throw (IO.userError s!"observation regression: {name}: expected {expected}, got {actual}")
+        failures := failures.push s!"{name}, entry={requireMain}: expected {expected}, got {actual}"
+  unless failures.isEmpty do throw (IO.userError ("\n".intercalate failures.toList))
   -- The LLVM reader must bind the stream, type and borrowed register.
   let header : LLVM.TargetHeader :=
     { triple := ⟨"aarch64-apple-darwin".toUTF8.data.toList, by decide⟩
@@ -136,17 +142,18 @@ private def code {α : Type} (result : Except Diagnostic α) : String :=
   let written (ir : String) : Nat := (ir.splitOn "call void @vastitas_print_v1(").length - 1
   unless written ir == 5 do
     throw (IO.userError "observation regression: a value is written more than once")
-  -- A label is data: it reaches the module only as the bytes of one constant.
+  -- The checked label must agree with the source. Independently test
+  -- that the LLVM printer quotes even arbitrary bytes as constant data.
   let sample := RegressionRequest.physical "quoted"
   let m := RegressionRequest.rootModule sample
   let .ok functions := m.getObjValAs? (Array Json) "functions" | throw (IO.userError "missing observed main")
   let label := "\"); call void @exit(i32 9); (\"\\"
   let changed := functions[0]!.setObjVal! "observations" (toJson [observation 0 label])
-  let .ok (.program artifact ir _) := LLVM.Emission.check
-      (RegressionRequest.withRootModule sample (m.setObjVal! "functions" (.arr #[changed]))) header true
-    | throw (IO.userError "observation regression: a label changed acceptance")
-  unless artifact.model.outputs.toList.map Prod.snd == [some label] && written ir == 1 &&
-      (ir.splitOn label).length == 1 &&
+  let forged := RegressionRequest.withRootModule sample (m.setObjVal! "functions" (.arr #[changed]))
+  unless (check forged true).toOption.isNone do
+    throw (IO.userError "observation regression: a forged label was accepted")
+  let ir := String.join (LLVM.ExactFlow.outputGlobal (0, some label))
+  unless (ir.splitOn label).length == 1 &&
       (ir.splitOn "private constant [31 x i8] c\"\\22\\29\\3B\\20\\63\\61").length == 2 do
     throw (IO.userError s!"observation regression: a label is not data:\n{ir}")
   -- Without observations the program writes nothing.

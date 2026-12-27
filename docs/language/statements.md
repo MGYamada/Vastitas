@@ -3,12 +3,18 @@
 A **statement** occurs at the beginning of a
 [block expression](expressions.md#block-expressions), before its result.
 `let` and `unpack` bind names. An assignment changes a mutable variable, and
-`if`, `for`, `while` and `loop` choose and repeat other statements. At the
-top level of `fn main`, a `let` can
-show its value with `show!`. A standalone `println!(e);` can print a
-value without binding a name, also in the loops of `fn main`. See the
-[output rules](programs.md#showing-values-with-show). There are no general
-expression statements. The body of a resource function consists of other
+`if`, `for`, `while` and `loop` choose and repeat other statements.
+
+In [macros and IO](macros-and-io.md), an expression followed by `;` must
+have type `Unit`. Discard an ordinary value explicitly with `let _ = e;`.
+Handle a whole `Result` and consume each `StdIO` action on every path.
+
+The grammar below covers statements of indexed callbacks and ordinary
+functions. [Stream methods](programs.md#showing-values-with-show) can
+write a value in a callback, including a line in a loop.
+[Standard IO functions](programs.md#standard-io) also allow a sequence
+of `let` bindings that move actions into the final result.
+The body of a resource function consists of other
 statements, the
 [resource statements](../storage/resource-programs.md#resource-statements),
 which this chapter does not cover.
@@ -297,10 +303,10 @@ statement:
   `unpack`. Both are errors (`E_UNSUPPORTED`). The condition of an `if`
   statement or of a `while` statement and the bounds of a range must not create
   a geometric object either.
-- `println!` can stand only in a loop or an `if` of
-  [`fn main`](programs.md#showing-values-with-show), where it writes a line
-  each time that it runs. `show!` belongs to the top level of `fn main`, so a
-  body must not contain it (`E_UNSUPPORTED`).
+- In an [indexed callback](programs.md#indexed-callbacks) with standard
+  output, `out.write_line_or_exit(x);` writes a line each time that its
+  statement runs. `show_or_exit` needs a top-level binding. A loop or
+  conditional body must not contain it (`E_EFFECT`).
 
 A function with [finite binders](functions.md) and the body of a
 [resource function](../storage/resource-programs.md) must not contain a

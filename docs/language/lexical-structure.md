@@ -17,7 +17,9 @@ conventions, which the language does not use:
 | U+0085, U+2028, U+2029 | Next line, line separator, paragraph separator |
 
 **Whitespace** is any other character with the Unicode `White_Space` property.
-Whitespace and comments separate tokens and have no other meaning.
+Whitespace and comments separate tokens. The
+[`stringify!` macro](macros-and-io.md#stringifying-tokens) records a
+single space for a gap between tokens.
 
 Rules:
 
@@ -29,11 +31,13 @@ Rules:
 - Outside comments and string literals, every character is ASCII or
   whitespace. Another character is an error (`E_LEX`).
 - An ASCII character that begins no token is an error (`E_LEX`). Examples are
-  `&` alone, `@`, `#`, `$`, `~`, a single quote, a backslash and the control
+  `@`, `#`, `~`, a single quote, a backslash and the control
   characters.
-- `|` alone and `?` are errors with a message of their own (`E_UNSUPPORTED`),
-  because other languages use them for closures and for errors. `||` is the
-  logical or.
+- `&` introduces a borrow. In the indexed language the stream borrow
+  follows `:` in a callback. `&&` denotes logical and.
+- In [macros and IO](macros-and-io.md) `$` introduces a macro parameter,
+  repetition or splice and `?` propagates an error. `|` alone is an error
+  (`E_UNSUPPORTED`). `||` denotes logical or.
 
 ## Comments
 
@@ -228,18 +232,21 @@ Rules:
 > HEX_DIGIT -> ASCII_DIGIT | [`a`-`f`] | [`A`-`F`]
 > STRING_LITERAL -> `"` STRING_CHARACTER* `"`
 > STRING_CHARACTER -> [` `-`!`] | [`#`-`[`] | [`]`-`~`]
+> TEXT_LITERAL -> `"` ( STRING_CHARACTER | TEXT_SCALAR | TEXT_ESCAPE )* `"`
+> TEXT_SCALAR -> [U+0080-U+0084] | [U+0086-U+2027] | [U+202A-U+D7FF] | [U+E000-U+10FFFF]
+> TEXT_ESCAPE -> `\` ( `n` | `r` | `t` | `"` | `\` )
 > ```
 
 A **floating-point literal** is a decimal number with a decimal point or an
 exponent, such as `1.5` or `125e-3`, or a hexadecimal number with a binary
 exponent, such as `0x1.8p0`. A **string literal** is text between double
 quotes, which may hold any character apart from the line separators. Each is
-a token. The production `STRING_LITERAL` gives the string literals that a
-construct accepts: printable ASCII characters other than `"` and `\`
-between the quotes, with no escape sequence. Other text between double
-quotes is one token too, and a `\` there keeps the next character inside
-the token. That text has no production, for the reason that
-[Comments](#comments) gives for a comment.
+a token. `STRING_LITERAL` gives recorded text, restricted to printable
+ASCII other than `"` and `\`. A `TEXT_LITERAL` denotes a UTF-8 `String`
+in a [value expression](macros-and-io.md#expressions-and-failure).
+It admits non-ASCII scalars and the escapes `\n`, `\r`, `\t`, `\"`
+and `\\`. The lexer retains the source spelling for macro expansion.
+An escape that names no character is an error (`E_LEX`).
 
 The lexer also reads some malformed numbers as one floating-point token: a
 number with the suffix `f32` or `f64`, such as `1.5f64`, and a number whose
@@ -258,11 +265,11 @@ Rules:
   [payload](../storage/resource-programs.md#payloads) of a resource program.
   In flat mode it is an error (`E_UNSUPPORTED`) where an expression begins, and
   at any other place it is an error (`E_PARSE`).
-- A string literal is valid only as a
-  [recorded text](physical-models.md#recorded-texts): the regime of a
-  model, the reference and the revision of a calibration and the
-  fingerprint of a comparison. Where an expression begins it is an error
-  (`E_UNSUPPORTED`), and at any other place it is an error (`E_PARSE`).
+- A string literal can supply the format for
+  [`println!`](macros-and-io.md#output-macros). The four
+  [recorded texts](physical-models.md#recorded-texts) are the regime
+  of a model, the reference and the revision of a calibration and the
+  fingerprint of a comparison.
 - At those four places, a string literal that `STRING_LITERAL` does not
   derive is an error (`E_PARSE`): a literal without a closing quote, or with
   a character that is not printable ASCII, or with `\`. The literal is never
@@ -276,11 +283,11 @@ Rules:
 > **Syntax**
 >
 > ```text
-> PUNCTUATION -> `+` | `-` | `*` | `/` | `!` | `&&` | `||`
+> PUNCTUATION -> `+` | `-` | `*` | `/` | `!` | `&&` | `||` | `&`
 >     | `==` | `!=` | `<` | `<=` | `>` | `>=`
 >     | `->` | `=>` | `::` | `<:`
 >     | `(` | `)` | `{` | `}` | `[` | `]`
->     | `,` | `:` | `;` | `=` | `.` | `^` | `..` | `..=`
+>     | `,` | `:` | `;` | `=` | `.` | `^` | `..` | `..=` | `$` | `?`
 > ```
 
 The tokens below are punctuation. The lexer reads the longest token that
@@ -288,6 +295,7 @@ matches, so `<=` is one token, not `<` followed by `=`.
 
 | Tokens | Use |
 | --- | --- |
+| `&` | Mutable borrow of a [standard stream](programs.md#standard-io) |
 | `+` `-` `*` `/` `!` `&&` `\|\|` | [Operators](expressions.md#operator-expressions) |
 | `==` `!=` `<` `<=` `>` `>=` | Comparisons, and `<` `>` around type arguments |
 | `->` | Result types, image bindings and resource calls |
@@ -298,6 +306,7 @@ matches, so `<=` is one token, not `<` followed by `=`.
 | `,` `:` `;` `=` | Separators |
 | `.` | Ports of a [tensor network](../linalg/networks-and-packing.md) |
 | `..` `..=` | Ranges of a [`for` statement](statements.md#for-statements) |
+| `$` `?` | [Macro substitution and error propagation](macros-and-io.md) |
 | `^` | Exponents in [polynomials](smooth-declarations.md#polynomial-expressions) |
 
 Rules:

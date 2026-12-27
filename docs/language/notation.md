@@ -30,6 +30,7 @@ The expression on the right uses the following notation.
 
 | Notation | Example | Meaning |
 | --- | --- | --- |
+| `[U+E000-U+10FFFF]` | `TEXT_SCALAR` | An inclusive range of Unicode scalar values written in hexadecimal |
 | UpperCamelCase | `UseDeclaration`, `Path` | A nonterminal, defined by its own production |
 | UPPER_CASE | `IDENTIFIER`, `INTEGER_LITERAL` | A token class, such as identifiers or integer literals |
 | `` `text` `` | `` `use` ``, `` `::` ``, `` `;` `` | A keyword or punctuation token, spelled as shown |

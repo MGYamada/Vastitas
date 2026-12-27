@@ -868,9 +868,9 @@ theorem physical_finite_function {json : Lean.Json} (input : Wire.CheckedInput j
   refine ⟨pkg, hp, List.mem_flatMap.mpr ⟨m, hm, List.mem_append_right _ ?_⟩⟩
   exact List.mem_map.mpr ⟨f, hf, by simp [finite]⟩
 
-/-- Each ordinary singleton replays at its defining file's tokens. The list
-of observations selects exactly the top-level source initializers wrapped in
-`show!`; labels remain presentation metadata. -/
+/-- Each ordinary singleton replays at its defining file's tokens.
+The full observations select the explicit stream operations and bind
+their displayed labels to the original initializer tokens. -/
 theorem physical_singleton_function {json : Lean.Json} (input : Wire.CheckedInput json requireMain)
     {pkg : Package} (hp : pkg ∈ input.input.packages) {m : Module} (hm : m ∈ pkg.modules)
     {f : Indexed.FunctionSource.Function} (hf : f ∈ m.pureModule.functions) (ordinary : f.finiteBinders.isEmpty = true) :
@@ -879,7 +879,7 @@ theorem physical_singleton_function {json : Lean.Json} (input : Wire.CheckedInpu
       ExactModelSource.scanFiles layout input.input EditSourceFiles.relevant {edits := some expected} = .ok checked ∧
       FiniteSourceFiles.Corresponds layout checked.finiteSites
         ⟨pkg.id.source, m.pureModule.module.path, f.span, f.isPublic,
-          .singleton f (((m.observations.lookup f.name).getD []).map (·.statement))⟩ := by
+          .singleton f ((m.observations.lookup f.name).getD [])⟩ := by
   obtain ⟨expected, layout, checked, collected, physical, scan, _, all⟩ := physical_finite_declarations input
   refine ⟨expected, layout, checked, collected, physical, scan, all _ ?_⟩
   apply List.mem_flatMap.mpr

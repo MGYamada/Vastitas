@@ -40,6 +40,8 @@ def inputs(command):
             raise ValueError("expected --openblas-prefix PREFIX before -o")
         args = args[:-2]
     files = args[1:] if args[0] == "--manifest-path" else args
+    if args[0] != "--manifest-path" and files[-2:] == ["--dep", "monad=./monad"]:
+        files = files[:-2]
     if not files or len(files) % 2 == 0 or any(flag != "--lib" for flag in files[1::2]):
         raise ValueError("expected one input and optional --lib arguments")
     for name in files[::2]:
@@ -54,8 +56,14 @@ def expectation(shell, output, after):
     run = output if output.startswith("/") else "./" + output
     if "`build` reports `E_" in paragraph:
         raise ValueError("a documented build must succeed")
+    stdin = b""
     if run not in shell.splitlines():
-        raise ValueError(f"missing invocation {run}")
+        # Accept one decimal input line. Never execute a command from prose.
+        pattern = re.compile(r"printf '(-?[0-9]+)\\n' \| " + re.escape(run))
+        matches = [m[1] for line in shell.splitlines() if (m := pattern.fullmatch(line))]
+        if len(matches) != 1:
+            raise ValueError(f"missing invocation {run}")
+        stdin = (matches[0] + "\n").encode("ascii")
     stdout = []
     if after.startswith("```text\n"):
         transcript = TEXT.match(after)
@@ -64,7 +72,7 @@ def expectation(shell, output, after):
         lines = transcript[1].splitlines()
         lines = lines[lines.index("built " + output) + 1:]
         if "echo $?" in shell:
-            return int(lines.pop()), stdout, lines
+            return int(lines.pop()), stdout, lines, stdin
         paragraph = " ".join(after[transcript.end():].strip().split("\n\n", 1)[0].split())
     elif "writes these lines" in paragraph:
         transcript = TEXT.match(after.partition("\n\n")[2].lstrip())
@@ -88,7 +96,7 @@ def expectation(shell, output, after):
     status = re.search(r"(?:exits with status|executable returns) (\d+)\b", paragraph)
     if not status:
         raise ValueError("missing documented exit status")
-    return int(status[1]), stdout, lines
+    return int(status[1]), stdout, lines, stdin
 
 
 def stale_prose(source):
@@ -129,8 +137,8 @@ def current_pages():
             yield name, page.read_text(encoding="utf-8")
 
 
-def invoke(args):
-    return subprocess.run(args, cwd=ROOT, capture_output=True, timeout=90)
+def invoke(args, stdin=b""):
+    return subprocess.run(args, cwd=ROOT, capture_output=True, input=stdin, timeout=90)
 
 
 def verify(cli, args, prefix, expected):
@@ -145,8 +153,8 @@ def verify(cli, args, prefix, expected):
         built = invoke([cli, "build", *args, *flags, "-o", exe])
         if built.returncode or built.stderr:
             raise ValueError(f"unexpected build result {built}")
-        result = invoke([exe])
-        status, printed, shown = expected
+        status, printed, shown, stdin = expected
+        result = invoke([exe], stdin)
         stdout = "".join(line + "\n" for line in printed).encode()
         stderr = "".join(line + "\n" for line in shown).encode()
         if (result.returncode, result.stdout, result.stderr) != (status, stdout, stderr):

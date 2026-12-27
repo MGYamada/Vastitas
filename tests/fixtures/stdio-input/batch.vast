@@ -1,0 +1,18 @@
+use monad::io::println;
+use monad::error::exit_status;
+
+fn program(input: &mut StdIn, out: &mut StdOut) -> Result<Int, IOError>
+    !{io.stdin(input), io.stdout(out)} {
+    let n = read::<Int>(input)?;
+    let xs = read_vec::<I64>(input, n)?;
+    let length = xs.len();
+    let first = match xs.get(0) { Some(x) => int(x), None => 0 };
+    let last = match xs.get(n - 1) { Some(x) => int(x), None => 0 };
+    let tail = read_token(input)?;
+    println!("{length} {first} {last} {tail}");
+    Ok(0)
+}
+
+fn main() -> StdIO<Int> {
+    bind(StdIO::from_fn(program), exit_status)
+}

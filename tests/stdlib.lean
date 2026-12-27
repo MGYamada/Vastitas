@@ -23,6 +23,8 @@ def failure (output : Output) (expected : String) : IO String := do
   IO.FS.createDirAll (scratch.path / "scripts")
   copyFile (root / "scripts/build_stdlib_package.py")
       (scratch.path / "scripts/build_stdlib_package.py")
+  IO.FS.createDirAll (scratch.path / "stdlib/src/utf8")
+  copyFile (root / "stdlib/src/utf8/mod.vast") (scratch.path / "stdlib/src/utf8/mod.vast")
   let sources := scratch.path / "stdlib/src/arithmetic"
   IO.FS.createDirAll sources
   for name in #["int", "nat", "generic"] do

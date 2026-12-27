@@ -39,15 +39,15 @@ open System (FilePath)
   assertWireRejected (← kernel (← moved.get) "function-revision") "E_FUNCTION_SOURCE"
 
 @[test] def raw_flat_singletons_require_the_physical_show_initializer_and_the_same_expression : IO Unit := do
-  let source := "fn main() -> Int { let value = show!(7); value }"
+  let source := "fn main() -> StdIO<Int> { StdIO::from_fn(fn(log: &mut StdErr) -> Int !{io.stderr(log)} { let value = log.show_or_exit(7); value }) }"
   let observed ← request source "main.vast"
   expect! (← kernel observed "check")["ok"] == true
   let omitted ← Place.of observed
   discard <| (flatModule omitted)["functions"][0].erase "observations"
   let stale ← Place.of observed
-  stale["root_source"]["text"].set (toJson (source.replace "show!(7)" "     (7)"))
+  stale["root_source"]["text"].set (toJson (source.replace "log.show_or_exit(7)" "                (7)"))
   let changed ← Place.of observed
-  changed["root_source"]["text"].set (toJson (source.replace "show!(7)" "show!(8)"))
+  changed["root_source"]["text"].set (toJson (source.replace "log.show_or_exit(7)" "log.show_or_exit(8)"))
   for invalid in #[omitted, stale, changed] do
     for mode in #["check", "check-entry"] do
       assertWireRejected (← kernel (← invalid.get) mode) "E_FUNCTION_SOURCE"

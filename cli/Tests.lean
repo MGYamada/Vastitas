@@ -1,5 +1,6 @@
 import cli.Main
 import cli.Frontend.Tests
+import cli.Frontend.MacroTests
 import cli.Tests.Generator
 import cli.Verification.Tests
 
@@ -18,6 +19,9 @@ private def file (input : String) (libraries : Array String := #[]) : Program :=
 
 #guard accepts #["check", "--lib", "a", "source", "--lib", "b"]
   { mode := "check", program := file "source" #["a", "b"] }
+#guard accepts #["check", "--dep", "monad=./monad", "source", "--lib", "a", "--dep", "std=./stdlib"]
+  { mode := "check", program := file "source" #["a"],
+    dependencies := #["monad=./monad".toUTF8, "std=./stdlib".toUTF8] }
 #guard accepts #["build", "-o", "out", "--manifest-path", "m", "--openblas-prefix", "p",
     "--native-cc", "cc", "--expect-function-revision", "r"]
   { mode := "llvm-build", program := .package "m".toUTF8, output := some "out".toUTF8,
@@ -28,6 +32,9 @@ private def file (input : String) (libraries : Array String := #[]) : Program :=
   { mode := "llvm-build", program := file "a", verification := some .official, output := some "out".toUTF8 }
 #guard accepts #["check", "a", "--print-function-revision"]
   { mode := "function-revision", program := file "a" }
+#guard accepts #["check", "--dep", "monad=./monad", "source", "--lib", "a", "--dep", "std=./stdlib"]
+  { mode := "check", program := file "source" #["a"],
+    dependencies := #["monad=./monad".toUTF8, "std=./stdlib".toUTF8] }
 #guard accepts #["build", "-o", "x", "a", "--mode=fast"]
   { mode := "llvm-build", output := some "x".toUTF8, program := file "a", verification := some .fast }
 #guard accepts #["build", "a", "-o", "x"]
@@ -45,6 +52,8 @@ private def file (input : String) (libraries : Array String := #[]) : Program :=
 #guard rejects #["check", "a", "--native", "--target-triple", "t", "--data-layout", "l"]
 #guard rejects #["build", "a", "--native", "-o", "x"]
 #guard rejects #["build", "a", "--llvm-preview", "--llvm-preview", "-o", "x"]
+#guard rejects #["check", "--dep", "monad=./monad", "--manifest-path", "m"]
+#guard rejects #["check", "source", "--dep"]
 #guard rejects #["check", "--lib", "a", "--manifest-path", "m"]
 #guard rejects #["check", "a", "--mode=official", "--llvm-proof-input",
   "--data-layout", "l", "--target-triple", "t"]

@@ -3,7 +3,10 @@
 fn twice(x: Int) -> Int { x + x }
 // ANCHOR_END: comment
 
-fn main() -> Int {
-    let doubled = show!(twice(21));
-    0
+fn main() -> StdIO<Int> {
+    StdIO::from_fn(fn(log: &mut StdErr) -> Int
+        !{io.stderr(log)} {
+        let doubled = log.show_or_exit(twice(21));
+        0
+    })
 }

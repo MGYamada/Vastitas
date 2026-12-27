@@ -214,6 +214,59 @@ native-refinement theorem. `check_oracle_core.lean` exercises nonempty/empty
 coordinate spaces, duplicate/Unicode names and positional lists.
 The separately built mathematical bridge is described below.
 
+## Token replay and IO
+
+The [token-bearing request](protocol.md#token-bearing-modules) uses the
+same wire version as an indexed request. The following claims have
+different evidence.
+
+- `ResourceSource.Wire.CheckedEffects` carries two equations. Checking
+  the physical sources and their package projection returns this
+  `SurfaceChecked` input. Expanding and elaborating the input returns
+  this `Effects.Module`. The projection retains the package, module and
+  authority checks. The token-bearing functions are checked in their
+  own language. Indexed Core correspondence for the projection gives
+  no theorem about these additional functions.
+- `Effects.Native.Output` connects a successful check to the exact
+  checked module passed to the compiler. Its `lowered` field states
+  that compilation for this header returned the recorded image. Its
+  `exactBytes` field states that encoding the emitted text as UTF-8
+  returns the image bytes. These are equations about the checker and
+  generator. A token-bearing **entry** has no MidIR proof input or
+  verification certificate. Neither `--mode` accepts that entry.
+- An indexed entry can depend on packages containing macros. Its
+  [public revision](protocol.md#function-revision-replay) keeps every
+  original file and every token row. `DependencyCapture.capture` in
+  `lean/VastitasOracle/FlowDependencies.lean` repeats the token and
+  body checks before it captures the indexed program. It compares the
+  complete revision and LLVM bytes with the public result. The source
+  certificate uses all the original texts, including the dependency
+  bodies. Its decoder input omits only the redundant token table.
+  `DependencyCapture.corresponds` relates that subject to the exact
+  header projection used by the emitter, conditional on the successful
+  capture and validity of the certificate. The receipt records
+  `replayed_dependency_files` and `source_revision_sha256` alongside
+  the full `revision_sha256`. This does not certify execution of an
+  effectful dependency function.
+- The library proofs built by `lake build libraryProofs` cover separate
+  mathematical models. In `stdlib/proofs/UTF8.lean`, `WellFormed` is
+  the image of scalar encoding. The proofs include its equivalence to
+  Lean's UTF-8 validity, injectivity, inverse laws and boundary lemmas.
+  In `monad/proofs/StdIO.lean` the identity and associativity laws use
+  equality on each initial world. The model also proves that a bind
+  passes an error to its continuation and a failed final flush preserves
+  an existing nonzero status. `monad/proofs/Input.lean` covers sticky
+  read faults, preservation of the destination on failure and the empty
+  batch. These modules do not identify the C routines with the models.
+- **Tested.** `tests/stdio.lean` checks source acceptance, dependency
+  modes, stale revisions, changed token tables, name capture, loans and
+  consumption on both arms of a branch. The native tests observe bytes
+  on both output streams, the next input token, failure recovery and
+  process status. The [input benchmark](development/validation.md#integer-input)
+  measures execution and checks each value. These results assume the
+  host ABI, LLVM, Lean runtime, allocation and system IO. They do not
+  prove a native refinement, a resource bound or an IO law.
+
 ## Closed finite LLVM executables
 
 For each finite-indexed function in an accepted protocol 10 input,
@@ -236,9 +289,10 @@ no native refinement theorem.
 For an ordinary singleton, `VastitasOracle.ResourceSource.physical_singleton_function`
 identifies its declaration in the same input. For a flat `main`, its physical
 file index equals the entry index. The checker replays the body even
-when no call uses it. In `main`, it checks which top-level initializers use
-`show!` and where `println!` stands. Label presence selects the output form.
-The label text remains presentation metadata.
+when no call uses it. In indexed stream callbacks the checker replays
+the `show_or_exit` initializers and `write_line_or_exit` statements.
+It checks the receiver and the normalized source spelling of each label.
+A direct `Int` entry cannot carry an output observation.
 
 A function with a `for`, `while` or `loop` statement has a cycle in its
 control-flow graph, unless no path of the loop repeats. The checks of both
@@ -1728,6 +1782,14 @@ including each finite Hom's category and endpoints. The separate body audit
 type-checks the body under a formal parameter for the callback result. This
 also works when its Hom fiber has no arrows. Executable calls retain only the
 declared data parameters.
+
+`static_target_excludes_stdio` shows that every concrete static `Fn` target
+in either checked pass excludes action builders and stream callbacks.
+Their data signatures alone cannot authorize an ordinary function value.
+[Standard IO](language/programs.md#standard-io) output order and exit
+status have native regression tests. The Monad laws in
+`monad/proofs/StdIO.lean` concern a state model. Relating the execution of
+a compiled source action to that model remains open.
 
 An accepted finite table retains the resolved declaration ID of each input
 and the output. `VastitasOracle.FiniteTables.checked_table` extracts its check

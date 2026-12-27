@@ -7,7 +7,7 @@ It then shows what the compiler prints for a program that it rejects.
 
 A program that you can run has an
 [*entry point*](../appendix/glossary.md#entry-point): the function `main`,
-which takes no arguments and returns an `Int`. Running the program computes
+which takes no arguments. This program returns an `Int`. Running it computes
 that integer, and the executable exits with it: the integer becomes its
 [*exit status*](../appendix/glossary.md#exit-status).
 The [example file](https://github.com/MGYamada/Vastitas/blob/main/tests/fixtures/llvm-cli/main.vast) holds the program
@@ -40,14 +40,17 @@ A failed build leaves an existing output in place.
 
 ## Printing a value
 
-The next program binds the result of `40 + 2` and returns zero.
+The next program returns `StdIO<Int>`. The host runs the action once.
+`program` names its two streams, `out` and `log`, and declares which one
+each output effect can use. `--dep monad=./monad` gives the compiler the
+package that defines the two macros and the function `exit_status`.
 
 ```vast
 {{#include ../../examples/book/programs/hello.vast}}
 ```
 
 ```sh
-target/lake/release/vastitas build examples/book/programs/hello.vast -o target/show
+target/lake/release/vastitas build examples/book/programs/hello.vast --dep monad=./monad -o target/show
 ./target/show
 ```
 
@@ -55,8 +58,12 @@ The executable writes `40 + 2 = 42` to standard error and `42` to standard
 output. It exits with status 0.
 
 `show!` prints the expression and its value, then returns that value.
-`println!` prints the value of `answer` on its own line. See the
-[output rules](../language/programs.md#showing-values-with-show).
+`println!` reads `{answer}` from the literal format and prints the value on
+its own line. The macros propagate a failed write through `Result`.
+`bind` passes that result to `exit_status`, which returns an action with
+the integer from `Ok` or 1 for `Err`. See the
+[output rules](../language/programs.md#showing-values-with-show) and
+[reading a token](../language/macros-and-io.md).
 
 ## When the compiler says no
 

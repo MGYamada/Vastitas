@@ -14,9 +14,10 @@ check, build and run. It has four sections:
 Vastitas runs on macOS and Linux. You write `.vast` source files, and two
 commands work on them: `vastitas check` checks a program, and
 `vastitas build` checks it and builds a native executable for the supported
-[LLVM subset](cli.md#llvm-preview). In the exact arithmetic examples,
-`println!` writes the value to standard output and `show!` writes the expression
-and its value to standard error. There is no REPL, interpreter, language server or package registry.
+[LLVM subset](cli.md#llvm-preview). When `main` returns a
+[standard IO action](../language/programs.md#standard-io), `println!` can
+write a line to standard output and `show!` can write an expression and
+its value to standard error. There is no REPL, interpreter, language server or package registry.
 
 ## See also
 

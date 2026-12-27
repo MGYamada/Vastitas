@@ -1,0 +1,201 @@
+import VastitasKernel.Effects.Expand
+
+set_option autoImplicit false
+
+/-! Typed operations for the IO surface. No source name, unchecked
+callee or template text is interpreted by the native runtime. Capabilities
+are checked at each use and erased before lowering. -/
+namespace VastitasKernel.Effects
+
+inductive Arithmetic where
+  | add | sub | mul | div | eq | ne | lt | le | gt | ge
+  deriving Inhabited, BEq
+
+def Arithmetic.ofName : String → Option Arithmetic
+  | "+" => some .add
+  | "-" => some .sub
+  | "*" => some .mul
+  | "/" => some .div
+  | "==" => some .eq
+  | "!=" => some .ne
+  | "<" => some .lt
+  | "<=" => some .le
+  | ">" => some .gt
+  | ">=" => some .ge
+  | _ => none
+
+def Arithmetic.comparison : Arithmetic → Bool
+  | .add | .sub | .mul | .div => false
+  | _ => true
+
+inductive TextOp where
+  | bytes | scalars | boundary | slice | fromBytes | asBytes
+  deriving Inhabited
+
+inductive Operation where
+  | scalar (tag : Nat)
+  | integer (natural : Bool) (digits : String)
+  | string (value : String)
+  | numeric (natural : Bool) (op : Arithmetic)
+  | negate | not | cast
+  | equalText | equalBool
+  | pair (natural : Bool)
+  | project (natural second : Bool)
+  | length | get | vector (bounded : Bool)
+  | text (op : TextOp)
+  | box (tag : Nat)
+  | unbox
+  | invoke (callee : Nat)
+  | pure
+  | fromFn (callee : Nat)
+  | bind (callee : Nat)
+  | token (optional : Bool)
+  | read (bounded batch : Bool)
+  | flush
+  | showValue (tag : Nat)
+  | line (pieces : Array Piece) (tags : Array Nat)
+  deriving Inhabited
+
+/-- Test tags from the outside in. The binding denotes the payload at
+the matched depth. An empty path with no binding is a wildcard. -/
+structure Alternative where
+  tags : List Nat
+  binding : Option Nat
+  deriving Inhabited
+
+inductive Term where
+  | localVar (slot : Nat)
+  | op (code : Operation) (args : Array Term)
+  | block (items : Array (Option Nat × Term)) (tail : Term)
+  | cases (value : Term) (arms : Array (Alternative × Term))
+  | propagate (value : Term)
+  deriving Inhabited
+
+/-- Borrow origins survive pure composition. A host input generation
+changes when a read starts. A local cell has its own generation. -/
+inductive Origin where
+  | stdin
+  | parameter (slot : Nat)
+  | cell (slot : Nat)
+  deriving Inhabited, BEq, Hashable
+
+structure Loan where
+  origin : Origin
+  version : Nat
+  deriving Inhabited, BEq
+
+structure Value where
+  ty : Ty
+  term : Term
+  effects : EffectBound := {}
+  loan : Option Loan := none
+  deriving Inhabited
+
+def value (ty : Ty) (term : Term) : Value := {ty, term}
+
+structure Procedure where
+  /-- Slots are the parameter ordinals before capability erasure. -/
+  params : Array Nat
+  body : Term
+  effects : EffectBound
+  origin : Option Origin
+  /-- Parameters that a delayed input callback retains. Their supplied
+  lifetimes must be independent of the input buffer. -/
+  independent : Std.HashSet Nat
+  cost : Nat
+  span : Span
+  deriving Inhabited
+
+structure Module where
+  procedures : Array Procedure
+  entry : Option Nat
+  delayed : Bool
+  deriving Inhabited
+
+def Ty.formatTag : Ty → Option Nat
+  | .int | .i64 => some 0
+  | .nat => some 1
+  | .bool => some 2
+  | .unit => some 3
+  | .string | .token => some 4
+  | .pair .int => some 5
+  | .pair .nat => some 6
+  | _ => none
+
+/-- The tags coincide with stdio.c. A nullary alternative is immediate. -/
+def Ty.constructors : Ty → List (String × Option Ty)
+  | .result a b => [("Ok", some a), ("Err", some b)]
+  | .option t => [("None", none), ("Some", some t)]
+  | .ioError => [("UnexpectedEOF", none), ("InvalidUTF8", some .utf8Error),
+    ("InvalidInteger", none), ("OutOfRange", none), ("ReadFault", some .nat), ("WriteFault", some .nat)]
+  | .bool => [("false", none), ("true", none)]
+  | _ => []
+
+def Ty.element? : Ty → Option Ty
+  | .action t | .option t | .vec t | .pair t | .result t _ => some t
+  | _ => none
+
+def Ty.failure? : Ty → Option Ty
+  | .result _ e => some e
+  | _ => none
+
+def Ty.variant (ty : Ty) (token : Tok) : Check (Nat × Option Ty) := do
+  let pieces := token.text.splitOn "::"
+  let owner := match ty with
+    | .result .. => "Result"
+    | .option .. => "Option"
+    | .ioError => "IOError"
+    | _ => ""
+  let name := pieces.getLast?.getD ""
+  let invalid := problem "E_MATCH" s!"'{token.text}' is not a constructor of {ty.display}" token.span
+  unless pieces == [name] || pieces == [owner, name] do throw invalid
+  let choices := ty.constructors.toArray
+  let some i := choices.findIdx? (·.1 == name) | throw invalid
+  return (i, choices[i]!.2)
+
+structure Matched where
+  tags : List Nat
+  var : Option (Tok × Ty)
+  deriving Inhabited
+
+def Pattern.elaborate (ty : Ty) : Pattern → Check Matched
+  | .var t => do
+    if t.text == "_" then
+      requireAt (!ty.obligation) t.span "cannot discard a Result or an unexecuted StdIO" "E_UNUSED"
+      return ⟨[], none⟩
+    return ⟨[], some (t, ty)⟩
+  | .alt t arg => do
+    let (tag, payload) ← ty.variant t
+    match arg, payload with
+    | none, none => return ⟨[tag], none⟩
+    | some pat, some payload =>
+      let inner ← pat.elaborate payload
+      return ⟨tag :: inner.tags, inner.var⟩
+    | _, _ => throw (problem "E_MATCH" "constructor payload mismatch" t.span)
+
+/-- A finite trie of covered alternatives. A wildcard subsumes every
+possible suffix. Inflate only the branch currently being checked. -/
+inductive Coverage where
+  | empty
+  | all
+  | node (children : Array Coverage)
+  deriving Inhabited
+
+def Coverage.full : Coverage → Bool
+  | .all => true
+  | _ => false
+
+def Coverage.insert (site : Span) : List Nat → Ty → Coverage → Check Coverage
+  | _, _, .all => .error (problem "E_MATCH" "unreachable match arm" site)
+  | [], _, _ => .ok .all
+  | tag :: tail, ty, prior => do
+    let choices := ty.constructors.toArray
+    let some choice := choices[tag]? | throw (problem "E_MATCH" "invalid constructor tag" site)
+    let children := match prior with
+      | .node c => c
+      | _ => Array.replicate choices.size .empty
+    let child ← insert site tail (choice.2.getD .unit) children[tag]!
+    let children := children.set! tag child
+    return if children.all (·.full) then .all else .node children
+
+end VastitasKernel.Effects

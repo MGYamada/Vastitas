@@ -16,6 +16,7 @@ the same method.
 >
 > ```text
 > Function -> `fn` IDENTIFIER FiniteBinders? `(` FunctionParameters? `)` `->` Type BlockExpression
+>     | StdIOFunction | StreamCallback
 > FiniteBinders -> `<` FiniteBinder ( `,` FiniteBinder )* `,`? `>`
 > FiniteBinder -> IDENTIFIER `:` Path | IDENTIFIER `:` `Obj` `<` IDENTIFIER ( `::` `category` )? `>`
 >     | IDENTIFIER `:` `Canonical` `<` Path `>`
@@ -25,8 +26,10 @@ the same method.
 > FunctionParameter -> IDENTIFIER `:` Type
 > ```
 
-A function has no effects. Its result depends only on its arguments. The
-parameters are bindings of the body, and they follow the rules of
+An ordinary function has no effects. Its result depends only on its arguments.
+[Standard IO](programs.md#standard-io) functions construct actions. The host
+runs the action returned by `main` and lends streams to its callbacks.
+The parameters are bindings of the body, and they follow the rules of
 [Scopes of bindings](statements.md#scopes-of-bindings).
 
 A [canonical smooth function](smooth-declarations.md#canonical-object-parameters)

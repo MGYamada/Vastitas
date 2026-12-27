@@ -76,6 +76,20 @@ private def leanType : Name → CoreM String
 
 private def commas (items : List String) : String := String.intercalate ", " items
 
+/-- Emit the line breaks of the pinned rustfmt without requiring a
+formatter in a source installation. Every item is one typed constant. -/
+private def rustConstant (target name arrow : String) (types : List String) : String := Id.run do
+  let lhs := s!"static {target}:"
+  let sig := s!"unsafe extern \"C\" fn({commas types}){arrow}"
+  let decl := s!"{lhs} {sig} ="
+  let line := s!"{decl} {name};"
+  if line.length ≤ 100 then return line
+  if decl.length ≤ 100 then return s!"{decl}\n    {name};"
+  if lhs.length > 50 && sig.length + 6 ≤ 100 then
+    return s!"{lhs}\n    {sig} =\n    {name};"
+  let args := String.join <| types.map (fun x => s!"    {x},\n")
+  return s!"{lhs} unsafe extern \"C\" fn(\n{args}){arrow} = {name};"
+
 /-- The C function that Lean calls, and the Rust constant that holds the LLVM
 function for it. Rust accepts only the exact type of the function there. -/
 private def connection (decl : Name) (linked : Bool) : CoreM (String × String) := do
@@ -120,9 +134,9 @@ private def connection (decl : Name) (linked : Bool) : CoreM (String × String) 
     let boxed := written.map fun (x, k) => k.boxed x
     let tuple := boxed.dropLast.foldr (fun x rest => s!"v_pair({x}, {rest})") boxed.getLast!
     c := c ++ s!"    return v_pair({value.head?.elim "lean_box(0)" (·.boxed "r")}, {tuple});\n}\n"
-  let types := commas <| arguments.toList.map (·.2.rust) ++ written.map (s!"*mut {·.2.rust}")
+  let types := arguments.toList.map (·.2.rust) ++ written.map (s!"*mut {·.2.rust}")
   let arrow := value.head?.elim "" (" -> " ++ ·.rust)
-  let rust := s!"#[unsafe(no_mangle)]\nstatic {target}: unsafe extern \"C\" fn({types}){arrow} = {name};\n"
+  let rust := s!"#[unsafe(no_mangle)]\n{rustConstant target name arrow types}\n"
   return (c, rust)
 
 private def cHeader := "// Generated from cli/LLVM/API.lean.

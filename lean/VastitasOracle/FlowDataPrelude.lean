@@ -216,7 +216,8 @@ theorem storage_lines (c : Code) (ho : o.size ≤ 4096)
 theorem output_lines (c : Code) (ho : c.outputs.size ≤ 4096)
     (hi : ∀ item ∈ c.outputs, item.1 < 100000) :
     Runs (if c.outputs.isEmpty then [] else
-      ["declare void @vastitas_print_v1(ptr, i64, i32, ptr, i32)"] :: c.outputs.toList.map outputGlobal)
+      ["declare void @vastitas_print_v1(ptr, i64, i32, ptr, i32)"] ::
+      ["declare i32 @vastitas_output_finish_v1(i32)"] :: c.outputs.toList.map outputGlobal)
       #[] p t d c.outputs p t d := by
   split
   · rename_i empty
@@ -225,12 +226,14 @@ theorem output_lines (c : Code) (ho : c.outputs.size ≤ 4096)
   · have h := outputs c.outputs.toList (o := #[]) (p := p) (t := t) (d := d) (by simpa using ho)
       (fun i hh => hi i (Array.mem_toList_iff.mp hh))
     rw [Array.toList_empty,List.nil_append,Array.toArray_toList] at h
-    have start : Runs [["declare void @vastitas_print_v1(ptr, i64, i32, ptr, i32)"]]
-        #[] p t d #[] p t d := by
+    have start : Runs [["declare void @vastitas_print_v1(ptr, i64, i32, ptr, i32)"],
+        ["declare i32 @vastitas_output_finish_v1(i32)"]] #[] p t d #[] p t d := by
       apply declared (by decide)
       intro line hx
-      obtain rfl := List.mem_singleton.mp hx
-      exact declares _ _ (by rw [String.startsWith_string_iff]; decide)
+      rcases List.mem_cons.mp hx with rfl | hx
+      · exact declares _ _ (by rw [String.startsWith_string_iff]; decide)
+      · obtain rfl := List.mem_singleton.mp hx
+        exact declares _ _ (by rw [String.startsWith_string_iff]; decide)
     exact start.append h
 
 theorem prelude_lines (c : Code) (v : c.valid = true) (ho : c.outputs.size ≤ 4096)

@@ -1,50 +1,19 @@
 #include <lean/lean.h>
+#include "streams.h"
 
-/* leanc ships a freestanding include tree. Both supported hosts use the
-   LP64 POSIX write ABI. Keep stdout and stderr ordered even when redirected. */
-extern ptrdiff_t write(int, const void *, size_t);
-extern int isatty(int);
-extern LEAN_NORETURN void _Exit(int);
-extern void *malloc(size_t);
-extern void free(void *);
-
-static void write_bytes(int fd, const char *bytes, size_t length) {
-    while (length) {
-        ptrdiff_t sent = write(fd, bytes, length);
-        if (sent <= 0) _Exit(1);
-        bytes += sent;
-        length -= (size_t)sent;
-    }
-}
-
-/* A loop can write many short lines, so standard output waits in a buffer, as
-   in C. A terminal gets each line at once. The buffer is written before a line
-   of standard error, and when the process exits. */
-static char pending[1 << 16];
-static size_t used;
-
-static __attribute__((destructor)) void flush_output(void) {
-    size_t length = used;
-    used = 0;
-    write_bytes(1, pending, length);
+/* Indexed stream methods stop on a failed explicit write. Normal return
+   passes the computed status through the same host barrier as StdIO. */
+uint32_t vastitas_output_finish_v1(uint32_t status) {
+    return finish_output(status);
 }
 
 static LEAN_NORETURN void stop(void) {
-    flush_output();
+    (void)drain();
     _Exit(1);
 }
 
 static void write_output(const char *bytes, size_t length) {
-    static int terminal = -1;
-    if (terminal < 0) terminal = isatty(1) == 1;
-    if (length > sizeof pending - used) flush_output();
-    if (length > sizeof pending) {
-        write_bytes(1, bytes, length);
-        return;
-    }
-    __builtin_memcpy(pending + used, bytes, length);
-    used += length;
-    if (terminal) flush_output();
+    if (buffer_output(bytes, length) || (terminal && drain())) _Exit(1);
 }
 
 /* An upper bound on the characters of the integer, its sign included. A
@@ -98,9 +67,10 @@ static char *digits(char *end, char *begin, b_lean_obj_arg value, bool natural) 
    sequences, including any embedded NUL. Neither pair field is consumed. */
 void vastitas_print_v1(const char *label, uint64_t length, uint32_t tag,
                        b_lean_obj_arg value, uint32_t scalar) {
+    if (terminal < 0) start_output();
     if (label) {
-        flush_output();
-        write_bytes(2, label, length);
+        before_stderr();
+        if (write_bytes(2, label, length)) _Exit(1);
     }
     size_t needed = 8; /* pair punctuation, " = ", LF */
     if (tag <= 1) needed += width(value, tag == 1);
@@ -136,7 +106,9 @@ void vastitas_print_v1(const char *label, uint64_t length, uint32_t tag,
         *--p = '=';
         *--p = ' ';
     }
-    if (label) write_bytes(2, p, (size_t)(end - p));
+    if (label) {
+        if (write_bytes(2, p, (size_t)(end - p))) _Exit(1);
+    }
     else write_output(p, (size_t)(end - p));
     if (buffer != small) free(buffer);
 }

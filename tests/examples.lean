@@ -26,6 +26,10 @@ def BOOK_PROGRAMS : Array (String × (Array String) × (Array String)) :=
      #["maximum(self::add(pair_first(p), pair_second(p)), self::add(n, -7)) = 42"]),
     ("examples/book/abstract/abstract-selectors.vast", #[], #["classify(n) = 42"]),
     ("examples/book/programs/hello.vast", #[], #["40 + 2 = 42"]),
+    ("examples/book/programs/macros.vast", #[], #[]),
+    ("examples/book/programs/tokens.vast", #[], #[]),
+    ("examples/book/programs/stdio.vast", #[], #["40 + 2 = 42"]),
+    ("examples/book/programs/stdio-bind.vast", #[], #["40 + 2 = 42"]),
     ("examples/book/programs/lines-in-loops.vast", #[], #["count = 8"]),
     ("examples/book/programs/flat-library.vast", #[INT], #["int_abs(int_sub(8, 50)) = 42"]),
     ("examples/book/functions/calls.vast", #[], #["add_twice(2, 20) = 42"]),
@@ -282,7 +286,7 @@ def BOOK_REJECTED_PACKAGES : Array String :=
 repository-relative input arguments. The program must do what `expected`
 says. -/
 def documentedBuild (inputs : Array String) (buildOptions : Array String) (expected : Run)
-    : IO Unit := do
+    (input : String := "") : IO Unit := do
   let scratch ← Scratch.empty "documented example"
   let program := scratch.path / "program"
   let mut check ← cli
@@ -292,7 +296,7 @@ def documentedBuild (inputs : Array String) (buildOptions : Array String) (expec
   build := build.within (← root) |>.arg "build" |>.args inputs |>.args buildOptions
   build := build.arg "-o" |>.arg program
   success (← build.output)
-  let output ← (Command.new program).output
+  let output ← ((Command.new program).stdin input.toUTF8).output
   expect! (← ran output) == expected, s!"{repr inputs}"
 
 /-- The program exits with 0 and writes the `show!` lines `lines`. -/
@@ -301,6 +305,9 @@ def documented (inputs : Array String) (lines : Array String) : IO Unit := do
 
 def withLibs (path : String) (libs : Array String) : Array String := Id.run do
   let mut inputs := #[path]
+  if path == "examples/book/programs/hello.vast" then inputs := inputs ++ #["--dep", "monad=./monad"]
+  if path == "examples/book/programs/tokens.vast" then
+    inputs := inputs ++ #["--dep", "monad=./monad", "--dep", "std=./stdlib"]
   for lib in libs do
     inputs := inputs ++ #["--lib", lib]
   return inputs
@@ -312,6 +319,9 @@ def withLibs (path : String) (libs : Array String) : Array String := Id.run do
   let mut stdout := Std.TreeMap.ofArray
       #[
         ("examples/book/programs/hello.vast", "42\n"),
+        ("examples/book/programs/tokens.vast", "λ あ🌱 2 true\n"),
+        ("examples/book/programs/stdio.vast", "42\n"),
+        ("examples/book/programs/stdio-bind.vast", "42\n"),
         ("examples/book/programs/lines-in-loops.vast", "2\n3\n5\n7\n11\n13\n17\n19\n"),
         ("examples/book/statements/leaving-loops.vast", "7\n10\n"),
         ("examples/book/statements/loops-that-end.vast", "21\n1414\n"),
@@ -321,7 +331,8 @@ def withLibs (path : String) (libs : Array String) : Array String := Id.run do
   let programs := BOOK_PROGRAMS.map (fun (path, libs, lines) => (path, withLibs path libs, lines))
   let packages := BOOK_PACKAGES.map (fun (path, lines) => (path, #["--manifest-path", path], lines))
   for (path, inputs, lines) in programs ++ packages do
-    documentedBuild inputs #[] { shows lines with stdout := stdout.getD path "" }
+    let input := if path == "examples/book/programs/tokens.vast" then "λ あ🌱\n" else ""
+    documentedBuild inputs #[] { shows lines with stdout := stdout.getD path "" } input
     stdout := stdout.erase path
   expect! stdout.isEmpty, s!"unused stdout expectations: {repr stdout}"
 

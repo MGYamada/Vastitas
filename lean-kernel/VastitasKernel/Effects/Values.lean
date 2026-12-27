@@ -1,0 +1,168 @@
+import VastitasKernel.Effects.Calls
+
+set_option autoImplicit false
+
+namespace VastitasKernel.Effects.Audit
+
+private def digits (raw : String) : String :=
+  let significant := (raw.dropWhile (· == '0')).copy
+  if significant.isEmpty then "0" else significant
+
+def atom (t : Tok) (expected : Option Ty) : M Value := do
+  if t.string then return emit .string (.string (← t.readString))
+  if t.number then
+    let s := digits t.text
+    requireAt (s.length ≤ 1000000) t.span "integer spelling exceeds the compilation limit" "E_LIMIT"
+    let ty := (expected.filter (·.integer)).getD .int
+    if ty == .i64 then
+      requireAt (s.length < 19 || (s.length == 19 && s ≤ "9223372036854775807"))
+        t.span "I64 literal out of range" "E_TYPE"
+    return emit ty (.integer (ty == .nat) s)
+  match t.text with
+  | "()" => return emit .unit (.scalar 0)
+  | "true" => return emit .bool (.scalar 1)
+  | "false" => return emit .bool (.scalar 0)
+  | "None" | "Option::None" =>
+    let ty := match expected with | some (.option ty) => ty | _ => .unit
+    return emit (.option ty) (.scalar 0)
+  | _ =>
+    if t.text.startsWith "IOError::" then
+      let (tag, payload) ← Ty.ioError.variant t
+      requireAt payload.isNone t.span "expected an error detail" "E_TYPE"
+      return emit .ioError (.scalar tag)
+    return ← lookup t
+
+private def construct (infer : Infer) (t : Tok) (args : Array Expr) (expected : Option Ty) : M Value := do
+  arity args 1 t
+  let arg := args[0]!
+  if t.text.startsWith "IOError::" then
+    let (tag, payload) ← Ty.ioError.variant t
+    let some ty := payload | throw (problem "E_TYPE" "this error needs no payload" t.span)
+    let v ← infer arg ty
+    return emit .ioError (.box tag) #[v.term]
+  let ok := t.text == "Ok"
+  let someValue := t.text == "Some"
+  let v ← infer arg (if ok || someValue then expected.bind Ty.element? else expected.bind Ty.failure?)
+  let ty := if someValue then Ty.option v.ty
+    else if ok then .result v.ty ((expected.bind Ty.failure?).getD .ioError)
+    else .result ((expected.bind Ty.element?).getD .unit) v.ty
+  return { v with ty, term := .op (.box (if ok then 0 else 1)) #[v.term] }
+
+private def numeric (infer : Infer) (t : Tok) (op : Arithmetic) (args : Array Expr)
+    (expected : Option Ty) : M Value := do
+  arity args 2 t
+  let hint := if op.comparison then none else expected
+  let a ← infer args[0]! hint
+  let b ← infer args[1]! (if a.ty.text then none else some a.ty)
+  valid a t.span
+  if (op == .eq || op == .ne) && ((a.ty.text && b.ty.text) || a.ty == .bool) then
+    let eq := emit .bool (if a.ty == .bool then .equalBool else .equalText) #[a.term, b.term]
+    return if op == .eq then eq else emit .bool .not #[eq.term]
+  requireAt (a.ty.integer && b.ty == a.ty) t.span "expected two integers of the same type" "E_TYPE"
+  requireAt (a.ty != .i64 || op.comparison) t.span "convert I64 to Int with int before arithmetic" "E_TYPE"
+  return emit (if op.comparison then .bool else a.ty) (.numeric (a.ty == .nat) op) #[a.term, b.term]
+
+private def sequence (infer : Infer) (t : Tok) (args : Array Expr) (expected : Option Ty) : M Value := do
+  if t.text == "@vec" then
+    let ty := match expected with | some (.vec ty) => ty | _ => Ty.int
+    let values ← args.mapM (infer · (some ty))
+    return emit (.vec ty) (.vector (ty == .i64)) (values.map (·.term))
+  let indexed := t.text == "get" || t.text == ".get"
+  arity args (if indexed then 2 else 1) t
+  let v ← infer args[0]! none
+  let .vec ty := v.ty | throw (problem "E_TYPE" "expected a Vec" t.span)
+  if !indexed then return emit .nat .length #[v.term]
+  let n ← infer args[1]! none
+  requireAt (n.ty == .nat || n.ty == .int) t.span "expected an Int or Nat index" "E_TYPE"
+  let index := if n.ty == .nat then Term.op .cast #[n.term] else n.term
+  return emit (.option ty) .get #[v.term, index]
+
+private def byteOffset (infer : Infer) (arg : Expr) : M Term := do
+  let n ← infer arg none
+  requireAt (n.ty == .int || n.ty == .nat) arg.head.span "byte offset must be Int or Nat" "E_TYPE"
+  return if n.ty == .nat then Term.op .cast #[n.term] else n.term
+
+private def textOp (infer : Infer) (t : Tok) (args : Array Expr) : M Value := do
+  let name := if t.text.startsWith "." then (t.text.drop 1).copy else t.text
+  arity args (if name == "slice" then 3 else if name == "is_boundary" then 2 else 1) t
+  if name == "from_bytes" then
+    let v ← infer args[0]! (some (.vec .int))
+    return emit (.result .string .utf8Error) (.text .fromBytes) #[v.term]
+  let a ← infer args[0]! none
+  if name == "offset" then
+    expect a.ty (some .utf8Error) t.span
+    return value .nat a.term
+  requireAt a.ty.text t.span "expected String or &String" "E_TYPE"
+  match name with
+  | "as_bytes" => return emit (.vec .int) (.text .asBytes) #[a.term]
+  | "byte_len" => return emit .nat (.text .bytes) #[a.term]
+  | "scalar_len" => return emit .nat (.text .scalars) #[a.term]
+  | "is_boundary" =>
+    let pos ← byteOffset infer args[1]!
+    valid a t.span
+    return emit .bool (.text .boundary) #[a.term, pos]
+  | "slice" =>
+    -- Slicing a loan keeps its original owner. A named owned string
+    -- lends a view of its current cell, even for an empty interval.
+    let source ← if a.ty == .token then pure a else do
+      let .atom n := args[0]! | throw (problem "E_BORROW" "slice a named string or a loan" t.span)
+      requireAt (!n.string) t.span "bind the string before borrowing a view" "E_BORROW"
+      let l ← find n
+      pure { a with loan := some (← loan (.cell l.slot)) }
+    let start ← byteOffset infer args[1]!
+    let stop ← byteOffset infer args[2]!
+    valid source t.span
+    return { ty := .option .token, loan := source.loan,
+             term := .op (.text .slice) #[source.term, start, stop] }
+  | _ => throw (problem "E_NAME" "unknown text operation" t.span)
+
+def operation (infer : Infer) (t : Tok) (args : Array Expr) (expected : Option Ty) : M Value := do
+  if let some op := Arithmetic.ofName t.text then return ← numeric infer t op args expected
+  if t.text.startsWith "IOError::" || ["Ok", "Err", "Some"].contains t.text then
+    return ← construct infer t args expected
+  match t.text with
+  | "new" =>
+    arity args 0 t
+    return emit .string (.string "")
+  | "!" =>
+    arity args 1 t
+    return emit .bool .not #[(← infer args[0]! (some .bool)).term]
+  | "negate" =>
+    arity args 1 t
+    if expected == some .i64 && args[0]!.head.number then
+      let s := digits args[0]!.head.text
+      requireAt (s.length < 19 || (s.length == 19 && s ≤ "9223372036854775808"))
+        t.span "I64 literal out of range" "E_TYPE"
+      return emit .i64 .negate #[.op (.integer false s) #[]]
+    return emit .int .negate #[(← infer args[0]! (some .int)).term]
+  | "int" =>
+    arity args 1 t
+    let a ← infer args[0]! none
+    requireAt (a.ty == .nat || a.ty == .i64) t.span "int expects Nat or I64" "E_TYPE"
+    return if a.ty == .nat then emit .int .cast #[a.term] else value .int a.term
+  | "pair" =>
+    arity args 2 t
+    let a ← infer args[0]! (expected.bind Ty.element?)
+    requireAt (a.ty == .nat || a.ty == .int) t.span "Pair requires Int or Nat elements" "E_TYPE"
+    let b ← infer args[1]! a.ty
+    return emit (.pair a.ty) (.pair (a.ty == .nat)) #[a.term, b.term]
+  | "pair_first" | "pair_second" =>
+    arity args 1 t
+    let v ← infer args[0]! none
+    let .pair ty := v.ty | throw (problem "E_TYPE" "expected a Pair" t.span)
+    return emit ty (.project (ty == .nat) (t.text == "pair_second")) #[v.term]
+  | "&" =>
+    arity args 1 t
+    let .atom n := args[0]! | throw (problem "E_BORROW" "borrow a named string" t.span)
+    let l ← find n
+    let v ← lookup n
+    requireAt v.ty.text t.span "expected a String to borrow" "E_BORROW"
+    if v.ty == .token then return v
+    return { v with ty := .token, loan := some (← loan (.cell l.slot)) }
+  | "@vec" | "get" | ".get" | "len" | ".len" => sequence infer t args expected
+  | ".slice" | "slice" | ".offset" | ".byte_len" | ".scalar_len" | ".is_boundary" | ".as_bytes"
+  | "byte_len" | "scalar_len" | "is_boundary" | "from_bytes" | "as_bytes" =>
+    textOp infer t args
+  | _ => throw (problem "E_NAME" s!"unsupported operation '{t.text}'" t.span)
+
+end VastitasKernel.Effects.Audit

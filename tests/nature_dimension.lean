@@ -56,11 +56,14 @@ fn gradient(f: Smooth<C, Line>, p: Smooth<Pt, C>) -> Tangent<C> {
     sharp_g(differential(f, p))
 }
 
-fn main() -> Int {
-    let grad: Tangent<C> = gradient(h(), chart_at(1, 2));
-    let horizontal = show!(vx(grad));
-    let vertical = show!(vt(grad));
-    0
+fn main() -> StdIO<Int> {
+    StdIO::from_fn(fn(log: &mut StdErr) -> Int
+        !{io.stderr(log)} {
+        let grad: Tangent<C> = gradient(h(), chart_at(1, 2));
+        let horizontal = log.show_or_exit(vx(grad));
+        let vertical = log.show_or_exit(vt(grad));
+        0
+    })
 }
 "
 

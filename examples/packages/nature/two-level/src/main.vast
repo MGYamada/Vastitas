@@ -107,17 +107,20 @@ fn reads(value: Pair<Int>, n: Int, d: Int) -> Bool {
 
 // ANCHOR: main
 // The prediction at each data point, at omega = 5/2.
-fn main() -> Int {
-    let resonance = show!(avg(at(0, 5)));
-    let one = show!(avg(at(2, 5)));
-    let two = show!(avg(at(4, 5)));
-    let minus_one = show!(avg(at(-2, 5)));
-    let five_halves = show!(avg(at(5, 5)));
-    if reads(resonance, 1, 2) && reads(one, 25, 58) && reads(two, 25, 82) && reads(minus_one, 25, 58)
-        && reads(five_halves, 1, 4) {
-        0
-    } else {
-        1
-    }
+fn main() -> StdIO<Int> {
+    StdIO::from_fn(fn(log: &mut StdErr) -> Int
+        !{io.stderr(log)} {
+        let resonance = log.show_or_exit(avg(at(0, 5)));
+        let one = log.show_or_exit(avg(at(2, 5)));
+        let two = log.show_or_exit(avg(at(4, 5)));
+        let minus_one = log.show_or_exit(avg(at(-2, 5)));
+        let five_halves = log.show_or_exit(avg(at(5, 5)));
+        if reads(resonance, 1, 2) && reads(one, 25, 58) && reads(two, 25, 82) && reads(minus_one, 25, 58)
+            && reads(five_halves, 1, 4) {
+            0
+        } else {
+            1
+        }
+    })
 }
 // ANCHOR_END: main

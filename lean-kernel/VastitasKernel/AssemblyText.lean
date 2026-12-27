@@ -701,8 +701,24 @@ private def singletonOpening (f : File) (finite : Bool) : Nat → Token → Exce
     | .symbol '{' => return t
     | .symbol ';' => throw "physical function family header or contract missing from request"
     | .symbol '}' | .eof => throw "incomplete function family declaration"
+    | .symbol '!' =>
+      -- An effect contract precedes the body. The singleton replay checks
+      -- its contents against the parameters and the returned action.
+      let start ← f.next t.after
+      requireSymbol start '{'
+      let stop ← untilSymbol f '}' start.after
+      let body ← f.next stop.after
+      requireSymbol body '{'
+      return body
     | .symbol ':' =>
       unless finite do
+        let first ← f.next t.after
+        if first.kind matches .symbol '&' then
+          let borrow ← expectIdentifier f first.after "mut"
+          let stream ← f.next borrow.after
+          unless stream.kind matches .word "StdOut" | .word "StdErr" do
+            throw "expected a standard stream type"
+          return ← singletonOpening f finite fuel (← f.next stream.after)
         let (parts, after) ← path f t.after
         if after.kind matches .symbol ',' | .symbol ')' then
           unless parts.length == 1 && ["Nat", "Int", "Bool", "Unit", "Scheme", "CInfScheme"].contains (parts.headD "") do

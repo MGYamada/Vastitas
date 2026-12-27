@@ -18,8 +18,8 @@ ROOT = Path(__file__).resolve().parents[1]
 EXAMPLES = ROOT / "examples"
 IDENTIFIER = re.compile(r"[a-z0-9-]+(?:\.[a-z0-9-]+)*\Z")
 DIAGNOSTIC = re.compile(r"E_[A-Z0-9_]+\Z")
-FIELDS = {"id", "kind", "path", "expect", "stdout", "stderr", "exit_code",
-          "diagnostic", "libraries", "covered_by"}
+FIELDS = {"id", "kind", "path", "expect", "stdin", "stdout", "stderr", "exit_code",
+          "diagnostic", "libraries", "dependencies", "covered_by"}
 
 
 def relative_path(value, origin):
@@ -102,9 +102,20 @@ def load_cases(examples=EXAMPLES, repository=ROOT):
                                     or not 0 <= case["exit_code"] <= 255
                                     or not {"stdout", "stderr"} <= case.keys()):
             raise ValueError(f"{name}: invalid native exit code or missing stream")
-        for stream in ("stdout", "stderr"):
+        if "stdin" in case and not {"stdout", "stderr"} <= case.keys():
+            raise ValueError(f"{name}: a stdin witness requires both output streams")
+        for stream in ("stdin", "stdout", "stderr"):
             if stream in case and (expect != "accept" or not isinstance(case[stream], str)):
                 raise ValueError(f"{name}: {stream} must be exact text for an accepted native witness")
+        dependencies = case.get("dependencies", {})
+        if not isinstance(dependencies, dict) or (kind == "package" and dependencies):
+            raise ValueError(f"{name}: dependencies must be aliases for a source case")
+        for alias, directory in dependencies.items():
+            if not re.fullmatch(r"[A-Za-z_][A-Za-z0-9_]*", alias):
+                raise ValueError(f"{name}: invalid dependency alias {alias}")
+            manifest = repository.joinpath(*relative_path(directory, name).parts, "Vastitas.toml")
+            if not manifest.is_file() or not manifest.resolve().is_relative_to(repository.resolve()):
+                raise ValueError(f"{name}: nonexistent or escaping dependency: {directory}")
         libraries = case.get("libraries", [])
         if not isinstance(libraries, list) or (kind == "package" and libraries):
             raise ValueError(f"{name}: libraries must be a list for a source case")
@@ -179,6 +190,8 @@ def arguments(case):
     args = [file]
     for library in case.get("libraries", []):
         args.extend(["--lib", library])
+    for alias, directory in case.get("dependencies", {}).items():
+        args.extend(["--dep", f"{alias}={directory}"])
     return args
 
 
@@ -216,7 +229,8 @@ def execute(case, cli):
                                cwd=ROOT, capture_output=True, timeout=300)
         if built.returncode:
             raise ValueError(f"{name}: build failed: {built.stderr.decode('utf-8', 'replace')[-2000:]}")
-        run = subprocess.run([str(binary)], cwd=ROOT, capture_output=True, timeout=120)
+        run = subprocess.run([str(binary)], cwd=ROOT, capture_output=True, timeout=120,
+                             input=case.get("stdin", "").encode("utf-8"))
         expected = tuple(case.get(stream, "").encode("utf-8") for stream in ("stdout", "stderr"))
         status = case.get("exit_code", 0)
         if (run.returncode, run.stdout, run.stderr) != (status, *expected):

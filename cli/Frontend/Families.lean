@@ -87,6 +87,8 @@ def group (all : Array Decl) (imported : Std.HashSet String := {}) : Except Diag
     | .contract c => m := { m with contracts := m.contracts.push c }
     | .body f resultSpan =>
       if dispatch then
+        if f.entry != .direct then
+          throw ⟨if f.name == "main" then "E_MAIN" else "E_TYPE", "a StdIO declaration cannot be a method", f.span⟩
         checkSignature f.params f.result resultSpan
         unless f.observations.isEmpty do
           throw ⟨"E_MAIN", "an overloaded entrypoint cannot observe results", f.span⟩

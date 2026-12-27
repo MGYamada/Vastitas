@@ -57,6 +57,8 @@ jobs:
         run: python3 -m unittest discover -s experiments/source_workspace -p test_fetch.py
       - name: Lean CLI regressions
         run: lake build cli.Tests
+      - name: Library definitions, proofs and regressions
+        run: lake build libraryProofs
       - name: Dependency-boundary checker tests
         run: python3 -m unittest discover -s scripts -p 'test_*.py'
       - name: Numerical harness and protocol model tests

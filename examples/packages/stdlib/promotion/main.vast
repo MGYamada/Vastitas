@@ -2,9 +2,12 @@ use std::arithmetic::generic::promote;
 use std::arithmetic::generic::add as promoted_add;
 use std::arithmetic::generic::maximum;
 
-fn main() -> Int {
-    let n: Nat = 20;
-    let p: Pair<Int> = promote(n, 22);
-    let largest = show!(maximum(promoted_add(pair_first(p), pair_second(p)), promoted_add(n, -7)));
-    0
+fn main() -> StdIO<Int> {
+    StdIO::from_fn(fn(log: &mut StdErr) -> Int
+        !{io.stderr(log)} {
+        let n: Nat = 20;
+        let p: Pair<Int> = promote(n, 22);
+        let largest = log.show_or_exit(maximum(promoted_add(pair_first(p), pair_second(p)), promoted_add(n, -7)));
+        0
+    })
 }

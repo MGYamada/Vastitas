@@ -49,15 +49,18 @@ fn power(c: Color<>) -> Int \{
     let big = 340282366920938463463374607431768211456;
     if c != Color::blue \{ big * big - big } else \{ -big }
 }
-fn main() -> Int \{
-    let mixed = finite::lookup::<mix>(pick(0), pick(1));
-    println!(weight(pick(0), 20));
-    println!(weight(finite::lookup::<next>(pick(7)), 21));
-    println!(power(mixed));
-    println!(power(pick(1)));
-    println!(mixed == pick(5));
-    println!(pick(1) != Color::green);
-    0
+fn main() -> StdIO<Int> \{
+    StdIO::from_fn(fn(out: &mut StdOut) -> Int
+        !\{io.stdout(out)} \{
+        let mixed = finite::lookup::<mix>(pick(0), pick(1));
+        out.write_line_or_exit(weight(pick(0), 20));
+        out.write_line_or_exit(weight(finite::lookup::<next>(pick(7)), 21));
+        out.write_line_or_exit(power(mixed));
+        out.write_line_or_exit(power(pick(1)));
+        out.write_line_or_exit(mixed == pick(5));
+        out.write_line_or_exit(pick(1) != Color::green);
+        0
+    })
 }"
   expect! (← run scratch source "") ==
       prints
@@ -93,11 +96,14 @@ fn count(target: Color<>, last: Int) -> Int \{
     }
     found
 }
-fn main() -> Int \{
-    println!(count(Color::red, 10));
-    println!(count(Color::green, 10));
-    println!(count(Color::blue, 3));
-    0
+fn main() -> StdIO<Int> \{
+    StdIO::from_fn(fn(out: &mut StdOut) -> Int
+        !\{io.stdout(out)} \{
+        out.write_line_or_exit(count(Color::red, 10));
+        out.write_line_or_exit(count(Color::green, 10));
+        out.write_line_or_exit(count(Color::blue, 3));
+        0
+    })
 }"
   -- The mixing table is commutative and idempotent, and two different
   -- colors give the third one.
@@ -123,9 +129,12 @@ and a request whose table differs has another module. -/
 @[test] def the_module_follows_its_checked_table : IO Unit := do
   let scratch ← Scratch.empty "finite table of a module"
   let source := s!"{COLORS}
-fn main() -> Int \{
-    println!(finite::lookup::<next>(Color::red) == Color::green);
-    0
+fn main() -> StdIO<Int> \{
+    StdIO::from_fn(fn(out: &mut StdOut) -> Int
+        !\{io.stdout(out)} \{
+        out.write_line_or_exit(finite::lookup::<next>(Color::red) == Color::green);
+        0
+    })
 }"
   expect! (← run scratch source "") == prints #["true"]
   let original ← module scratch

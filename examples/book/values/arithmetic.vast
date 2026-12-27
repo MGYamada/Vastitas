@@ -1,7 +1,10 @@
-fn main() -> Int {
-    let value: Int = 123456789012345678901234567890;
-    let product = show!(value * 10);
-    if twice(21) == 42 && !(3 > 4) { 0 } else { 1 }
+fn main() -> StdIO<Int> {
+    StdIO::from_fn(fn(log: &mut StdErr) -> Int
+        !{io.stderr(log)} {
+        let value: Int = 123456789012345678901234567890;
+        let product = log.show_or_exit(value * 10);
+        if twice(21) == 42 && !(3 > 4) { 0 } else { 1 }
+    })
 }
 
 // Forward calls are allowed; recursion is not.

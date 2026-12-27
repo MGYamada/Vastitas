@@ -3,9 +3,12 @@ fn double(x) domain((Nat), (Int));
 fn double(x: Nat) -> Nat { x + x }
 fn double(x: Int) -> Int { x + x }
 
-fn main() -> Int {
-    let n: Nat = 10;
-    let natural = show!(double(n));
-    let integer = show!(double(11));
-    0
+fn main() -> StdIO<Int> {
+    StdIO::from_fn(fn(log: &mut StdErr) -> Int
+        !{io.stderr(log)} {
+        let n: Nat = 10;
+        let natural = log.show_or_exit(double(n));
+        let integer = log.show_or_exit(double(11));
+        0
+    })
 }

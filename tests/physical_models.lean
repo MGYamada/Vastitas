@@ -71,11 +71,14 @@ indexed comparison C: Comparison<P> = compare(D, calibration = K, fingerprint = 
 /-- The entry point: the exact average at (1, 2), at resonance (0, 5) and at
 the origin, which is off the chart. -/
 def MAIN : String := "
-fn main() -> Int {
-    let near = show!(avg(plane_at(1, 2)));
-    let resonance = show!(avg(plane_at(0, 5)));
-    let off = show!(avg(plane_at(0, 0)));
-    0
+fn main() -> StdIO<Int> {
+    StdIO::from_fn(fn(log: &mut StdErr) -> Int
+        !{io.stderr(log)} {
+        let near = log.show_or_exit(avg(plane_at(1, 2)));
+        let resonance = log.show_or_exit(avg(plane_at(0, 5)));
+        let off = log.show_or_exit(avg(plane_at(0, 0)));
+        0
+    })
 }
 "
 

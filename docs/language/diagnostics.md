@@ -326,7 +326,8 @@ Rules:
 - An executable that stops with a run-time diagnostic writes nothing to
   standard output and exits with an unsuccessful status.
 - An executable that ends without one exits with the exit status of the
-  result of its entry point. It writes the lines of `println!` to standard
+  result of its entry point, subject to the final flush rule. It writes
+  the lines of `println!` to standard
   output and those of `show!` to standard error, as
   [The entry point](programs.md#the-entry-point) says.
 

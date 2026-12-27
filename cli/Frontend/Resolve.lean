@@ -284,7 +284,21 @@ private def resolve (m : Module) : M Unit := do
   let mut calls := #[]
   for f in m.functions do
     parameters g f.params f.result f.span
-    block g f.body true
+    match f.entry with
+    | .fromFn out err | .callback out err =>
+      -- An inline callback is a closed function. Its builder parameters
+      -- remain visible for capture and shadowing diagnostics only.
+      let outer := (← get).scope
+      if f.entry matches .fromFn .. then
+        modify fun s => { s with scope.frame := s.scope.frame + 1 }
+      for name in [out, err].filterMap id do bindName g name f.span
+      block g f.body true
+      modify fun s => { s with scope := outer }
+    | _ => block g f.body true
+    for group in f.plan.groups do
+      for k in group.continuations do
+        if k.parts != #["pure"] && k.parts != #["StdIO", "pure"] then
+          call g (joined k.parts) k.span true
     calls := calls.push (← get).calls
     modify fun s => { s with calls := #[], scope := {} }
   let mut signatures : Std.HashSet (String × Array String × Array String) := {}

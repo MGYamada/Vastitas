@@ -20,8 +20,11 @@ fn ceil_sqrt(n: Nat) -> Nat {
 }
 // ANCHOR_END: root
 
-fn main() -> Int {
-    println!(sum_of_squares(10));
-    println!(ceil_sqrt(17));
-    0
+fn main() -> StdIO<Int> {
+    StdIO::from_fn(fn(out: &mut StdOut) -> Int
+        !{io.stdout(out)} {
+        out.write_line_or_exit(sum_of_squares(10));
+        out.write_line_or_exit(ceil_sqrt(17));
+        0
+    })
 }

@@ -50,11 +50,31 @@ target/lake/release/vastitas build tests/fixtures/llvm-cli/main.vast -o target/a
 echo $?
 ```
 
-The executable returns 42. From v0.1.1, every build uses LLVM. The checker
-accepts a wider language. In the exact LLVM fragment, `println!(e);` writes
-the value to standard output and `let x = show!(e);` writes `e = value` to
-standard error. A program beyond a size limit of the compiler fails to build
-with `E_LIMIT`. The compiler preserves any previous output.
+The executable returns 42 without writing to a stream.
+
+The following example requires the v0.1.7 source build. For input and
+output, return `StdIO<Int>` and name the `monad` dependency. The program
+reads an integer, shows its value on standard error and writes its binary
+representation to standard output.
+
+```sh
+target/lake/release/vastitas check examples/packages/stdio/src/main.vast --dep monad=./monad
+target/lake/release/vastitas build examples/packages/stdio/src/main.vast --dep monad=./monad -o target/stdio-demo
+printf '5\n' | ./target/stdio-demo
+```
+
+The executable writes `x = 5` to standard error and `00000101` to standard
+output. It exits with status 0. Invalid input gives status 1.
+
+**Migrating from v0.1.6.** `main() -> Int` now requires a pure body.
+To move a program that prints from `main`, put its IO in a callback,
+declare the effects on the stream parameters and import `show` and
+`println`. Write `println!("{}", value)` to print an expression.
+[Example](examples/packages/stdio/src/main.vast) · [IO](monad/docs/io.md) ·
+[UTF-8](stdlib/docs/utf8.md) · [Language reference](https://github.com/MGYamada/Vastitas/blob/main/docs/language/macros-and-io.md)
+
+Every native build uses LLVM. Checking accepts a wider language. A build
+beyond a compiler limit fails with `E_LIMIT` and preserves any previous output.
 
 [Getting started](https://github.com/MGYamada/Vastitas/blob/main/docs/guide/getting-started.md) ·
 [CLI reference](https://github.com/MGYamada/Vastitas/blob/main/docs/guide/cli.md) · [Creating a package](https://github.com/MGYamada/Vastitas/blob/main/docs/guide/creating-a-package.md)
@@ -65,7 +85,7 @@ executable. Cargo builds the pinned `llvm-sys` only. If you previously installed
 `VASTITAS_KERNEL_ROOT` and `VASTITAS_KERNEL` and use the path above.
 [Upgrade instructions](https://github.com/MGYamada/Vastitas/blob/main/docs/guide/installation.md#upgrading-from-v010)
 
-Without a source build, use an archive of the
+The examples above use the source tree. For the previous syntax, see the
 [v0.1.6 release](https://github.com/MGYamada/Vastitas/releases/tag/v0.1.6).
 It has a Linux x86-64 archive, tested on Ubuntu 24.04 with glibc 2.39, and a
 macOS arm64 archive, tested on macOS 15.

@@ -249,13 +249,92 @@ mutual
         (← expression fuel (← field j "result")) (← decodeSpan j)
 end
 
+private def streams (j : Json) : Except String (Option String × Option String) := do
+  let out ← j.getObjValAs? (Option String) "stdout"
+  let err ← j.getObjValAs? (Option String) "stderr"
+  if out.isSome && out == err then throw "duplicate StdIO parameter"
+  for name in [out, err].filterMap id do
+    unless name != "_" && (Namespace.sourceName name {}).isOk do
+      throw "invalid StdIO parameter"
+  return (out, err)
+
+private def actionPlan (j : Json) : Except String FunctionSource.ActionPlan := do
+  let mut groups := []
+  let mut names : Std.HashSet String := {}
+  let mut count := 0
+  if let .ok raw := j.getObjVal? "groups" then
+    let items ← raw.getArr?
+    if items.isEmpty then throw "empty StdIO groups"
+    for g in items, i in [:items.size] do
+      fields g ["save", "bind"]
+      let save ← g.getObjValAs? (Option String) "save"
+      unless save.isNone == (i+1 == items.size) do throw "a StdIO action must be returned exactly once"
+      if let some name := save then
+        if name == "_" || names.contains name || !(Namespace.sourceName name {}).isOk then
+          throw "invalid or duplicate StdIO binding"
+        names := names.insert name
+      let links ← (← array g "bind").mapM path
+      if links.isEmpty && items.size == 1 then throw "empty StdIO group"
+      count := count + 1 + links.length
+      if count > Limits.bodyChecking || links.length > Limits.sourceNesting then
+        throw "StdIO composition exceeds the checking budget"
+      groups := FunctionSource.ActionGroup.mk save links :: groups
+  let effects ← match j.getObjVal? "effects" with
+    | .error _ => pure none
+    | .ok raw => do
+      let streamsUsed ← (← raw.getArr?).toList.mapM Json.getStr?
+      unless streamsUsed.length ≤ 2 && streamsUsed.all (["stdout", "stderr"].contains ·) &&
+          streamsUsed.eraseDups == streamsUsed do throw "invalid StdIO effect contract"
+      pure (some streamsUsed)
+  return { groups := groups.reverse, effects }
+
+/-- The data type of a stage never grants access to its computation.
+Only declarations have these wrappers. Fn slots and local types cannot. -/
+private def entryResult (j : Json) :
+    Except String (FunctionSource.FnType × FunctionSource.Entry × FunctionSource.ActionPlan) := do
+  let kind ← str j "kind"
+  if kind != "stdio" && kind != "stream_callback" then return (← fnType j, .direct, {})
+  let t := FunctionSource.FnType.data (.pure (← pureType (← field j "result")))
+  unless t.ioData do throw "expected a StdIO data result"
+  if kind == "stream_callback" then
+    fields j ["kind", "result", "stdout", "stderr"]
+    let (out, err) ← streams j
+    if out.isNone && err.isNone then throw "a named stream callback requires a borrow"
+    return (t, .callback out err, {})
+  let action ← str j "action"
+  fields j (["kind", "result", "action", "groups", "effects"] ++
+    if action == "from_fn" then ["stdout", "stderr", "callback_result"] else [])
+  let plan ← actionPlan j
+  match action with
+  | "pure" => return (t, .pure, plan)
+  | "from_named" => return (t, .named, plan)
+  | "call" => return (t, .factory, plan)
+  | "from_fn" =>
+    let (out, err) ← streams j
+    let callbackResult ← match j.getObjVal? "callback_result" with
+      | .error _ => pure none
+      | .ok raw => do
+        let r ← pureType raw
+        if r == .int || !(FunctionSource.FnType.data (.pure r)).ioData then
+          throw "invalid inline callback result"
+        pure (some r)
+    return (t, .fromFn out err, { plan with callbackResult })
+  | _ => throw "unknown StdIO constructor"
+
 def function (j : Json) : Except String FunctionSource.Function := do
   fields j ["name", "finite_binders", "params", "return_type", "body", "span", "public"]
+  let (result, entry, plan) ← entryResult (← field j "return_type")
+  let name ← str j "name"
+  let params ← (← array j "params").mapM fnParam
+  let finiteBinders ← (← optionalArray j "finite_binders").mapM staticBinder
+  if entry != .direct then
+    unless finiteBinders.isEmpty && params.length ≤ 1 && params.all (·.type.ioData) do
+      throw "StdIO requires a concrete function with at most one data parameter"
+    if name == "main" && (!entry.computation || !params.isEmpty || !(result matches .data (.pure .int))) then
+      throw "the StdIO entry must have signature fn main() -> StdIO<Int>"
   return {
-    name := ← str j "name", params := ← (← array j "params").mapM fnParam,
-    result := ← fnType (← field j "return_type"), body := ← block Limits.sourceNesting (← field j "body"),
-    isPublic := ← j.getObjValAs? Bool "public", span := ← decodeSpan j,
-    finiteBinders := ← (← optionalArray j "finite_binders").mapM staticBinder }
+    name, params, result, entry, plan, finiteBinders, body := ← block Limits.sourceNesting (← field j "body"),
+    isPublic := ← j.getObjValAs? Bool "public", span := ← decodeSpan j }
 
 def methodParam (j : Json) : Except String Surface.Param := do
   fields j ["name", "ty", "span"]

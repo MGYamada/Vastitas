@@ -239,7 +239,7 @@ Rules:
 - Another word in place of `NativeFast` is an error (`E_UNSUPPORTED`).
 - A `newmath` block inside a `float` block, and the reverse, is an error
   (`E_UNSUPPORTED`), because each selects its own division by zero.
-- A represented scalar is no argument of `show!` and `println!` (`E_TYPE`).
+- A represented scalar cannot be an argument to `show_or_exit` or `write_line_or_exit` (`E_TYPE`).
   Neither `std::operator::add` nor another family of `std::operator` accepts
   one (`E_OPERATOR`).
 - `float` is no reserved name. The word begins a block only before a name

@@ -73,31 +73,34 @@ fn reads(value: Cotangent<Line>, x: Smooth<Pt, Line>, n: Int) -> Bool {
     lies_over(value, x) && pair_first(dt(value)) == n && pair_second(dt(value)) == 1
 }
 
-fn main() -> Int {
-    let x: Smooth<Pt, Line> = line_at(3);
-    // sq after k is (t + 5)^2: 64 at 3, with derivative 16. k after sq is
-    // t^2 + 5: 14 at 3, with derivative 6.
-    let failures = verdict(reads(two_maps(sq(), k(), x, dline(line_at(64), 1)), x, 16), 1)
-       + verdict(reads(two_maps(k(), sq(), x, dline(line_at(14), 1)), x, 6), 2)
-       // sq after sq is t^4: 81 at 3, with derivative 108.
-       + verdict(reads(iterated(sq(), x, dline(line_at(81), 1)), x, 108), 4)
-       + verdict(reads(iterated(h(), x, dline(line_at(108), 1)), x, 36), 8)
-       + verdict(reads(called(true, x, dline(line_at(9), 2)), x, 12), 16)
-       + verdict(reads(called(false, x, dline(line_at(18), 1)), x, 6), 32)
-       // sq after k after h is (6t + 5)^2: 529 at 3, with derivative 276.
-       // h after k after sq is 6(t^2 + 5): 84 at 3, with derivative 36.
-       + verdict(reads(compounds(true, false, x, dline(line_at(529), 1)), x, 276), 64)
-       + verdict(reads(compounds(false, true, x, dline(line_at(84), 1)), x, 36), 128)
-       // sq after k once more, in two passes.
-       + verdict(reads(nested(k(), x, dline(line_at(64), 1)), x, 16), 256)
-       + verdict(reads(nested_tape(k(), x, dline(line_at(64), 1)), x, 16), 512)
-       // A seed at another point fails.
-       + verdict(!lies_over(two_maps(sq(), k(), x, dline(line_at(63), 1)), x), 1024)
-       + verdict(!lies_over(nested(k(), x, dline(line_at(63), 1)), x), 2048)
-       + verdict(!lies_over(nested_tape(k(), x, dline(line_at(63), 1)), x), 4096)
-       // sq after sq and h after h, chosen by branches.
-       + verdict(reads(repeated(true, x, dline(line_at(81), 1)), x, 108), 8192)
-       + verdict(reads(repeated(false, x, dline(line_at(108), 1)), x, 36), 16384);
-    let shown = show!(failures);
-    if failures == 0 { 0 } else { 1 }
+fn main() -> StdIO<Int> {
+    StdIO::from_fn(fn(log: &mut StdErr) -> Int
+        !{io.stderr(log)} {
+        let x: Smooth<Pt, Line> = line_at(3);
+        // sq after k is (t + 5)^2: 64 at 3, with derivative 16. k after sq is
+        // t^2 + 5: 14 at 3, with derivative 6.
+        let failures = verdict(reads(two_maps(sq(), k(), x, dline(line_at(64), 1)), x, 16), 1)
+           + verdict(reads(two_maps(k(), sq(), x, dline(line_at(14), 1)), x, 6), 2)
+           // sq after sq is t^4: 81 at 3, with derivative 108.
+           + verdict(reads(iterated(sq(), x, dline(line_at(81), 1)), x, 108), 4)
+           + verdict(reads(iterated(h(), x, dline(line_at(108), 1)), x, 36), 8)
+           + verdict(reads(called(true, x, dline(line_at(9), 2)), x, 12), 16)
+           + verdict(reads(called(false, x, dline(line_at(18), 1)), x, 6), 32)
+           // sq after k after h is (6t + 5)^2: 529 at 3, with derivative 276.
+           // h after k after sq is 6(t^2 + 5): 84 at 3, with derivative 36.
+           + verdict(reads(compounds(true, false, x, dline(line_at(529), 1)), x, 276), 64)
+           + verdict(reads(compounds(false, true, x, dline(line_at(84), 1)), x, 36), 128)
+           // sq after k once more, in two passes.
+           + verdict(reads(nested(k(), x, dline(line_at(64), 1)), x, 16), 256)
+           + verdict(reads(nested_tape(k(), x, dline(line_at(64), 1)), x, 16), 512)
+           // A seed at another point fails.
+           + verdict(!lies_over(two_maps(sq(), k(), x, dline(line_at(63), 1)), x), 1024)
+           + verdict(!lies_over(nested(k(), x, dline(line_at(63), 1)), x), 2048)
+           + verdict(!lies_over(nested_tape(k(), x, dline(line_at(63), 1)), x), 4096)
+           // sq after sq and h after h, chosen by branches.
+           + verdict(reads(repeated(true, x, dline(line_at(81), 1)), x, 108), 8192)
+           + verdict(reads(repeated(false, x, dline(line_at(108), 1)), x, 36), 16384);
+        let shown = log.show_or_exit(failures);
+        if failures == 0 { 0 } else { 1 }
+    })
 }

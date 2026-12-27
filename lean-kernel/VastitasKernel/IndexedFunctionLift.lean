@@ -29,7 +29,7 @@ mutual
       | .lifted _ span => throw { code := "E_RESERVED", message := "lifted function references are backend-only", span }
       | .lambda params result body span =>
         let body ← liftBlock fuel namedCount origin owner scope body
-        let function : Function := ⟨"", params, result, body, false, span, []⟩
+        let function : Function := ⟨"", params, result, body, false, span, [], .direct, {}⟩
         unless function.callable.isSome do throw { code := "E_TYPE", message := "lambda signatures require scalars, finite Hom or Fn", span }
         let id := namedCount + (← get).size
         modify (·.push ⟨id, origin, owner, function, true, scope⟩)

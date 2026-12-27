@@ -47,19 +47,31 @@ theorem published_packages {s : Subject} (v : Valid s) {requireMain : Bool} (p :
     CertificatePackages.ofProgram p.req.input = s.packages :=
   Except.ok.inj ((CertificatePackages.of_decoded p.req.decoded).symm.trans v.owners)
 
+/-- The source and target of a capture remain available even if the
+public request also carried dependency tokens. -/
+structure CaptureAt (wire : Lean.Json) (header : TargetHeader) (main : Bool) where
+  subject : Subject
+  result : Publication subject main
+  input : subject.wire = wire
+  target : subject.header = header
+  physical : PhysicalSources.layout subject.wire = .ok subject.sources
+  owners : subject.packages = CertificatePackages.ofProgram result.req.input
+
 /-- Capture all fields in one execution of the real public emitter. The typed
 publication equation stays available to the composition theorem. -/
-def capture (wire : Lean.Json) (header : TargetHeader) (requireMain : Bool) :
-    Option ((s : Subject) × Publication s requireMain) :=
+def captureAt (wire : Lean.Json) (header : TargetHeader) (requireMain : Bool) :
+    Option (CaptureAt wire header requireMain) :=
   let subject {main : Bool} {req : ResourceSource.Wire.CheckedInput wire main}
       (a : LLVM.ExactFlow.Artifact req header) (text : String)
       (parsed : LLVM.ExactFlow.parse text.toUTF8.data.toList = some a.model) {value : Option Int}
-      (returned : Returned wire header requireMain a text value) : Option ((s : Subject) × Publication s requireMain) :=
+      (returned : Returned wire header requireMain a text value) : Option (CaptureAt wire header requireMain) :=
     if plain : VastitasKernel.MidIR.PackageLink.reverseSites req = [] then
-      (PhysicalSources.layout wire).toOption.map fun sources =>
+      match h : PhysicalSources.layout wire with
+      | .error _ => none
+      | .ok sources =>
         let s : Subject := ⟨wire, a.exe.revision, sources, CertificatePackages.ofProgram req.input, header,
           a.model, text.toUTF8.data.toList, value⟩
-        ⟨s, ⟨main, req, a, text, parsed, returned, rfl, rfl, plain⟩⟩
+        some ⟨s, ⟨main, req, a, text, parsed, returned, rfl, rfl, plain⟩, rfl, rfl, h, rfl⟩
     else none
   match h : Emission.check wire header requireMain with
   | .ok (.program a text parsed) =>
@@ -69,6 +81,10 @@ def capture (wire : Lean.Json) (header : TargetHeader) (requireMain : Bool) :
     | .stopped _ | .exhausted _ => none
   | .ok (.library a text parsed) => subject a.toArtifact text parsed (.library a text parsed h)
   | _ => none
+
+def capture (wire : Lean.Json) (header : TargetHeader) (requireMain : Bool) :
+    Option ((s : Subject) × Publication s requireMain) :=
+  (captureAt wire header requireMain).map fun c => ⟨c.subject, c.result⟩
 
 /-- What the entry of a published subject returns. The integer is the value of
 the source entry at every sufficient fuel and of both MidIR phases, and the
@@ -95,6 +111,34 @@ private theorem returned_entry {wire : Lean.Json} {header : TargetHeader} {requi
     exact ⟨run.fuel, source, opt, exe, fun c resource =>
       ⟨cast (congrArg (·.Stages run.fuel run.value) resource) run.stages⟩⟩
 
+/-- The executable stage needs evaluation, exact printing and the layout
+of its own request. A dependency replay can certify the original texts
+while supplying the layout of its checked header projection here. -/
+theorem corresponds_at {s : Subject} (evaluated : s.Evaluated)
+    (printed : s.code.print = s.bytes) (physical : PhysicalSources.layout s.wire = .ok s.sources)
+    {requireMain : Bool} (p : Publication s requireMain) :
+    p.text.toUTF8.data.toList = s.bytes ∧
+    LLVM.ExactFlow.parse s.bytes = some s.code ∧
+    p.artifact.exe.revision = s.revision ∧
+    Entry p s.value ∧
+    Composition.Published p.artifact s.bytes ∧
+    (∀ c, p.artifact.assembled = .entry c → Composition.Scheduled p.artifact c s.bytes) ∧
+    PhysicalSources.layout s.wire = .ok s.sources ∧
+    s.revision = ResourceSource.FunctionRevision.artifact
+      (ResourceSource.Wire.revisionInput s.wire) p.req.checked := by
+  have obs := ExactFlow.published p.artifact _ p.parsed
+  have bytes := obs.1.trans ((congrArg LLVM.ExactFlow.Code.print p.graph).trans printed)
+  refine ⟨bytes, bytes ▸ p.graph ▸ p.parsed, p.revision, ?_, bytes ▸ Composition.published p.artifact _ p.parsed,
+    fun c resource => bytes ▸ Composition.scheduled p.artifact resource _ p.parsed, physical, p.revision.symm.trans obs.2.2.2.1⟩
+  have returned := p.returned
+  unfold Subject.Evaluated at evaluated
+  cases value : s.value with
+  | none => exact (by simpa only [value] using evaluated : s.code.entry = none)
+  | some n =>
+    simp only [value] at evaluated
+    obtain ⟨fuel, source, opt, exe, performed⟩ := returned_entry (value ▸ returned)
+    exact ⟨fuel, source, opt, exe, by simp [evaluated, exitStatus_exact], performed⟩
+
 /-- A valid subject with a publication has the published bytes and module, and
 its integer is the value of the entry. Every function of the module, called or
 not, has the statements of `Composition.Published` at these bytes: it computes
@@ -113,19 +157,7 @@ theorem corresponds {s : Subject} (valid : Valid s) {requireMain : Bool} (p : Pu
     PhysicalSources.layout s.wire = .ok s.sources ∧
     s.revision = ResourceSource.FunctionRevision.artifact
       (ResourceSource.Wire.revisionInput s.wire) p.req.checked := by
-  have obs := ExactFlow.published p.artifact _ p.parsed
-  have bytes := obs.1.trans ((congrArg LLVM.ExactFlow.Code.print p.graph).trans valid.printed)
-  refine ⟨bytes, bytes ▸ p.graph ▸ p.parsed, p.revision, ?_, bytes ▸ Composition.published p.artifact _ p.parsed,
-    fun c resource => bytes ▸ Composition.scheduled p.artifact resource _ p.parsed, valid.physical, p.revision.symm.trans obs.2.2.2.1⟩
-  have evaluated := valid.evaluated
-  have returned := p.returned
-  unfold Subject.Evaluated at evaluated
-  cases value : s.value with
-  | none => exact (by simpa only [value] using evaluated : s.code.entry = none)
-  | some n =>
-    simp only [value] at evaluated
-    obtain ⟨fuel, source, opt, exe, performed⟩ := returned_entry (value ▸ returned)
-    exact ⟨fuel, source, opt, exe, by simp [evaluated, exitStatus_exact], performed⟩
+  exact corresponds_at valid.evaluated valid.printed valid.physical p
 
 /-- For every response of the storage runtime, a run of the certified module
 performs a prefix of the calls that the storage checker resolves for the run of

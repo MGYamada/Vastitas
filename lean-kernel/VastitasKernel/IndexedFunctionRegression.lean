@@ -16,7 +16,7 @@ private def call (name : String) (arguments : List Expr := []) : Expr := .call (
 private def invoke (callee : Expr) (arguments : List Expr) : Expr := .invoke callee arguments {}
 private def block (result : Expr) (statements : List Stmt := []) : Block := .mk statements result {}
 private def fn (name : String) (params : List Param) (result : FnType) (body : Block) : Function :=
-  ⟨name, params, result, body, true, {}, []⟩
+  ⟨name, params, result, body, true, {}, [], .direct, {}⟩
 private def main (value : Expr) (statements : List Stmt := []) : Function := fn "main" [] int (block value statements)
 private def bind (name : String) (value : Expr) (type : Option FnType := none) : Stmt := .letE name type value {}
 private def lambda (body : Expr) : Expr := .lambda [⟨"x", int, {}⟩] int (block body) {}

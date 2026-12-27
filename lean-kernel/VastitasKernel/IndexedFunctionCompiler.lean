@@ -1,4 +1,4 @@
-import VastitasKernel.IndexedFunctionBodies
+import VastitasKernel.IndexedStdIO
 import VastitasKernel.CanonicalTemplate
 
 namespace VastitasKernel.Indexed.FunctionSource.Compiler
@@ -58,13 +58,14 @@ def compileInstance (input : Input) (id : Nat) (targets : List Target) (span : S
     | some term => pure (Value.mk term none none)
     | none => do
       let context ← initialContext definition targets
-      let hint := Signature.dataHint definition.resultType
-      -- The body of the entry point is its last block, so the blocks at its end can write lines too.
-      let input := if input.entry == some id then { input with tail := true, prints := true } else input
-      let v ← block Limits.bodyChecking input definition.definition.bodyScope context definition.definition.function.body hint
-      let v ← coerceAnnotation input definition.resultType v span
-      if definition.resultType.isFunction then recordTarget (← target v span) definition.resultType
-      pure v
+      if definition.definition.function.stdio then StdIO.compile input definition context
+      else
+        let hint := Signature.dataHint definition.resultType
+        -- Even main is pure here. Only a checked stream block enables writes.
+        let v ← block Limits.bodyChecking input definition.definition.bodyScope context definition.definition.function.body hint
+        let v ← coerceAnnotation input definition.resultType v span
+        if definition.resultType.isFunction then recordTarget (← target v span) definition.resultType
+        pure v
   if Source.Bodies.generatedLets value.term > Limits.generatedLets then
     error span "E_LIMIT" s!"function exceeds the {Limits.generatedLets}-unit generated-let budget"
   let functionId := (← get).functions.size
@@ -179,6 +180,13 @@ private def prepareOrdinary (program : Program) (declarations : Core.Declaration
   let named := (prepared.toList.filter (fun entry => !entry.definition.isLambda && entry.definition.id < sourceCount)).foldl (fun table entry =>
     table.insert entry.definition.owner entry.definition.id) ({} : Std.HashMap DeclId Nat)
   let entry := entryDefinition program
+  for (owner, f) in program.functions, i in [:program.functions.length] do
+    if f.stdio then
+      if owner.name == "main" && (entry != some i || !f.entry.computation || !f.params.isEmpty ||
+          !(f.result matches .data (.pure .int))) then
+        Namespace.problem f.span "E_MAIN" "the StdIO entry must be the root fn main() -> StdIO<Int>"
+      unless f.finiteBinders.isEmpty && f.result.ioData && f.params.length ≤ 1 && f.params.all (·.type.ioData) do
+        Namespace.problem f.span "E_TYPE" "invalid StdIO signature"
   return {input := {source := program, body := input, prepared, named, sourceCount, entry, dispatch, excluded}, initial}
 
 def sourceEntryValid (program : Program) : Bool :=
@@ -213,6 +221,7 @@ structure Pass where
   familyRefs : List FamilyRef := []
   finiteCalls : Array FiniteInstanceKey := #[]
   forwardUses : List ForwardUse := []
+  streamBlocks : List StreamBlock := []
   deriving Inhabited
 
 def lowerPass (prepared : PreparedProgram) (audit : Bool) : Namespace.Result Pass := do
@@ -237,7 +246,8 @@ def lowerPass (prepared : PreparedProgram) (audit : Bool) : Namespace.Result Pas
     (state.origins.toList.zipIdx.find? (fun (key, _) => key.definition == main)).map Prod.snd
   return ⟨⟨prepared.input.body.declarations, state.functions.toList, main⟩, state.origins,
     state.emittedCalls, state.calls, state.staticUses, state.body.references, state.dispatchCalls,
-    state.probeReuses, state.elaborationWork, (state.body.queries.map (·.units)).getD 0, state.functionLets, state.printed, state.familyRefs, state.finiteCalls, state.forwardUses⟩
+    state.probeReuses, state.elaborationWork, (state.body.queries.map (·.units)).getD 0, state.functionLets,
+    state.printed, state.familyRefs, state.finiteCalls, state.forwardUses, state.streamBlocks.reverse⟩
 
 /-- Static projections extend only the primitive list. Source declarations,
 in order, remain a prefix and no generated name enters the resolver. -/

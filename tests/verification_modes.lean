@@ -174,7 +174,7 @@ def build_modes_prove_finite_programs_before_installing : IO Unit := do
     IO.FS.removeFile path
 
 /-- Both modes certify a program whose `main` returns 42. -/
-def replay (s : Scratch) (input : Array String) : IO Unit := do
+def replay (s : Scratch) (input : Array String) (tokenDependencies := false) : IO Unit := do
   let receipt := fun (mode : String) => do
     let output ← (← s.cli).arg "check"
         |>.args input
@@ -190,6 +190,12 @@ def replay (s : Scratch) (input : Array String) : IO Unit := do
     return receipt
   let fast ← receipt "fast"
   let official ← receipt "official"
+  if tokenDependencies then
+    expect! fast["replayed_dependency_files"] == 2
+    expect! fast["replayed_dependency_files"] == official["replayed_dependency_files"]
+    expect! !fast["source_revision_sha256"].isNull
+    expect! fast["source_revision_sha256"] != fast["revision_sha256"]
+    expect! fast["source_revision_sha256"] == official["source_revision_sha256"]
   for field in #["llvm_sha256", "revision_sha256", "certificate"] do
     expect! !fast[field].isNull, field
     expect! fast[field] == official[field], field
@@ -203,7 +209,7 @@ def replayFlow (source : String) : IO Unit := do
 does not lower fails in both modes before any proof. -/
 @[test ignore "needs the pinned Lean toolchain and the built proof oracle" limit 1800]
 def both_modes_replay_the_module_with_output_calls : IO Unit := do
-  replayFlow "fn main() -> Int { let x = show!(20 + 22); println!(x); x }"
+  replayFlow "fn main() -> StdIO<Int> { StdIO::from_fn(fn(out: &mut StdOut, log: &mut StdErr) -> Int !{io.stdout(out), io.stderr(log)} { let x = log.show_or_exit(20 + 22); out.write_line_or_exit(x); x }) }"
 
 @[test ignore "needs the pinned Lean toolchain and the built proof oracle" limit 1800]
 def both_modes_replay_erased_values_without_output : IO Unit := do
@@ -225,7 +231,7 @@ fn main() -> Int {
     float NativeFast { if third(1.0) == 0x1.5555555555555p-2 && single + 1.0 == single { 42 } else { 0 } }
 }"
       r#"monad = { path = "../monad" }"#
-  replay s #["--manifest-path", "app/Vastitas.toml"]
+  replay s #["--manifest-path", "app/Vastitas.toml"] true
 
 /-- Needs the pinned Lean toolchain and the built proof oracle; the compiler
 proof jobs of CI run it. The certificate covers a finite table beside

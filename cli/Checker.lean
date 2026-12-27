@@ -56,7 +56,7 @@ and the note on it for a package that uses output (#836). A flat unit always
 has the legacy geometry (#533). -/
 private def legacyGeometry :=
   "legacy geometry syntax requires exactly one explicit library compatibility export"
-private def legacyGeometryWithOutput := "help: a package that uses `show!` or `println!` has the " ++
+private def legacyGeometryWithOutput := "help: a package with indexed stream output has the " ++
   "legacy geometry only with a `[geometry_compat]` export; use `std::geometry`, declare the " ++
   "export, or omit the output statements"
 

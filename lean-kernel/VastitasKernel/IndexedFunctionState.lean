@@ -111,7 +111,7 @@ def Prepared.dataABI (entry : Prepared) : Bool :=
     (Signature.dataHint entry.resultType).getD (.pure .unit) == entry.result
 
 def Prepared.callable (entry : Prepared) : Option Signature := do
-  guard (entry.definition.function.finiteBinders.isEmpty && entry.dataABI &&
+  guard (!entry.definition.function.stdio && entry.definition.function.finiteBinders.isEmpty && entry.dataABI &&
     entry.paramTypes.all (·.allData callableCoreData) && entry.resultType.allData callableCoreData)
   return .function entry.paramTypes entry.resultType
 
@@ -222,6 +222,20 @@ structure DispatchCall extends DispatchSelection where
   callerScope : Namespace.Scope
   deriving Inhabited
 
+/-- A callback is checked in its own scope. Only instances in the entry
+contribute output sites. Keep its scoped Core block to recover the
+fresh symbols of labelled lets, including on repeated invocations. -/
+structure StreamBlock where
+  owner : DeclId
+  live : Bool
+  term : Core.Term
+  deriving Inhabited
+
+structure StdIO.Effects where
+  out : Bool := false
+  err : Bool := false
+  deriving Inhabited
+
 structure State where
   body : Source.Bodies.State := {}
   instances : Std.HashMap Key Instance := {}
@@ -243,6 +257,11 @@ structure State where
   functionLets : List (Nat × String) := []
   /-- The Core symbol of the binding of each `println!`, the last one first. -/
   printed : List Nat := []
+  streamBlocks : List StreamBlock := []
+  /-- Per-pass contracts of completed monomorphic stages. An ordinary
+  instance is checked once even when many builders use its result. -/
+  actionEffects : Std.HashMap Nat StdIO.Effects := {}
+  expandedActions : Nat := 0
   nextProbe : Nat := 0
   specializations : Nat := 0
   elaborationWork : Nat := 0
@@ -425,7 +444,7 @@ def indexedNotValue (declarations : Core.Declarations) (id : DeclId) : String :=
     | none => "an indexed declaration"
   s!"names {kind}, which is not a value{advice}"
 
-def resolveOrdinary (input : Input) (scope : Namespace.Scope) (path : Source.Path)
+def resolveNamedId (input : Input) (scope : Namespace.Scope) (path : Source.Path)
     (target : Namespace.Target) : M Nat := do
   if target.kind == .module then error path.span "E_NAME" "a module is not a value"
   if target.kind == .indexedDeclaration then
@@ -436,6 +455,16 @@ def resolveOrdinary (input : Input) (scope : Namespace.Scope) (path : Source.Pat
     error path.span "E_TYPE" "a finite function requires a direct call with static or inferred indices"
   let some id := input.named[target.owner]? | error path.span "E_NAME" "function has no source definition"
   modify fun state => { state with calls := ⟨scope, path, target, id⟩ :: state.calls }
+  return id
+
+def resolveOrdinary (input : Input) (scope : Namespace.Scope) (path : Source.Path)
+    (target : Namespace.Target) : M Nat := do
+  let id ← resolveNamedId input scope path target
+  let f := (← prepared input id path.span).definition.function
+  if f.stdio then
+    if input.entry == some id then error path.span "E_MAIN" "only the host can run the StdIO entry point"
+    if f.entry.computation then error path.span "E_TYPE" "a StdIO computation cannot be used as its data result"
+    error path.span "E_EFFECT" "a stream callback needs StdIO::from_fn"
   return id
 
 def checkOperatorOwner (path : Source.Path) (owner : Option Namespace.Owner) : M Unit := do

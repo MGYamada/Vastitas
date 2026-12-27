@@ -29,6 +29,7 @@ theorem prepared_env {decls : Core.Declarations} {pp : PreparedProgram}
     obtain ⟨_,_,h⟩ := bind_ok fromOrdinary
     obtain ⟨⟨_,_⟩,_,h⟩ := bind_ok h
     obtain ⟨⟨_,_⟩,_,h⟩ := bind_ok h
+    obtain ⟨_,_,h⟩ := bind_ok h
     cases h
     exact ⟨rfl, rfl⟩
   by_cases no : source.finiteFunctions.isEmpty = true
@@ -57,6 +58,7 @@ theorem prepared_dispatch {decls : Core.Declarations} {pp : PreparedProgram}
     obtain ⟨_,_,h⟩ := bind_ok fromOrdinary
     obtain ⟨⟨_,_⟩,_,h⟩ := bind_ok h
     obtain ⟨⟨_,_⟩,_,h⟩ := bind_ok h
+    obtain ⟨_,_,h⟩ := bind_ok h
     cases h
     rfl
   by_cases no : source.finiteFunctions.isEmpty = true
@@ -319,6 +321,21 @@ theorem target_signature_exact {prepared : PreparedProgram} (checked : CheckedPa
     simp only [validTargetName, concrete, found, Bool.and_eq_true, beq_iff_eq, and_assoc] at valid
     exact valid.2.2.1
 
+/-- Erasing the actions and the borrows from a Core data signature
+does not make a builder or a stream callback an ordinary Fn target. -/
+theorem static_target_excludes_stdio {prepared : PreparedProgram} (checked : CheckedPass prepared audit requireMain)
+    (use : StaticUse) (member : use ∈ checked.lowered.staticUses) (id : Nat)
+    (concrete : use.target.name = .concrete id) :
+    ∃ definition, prepared.input.prepared[id]? = some definition ∧
+      definition.definition.function.stdio = false := by
+  obtain ⟨definition, found, signature, _⟩ := target_signature_exact checked use member id concrete
+  refine ⟨definition, found, ?_⟩
+  cases h : definition.definition.function.stdio with
+  | false => rfl
+  | true =>
+    simp [Prepared.callable, guard, h] at signature
+    contradiction
+
 /-- The signature of a retained concrete function value has exactly the data
 parameters and result used by its Core ABI. A finite Hom leaf carries its
 category and endpoints in this equality. -/
@@ -331,7 +348,8 @@ theorem static_target_data_abi {prepared : PreparedProgram}
       (Signature.dataHint definition.resultType).getD (.pure .unit) = definition.result := by
   obtain ⟨id, concrete⟩ := executable_target_concrete checked use member
   obtain ⟨definition, found, signature, _⟩ := target_signature_exact checked use member id concrete
-  by_cases h : definition.definition.function.finiteBinders.isEmpty && definition.dataABI &&
+  by_cases h : !definition.definition.function.stdio && definition.definition.function.finiteBinders.isEmpty &&
+      definition.dataABI &&
       definition.paramTypes.all (·.allData callableCoreData) && definition.resultType.allData callableCoreData
   · have abi : definition.dataABI = true := by
       simp only [Bool.and_eq_true] at h

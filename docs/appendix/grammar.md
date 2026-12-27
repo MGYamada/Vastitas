@@ -51,16 +51,19 @@ HEX_FLOAT -> ( `0x` | `0X` ) ( HEX_DIGIT+ ( `.` HEX_DIGIT* )? | `.` HEX_DIGIT+ )
 HEX_DIGIT -> ASCII_DIGIT | [`a`-`f`] | [`A`-`F`]
 STRING_LITERAL -> `"` STRING_CHARACTER* `"`
 STRING_CHARACTER -> [` `-`!`] | [`#`-`[`] | [`]`-`~`]
+TEXT_LITERAL -> `"` ( STRING_CHARACTER | TEXT_SCALAR | TEXT_ESCAPE )* `"`
+TEXT_SCALAR -> [U+0080-U+0084] | [U+0086-U+2027] | [U+202A-U+D7FF] | [U+E000-U+10FFFF]
+TEXT_ESCAPE -> `\` ( `n` | `r` | `t` | `"` | `\` )
 ```
 
 [Punctuation](../language/lexical-structure.md#punctuation):
 
 ```text
-PUNCTUATION -> `+` | `-` | `*` | `/` | `!` | `&&` | `||`
+PUNCTUATION -> `+` | `-` | `*` | `/` | `!` | `&&` | `||` | `&`
     | `==` | `!=` | `<` | `<=` | `>` | `>=`
     | `->` | `=>` | `::` | `<:`
     | `(` | `)` | `{` | `}` | `[` | `]`
-    | `,` | `:` | `;` | `=` | `.` | `^` | `..` | `..=`
+    | `,` | `:` | `;` | `=` | `.` | `^` | `..` | `..=` | `$` | `?`
 ```
 
 ## Programs
@@ -70,14 +73,101 @@ Chapter: [Programs](../language/programs.md).
 [Source files](../language/programs.md#source-files):
 
 ```text
-SourceFile -> Item*
+SourceFile -> Item* | EffectItem+
+```
+
+[Indexed callbacks](../language/programs.md#indexed-callbacks):
+
+```text
+StdIOFunction -> `fn` IDENTIFIER `(` ( StdIOParameter `,`? )? `)` `->` `StdIO` `<` StdIOType `>`
+    ResultEffects? `{` Statement* StdIOBinding* StdIOAction `}`
+StdIOParameter -> IDENTIFIER `:` StdIOType
+StdIOType -> ScalarType | PairType
+ResultEffects -> `!` `{` `result` `(` ( OutputEffect ( `,` OutputEffect )* )? `)` `}`
+StdIOBinding -> `let` IDENTIFIER `=` StdIOAction `;`
+StdIOAction -> ( `StdIO` `::` )? `pure` `(` Expression `)`
+    | `StdIO` `::` `from_fn` `(` `fn` `(` StreamParameters? `)` `->` StdIOType
+      `!` `{` StreamEffects? `}` BlockExpression `)`
+    | `StdIO` `::` `from_fn` `(` Path ( `,` Expression )? `)`
+    | ( `StdIO` `::` )? `bind` `(` StdIOAction `,` Path `)`
+    | Path `(` Expression? `)`
+    | IDENTIFIER
+StreamCallback -> `fn` IDENTIFIER `(` StreamParameters ( `,` StdIOParameter )? `)`
+    `->` StdIOType `!` `{` StreamEffects `}` BlockExpression
+StreamParameters -> StreamParameter ( `,` StreamParameter )*
+StreamParameter -> IDENTIFIER `:` `&` `mut` ( `StdOut` | `StdErr` )
+StreamEffects -> StreamEffect ( `,` StreamEffect )*
+StreamEffect -> OutputEffect `(` IDENTIFIER `)`
+OutputEffect -> `io` `.` ( `stdout` | `stderr` )
 ```
 
 [Showing values with `show!`](../language/programs.md#showing-values-with-show):
 
 ```text
-PrintlnStatement -> `println` `!` `(` Expression `)` `;`
-ShowStatement -> `let` IDENTIFIER ( `:` Type )? `=` `show` `!` `(` Expression `)` `;`
+PrintlnStatement -> IDENTIFIER `.` `write_line_or_exit` `(` Expression `)` `;`
+ShowStatement -> `let` IDENTIFIER ( `:` Type )? `=` IDENTIFIER `.` `show_or_exit` `(` Expression `)` `;`
+```
+
+## Macros, IO and UTF-8
+
+Chapter: [Macros, IO and UTF-8](../language/macros-and-io.md).
+
+[Macro declarations](../language/macros-and-io.md#macro-declarations):
+
+```text
+EffectItem -> `pub`? ( MacroDeclaration | EffectFunction | UseDeclaration | `mod` IDENTIFIER `;` )
+MacroDeclaration -> `macro` IDENTIFIER `(` MacroParameters? `)` `->` `expr`
+    `{` `quote` `{` TokenTree+ `}` `}`
+MacroParameters -> MacroParameter ( `,` MacroParameter )* ( `,` MacroRepeat? | MacroAppend )?
+    | MacroRepeat | `$` `(` `$` IDENTIFIER `:` `tt` `)` ( `*` | `+` )
+MacroParameter -> `$` IDENTIFIER `:` Fragment
+Fragment -> `expr` | `ident` | `literal` | `string_literal` | `tt`
+MacroRepeat -> `$` `(` MacroParameter `)` `,` ( `*` | `+` )
+MacroAppend -> `$` `(` `,` MacroParameter `)` ( `*` | `+` )
+MacroCall -> Path `!` `(` TokenTree* `)`
+TokenTree -> IDENTIFIER_OR_KEYWORD | INTEGER_LITERAL | FLOAT_LITERAL | TEXT_LITERAL
+    | PUNCTUATION except ( `(` | `)` | `[` | `]` | `{` | `}` )
+    | `(` TokenTree* `)` | `[` TokenTree* `]` | `{` TokenTree* `}`
+```
+
+[Functions and effects](../language/macros-and-io.md#functions-and-effects):
+
+```text
+EffectFunction -> `fn` IDENTIFIER EffectSignature EffectBlock
+EffectSignature -> `(` ( EffectParameter ( `,` EffectParameter )* `,`? )? `)`
+    `->` EffectType EffectContract?
+EffectParameter -> IDENTIFIER `:` EffectType
+EffectType -> ScalarType | PairType | `I64` | `String` | `IOError` | `UTF8Error`
+    | `&` `String` | `&` `mut` ( `String` | `StdIn` | `StdOut` | `StdErr` )
+    | ( `Option` | `StdIO` ) `<` EffectType `>`
+    | `Vec` `<` ( `Int` | `I64` ) `>`
+    | `Result` `<` EffectType `,` EffectType `>`
+EffectContract -> `!` `{` ( EffectClause ( `,` EffectClause )* `,`? )? `}`
+EffectClause -> EffectStream `(` IDENTIFIER `)`
+    | `result` `(` ( ResultEffect ( `,` ResultEffect )* `,`? )? `)`
+    | `borrow` `(` IDENTIFIER `)`
+    | `mutation` `::` `write` `(` IDENTIFIER `)`
+ResultEffect -> EffectStream | `effects` `(` IDENTIFIER `)`
+EffectStream -> `io` `.` ( `stdin` | `stdout` | `stderr` )
+```
+
+[Expressions and failure](../language/macros-and-io.md#expressions-and-failure):
+
+```text
+EffectBlock -> `{` EffectStatement* EffectExpression? `}`
+EffectStatement -> ( `let` `mut`? IDENTIFIER ( `:` EffectType )? `=` )? EffectExpression `;`
+EffectExpression -> EffectOperand ( BinaryOperator EffectOperand )*
+EffectOperand -> ( `-` | `!` | `&` `mut`? )* EffectPrimary EffectSuffix*
+EffectPrimary -> INTEGER_LITERAL | TEXT_LITERAL | `true` | `false` | Path | MacroCall
+    | `(` EffectExpression? `)` | `[` EffectArguments? `]` | EffectBlock
+    | Path ( `::` `<` EffectType `>` )? `(` EffectArguments? `)`
+    | `fn` EffectSignature EffectBlock | EffectConditional
+    | `match` EffectExpression `{` MatchArm ( `,` MatchArm )* `,`? `}`
+EffectArguments -> EffectExpression ( `,` EffectExpression )* `,`?
+EffectConditional -> `if` EffectExpression EffectBlock `else` ( EffectBlock | EffectConditional )
+EffectSuffix -> `?` | `[` EffectExpression `]` | `.` IDENTIFIER ( `(` EffectArguments? `)` )?
+MatchArm -> EffectPattern `=>` EffectExpression
+EffectPattern -> `true` | `false` | Path ( `(` EffectPattern `)` )?
 ```
 
 ## Items
@@ -100,6 +190,7 @@ Chapter: [Functions](../language/functions.md).
 
 ```text
 Function -> `fn` IDENTIFIER FiniteBinders? `(` FunctionParameters? `)` `->` Type BlockExpression
+    | StdIOFunction | StreamCallback
 FiniteBinders -> `<` FiniteBinder ( `,` FiniteBinder )* `,`? `>`
 FiniteBinder -> IDENTIFIER `:` Path | IDENTIFIER `:` `Obj` `<` IDENTIFIER ( `::` `category` )? `>`
     | IDENTIFIER `:` `Canonical` `<` Path `>`

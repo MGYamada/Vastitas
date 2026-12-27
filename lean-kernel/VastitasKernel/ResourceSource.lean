@@ -1229,39 +1229,34 @@ structure Execution (functions : List Functions.Function) (entry : Nat) (environ
 
 /-- Check output placement again, independently of the parser. -/
 def misplacedObservation : String :=
-  "`show!` is allowed only at the top level of `fn main`, and `println!` only there and in the loops and `if` statements there"
+  "standard output requires a stream callback of a StdIO computation"
 
 /-- The compiled entry point does not bind the top-level statements of its
 source in order. Elaboration keeps them, so no accepted program reaches it. -/
 private def unbound (span : Span) : Namespace.Result α :=
   Namespace.problem span "E_INTERNAL_OBSERVATION" "the compiled entry point does not bind its top-level statements in order"
 
-/-- The outputs of the entry point, checked independently of the frontend
-(#836): only the pure entry point `main` has them; each observation names a
-top-level statement of its body or its result, each at most once and in order.
-A label names a `let` with `show!`, whose value has a displayable type in the
-compiled Core of the checked pure program. An observation without a label names
-a statement with a `println!`, and every such statement has one. Elaboration
-found the bindings of these and their types. The text of a label is
-presentation data. -/
-def checkObservations (program : Program) {requireMain : Bool}
-    (checked : Indexed.AuthoritySource.CheckedProgram program.pureProgram requireMain) :
+/-- A labelled observation names a displayable let in this instance of
+the source block. Check the statement positions independently of lowering,
+also on a block the host never runs. -/
+private def blockOutputs {program : Program} {requireMain : Bool}
+    (checked : Indexed.AuthoritySource.CheckedProgram program.pureProgram requireMain)
+    (function : Indexed.FunctionSource.Function) (term : Indexed.Core.Term)
+    (observations : List Indexed.Core.Observation) (functionLets : Std.HashMap Nat String) :
     Namespace.Result (List Indexed.Core.Output) := do
-  let source := program.pureProgram.source
-  let span (owner : Indexed.DeclId) : Span :=
-    ((source.functions.find? (·.1 == owner)).map (·.2.span)).getD {}
-  let entry := (Indexed.FunctionSource.Compiler.entryDefinition source).bind (source.functions[·]?)
-  let mut shown : Option (List Indexed.Core.Observation) := none
-  for (owner, observations) in program.observations do
-    let some (main, _) := entry | Namespace.problem (span owner) "E_UNSUPPORTED" misplacedObservation
-    unless owner == main do Namespace.problem (span owner) "E_UNSUPPORTED" misplacedObservation
-    if shown.isSome then Namespace.problem (span owner) "E_PROTOCOL" "the entry point has two observation lists"
-    shown := some observations
-  let observations := shown.getD []
-  let some (_, function) := entry | return []
+  match function.entry with
+  | .direct =>
+    unless observations.isEmpty do Namespace.problem function.span "E_EFFECT" misplacedObservation
+  | .fromFn out err | .callback out err =>
+    for observation in observations do
+      if observation.label.isSome && err.isNone then
+        Namespace.problem function.span "E_EFFECT" "show_or_exit requires io.stderr"
+      if observation.label.isNone && out.isNone then
+        Namespace.problem function.span "E_EFFECT" "write_line_or_exit requires io.stdout"
+  | _ => Namespace.problem function.span "E_EFFECT" "only a stream callback can write output"
   let .mk statements result _ := function.body
   unless Indexed.Core.Observation.ordered observations do
-    Namespace.problem function.span "E_PROTOCOL" "observations must name top-level statements of main in order"
+    Namespace.problem function.span "E_PROTOCOL" "observations must name top-level statements in order"
   let printing := statements.map Indexed.FunctionSource.Loops.printsStatement ++
     [Indexed.FunctionSource.Loops.printsResult result]
   let printed := (observations.filter (·.label.isNone)).map (·.statement)
@@ -1273,20 +1268,15 @@ def checkObservations (program : Program) {requireMain : Bool}
         Namespace.problem statement.span "E_UNSUPPORTED" misplacedObservation
     | none =>
       unless observation.label.isNone && observation.statement == statements.size do
-        Namespace.problem function.span "E_PROTOCOL" "an observation names no top-level statement of main"
+        Namespace.problem function.span "E_PROTOCOL" "an observation names no top-level statement of the output block"
   unless (printing.zipIdx.filter (·.1)).map (·.2) == printed do
-    Namespace.problem function.span "E_PROTOCOL" "the observations without a label must name the statements with `println!`"
-  -- Without an output the compiled Core has nothing to show.
+    Namespace.problem function.span "E_PROTOCOL" "the observations without a label must name the statements with `write_line_or_exit`"
   if observations.isEmpty then return []
-  let core := checked.compiled.core.module
-  let some id := core.main | unbound function.span
-  let some compiled := core.functions.find? (·.id == id) | unbound function.span
-  let .scope body := compiled.body | unbound function.span
+  let .scope body := term | unbound function.span
   let labelled := observations.filter (·.label.isSome)
   let some (steps, _) := Indexed.Core.Observation.statements (Indexed.Core.Observation.extent labelled) body
     | unbound function.span
   let steps := steps.toArray
-  let functionLets := Std.HashMap.ofList checked.executable.lowered.functionLets
   let mut outputs := []
   for observation in labelled do
     let some (.letE _ _ _ statementSpan) := statements[observation.statement]? | unbound function.span
@@ -1294,14 +1284,49 @@ def checkObservations (program : Program) {requireMain : Bool}
     -- Core erases a Fn value to `Unit`; elaboration remembers it.
     if let some label := functionLets[symbol]? then
       Namespace.problem statementSpan "E_TYPE"
-        s!"`show!` cannot display a value of type {label}; it displays Int, Nat, Bool, Unit and Pair values"
+        s!"`show_or_exit` cannot display a value of type {label}; it displays Int, Nat, Bool, Unit and Pair values"
     unless Indexed.Core.Observation.displayable value.result.type do
-      let label := Indexed.Source.Diagnostics.typeLabel core.declarations checked.compiler.input.body.geometry {}
+      let label := Indexed.Source.Diagnostics.typeLabel checked.compiled.core.module.declarations checked.compiler.input.body.geometry {}
         value.result.type
       Namespace.problem statementSpan "E_TYPE"
-        s!"`show!` cannot display a value of type {label}; it displays Int, Nat, Bool, Unit and Pair values"
+        s!"`show_or_exit` cannot display a value of type {label}; it displays Int, Nat, Bool, Unit and Pair values"
     outputs := { symbol, label := observation.label } :: outputs
-  return outputs.reverse ++ checked.executable.lowered.printed.reverse.map ({ symbol := ·, label := none })
+  return outputs.reverse
+
+/-- The driver supplies source positions, never Core symbols or the order
+of callback invocations. The checked execution pass supplies a scoped
+block with fresh symbols at each application in the entry. -/
+def checkObservations (program : Program) {requireMain : Bool}
+    (checked : Indexed.AuthoritySource.CheckedProgram program.pureProgram requireMain) :
+    Namespace.Result (List Indexed.Core.Output) := do
+  let source := program.pureProgram.source
+  let entry := (Indexed.FunctionSource.Compiler.entryDefinition source).bind (source.functions[·]?)
+  let pass := checked.executable.lowered
+  let functions := Std.HashMap.ofList source.functions
+  let mut shown : Std.HashMap Indexed.DeclId (List Indexed.Core.Observation) := {}
+  for (owner, records) in program.observations do
+    let some f := functions[owner]? | Namespace.problem {} "E_UNSUPPORTED" misplacedObservation
+    match f.entry with
+    | .direct => Namespace.problem f.span "E_EFFECT" misplacedObservation
+    | .fromFn .. | .callback .. => pure ()
+    | _ => Namespace.problem f.span "E_EFFECT" "only a stream callback can write output"
+    if shown.contains owner then Namespace.problem f.span "E_PROTOCOL" "duplicate observation list"
+    shown := shown.insert owner records
+  let functionLets := Std.HashMap.ofList pass.functionLets
+  let mut outputs := #[]
+  if let some (owner, f) := entry then
+    if f.entry == .direct then
+      let core := checked.compiled.core.module
+      let some id := core.main | unbound f.span
+      let some compiled := core.functions.find? (·.id == id) | unbound f.span
+      outputs := (← blockOutputs (program := program) checked f compiled.body
+        (shown[owner]?.getD []) functionLets).toArray
+  for instanceBlock in pass.streamBlocks do
+    let some f := functions[instanceBlock.owner]? | unbound {}
+    let labels ← blockOutputs (program := program) checked f instanceBlock.term
+      (shown[instanceBlock.owner]?.getD []) functionLets
+    if instanceBlock.live then outputs := outputs ++ labels.toArray
+  return outputs.toList ++ pass.printed.reverse.map ({ symbol := ·, label := none })
 
 /-- The value of an accepted result with the equation that accepts it. -/
 def withAcceptance (result : Namespace.Result α) : Namespace.Result {value // result = .ok value} :=

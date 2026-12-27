@@ -2,6 +2,7 @@ target triple = "\61\72\6D\36\34\2D\61\70\70\6C\65\2D\64\61\72\77\69\6E\32\37\2E
 target datalayout = "\65\2D\6D\3A\6F\2D\70\32\37\30\3A\33\32\3A\33\32\2D\70\32\37\31\3A\33\32\3A\33\32\2D\70\32\37\32\3A\36\34\3A\36\34\2D\69\36\34\3A\36\34\2D\69\31\32\38\3A\31\32\38\2D\6E\33\32\3A\36\34\2D\53\31\32\38\2D\46\6E\33\32"
 
 declare void @vastitas_print_v1(ptr, i64, i32, ptr, i32)
+declare i32 @vastitas_output_finish_v1(i32)
 @show1 = private constant [27 x i8] c"\69\6E\63\72\65\6D\65\6E\74\28\69\6E\74\28\67\65\6F\3A\3A\64\69\6D\28\59\29\29\29"
 declare void @vastitas_initialize_primitives_v1()
 declare i32 @vastitas_exit_status_v1(ptr)
@@ -82,5 +83,6 @@ entry:
   call void @vastitas_initialize_primitives_v1()
   %result = call ptr @vq_f2()
   %status = call i32 @vastitas_exit_status_v1(ptr %result)
-  ret i32 %status
+  %final = call i32 @vastitas_output_finish_v1(i32 %status)
+  ret i32 %final
 }

@@ -17,7 +17,7 @@ class BookBuilds(unittest.TestCase):
             "\n```text\nbuilt target/test\nx = 43\n23\n```\n"
         )
         self.assertEqual(list(book.examples(page)), [
-            (["examples/main.vast", "--lib", "stdlib/a.vast"], False, (23, [], ["x = 43"]))
+            (["examples/main.vast", "--lib", "stdlib/a.vast"], False, (23, [], ["x = 43"], b""))
         ])
 
     def test_current_pages_state_no_stale_result(self):
@@ -44,7 +44,7 @@ class BookBuilds(unittest.TestCase):
         expected = book.expectation("./target/a", "target/a",
                                     "It writes `x = 42` to standard error and `42` to standard output. "
                                     "It exits with status 0.")
-        self.assertEqual(expected, (0, ["42"], ["x = 42"]))
+        self.assertEqual(expected, (0, ["42"], ["x = 42"], b""))
         ok = subprocess.CompletedProcess([], 0, b"", b"")
         run = subprocess.CompletedProcess([], 0, b"42\n", b"x = 42\n")
         with patch.object(book, "invoke", side_effect=[ok, ok, run]):
@@ -53,6 +53,20 @@ class BookBuilds(unittest.TestCase):
         with patch.object(book, "invoke", side_effect=[ok, ok, run]), self.assertRaisesRegex(
                 ValueError, "expected exit"):
             book.verify(Path("cli"), [], None, expected)
+
+    def test_input_is_supplied_to_the_executable_without_a_shell(self):
+        example = r"printf '-5\n' | ./target/a"
+        output = "It writes `-0000101` to standard output and exits with status 0."
+        expected = book.expectation(example, "target/a", output)
+        self.assertEqual(expected, (0, ["-0000101"], [], b"-5\n"))
+        ok = subprocess.CompletedProcess([], 0, b"", b"")
+        run = subprocess.CompletedProcess([], 0, b"-0000101\n", b"")
+        with patch.object(book, "invoke", side_effect=[ok, ok, run]) as invoke:
+            book.verify(Path("cli"), [], None, expected)
+        self.assertEqual(invoke.call_args.args[1], b"-5\n")
+        for invalid in (example + " &", example.replace("-5", "$HOME"), example + "\n" + example):
+            with self.assertRaisesRegex(ValueError, "missing invocation"):
+                book.expectation(invalid, "target/a", output)
 
     def test_unknown_output_and_unchecked_commands_fail(self):
         with self.assertRaisesRegex(ValueError, "documented output"):
@@ -68,7 +82,7 @@ class BookBuilds(unittest.TestCase):
         refusal = subprocess.CompletedProcess([], 1, b"", b"E_UNSUPPORTED: unavailable\n")
         with patch.object(book, "invoke", side_effect=[ok, refusal]), self.assertRaisesRegex(
                 ValueError, "unexpected build result"):
-            book.verify(Path("cli"), [], None, (0, [], []))
+            book.verify(Path("cli"), [], None, (0, [], [], b""))
 
     def test_actual_status_label_and_stream_are_checked(self):
         ok = subprocess.CompletedProcess([], 0, b"", b"")
@@ -76,4 +90,4 @@ class BookBuilds(unittest.TestCase):
             actual = subprocess.CompletedProcess([], status, out, err)
             with patch.object(book, "invoke", side_effect=[ok, ok, actual]), self.assertRaisesRegex(
                     ValueError, "expected exit"):
-                book.verify(Path("cli"), [], None, (0, [], ["x = 42"]))
+                book.verify(Path("cli"), [], None, (0, [], ["x = 42"], b""))

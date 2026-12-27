@@ -1,12 +1,15 @@
-fn main() -> Int {
-    let n: Nat = 3;
-    // A Nat subtraction stops at zero.
-    let floor = show!(n - 5);
-    // `int` embeds a Nat into Int, where a difference can be negative.
-    let below = show!(int(n) - 5);
-    // Unary minus binds more tightly than `*`, and `*` more tightly than `+`.
-    let value = show!(2 + 3 * -below);
-    // A mixed quotient uses Euclidean Int division.
-    let q = show!(-7 / n);
-    if floor == 0 && value == 8 && q == std::operator::div(-7, n) { 0 } else { 1 }
+fn main() -> StdIO<Int> {
+    StdIO::from_fn(fn(log: &mut StdErr) -> Int
+        !{io.stderr(log)} {
+        let n: Nat = 3;
+        // A Nat subtraction stops at zero.
+        let floor = log.show_or_exit(n - 5);
+        // `int` embeds a Nat into Int, where a difference can be negative.
+        let below = log.show_or_exit(int(n) - 5);
+        // Unary minus binds more tightly than `*`, and `*` more tightly than `+`.
+        let value = log.show_or_exit(2 + 3 * -below);
+        // A mixed quotient uses Euclidean Int division.
+        let q = log.show_or_exit(-7 / n);
+        if floor == 0 && value == 8 && q == std::operator::div(-7, n) { 0 } else { 1 }
+    })
 }

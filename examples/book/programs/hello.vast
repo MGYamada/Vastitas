@@ -1,5 +1,14 @@
-fn main() -> Int {
+use monad::io::show;
+use monad::io::println;
+use monad::error::exit_status;
+
+fn program(out: &mut StdOut, log: &mut StdErr)
+    -> Result<Int, IOError> !{io.stdout(out), io.stderr(log)} {
     let answer = show!(40 + 2);
-    println!(answer);
-    0
+    println!("{answer}");
+    Ok(0)
+}
+
+fn main() -> StdIO<Int> {
+    bind(StdIO::from_fn(program), exit_status)
 }

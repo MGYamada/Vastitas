@@ -17,6 +17,18 @@ class ConnectionTests(unittest.TestCase):
     def test_a_connection_that_only_names_functions_is_accepted(self):
         self.assertEqual(connection.functions(SOURCE), ["LLVMContextCreate", "LLVMVerifyModule"])
 
+    def test_wrapping_keeps_types_and_exact_function_targets(self):
+        wrapped = SOURCE.replace("LLVMModuleRef, LLVMVerifierFailureAction, *mut *mut c_char",
+                                 "\n    LLVMModuleRef,\n    LLVMVerifierFailureAction,\n    *mut *mut c_char,\n")
+        wrapped = wrapped.replace(" = LLVMContextCreate;", " =\n    LLVMContextCreate;")
+        wrapped = wrapped.replace("LLVMContextCreate: unsafe", "LLVMContextCreate:\n    unsafe")
+        self.assertEqual(connection.functions(wrapped), connection.functions(SOURCE))
+        for old, new in [("    LLVMModuleRef,", "    LLVMModuleRef;"),
+                         ("    LLVMModuleRef,", "    /* hidden */ LLVMModuleRef,"),
+                         ("    LLVMContextCreate;", "    LLVMDisposeModule;")]:
+            with self.subTest(new=new), self.assertRaises(ValueError):
+                connection.functions(wrapped.replace(old, new))
+
     def test_every_other_text_is_rejected(self):
         for name, old, new in [
             ("other function", "= LLVMContextCreate;", "= LLVMGetGlobalContext;"),

@@ -74,6 +74,41 @@ class ConformanceCorpusTests(unittest.TestCase):
             with self.assertRaisesRegex(ValueError, "expected rejection"):
                 corpus.execute(case, Path("/fake/compiler"))
 
+    def test_native_stdin_and_source_dependencies_reach_the_right_commands(self):
+        examples, root = self.fixture()
+        manifest = examples / "corpus.toml"
+        base = manifest.read_text()
+        for name in ["monad", "stdlib"]:
+            (root / name).mkdir()
+            (root / name / "Vastitas.toml").write_text("[package]\n")
+        manifest.write_text(base + 'stdin = "λ あ🌱\\n"\nstdout = "λ\\n"\nstderr = ""\n'
+                            'dependencies = { io = "monad", std = "stdlib" }\n')
+        case, = corpus.load_cases(examples, root)
+        ok = subprocess.CompletedProcess([], 0, b"", b"")
+        with mock.patch.object(corpus.subprocess, "run") as run:
+            run.side_effect = [ok, ok, subprocess.CompletedProcess([], 0, "λ\n".encode(), b"")]
+            corpus.execute(case, Path("/fake/compiler"))
+            self.assertEqual(len(run.call_args_list), 3)
+            for call in run.call_args_list[:2]:
+                self.assertEqual(call.args[0][3:7], ["--dep", "io=monad", "--dep", "std=stdlib"])
+                self.assertNotIn("input", call.kwargs)
+            self.assertEqual(run.call_args_list[-1].kwargs["input"], "λ あ🌱\n".encode())
+
+    def test_native_stdin_and_dependencies_are_validated(self):
+        examples, root = self.fixture()
+        manifest = examples / "corpus.toml"
+        base = manifest.read_text()
+        with tempfile.TemporaryDirectory() as outside:
+            (Path(outside) / "Vastitas.toml").write_text("[package]\n")
+            (root / "outside").symlink_to(outside, target_is_directory=True)
+            for fields in ('stdin = "text"', 'stdin = false\nstdout = ""\nstderr = ""',
+                           'dependencies = []', 'dependencies = { "bad-name" = "a" }',
+                           'dependencies = { a = "../x" }', 'dependencies = { a = "outside" }',
+                           'dependencies = { io = "missing" }'):
+                with self.subTest(fields=fields), self.assertRaises(ValueError):
+                    manifest.write_text(base + fields + "\n")
+                    corpus.load_cases(examples, root)
+
     def test_native_exit_code_is_a_status_with_both_streams(self):
         examples, root = self.fixture()
         path = examples / "corpus.toml"

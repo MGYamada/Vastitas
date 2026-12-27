@@ -36,7 +36,7 @@ PUB = re.compile(r"\bpub\b")
 # A public item at the start of a line, and the name that it exports.
 PUBLIC = re.compile(
     r"^pub\s+(?:indexed\s+[a-z_]+\s+(?P<indexed>\w+)"
-    r"|fn\s+(?P<function>\w+)"
+    r"|(?:fn|macro)\s+(?P<function>\w+)"
     r"|mod\s+(?P<module>\w+)\s*;"
     r"|use\s+(?P<path>\w+(?:::\w+)*)(?:\s+as\s+(?P<alias>\w+))?\s*;)",
     re.M,
@@ -58,7 +58,7 @@ def exports(source):
             errors.append(f"line {line}: this check reads no public item here; extend scripts/library_docs.py")
             continue
         if item["function"] and item["function"] in names:
-            continue  # Several fn bodies export one family name.
+            continue  # A function family or a macro has one exported name.
         names.append(item["indexed"] or item["function"] or item["module"] or item["alias"]
                      or item["path"].rsplit("::", 1)[-1])
     return names, errors

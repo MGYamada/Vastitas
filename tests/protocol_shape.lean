@@ -240,7 +240,7 @@ accepts every request. -/
         ("assembled", "pub fn g(x) domain((Int));\ncontribution c : g { fn g(x: Int) -> Int { x } }\nassemble g {\n  apply c;\n}\nfn main() -> Int { g(42) }", "", true),
         ("legacy", "fn main() -> Int {\n    let X = Affine(QQ, 2);\n    int(dim(X)) - 2\n}", "", true),
         -- Programs with a record of the indexed envelopes.
-        ("observed", "fn main() -> Int { let x = show!(1); x - 1 }", "", false),
+        ("observed", "fn main() -> StdIO<Int> { StdIO::from_fn(fn(log: &mut StdErr) -> Int !{io.stderr(log)} { let x = log.show_or_exit(1); x - 1 }) }", "", false),
         ("resource", "resource fn main() -> Int { value { 0 } }", "", false),
         ("app", "pub fn g(x) domain((Int));\npub grant spare : g to app::a { domain (Int); }\npub mod a {}\ncontribution c : g { fn g(x: Int) -> Int { x } }\nassemble g {\n  apply c;\n}\nfn main() -> Int { g(42) }", "", false),
         ("indexed", "pub indexed marker Tag;\nfn main() -> Int { 0 }", "", false),
@@ -268,7 +268,7 @@ accepts it. -/
     ("flat.vast", "fn main() -> Int { 0 }", #[]),
     ("with_lib.vast", "fn main() -> Int { one() - 1 }", #["lib.vast"]),
     ("shown.vast",
-     "fn main() -> Int { let X = Affine(QQ, 2); let d = show!(dim(X)); int(d) - 2 }",
+     "fn main() -> StdIO<Int> { StdIO::from_fn(fn(log: &mut StdErr) -> Int !{io.stderr(log)} { let X = Affine(QQ, 2); let d = log.show_or_exit(dim(X)); int(d) - 2 }) }",
      #[])] do
     discard <| s.write file source
     let mut command ← s.cli

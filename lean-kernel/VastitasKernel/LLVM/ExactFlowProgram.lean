@@ -21,8 +21,13 @@ def observedEntry {json : Lean.Json} {main : Bool} (req : Request json main) : O
 
 /-- The public top-level functions and generic functions of the root package. -/
 def publicOwners {json : Lean.Json} {main : Bool} (req : Request json main) : List Indexed.DeclId :=
-  req.input.pureProgram.source.headers.indexed.declarations.filterMap fun d =>
-    if d.owner.scope.path.isEmpty && d.owner.scope.package.source == req.input.root &&
+  let source := req.input.pureProgram.source
+  -- A foreign caller cannot acquire the host's authority through the
+  -- erased data signature of a stream callback or a StdIO function.
+  let hidden := Std.HashSet.ofList (source.functions.filterMap fun (owner, f) =>
+    if f.stdio then some owner else none)
+  source.headers.indexed.declarations.filterMap fun d =>
+    if !hidden.contains d.owner && d.owner.scope.path.isEmpty && d.owner.scope.package.source == req.input.root &&
       (d.kind == .function || d.kind == .generic) && d.isPublic then some d.owner else none
 
 /-- A library exports each public top-level function of the root package under

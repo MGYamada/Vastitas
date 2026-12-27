@@ -173,7 +173,7 @@ these limits are the only reason to refuse a build of it.
 | Execution of an indexed primitive | One more unit of the 32,768 for every 256 units of the exact algebra that the call performs, rounded down. One call performs at most 8,000,000 units of the exact algebra |
 | Execution | 4096 bits of magnitude per executed integer, including each component of a pair. A program with a loop may exceed this limit |
 | Finite tables | 4096 rows and 4096 tags per axis for each table, and 16,384 rows for the tables of a module |
-| LLVM text | 16 MiB per module, with at most 4 MiB of `show!` label bytes before escaping |
+| LLVM text | 16 MiB per module, with at most 4 MiB of `show_or_exit` label bytes before escaping |
 | Core entry | 1,000,000 expanded work units. Each call pays its callee's cost again, both arms of a branch count, and the body of a loop counts once. This limit holds for a program with a loop too |
 
 The number of calls alone does not determine the cost. For example, take

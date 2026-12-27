@@ -2,7 +2,9 @@
 
 An **item** is a declaration at the top level of a source file or of a module.
 Function declarations and modules are items. Statements and expressions occur
-only inside the bodies of items.
+only inside the bodies of items. See [macros and IO](macros-and-io.md)
+for `EffectItem`, which admits a group of macro declarations of one
+name, functions, imports and external module declarations.
 
 > **Syntax**
 >
@@ -27,7 +29,8 @@ only inside the bodies of items.
 | Subtype | `subtype` | Yes | [Abstract types](../stage1a.md#abstract-types) |
 | Bodyless contract | `fn` | Yes | [Abstract methods](../stage1a.md#abstract-methods) |
 | Module | `mod` | No | [Module declarations](modules.md#module-declarations) |
-| Import | `use` | No | [`use` declarations](modules.md#use-declarations) |
+| Import | `use` | With `--dep` | [`use` declarations](modules.md#use-declarations) |
+| Macro | `macro` | Yes | [Macro declarations](macros-and-io.md#macro-declarations) |
 | Indexed declaration | `indexed` | No | [Indexed declarations](../indexed-source.md) |
 | Resource function | `resource fn` | No | [Resource programs](../storage/resource-programs.md) |
 | Grant, delegation | `grant`, `delegation` | No | [Grants and delegations](edit-authority.md#grants-and-delegations) |

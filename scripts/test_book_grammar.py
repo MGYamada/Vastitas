@@ -210,7 +210,24 @@ class BookGrammarTests(unittest.TestCase):
 
     def test_the_grammar_summary_forms_a_grammar(self):
         loaded = book_grammar.load()
-        self.assertEqual(loaded.token_classes, ["FLOAT_LITERAL", "IDENTIFIER", "INTEGER_LITERAL", "STRING_LITERAL"])
+        self.assertEqual(loaded.token_classes, ["FLOAT_LITERAL", "IDENTIFIER", "IDENTIFIER_OR_KEYWORD",
+                                                "INTEGER_LITERAL", "PUNCTUATION", "STRING_LITERAL", "TEXT_LITERAL"])
+        for text in ('"a\\nb"', '"あ🌱"', '"\\\\"', '"\\t"'):
+            self.assertTrue(loaded.matches("TEXT_LITERAL", text), text)
+        for text in ('"a\\qb"', '"a\u2028b"', '"\udfff"', '"open'):
+            self.assertFalse(loaded.matches("TEXT_LITERAL", text), text)
+        for target in ("[U+0000-U+110000]", "[U+DFFF-U+E000]", "[U+D700-U+E000]"):
+            with self.assertRaises(ValueError):
+                book_grammar.parse_expression(target)
+        self.assertIsNone(loaded.parse("macro id($x: expr) -> expr { quote { $x } }"))
+        self.assertIsNone(loaded.parse("fn f() -> String { stringify!(a +, [fn]) }"))
+        self.assertIsNotNone(loaded.parse("fn f() -> String { stringify!([a}) }"))
+        for literal in [r'"\"ൺ"', r'"a\\\"🌱"', r'"a\\"', r'"a\\\\"']:
+            tokens = loaded.tokenize(literal + " next")
+            self.assertEqual([t.text for t in tokens], [literal, "next"])
+            self.assertTrue(loaded.matches("TEXT_LITERAL", literal))
+            self.assertFalse(loaded.matches("STRING_LITERAL", literal))
+            self.assertIsNone(loaded.parse("fn f() -> String { " + literal + " }"))
         # STRING_LITERAL derives the recorded texts: printable ASCII other than \ and ", closed.
         self.assertTrue(loaded.matches("STRING_LITERAL", '"JCGM 100:2008 ~!#[]"'))
         self.assertTrue(loaded.matches("STRING_LITERAL", '""'))

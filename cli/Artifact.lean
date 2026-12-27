@@ -10,6 +10,7 @@ structure Runtime where
   /-- Lean's boxed integers, and the printer and the primitives over them. -/
   exact : Bool
   output : Bool
+  stdio : Bool
   primitive : Bool
   /-- Checked storage calls, and the fixed GEMM adapter over them. With boxed
   integers, a call can take an extent that the run computed. -/
@@ -21,11 +22,12 @@ or a part without the part under it is an incompatible answer. -/
 private def Runtime.read (names : Json) : Option Runtime := do
   let .arr names := names | none
   let names ← names.mapM Json.str?
-  guard <| names.all ["exact", "output", "primitive", "storage", "gemm"].contains
+  guard <| names.all ["exact", "output", "stdio", "primitive", "storage", "gemm"].contains
   let has := fun name => names.contains name
-  let r : Runtime := ⟨has "exact", has "output", has "primitive", has "storage", has "gemm"⟩
-  guard <| [r.exact, r.output, r.primitive, r.storage, r.gemm].count true == names.size
-  guard <| (r.exact || !(r.output || r.primitive)) && (r.storage || !r.gemm)
+  let r : Runtime := ⟨has "exact", has "output", has "stdio", has "primitive", has "storage", has "gemm"⟩
+  guard <| [r.exact, r.output, r.stdio, r.primitive, r.storage, r.gemm].count true == names.size
+  guard <| (r.exact || !(r.output || r.stdio || r.primitive)) && (r.storage || !r.gemm) &&
+    (!r.stdio || !(r.output || r.primitive || r.storage))
   return r
 
 structure Target where

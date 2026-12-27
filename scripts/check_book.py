@@ -452,12 +452,17 @@ SYMBOL = re.compile(r"\b([A-Z][A-Za-z0-9_]*)\b")
 # The modules that compare the tokens of a source file. The words of the other
 # modules, such as the fields of the request, are no part of the grammar.
 PARSERS = ("Authority", "Declarations", "ExactFloat", "Expressions", "Indexed", "Lexer", "Modules", "Parser",
-           "Polynomial", "Resource")
+           "Polynomial", "Resource", "StdIO")
+EFFECT_PARSERS = ("Declarations", "Expand", "Macro", "Parser", "Resolve", "Syntax")
 
 
 def parser_vocabulary(root):
     """The punctuation that the lexer produces and the names that the parser compares tokens with."""
     text = "\n".join((root / f"cli/Frontend/{name}.lean").read_text(encoding="utf-8") for name in PARSERS)
+    effects = root / "lean-kernel/VastitasKernel/Effects"
+    if effects.is_dir():
+        text += "\n" + "\n".join((effects / f"{name}.lean").read_text(encoding="utf-8")
+                                 for name in EFFECT_PARSERS)
     lexer = (root / "cli/Frontend/Lexer.lean").read_text(encoding="utf-8")
     operators = re.search(r"def operators\b[^\[]*\[([^\]]*)\]", lexer)
     characters = re.search(r'def punctuation := "([^"]+)"', lexer)
@@ -466,6 +471,9 @@ def parser_vocabulary(root):
         raise ValueError("cli/Frontend/Lexer.lean: the lists of the operators and the punctuation were not found")
     symbols = {first + second for first, second in re.findall(r"\('(.)', '(.)'\)", operators[1])} \
         | {"".join(long.groups())} | set(characters[1])
+    quoted = re.search(r'quoted && "([^"]+)".contains c', lexer)
+    if quoted:
+        symbols.update(quoted[1])
     component = r"[A-Za-z_][A-Za-z0-9_]*"
     paths = re.findall(rf'"({component}(?:::{component})*)"', text)
     names = {name for path in paths for name in path.split("::")}
@@ -502,7 +510,8 @@ def syntax_errors(chapters, source, root, pending=frozenset(PENDING_NONTERMINALS
                     if not lexical and not known:
                         errors.append(f"{where}: the parser in cli/Frontend/*.lean has no token `{terminal}`")
                 if not illustration:
-                    uses += [(symbol, where) for symbol in SYMBOL.findall(TERMINAL.sub(" ", body))]
+                    refs = re.sub(r"\[U\+[0-9A-F]{4,6}-U\+[0-9A-F]{4,6}\]", " ", TERMINAL.sub(" ", body))
+                    uses += [(symbol, where) for symbol in SYMBOL.findall(refs)]
     for symbol, where in uses:
         if symbol not in definitions and symbol not in pending:
             errors.append(f"{where}: {symbol} has no production in the Vastitas Reference")

@@ -24,18 +24,21 @@ fn guarded_slope(point: Smooth<Pt, Line>, seed: Cotangent<Line>) -> Int {
     if lies_over(seed, image) { pair_first(dt(pullback(square(), point, seed))) } else { 0 - 1 }
 }
 
-fn main() -> Int {
-    let point = line_at(3);
-    let image = compose_smooth(square(), point);
-    let good = dline(line_at(9), 1);
-    let wrong = dline(line_at(8), 1);
-    let good_over = show!(lies_over(good, image));
-    let wrong_over = show!(lies_over(wrong, image));
-    let good_slope = show!(dt(pullback(square(), point, good)));
-    let wrong_slope = show!(dt(pullback(square(), point, wrong)));
-    let reads = pair_first(good_slope) == 6 && pair_second(good_slope) == 1
-        && pair_first(wrong_slope) == 0 && pair_second(wrong_slope) == 0;
-    let guarded = guarded_slope(point, good) == 6 && guarded_slope(point, wrong) == 0 - 1;
-    if good_over && !wrong_over && reads && guarded { 0 } else { 1 }
+fn main() -> StdIO<Int> {
+    StdIO::from_fn(fn(log: &mut StdErr) -> Int
+        !{io.stderr(log)} {
+        let point = line_at(3);
+        let image = compose_smooth(square(), point);
+        let good = dline(line_at(9), 1);
+        let wrong = dline(line_at(8), 1);
+        let good_over = log.show_or_exit(lies_over(good, image));
+        let wrong_over = log.show_or_exit(lies_over(wrong, image));
+        let good_slope = log.show_or_exit(dt(pullback(square(), point, good)));
+        let wrong_slope = log.show_or_exit(dt(pullback(square(), point, wrong)));
+        let reads = pair_first(good_slope) == 6 && pair_second(good_slope) == 1
+            && pair_first(wrong_slope) == 0 && pair_second(wrong_slope) == 0;
+        let guarded = guarded_slope(point, good) == 6 && guarded_slope(point, wrong) == 0 - 1;
+        if good_over && !wrong_over && reads && guarded { 0 } else { 1 }
+    })
 }
 // ANCHOR_END: all

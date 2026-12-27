@@ -336,7 +336,11 @@ def withMetric (extra : String) : IO String := do
     let main ← checkedReplace main "use profile::pairing;\n" s!"use profile::pairing;\n{imports}"
     -- The observations of the example move to a function of their own,
     -- which cannot show them.
-    let main ← checkedReplace main "show!(failures)" "failures"
+    let main ← checkedReplace main "log.show_or_exit(failures)" "failures"
+    let main ← checkedReplace main "fn main() -> StdIO<Int> {
+    StdIO::from_fn(fn(log: &mut StdErr) -> Int
+        !{io.stderr(log)} {" "fn main() -> Int {"
+    let main ← checkedReplace main "\n    })\n}" "\n}"
     -- The program returns the Skew gradient as 10 for (1, 0) or 21 for (2, 1).
     checkedReplace main "fn main() -> Int {" "fn main() -> Int {
     let probe: Tangent<Plane> = gradient_skew(g(), plane_at(1, 2));
@@ -716,7 +720,10 @@ def doubling (name : String) (step : String) (levels : Nat) : String := Id.run d
   return source
 
 /-- A program over the cotangent profile with `items` before `main`. -/
-def stackProgram (items : String) (main : String) : IO Scratch := do
+def stackProgram (items : String) (main : String) (trace := false) : IO Scratch := do
+  let entry := if trace then
+      s!"fn main() -> StdIO<Int> \{ StdIO::from_fn(fn(log: &mut StdErr) -> Int !\{io.stderr(log)} \{\n{main}\n}) }"
+    else s!"fn main() -> Int \{\n{main}\n}"
   cotangentFixture s!"mod profile;
 use profile::SmoothR;
 use profile::Smooth;
@@ -742,9 +749,7 @@ indexed morphism sq: Smooth<Line, Line> = pullback(t -> t^2);
 indexed morphism idL: Smooth<Line, Line> = identity;
 fn verdict(ok: Bool, code: Int) -> Int \{ if ok \{ 0 } else \{ code } }
 {items}
-fn main() -> Int \{
-{main}
-}
+{entry}
 "
 
 /-- Two chains of `2^depth` identity nodes around sq, and every pass over them.
@@ -827,9 +832,9 @@ def squarings (count : Nat) : IO Scratch := do
        + verdict(same_covector(pullback(whole, two, top), pullback(power, two, top)), 1)
        + verdict(same_covector(pullback_recomputed(whole, two, top), pullback(power, two, top)), 2)
        + verdict(lies_over(dline(compose(whole, two), 1), compose(power, two)), 3);
-    let shown = show!(result);
+    let shown = log.show_or_exit(result);
     0"
-  stackProgram "" main
+  stackProgram "" main true
 
 @[test] def a_composite_with_exponent_two_to_the_eighteen_checks_and_a_small_one_runs : IO Unit := do
   let short ← squarings SHORT_POWER

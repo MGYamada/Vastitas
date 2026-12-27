@@ -4,8 +4,11 @@ fn rank(x: Any) -> Int { 0 }
 fn rank(x: Number) -> Int { 1 }
 fn rank(x: Int) -> Int { 20 }
 
-fn main() -> Int {
-    let n: Nat = 7;
-    let total = show!(rank(true) + rank(n) + rank(n) + rank(7) + rank(-7));
-    0
+fn main() -> StdIO<Int> {
+    StdIO::from_fn(fn(log: &mut StdErr) -> Int
+        !{io.stderr(log)} {
+        let n: Nat = 7;
+        let total = log.show_or_exit(rank(true) + rank(n) + rank(n) + rank(7) + rank(-7));
+        0
+    })
 }

@@ -6,7 +6,10 @@ fn add_ints(x: Int, y: Int) -> Int { self::add(x, y) }
 
 fn fold(f: Fn<(Int, Int), Int>, x: Int, y: Int) -> Int { f(x, y) }
 
-fn main() -> Int {
-    let sum = show!(fold(add_ints, 40, 2));
-    0
+fn main() -> StdIO<Int> {
+    StdIO::from_fn(fn(log: &mut StdErr) -> Int
+        !{io.stderr(log)} {
+        let sum = log.show_or_exit(fold(add_ints, 40, 2));
+        0
+    })
 }

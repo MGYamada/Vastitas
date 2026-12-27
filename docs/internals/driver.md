@@ -280,7 +280,7 @@ build of the compiler when the two differ. Every request is a package request wi
 [Flat programs and the legacy geometry](../protocol.md#flat-programs-and-the-legacy-geometry)
 gives the requests that carry the field `legacy_geometry`.
 
-- In flat mode the request has the public root module of the package
+- In indexed flat mode the request has the public root module of the package
   `legacy_flat`. Every function, generic and abstract type is public.
   The request always carries `legacy_geometry`.
 - In manifest mode `Packages.legacyGeometry` sets `legacy_geometry` unless a module of the program
@@ -288,9 +288,19 @@ gives the requests that carry the field `legacy_geometry`.
 
 The driver shows the diagnostics of the kernel for a flat unit without the
 package prefix `legacy_flat::` (`cli/Checker.lean`), so they name the flat
-unit's declarations as its source does. A package that uses `show!` has no
-`legacy_geometry`; when the kernel rejects its legacy geometry, the driver
-adds a note that names `show!`.
+unit's declarations as its source does. The driver adds a note about
+`geometry_compat` when a package with indexed stream output needs the
+legacy geometry.
+
+For an ordinary program that uses macros, IO or strings, the driver
+captures the spelled tokens before any expansion. A flat entry with
+`--dep` has a synthetic manifest and an ordered module per source file.
+The loader resolves the real manifests from the command's paths and
+checks their identities. `--lib` files share the entry namespace. The
+kernel independently checks the synthetic records and actual inputs
+under the [token table rules](../protocol.md#token-bearing-modules).
+The originals are used for diagnostics, revision matching and output
+protection. The compiler creates no manifest on disk for this operation.
 
 `Wire.request` first counts the bytes and stops at the limit `requestBytes`
 of `lean-kernel/compiler-limits.json`, which also bounds the requests that the

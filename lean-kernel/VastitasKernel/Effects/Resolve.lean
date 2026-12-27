@@ -1,0 +1,204 @@
+import VastitasKernel.Effects.Wire
+
+set_option autoImplicit false
+
+namespace VastitasKernel.Effects
+
+inductive Target where
+  | function (index : Nat)
+  | macros (ds : Array Macro.Decl)
+  | builtin (name : String)
+  | module (scope : Scope)
+  deriving Inhabited
+
+structure Index where
+  project : Project
+  functions : Array Function := #[]
+  entries : Std.HashMap String (Bool × Target) := {}
+  imports : Std.HashMap String Use := {}
+  main : Option Nat := none
+
+namespace Index
+
+private def add (index : Index) (n : Tok) (visible : Bool) (target : Target) : Check Index := do
+  let key := n.scope.key n.text
+  let mut target := target
+  if let some (previous, original) := index.entries[key]? then
+    match original, target with
+    | .macros ds, .macros more =>
+      requireAt (previous == visible) n.span "macro declarations disagree on visibility" "E_VISIBILITY"
+      target := .macros (ds ++ more)
+    | _, _ => throw (problem "E_DUPLICATE" s!"duplicate definition '{n.text}'" n.span)
+  if index.imports.contains key || index.project.publicModules.contains
+      { n.scope with path := n.scope.path ++ [n.text] } then
+    throw (problem "E_DUPLICATE" s!"name '{n.text}' already bound" n.span)
+  return { index with entries := index.entries.insert key (visible, target) }
+
+private def collect (project : Project) : Check Index := do
+  -- Count declarations, including every overload, before building groups.
+  -- A repeated name must not buy an unbounded candidate array.
+  let mut declarations := 0
+  for src in project.sources do
+    declarations := declarations + src.imports.size + src.functions.size + src.macros.size
+    requireAt (declarations ≤ Limits.bodyChecking) {}
+      "too many declarations in the effects unit" "E_LIMIT"
+  let mut index : Index := {project}
+  for source in project.sources do
+    for u in source.imports do
+      let key := u.name.scope.key u.name.text
+      requireAt (!index.imports.contains key && !index.entries.contains key &&
+        !project.publicModules.contains { source.scope with path := source.scope.path ++ [u.name.text] })
+        u.name.span s!"duplicate import '{u.name.text}'" "E_DUPLICATE"
+      index := { index with imports := index.imports.insert key u }
+    for f in source.functions do
+      let i := index.functions.size
+      index ← index.add f.name f.isPublic (.function i)
+      if f.name.text == "main" && f.name.scope == ⟨project.root, []⟩ then
+        requireAt (f.params.isEmpty && (f.result == .int || f.result == .action .int))
+          f.name.span "expected main() -> Int or main() -> StdIO<Int>" "E_MAIN"
+        index := { index with main := some i }
+      index := { index with functions := index.functions.push f }
+    for d in source.macros do
+      requireAt (d.name.text != "stringify") d.name.span "stringify is a language macro" "E_RESERVED"
+      index ← index.add d.name d.isPublic (.macros #[d])
+  return index
+
+private def access (owner caller : Scope) (visible : Bool) : Bool :=
+  visible || (owner.owner == caller.owner && owner.path.isPrefixOf caller.path)
+
+private def provides (idx : Index) (s : Scope) (name : String) (args : Array Ty) (result : Ty) : Bool := Id.run do
+  let some (true, .function i) := idx.entries[s.key name]? | return false
+  let some f := idx.functions[i]? | return false
+  return f.name.scope == s && f.params.map (·.ty) == args && f.result == result
+
+/-- An empty module with the right spelling does not supply a library.
+The ordinary wrapper functions are resolved and checked with every body. -/
+private def streams (idx : Index) (s : Scope) : Bool :=
+  idx.project.packages[s.owner]? == some "vastitas_monad" && s.path == ["io"] &&
+  idx.project.publicModules[s]? == some true &&
+  idx.provides s "read_token" #[.stream .input] (.result .token .ioError) &&
+  idx.provides s "flush" #[.stream .output] (.result .unit .ioError)
+
+private def standard (idx : Index) (s : Scope) (name : String) : Option Target := do
+  let library ← idx.project.packages[s.owner]?
+  guard (idx.project.publicModules[s]? == some true)
+  if library == "vastitas_monad" then
+    if s.path == ["io"] then guard (idx.streams s)
+    if s.path == ["error"] then guard (idx.provides s "exit_status" #[.result .int .ioError] (.action .int))
+  if library == "vastitas_std" then guard (idx.provides s "is_scalar" #[.int] .bool)
+  let allowed := match library, s.path with
+    | "vastitas_monad", ["io"] =>
+      ["read", "read_vec", "pure", "bind", "StdIO", "StdIn", "StdOut",
+       "StdErr", "IOError", "from_fn"]
+    | "vastitas_monad", ["error"] => ["recover", "unwrap_or", "Result"]
+    | "vastitas_std", ["utf8"] => ["byte_len", "scalar_len", "is_boundary", "slice", "from_bytes",
+      "as_bytes", "UTF8Error", "String"]
+    | _, _ => []
+  guard (allowed.contains name)
+  return .builtin name
+
+private def unknown (t : Tok) : Diagnostic := problem "E_NAME" s!"unknown name '{t.text}'" t.span
+
+private def missingDependency (t : Tok) (name : String) : Diagnostic :=
+  let path := if name == "std" then "./stdlib" else "./monad"
+  problem "E_NAME" s!"unknown name '{t.text}'; declare '{name}' in the manifest or use --dep {name}={path}" t.span
+
+/-- Imports retain the definition's scope. A mark in a quote starts lookup
+there, even when the invocation happens in another package. -/
+private def lookup (idx : Index) (t : Tok) (allowDefault : Bool) : Check (Option (Bool × Target)) := do
+  let mut scope := t.scope
+  let mut parts := (t.text.splitOn "::").toArray
+  let first := parts[0]?.getD ""
+  if first == "super" then
+    let supers := parts.findIdx (· != "super")
+    let depth := scope.path.length
+    requireAt (supers ≤ depth) t.span "super has no parent at the package root" "E_NAME"
+    scope := { scope with path := scope.path.take (depth - supers) }
+    parts := parts.extract supers parts.size
+  else if first == "package" || first == "self" then
+    if first == "package" then scope := { scope with path := [] }
+    parts := parts.extract 1 parts.size
+  else if parts.size > 1 then
+    if let some dep := idx.project.dependencies[(scope.owner, first)]? then
+      scope := ⟨dep, []⟩
+      parts := parts.extract 1 parts.size
+  if parts.isEmpty then throw (unknown t)
+  for name in parts, i in [:parts.size] do
+    let key := scope.key name
+    let child := { scope with path := scope.path ++ [name] }
+    if idx.imports.contains key && !idx.entries.contains key then return none
+    let (visible, target) ← if let some item := idx.entries[key]? then pure item
+      else if let some pub := idx.project.publicModules[child]? then pure (pub, Target.module child)
+      else if let some builtin := idx.standard scope name then pure (true, builtin)
+      else if allowDefault && parts.size == 1 && name == t.text then do
+        if ["pure", "bind", "int", "pair", "pair_first", "pair_second", "Ok", "Err", "Some", "None",
+            "get", "len"].contains name then pure (true, Target.builtin name)
+        else
+          let some dep := idx.project.dependencies[(t.scope.owner, "monad")]?
+            | if ["show", "println", "read", "read_vec", "read_token", "next_token",
+                  "read_token_into", "next_token_into", "flush"].contains name then
+                throw (missingDependency t "monad")
+              else throw (unknown t)
+          if ["show", "println"].contains name then
+            throw (problem "E_NAME" s!"import this macro with use monad::io::{name};" t.span)
+          let io := Scope.mk dep ["io"]
+          unless idx.streams io do throw (unknown t)
+          if ["read_token", "next_token", "read_token_into", "next_token_into", "flush"].contains name then
+            let some (true, target) := idx.entries[io.key name]? | throw (unknown t)
+            pure (true, target)
+          else
+            let some builtin := idx.standard io name | throw (unknown t)
+            pure (true, builtin)
+      else if i == 0 && parts.size > 1 && first == name && ["monad", "std"].contains name &&
+          !idx.project.dependencies.contains (t.scope.owner, name) then
+        throw (missingDependency t name)
+      else throw (unknown t)
+    requireAt (access scope t.scope visible) t.span s!"'{name}' is private" "E_VISIBILITY"
+    if i+1 == parts.size then return some (visible, target)
+    let .module next := target | throw (unknown t)
+    scope := next
+  throw (unknown t)
+
+def resolve (idx : Index) (t : Tok) : Check Target := do
+  -- Only a macro defined in the public stream module can lower its private
+  -- helpers. Splices and ordinary identifiers keep their own origin.
+  if idx.streams t.scope then
+    if t.mark != 0 && t.text == "_show" then return .builtin "@show"
+    if t.mark != 0 && t.text == "_println" then return .builtin "@println"
+    if ["_read_token", "_next_token", "_read_token_into", "_next_token_into", "_flush"].contains t.text then
+      return .builtin (t.text.drop 1).copy
+  if ["StdIO::pure", "StdIO::bind", "StdIO::from_fn", "String::new"].contains t.text then
+    return .builtin ((t.text.splitOn "::").getLast?.getD "")
+  if ["Result::Ok", "Result::Err", "Option::None", "Option::Some"].contains t.text then
+    return .builtin ((t.text.splitOn "::").getLast?.getD "")
+  if t.text.startsWith "IOError::" then return .builtin t.text
+  let some (_, target) ← idx.lookup t true | throw (unknown t)
+  return target
+
+/-- Resolve one layer at a time. Each pass visits a subset of the original
+paths, with no recursive alias substitution. A diamond of re-exports costs
+at most typeNesting scans, independent of the number of paths to a name. -/
+def build (project : Project) : Check Index := do
+  let mut index ← collect project
+  let mut pending := project.sources.flatMap (·.imports)
+  for _ in [:Limits.typeNesting] do
+    if pending.isEmpty then return index
+    let mut ready := #[]
+    let mut rest := #[]
+    for u in pending do
+      if let some (visible, target) ← index.lookup u.target false then
+        requireAt (!u.isPublic || visible) u.name.span "cannot re-export a private name" "E_VISIBILITY"
+        if let .macros _ := target then
+          requireAt (u.name.text != "stringify") u.name.span "stringify is a language macro" "E_RESERVED"
+        ready := ready.push (u.name.scope.key u.name.text, (u.isPublic, target))
+      else rest := rest.push u
+    if ready.isEmpty then break
+    for (key, item) in ready do
+      index := { index with entries := index.entries.insert key item }
+    pending := rest
+  if let some u := pending[0]? then
+    throw (problem "E_CYCLE" "cyclic or overlong import chain" u.target.span)
+  return index
+
+end Index
+end VastitasKernel.Effects

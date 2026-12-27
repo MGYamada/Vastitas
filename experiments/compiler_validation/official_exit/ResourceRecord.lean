@@ -12,7 +12,7 @@ def checkedResource : ResourceSource.Checked candidate true where
   pureProgram := pureChecked
   pureAccepted := actualPureProgram
   observations := []
-  observed := noOutputs true pureChecked
+  observed := noOutputs
   values := ResourcePure.reuse pureChecked
   targets := ⟨[],by rfl⟩
   lowered := noResources
@@ -29,7 +29,7 @@ theorem actualResource : ResourceSource.check candidate true = .ok checkedResour
   split
   · rename_i e bad; rw [acceptedEnvelope] at bad; contradiction
   useCheckedResult actualPureProgram
-  rw [ResourceSource.withAcceptance_ok (noOutputs (true && candidate.entry.isNone) pureChecked)]
+  erw [ResourceSource.withAcceptance_ok noOutputs]
   apply congrArg Except.ok
   unfold checkedResource
   congr 1

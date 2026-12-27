@@ -8,14 +8,17 @@ fn is_prime(n: Int) -> Bool {
     prime
 }
 
-fn main() -> Int {
-    let mut count = 0;
-    for n in 0..20 {
-        if is_prime(n) {
-            println!(n);
-            count = count + 1;
+fn main() -> StdIO<Int> {
+    StdIO::from_fn(fn(out: &mut StdOut, log: &mut StdErr) -> Int
+        !{io.stdout(out), io.stderr(log)} {
+        let mut count = 0;
+        for n in 0..20 {
+            if is_prime(n) {
+                out.write_line_or_exit(n);
+                count = count + 1;
+            }
         }
-    }
-    let primes = show!(count);
-    0
+        let primes = log.show_or_exit(count);
+        0
+    })
 }

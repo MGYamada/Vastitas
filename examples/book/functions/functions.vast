@@ -6,8 +6,11 @@ fn keep(f: Fn<Int, Int>) -> Fn<Int, Int> {
     f
 }
 
-fn main() -> Int {
-    let increment: Fn<Int, Int> = fn(x: Int) -> Int { x + 1 };
-    let result = show!(invoke(keep(increment), 41));
-    0
+fn main() -> StdIO<Int> {
+    StdIO::from_fn(fn(log: &mut StdErr) -> Int
+        !{io.stderr(log)} {
+        let increment: Fn<Int, Int> = fn(x: Int) -> Int { x + 1 };
+        let result = log.show_or_exit(invoke(keep(increment), 41));
+        0
+    })
 }

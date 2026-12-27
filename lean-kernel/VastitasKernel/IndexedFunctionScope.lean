@@ -126,7 +126,7 @@ mutual
     | outer, .lambda params result body span =>
       { free := signatureUses [] params result ++ freeBlock (params.map (·.name)) body,
         outer, bindings := params.map (fun p => (p.name, p.span)) ++ blockBindings body,
-        function := ⟨"", params, result, body, false, span, []⟩ } :: blockScopes (params.map (·.name) ++ outer) body
+        function := ⟨"", params, result, body, false, span, [], .direct, {}⟩ } :: blockScopes (params.map (·.name) ++ outer) body
     | outer, .call _ arguments _ | outer, .finiteCall _ _ arguments _ | outer, .finiteLookup _ arguments _ =>
       arguments.flatMap (lambdaScopes outer)
     | outer, .invoke callee arguments _ => lambdaScopes outer callee ++ arguments.flatMap (lambdaScopes outer)

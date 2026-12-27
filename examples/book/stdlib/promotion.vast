@@ -1,6 +1,9 @@
-fn main() -> Int {
-    let n: Nat = 20;
-    let p: Pair<Int> = promote(n, 22);
-    let largest = show!(maximum(self::add(pair_first(p), pair_second(p)), self::add(n, -7)));
-    0
+fn main() -> StdIO<Int> {
+    StdIO::from_fn(fn(log: &mut StdErr) -> Int
+        !{io.stderr(log)} {
+        let n: Nat = 20;
+        let p: Pair<Int> = promote(n, 22);
+        let largest = log.show_or_exit(maximum(self::add(pair_first(p), pair_second(p)), self::add(n, -7)));
+        0
+    })
 }

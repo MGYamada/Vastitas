@@ -8,7 +8,8 @@ request and every diagnostic that the test suite of that compiler had,
 each with the SHA-256 of its request or with its diagnostics. One of them
 declares every primitive, and others call each primitive with a missing, an
 additional or an unnamed argument. A diagnostic that depends on the file
-system of the host is not among them. -/
+system of the host is not among them. The v0.1.7 overlay lists the exact
+rejections of retired output forms and pins the equivalent callback inputs. -/
 namespace Vastitas.Test.PackageFrontend
 
 open Lean (Json toJson)
@@ -162,8 +163,22 @@ and name modules, functions and parameters elsewhere. -/
   success (← s.checkManifest "Vastitas.toml")
 
 @[test] def recorded_programs_keep_their_requests_and_diagnostics : IO Unit := do
-  let programs ← (← parseJson (← PROGRAMS)).items
-  expect! programs.size > 300
+  let originals ← (← parseJson (← PROGRAMS)).items
+  let output ← parseJson (← read "tests/fixtures/packages-v017/output.json")
+  let mut programs := #[]
+  for program in originals, i in [:originals.size] do
+    if let some why := output["retired"][toString i].text? then
+      expect! why.contains "E_EFFECT"
+      programs := programs.push (Json.mkObj [("manifest", program["manifest"]),
+        ("files", program["files"]), ("error", toJson why)])
+    else if let some digest := output["accepted"][toString i].text? then
+      -- The original syntax of a String initializer is now supported.
+      expect! program["error"].text?.any (·.contains "string literals")
+      programs := programs.push (program.setObjVal! "request_sha256" (toJson digest))
+    else programs := programs.push program
+  let migrated ← output["migrated"].items
+  expect! originals.size == 497 && migrated.size == 8
+  programs := programs ++ migrated
   let run := fun (program : Json) => show IO (Option String) from do
     let s ← Scratch.empty "pinned program"
     for (name, text) in ← program["files"].fields do

@@ -7,8 +7,11 @@ fn widen(x: Numeric) -> Int domain((Numeric));
 fn widen(x: Nat) -> Int { int(x) }
 fn widen(x: Int) -> Int { x }
 
-fn main() -> Int {
-    let n: Nat = 20;
-    let total = show!(widen(n) + widen(22));
-    0
+fn main() -> StdIO<Int> {
+    StdIO::from_fn(fn(log: &mut StdErr) -> Int
+        !{io.stderr(log)} {
+        let n: Nat = 20;
+        let total = log.show_or_exit(widen(n) + widen(22));
+        0
+    })
 }

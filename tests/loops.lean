@@ -33,16 +33,19 @@ fn moved_bound(n: Nat) -> Nat {
     for _ in 0..last { last = last + 1; result = result + 1; }
     result
 }
-fn main() -> Int {
-    println!(total(1, 4));
-    println!(total(-3, 1));
-    println!(total(5, 4));
-    println!(total(7, 7));
-    println!(count(0, 0));
-    println!(count(4, 2));
-    println!(count(2, 9));
-    println!(moved_bound(5));
-    0
+fn main() -> StdIO<Int> {
+    StdIO::from_fn(fn(out: &mut StdOut) -> Int
+        !{io.stdout(out)} {
+        out.write_line_or_exit(total(1, 4));
+        out.write_line_or_exit(total(-3, 1));
+        out.write_line_or_exit(total(5, 4));
+        out.write_line_or_exit(total(7, 7));
+        out.write_line_or_exit(count(0, 0));
+        out.write_line_or_exit(count(4, 2));
+        out.write_line_or_exit(count(2, 9));
+        out.write_line_or_exit(moved_bound(5));
+        0
+    })
 }"
   let lines := #["1234", "-32099", "0", "7", "0", "0", "7", "5"]
   native source #[] (prints lines) "ranges.vast"
@@ -78,12 +81,15 @@ fn both_leave(n: Int) -> Int {
     }
     c
 }
-fn main() -> Int {
-    println!(skipped(20));
-    println!(skipped(2));
-    println!(nested());
-    println!(both_leave(10));
-    0
+fn main() -> StdIO<Int> {
+    StdIO::from_fn(fn(out: &mut StdOut) -> Int
+        !{io.stdout(out)} {
+        out.write_line_or_exit(skipped(20));
+        out.write_line_or_exit(skipped(2));
+        out.write_line_or_exit(nested());
+        out.write_line_or_exit(both_leave(10));
+        0
+    })
 }"
   let lines := #["18", "1", "306", "6"]
   native source #[] (prints lines) "leaving.vast"
@@ -114,32 +120,35 @@ fn through_zero(n: Int) -> Int {
     while i >= -5 { i = i - 1; }
     i
 }
-fn main() -> Int {
-    println!(ceil_sqrt(0));
-    println!(ceil_sqrt(1));
-    println!(ceil_sqrt(17));
-    println!(ceil_sqrt_by_loop(0));
-    println!(ceil_sqrt_by_loop(17));
-    println!(down(5));
-    println!(through_zero(2));
-    println!(through_zero(-9));
-    let mut i = 0;
-    let found = loop {
-        if i >= 9 { break false; }
-        i = i + 1;
-        if i * i == 36 { break true; }
-    };
-    println!(found);
-    println!(i);
-    i = loop { break i + 1; };
-    println!(i);
-    let mut p = loop { break pair(1, i); };
-    p = pair(pair_second(p), pair_first(p));
-    println!(p);
-    let mut never = 3;
-    while never < 0 { never = never + 1; }
-    println!(never);
-    0
+fn main() -> StdIO<Int> {
+    StdIO::from_fn(fn(out: &mut StdOut) -> Int
+        !{io.stdout(out)} {
+        out.write_line_or_exit(ceil_sqrt(0));
+        out.write_line_or_exit(ceil_sqrt(1));
+        out.write_line_or_exit(ceil_sqrt(17));
+        out.write_line_or_exit(ceil_sqrt_by_loop(0));
+        out.write_line_or_exit(ceil_sqrt_by_loop(17));
+        out.write_line_or_exit(down(5));
+        out.write_line_or_exit(through_zero(2));
+        out.write_line_or_exit(through_zero(-9));
+        let mut i = 0;
+        let found = loop {
+            if i >= 9 { break false; }
+            i = i + 1;
+            if i * i == 36 { break true; }
+        };
+        out.write_line_or_exit(found);
+        out.write_line_or_exit(i);
+        i = loop { break i + 1; };
+        out.write_line_or_exit(i);
+        let mut p = loop { break pair(1, i); };
+        p = pair(pair_second(p), pair_first(p));
+        out.write_line_or_exit(p);
+        let mut never = 3;
+        while never < 0 { never = never + 1; }
+        out.write_line_or_exit(never);
+        0
+    })
 }"
   let lines := #["0", "1", "5", "0", "5", "5", "-6", "-9", "true", "6", "7", "(7, 1)", "3"]
   native source #[] (prints lines) "counting.vast"
@@ -170,15 +179,18 @@ fn iterate(f: Fn<(Int), Int>, n: Nat) -> Int {
     for _ in 0..n { x = f(x); }
     x
 }
-fn main() -> Int {
-    println!(orbit(0, pair(1, 0)));
-    println!(orbit(1, pair(1, 0)));
-    println!(orbit(16, pair(1, 0)));
-    println!(orbit(24, pair(1, 0)));
-    println!(orbit(48, pair(1, 0)));
-    println!(whole(16, pair(1, 0)));
-    println!(iterate(double, 70));
-    0
+fn main() -> StdIO<Int> {
+    StdIO::from_fn(fn(out: &mut StdOut) -> Int
+        !{io.stdout(out)} {
+        out.write_line_or_exit(orbit(0, pair(1, 0)));
+        out.write_line_or_exit(orbit(1, pair(1, 0)));
+        out.write_line_or_exit(orbit(16, pair(1, 0)));
+        out.write_line_or_exit(orbit(24, pair(1, 0)));
+        out.write_line_or_exit(orbit(48, pair(1, 0)));
+        out.write_line_or_exit(whole(16, pair(1, 0)));
+        out.write_line_or_exit(iterate(double, 70));
+        0
+    })
 }"
   let lines :=
       #[
@@ -219,12 +231,15 @@ fn main() -> Int {
 
 @[test] def contextual_words_are_still_names : IO Unit := do
   let source := "fn step(in: Int, continue: Int) -> Int { in + continue }
-fn main() -> Int {
-    let break = 1;
-    let mut continue = 2;
-    continue = step(break, continue);
-    println!(continue);
-    0
+fn main() -> StdIO<Int> {
+    StdIO::from_fn(fn(out: &mut StdOut) -> Int
+        !{io.stdout(out)} {
+        let break = 1;
+        let mut continue = 2;
+        continue = step(break, continue);
+        out.write_line_or_exit(continue);
+        0
+    })
 }"
   native source #[] (prints #["3"]) "words.vast"
   -- `println` is a name wherever no `!` follows it, at every place of a statement.
@@ -235,13 +250,16 @@ fn count() -> Int {
     for i in 0..3 { println = double(println); if println > 9 { println = println - 1; } }
     println
 }
-fn main() -> Int {
-    let mut println = 1;
-    println = count();
-    println!(println);
-    while println > 9 { println = println - 1; }
-    println!(println);
-    0
+fn main() -> StdIO<Int> {
+    StdIO::from_fn(fn(out: &mut StdOut) -> Int
+        !{io.stdout(out)} {
+        let mut println = 1;
+        println = count();
+        out.write_line_or_exit(println);
+        while println > 9 { println = println - 1; }
+        out.write_line_or_exit(println);
+        0
+    })
 }"
   native source #[] (prints #["15", "9"]) "println.vast"
 
@@ -271,7 +289,7 @@ long run needs neither a deeper stack nor a number below 4096 bits. -/
   let source := fun (iterations : Nat) =>
     s!"fn sum(n: Nat) -> Nat \{ let mut s: Nat = 0; for k in 0..n \{ s = s + k; } s }
 fn power(n: Nat) -> Nat \{ let mut x: Nat = 1; for _ in 0..n \{ x = x * 2; } x }
-fn main() -> Int \{ println!(sum({iterations})); println!(power(5000) / power(4990)); println!(power(5000)); 0 }"
+fn main() -> StdIO<Int> \{ StdIO::from_fn(fn(out: &mut StdOut) -> Int !\{io.stdout(out)} \{ out.write_line_or_exit(sum({iterations})); out.write_line_or_exit(power(5000) / power(4990)); out.write_line_or_exit(power(5000)); 0 }) }"
   let scratch ← Scratch.empty "long loop"
   let bytes := fun (iterations : Nat) => do
     discard <| scratch.write "long.vast" (source iterations)
@@ -384,21 +402,24 @@ fn thirds(n: Int) -> Int {
     let mut count = 0;
     loop { i = i + 3; if i >= n { break count; } count = count + 1; }
 }
-fn main() -> Int {
-    println!(gcd(1071, 462));
-    println!(gcd(0, 5));
-    println!(gcd_int(-48, 18));
-    println!(gcd_int(48, -18));
-    println!(root(10000000000000000000000000000000000000000));
-    println!(first_from(fn(x: Int) -> Bool { x * x * x >= -30 }, -100, 100));
-    println!(digits(987654321));
-    println!(pair(smallest_divisor(91), smallest_divisor(97)));
-    println!(doublings(1000));
-    println!(pairs_with_sum(10, 20));
-    println!(cells(3, 4));
-    println!(either(3, 5));
-    println!(thirds(10));
-    0
+fn main() -> StdIO<Int> {
+    StdIO::from_fn(fn(out: &mut StdOut) -> Int
+        !{io.stdout(out)} {
+        out.write_line_or_exit(gcd(1071, 462));
+        out.write_line_or_exit(gcd(0, 5));
+        out.write_line_or_exit(gcd_int(-48, 18));
+        out.write_line_or_exit(gcd_int(48, -18));
+        out.write_line_or_exit(root(10000000000000000000000000000000000000000));
+        out.write_line_or_exit(first_from(fn(x: Int) -> Bool { x * x * x >= -30 }, -100, 100));
+        out.write_line_or_exit(digits(987654321));
+        out.write_line_or_exit(pair(smallest_divisor(91), smallest_divisor(97)));
+        out.write_line_or_exit(doublings(1000));
+        out.write_line_or_exit(pairs_with_sum(10, 20));
+        out.write_line_or_exit(cells(3, 4));
+        out.write_line_or_exit(either(3, 5));
+        out.write_line_or_exit(thirds(10));
+        0
+    })
 }"
   let lines :=
       #[
@@ -437,7 +458,7 @@ fn main() -> Int {
     "while i < n { n = n - 1; }",
     "while i < n { let k = i; i = n; n = k; }"
   ] do
-    let source := main s!"let mut i: Nat = 0; let mut n: Nat = 9; {body} println!(i);"
+    let source := s!"fn main() -> StdIO<Int> \{ StdIO::from_fn(fn(out: &mut StdOut) -> Int !\{io.stdout(out)} \{ let mut i: Nat = 0; let mut n: Nat = 9; {body} out.write_line_or_exit(i); 0 }) }"
     success (← check source "shrinking.vast")
 
 @[test] def a_loop_without_evidence_names_the_path_that_does_not_progress : IO Unit := do
@@ -574,7 +595,7 @@ fn main() -> Int {
      "E_PARSE",
      "expected `;`, found `=`"),
     ("for i in 0..3 { };", "E_PARSE", "remove this `;`"),
-    ("for i in 0..3 { let x = show!(i); }", "E_UNSUPPORTED", "top level of `fn main`"),
+    ("for i in 0..3 { let x = show!(i); }", "E_EFFECT", "StdIO<Int>"),
     ("for i in 0..3 { let X = Affine(QQ, 2); }", "E_UNSUPPORTED", "geometric objects"),
     ("if true { 5 }", "E_PARSE", "expected `else`"),
     ("while let x = 3 { }", "E_UNSUPPORTED", "`while let`"),
@@ -583,9 +604,7 @@ fn main() -> Int {
     ("while = 3;", "E_RESERVED", "`while` is reserved"),
     ("unpack = 3;", "E_RESERVED", "`unpack` is reserved"),
     ("self = 3;", "E_RESERVED", "`self` is reserved"),
-    ("let mut x = show!(3);",
-     "E_UNSUPPORTED",
-     "bind its value with a `let` statement without `mut` first"),
+    ("let mut x = show!(3);", "E_EFFECT", "StdIO<Int>"),
     ("for i in a::b(1)..3 { }",
      "E_PARSE",
      "a path with `::` in an expression requires package input")
@@ -600,7 +619,7 @@ fn main() -> Int {
     scratch.writePackage "app" source ""
     return scratch
   let accepted ← package
-      "fn main() -> Int { let mut s = 0; for i in 0..5 { s = s + i; } println!(s); 0 }"
+      "fn main() -> StdIO<Int> { StdIO::from_fn(fn(out: &mut StdOut) -> Int !{io.stdout(out)} { let mut s = 0; for i in 0..5 { s = s + i; } out.write_line_or_exit(s); 0 }) }"
   expect! (← accepted.buildAndRun "app/Vastitas.toml") == prints #["10"]
   for (body, code) in #[
     ("let mut x = 1; let f = fn(a: Int) -> Int { x = a; a };", "E_CAPTURE"),
@@ -819,7 +838,7 @@ leave a lambda without its function. -/
     let lifted := place.replace "@" "{ let g = fn(a: Int) -> Int { a + 1 }; twice(g, x) }"
     accepted := accepted ++ s!"fn f{index}(x: Int) -> Int \{ {lifted} x + {index} }\n"
   let calls := (Array.range PLACES.size).map (fun i => s!"f{i}(1)")
-  accepted := accepted ++ s!"fn main() -> Int \{ println!({calls.joined " + "}); 0 }"
+  accepted := accepted ++ s!"fn main() -> StdIO<Int> \{ StdIO::from_fn(fn(out: &mut StdOut) -> Int !\{io.stdout(out)} \{ out.write_line_or_exit({calls.joined " + "}); 0 }) }"
   -- 13 ones and the sum of 0 to 12.
   native accepted #[] (prints #["91"]) "places.vast"
 

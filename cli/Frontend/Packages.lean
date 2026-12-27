@@ -4,6 +4,7 @@ import cli.Frontend.Families
 import cli.Frontend.Inputs
 import cli.Frontend.Manifest
 import cli.Frontend.Modules
+import cli.Frontend.Surface
 
 /-! Load a package with its path dependencies. Names stay unresolved in the
 request: only the kernel accepts them and assigns identities to declarations. -/
@@ -15,6 +16,8 @@ open Host (shown fail context)
 private structure Loader where
   inputs : Inputs := {}
   packages : Array Package := #[]
+  /-- Roots whose exports are resolved from the physical token stream. -/
+  quotedRoots : Std.HashSet String := {}
   /-- By label, the packages on the longest chain of dependencies from this
   one on. A shared package counts on every chain that reaches it, and not only
   on the one that loads it (#828). -/
@@ -107,7 +110,7 @@ private def Place.check (p : Place) (file : FilePath) : IO Unit := do
 the order of the source. `seen` holds the files on the way to this one. -/
 private partial def modules (p : Place) (base file : FilePath) (path : Array String)
     (isPublic : Bool) (declaration : Option Span) (seen : Array Host.FileId)
-    (found : Array Module) : Load (Array Module) := do
+    (found : Array Module) (aliases : Std.HashSet String) (surface := false) : Load (Array Module) := do
   if path.size > limits.moduleNesting then
     fail s!"E_LIMIT: module nesting exceeds {limits.moduleNesting}"
   let file ← Inputs.canonical file
@@ -116,14 +119,51 @@ private partial def modules (p : Place) (base file : FilePath) (path : Array Str
   if seen.contains info.id then fail s!"E_CYCLE: cyclic module loading: {shown file}"
   let relative := file.extract (p.directory.size + (if p.directory == "/".toUTF8 then 0 else 1)) file.size
   let source ← read file (p.label.toUTF8 ++ relative)
+  let surface := surface || Surface.needed source.toSource aliases
+  let source ← if surface then do
+      let checked ← accept (Surface.read source (p.label ++ "Vastitas.toml") path)
+      modify fun l => { l with inputs := l.inputs.setLast fun _ => checked }
+      pure (Surface.headers checked)
+    else pure source.toSource
   let parsed ← accept <|
-    parseModule limits source.toSource path isPublic declaration (← get).remaining
+    parseModule limits source path isPublic declaration (← get).remaining
   modify fun l => { l with remaining := parsed.remaining }
   let mut found := found ++ parsed.modules
   for e in parsed.external do
     found ← modules p base (← moduleFile base e) e.path e.isPublic (some e.span)
-      (seen.push info.id) found
+      (seen.push info.id) found aliases surface
   return found
+
+/-- A root can simply forward to a helper defined in an external module.
+When such a child uses the token grammar, check the root and its siblings
+in the same scope graph. Project the files already loaded by the ordinary
+module walk, without reopening a path or allocating more module slots.
+A namespace-only root can still house independent library modules using
+different grammars, for example monad::io and monad::kleisli. -/
+private def completeModules (owner : String) (start : Nat) (found : Array Module) :
+    Load (Array Module) := do
+  let files := (← get).inputs.files
+  if files[start]!.surface.isSome then return found
+  let current := files.extract start files.size
+  unless current.any (·.surface.isSome) do return found
+  let root := found[0]!
+  if root.functions.isEmpty && root.imports.isEmpty &&
+      (current.extract 1 current.size).any (·.surface.isNone) then return found
+  unless current.size == found.size do
+    return ← accept (.error ⟨"E_UNSUPPORTED", "use external modules for macro and IO programs", root.span⟩)
+  let mut projected := #[]
+  let mut updated := files
+  for file in current, m in found, i in [start:files.size] do
+    if file.surface.isSome then
+      projected := projected.push m
+    else
+      let checked ← accept (Surface.read file owner m.path)
+      let decl := if m.path.isEmpty then none else some m.span
+      let parsed ← accept <| parseModule limits (Surface.headers checked) m.path m.isPublic decl limits.modules
+      projected := projected.push parsed.modules[0]!
+      updated := updated.set! i checked
+  modify fun l => { l with inputs := { l.inputs with files := updated } }
+  return projected
 
 private def identifier (name : String) : Bool :=
   name.all (fun c => c.isAlphanum || c == '_') && !name.isEmpty && !name.front.isDigit
@@ -179,7 +219,14 @@ private partial def package (manifest : FilePath) : Load String := do
     let target ← package (Host.join (relativeTo place.directory path) manifestName)
     dependencies := dependencies.push (alias, target)
     height := max height ((← get).heights.getD target 0)
-  let modules ← modules place (Host.parent root) root #[] true none #[] #[]
+  let knownRoots := (← get).quotedRoots
+  let aliases := dependencies.foldl (init := ({} : Std.HashSet String)) fun acc (alias, target) =>
+    if knownRoots.contains target then acc.insert alias else acc
+  let start := (← get).inputs.files.size
+  let found ← modules place (Host.parent root) root #[] true none #[] #[] aliases
+  let modules ← completeModules source start found
+  if (← get).inputs.files[start]!.surface.isSome then
+    modify fun l => {l with quotedRoots := l.quotedRoots.insert source}
   let package := { source, name := m.name, version := m.version, edition, dependencies, modules,
                    geometry := m.geometry }
   modify fun l => { l with
@@ -210,7 +257,7 @@ private structure Graph where
 /-- A scalar function without a header. An `apply`, a grant or a method can
 edit it like a family. -/
 private def Function.singleton (f : Function) : Bool :=
-  f.name != "main" && f.binders.isEmpty && f.observations.isEmpty &&
+  f.name != "main" && f.entry == .direct && f.binders.isEmpty && f.observations.isEmpty &&
     (checkSignature f.params f.result f.span).isOk
 
 private def graph (packages : Array Package) : Graph := Id.run do
@@ -319,12 +366,15 @@ private def maxValueBlocks := 4096
 
 /-- The limits and rules of a whole program. -/
 private def check (packages : Array Package) (root : String) : Except Diagnostic Unit := do
-  -- Only the entry point observes values: `fn main` of the root module of the
-  -- root package. The parser accepts it in the root module of every package.
+  -- Ordinary output is confined to the root entry. Dependencies can
+  -- provide callbacks, whose stream effects are checked at their definition.
   for p in packages do
     if p.source != root then
       for m in p.modules do
         for f in m.functions do
+          if f.entry != .direct && f.name == "main" then
+            throw ⟨"E_MAIN", "a dependency cannot provide the StdIO entry", f.span⟩
+          if f.entry != .direct then continue
           if let some o := f.observations[0]? then
             throw (Parser.macroError (if o.label.isSome then "show" else "println") o.span)
   -- The kernel refuses more blocks too, but without a place in the source.
@@ -347,6 +397,67 @@ def load (manifest : FilePath) (output : Option Host.Files.Identity) : IO (Input
     check packages root
     return packages
   return (l.inputs, packages)
+
+/-- A dependency-bearing flat application has a single virtual manifest
+and one external module per physical input. The kernel checks both generated
+files, then gives the original entry and libraries their common flat scope. -/
+def appLabel := "vastitas_application@0.0.0/"
+
+private def virtualFile (label text : String) : Load Unit := do
+  let inputs := (← get).inputs
+  let bytes := inputs.bytes + text.utf8ByteSize
+  if inputs.files.size ≥ 8192 || bytes > limits.bytes then fail "E_LIMIT: too many source inputs"
+  let file : File := { path := label.toUTF8, text, offset := inputs.bytes + inputs.files.size,
+                       location := label.toUTF8, canonical := .empty, id := default, synthetic := true }
+  modify fun l => { l with inputs := { files := inputs.files.push file, bytes } }
+
+private def loadFlat (paths deps : Array FilePath) : Load (Array Package) := do
+  if paths.size + 1 > limits.modules then fail "E_LIMIT: too many flat libraries"
+  let mut aliases : Std.HashSet String := {}
+  let mut named := #[]
+  let mut header := "[package]\nname = \"vastitas_application\"\nversion = \"0.0.0\"\nedition = \"2026\"\nroot = \"entry.vast\"\n[dependencies]\n"
+  for spec in deps do
+    let some text := String.fromUTF8? spec | fail "E_USAGE: --dep expects a UTF-8 name=directory"
+    let alias := (text.takeWhile (· != '=')).copy
+    let path := (text.drop (alias.length + 1)).copy
+    unless identifier alias && !reserved alias && !path.isEmpty &&
+        !["mod", "use", "pub", "self", "super", "package"].contains alias do
+      fail "E_USAGE: --dep expects a non-reserved name and directory as NAME=PATH"
+    if aliases.contains alias then fail s!"E_DUPLICATE: duplicate dependency alias '{alias}'"
+    aliases := aliases.insert alias
+    named := named.push (alias, path)
+    header := header ++ alias ++ " = { path = \"" ++ alias ++ "\" }\n"
+  let source := appLabel ++ manifestName
+  virtualFile source header
+  let mut dependencies := #[]
+  for (alias, path) in named do
+    let target ← package (Host.join path.toUTF8 manifestName)
+    dependencies := dependencies.push (alias, target)
+  if (← get).manifests.contains source then fail "E_DUPLICATE: reserved flat application package"
+  let mut root := ""
+  for i in [:paths.size] do root := root ++ s!"mod part{i};\n"
+  virtualFile (appLabel ++ "entry.vast") root
+  let parsed ← accept (parseModule limits (← get).inputs.last.toSource #[] true none (← get).remaining)
+  let mut modules := parsed.modules
+  let mut seen : Std.HashSet FilePath := {}
+  for path in paths, child in parsed.external do
+    unless Inputs.named path do fail s!"E_INPUT: source filename must have the .vast extension: {shown path}"
+    let canonical ← Inputs.canonical path
+    if seen.contains canonical then fail s!"E_INPUT: source file supplied more than once: {shown path}"
+    seen := seen.insert canonical
+    let file ← read path (appLabel ++ child.path.back! ++ ".vast").toUTF8
+    let checked ← accept (Surface.read file source child.path)
+    modify fun l => { l with inputs := l.inputs.setLast fun _ => checked }
+    modules := modules.push { path := child.path, isPublic := false, span := child.span }
+  let app : Package := { source, name := "vastitas_application", version := "0.0.0", edition, dependencies, modules }
+  let packages ← accept (prepare ((← get).packages.push app))
+  accept (check packages source)
+  return packages
+
+def flat (paths deps : Array FilePath) (output : Option Host.Files.Identity) :
+    IO (Inputs × Array Package) := do
+  let (packages, state) ← ((loadFlat paths deps).run output).run {}
+  return (state.inputs, packages)
 
 end Packages
 

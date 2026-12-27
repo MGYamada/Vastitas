@@ -55,10 +55,13 @@ Lean が引数を解析し、移行期間中は C の接続部と Rust のホス
 `E_UNSUPPORTED` として拒否し、既存の出力を保つ。カーネルの `emit` と、生成した Lean ソースを
 一時 Lake プロジェクトでコンパイルする処理を削除する。証明用のモデルを実行経路に接続しない。
 
-**未対応入力の移植。** 正確な整数演算を扱う LLVM 経路では、単一ファイルとパッケージの
-`fn main` で `println!(式);` と `let x = show!(式);` を使える。前者は値を標準出力へ、
+**未対応入力の移植。** 当時の正確な整数演算を扱う LLVM 経路では、単一ファイルとパッケージの
+`fn main` で `println!(式);` と `let x = show!(式);` を使えた。前者は値を標準出力へ、
 後者は式と値を標準エラーへ書く。出力を含む LLVM 全文と整数の結果を検証し、実際の書き込みは
 実行テストで確認する。幾何演算など、LLVM に未対応の処理を含むプログラムには引き続き制限がある。
+
+v0.1.7 の [入出力](../language/macros-and-io.md) では `main() -> StdIO<Int>` と
+`monad::io` のマクロを使う。値を表示する場合は `println!("{}", 式);` と書く。
 
 v0.1.2 では [例の一覧](https://github.com/MGYamada/Vastitas/blob/main/examples/corpus.toml) に LLVM 未対応の 34 件を記録した。
 各例の終了値と標準出力・標準エラーは [v0.1.0](https://github.com/MGYamada/Vastitas/tree/87e34b62eb4ce5bd6a2a78c785e6b9b69eda899c) の同じ ID の例と当時のライブラリで測定した。

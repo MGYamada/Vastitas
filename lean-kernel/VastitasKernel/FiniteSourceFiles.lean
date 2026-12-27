@@ -1,6 +1,7 @@
 import VastitasKernel.IndexedRecordText
 import VastitasKernel.ExactModelSource
 import VastitasKernel.MethodBodyText
+import VastitasKernel.Effects.Syntax
 
 set_option autoImplicit false
 
@@ -114,8 +115,8 @@ inductive DeclarationSyntax where
   | indexedHeader (keyword name : String) (fields : List ExactLexeme)
   | affine (declaration : Source.Declaration)
   | function (declaration : FunctionSource.Function)
-  /-- Ordinary singleton and the top-level statement indices observed in main. -/
-  | singleton (declaration : FunctionSource.Function) (shown : List Nat)
+  /-- Ordinary singleton and its stream observations, including written labels. -/
+  | singleton (declaration : FunctionSource.Function) (shown : List Indexed.Core.Observation)
 
 structure Item where
   packageSource : String
@@ -233,7 +234,7 @@ def declarations (program : ResourceSource.Program) : List Item :=
       Item.mk pkg.id.source mod.path.dropLast mod.span mod.isPublic (.namespaceModule name)
     ((modules ++ imports) ++ ((types ++ subtypes) ++ indexed)) ++ m.pureModule.functions.map fun f =>
       if f.finiteBinders.isEmpty then
-        let shown := ((m.observations.lookup f.name).getD []).map (·.statement)
+        let shown := (m.observations.lookup f.name).getD []
         item f.span f.isPublic (.singleton f shown)
       else item f.span f.isPublic (.function f)
 
@@ -354,6 +355,23 @@ private def replayFamily (file : File) (first : Token) (name : String) (family :
   unless (first.kind matches .word "indexed") && sameSpan file first ending span do
     throw (report first.span "indexed family extent differs from the physical source")
 
+/-- MethodBodyText has checked the exact, disjoint initializer spans.
+Re-lex just these slices once to bind each displayed label to its tokens. -/
+private def replayLabels (file : File) (f : FunctionSource.Function)
+    (shown : List Indexed.Core.Observation) : Except Diagnostic Unit := do
+  if !shown.any (·.label.isSome) then return ()
+  let .mk statements _ _ := f.body
+  let statements := statements.toArray
+  for item in shown do
+    let some text := item.label | continue
+    let some (.letE _ _ value _) := statements[item.statement]?
+      | throw (sourceError .singleton f.span "expected a displayed binding")
+    let s := value.span
+    let fragment := file.input.extract ⟨s.start - file.base⟩ ⟨s.end - file.base⟩
+    let tokens ← Effects.Tokens.scan fragment s.start {}
+    unless Effects.Tokens.stringify tokens == text do
+      throw (sourceError .singleton s "output label differs from the initializer tokens")
+
 def replay (file : File) (before : Cursor) (item : Item) : Except Diagnostic Unit := do
   let first ← (file.next before).mapError (errorAt item.span)
   match item.syntax_ with
@@ -380,7 +398,9 @@ def replay (file : File) (before : Cursor) (item : Item) : Except Diagnostic Uni
       throw (report last.span "indexed declaration differs from its physical extent")
   | .affine d => AffineDeclarationText.check file first d
   | .function f => MethodBodyText.checkFunction file first f []
-  | .singleton f shown => MethodBodyText.checkFunction file first f shown
+  | .singleton f shown =>
+    MethodBodyText.checkFunction file first f (shown.map (·.statement))
+    replayLabels file f shown
 
 abbrev Sites := Std.HashMap Nat FiniteSite
 

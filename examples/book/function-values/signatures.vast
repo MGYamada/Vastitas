@@ -6,7 +6,10 @@ fn adder() -> Fn<(Int, Int), Int> {
     fn(x: Int, y: Int) -> Int { x + y }
 }
 
-fn main() -> Int {
-    let sum = show!(adder()(constant()(), 2));
-    0
+fn main() -> StdIO<Int> {
+    StdIO::from_fn(fn(log: &mut StdErr) -> Int
+        !{io.stderr(log)} {
+        let sum = log.show_or_exit(adder()(constant()(), 2));
+        0
+    })
 }

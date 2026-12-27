@@ -37,7 +37,7 @@ The manifest lists the language edition and three package fields:
   reading. Its path starts at the directory of the manifest.
 
 The root source file computes the same answer as the previous example.
-It uses `println!` to print the result.
+It lends `out` to `write_line_or_exit` to print the result.
 
 ```vast
 {{#include ../../examples/packages/core/hello/src/main.vast}}
@@ -119,12 +119,13 @@ parentheses, of which this function has none.
 target/lake/release/vastitas check --manifest-path examples/packages/core/dependency/ask/Vastitas.toml
 ```
 
-This example uses `show!`. The compiler reads the manifest of `ask`, follows its dependencies and checks every
+This example uses `log.show_or_exit`. The compiler reads the manifest of `ask`, follows its dependencies and checks every
 package that it reaches. It checks all of each package, including functions
 that the program never calls.
 
-`pub` and `use` belong to packages. A program in flat mode has neither, and
-the compiler rejects them there with a message that points you to a package.
+In [flat mode](../language/programs.md#flat-mode), pass a dependency as
+`--dep alias=directory` to make its public names available to `use`.
+A manifest records those dependencies in the package itself.
 
 ## When a package is rejected
 

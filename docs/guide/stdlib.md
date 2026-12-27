@@ -76,7 +76,7 @@ difference `-42`, and `int_abs` returns its absolute value.
 target/lake/release/vastitas check --manifest-path examples/packages/stdlib/stdlib-arithmetic/Vastitas.toml
 ```
 
-The program observes `int_abs(int_sub(8, 50)) = 42` with `show!`.
+The program observes `int_abs(int_sub(8, 50)) = 42` with `log.show_or_exit`.
 The compiler checks the whole library with the program, as it
 checks every dependency.
 

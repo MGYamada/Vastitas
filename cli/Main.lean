@@ -10,8 +10,8 @@ def usage (version : String) : String :=
   "vastitas " ++ version ++ "
 
 Usage:
-  vastitas check INPUT.vast [--lib LIBRARY.vast]... [CHECK-OPTIONS]
-  vastitas build INPUT.vast [--lib LIBRARY.vast]... -o OUTPUT [BUILD-OPTIONS]
+  vastitas check INPUT.vast [--lib LIBRARY.vast]... [--dep NAME=PATH]... [CHECK-OPTIONS]
+  vastitas build INPUT.vast [--lib LIBRARY.vast]... [--dep NAME=PATH]... -o OUTPUT [BUILD-OPTIONS]
   vastitas check --manifest-path Vastitas.toml [CHECK-OPTIONS]
   vastitas build --manifest-path Vastitas.toml -o OUTPUT [BUILD-OPTIONS]
   vastitas audit-lean LEAN4EXPORT.ndjson
@@ -20,7 +20,8 @@ CHECK-OPTIONS include --native, or one of --llvm-preview, --llvm-proof-input and
 BUILD-OPTIONS include [--llvm-preview] [--mode=fast|official] [--openblas-prefix PREFIX] [--native-cc COMPILER].
 
 --lib adds explicitly selected source libraries to the same checked compilation unit.
-Manifest mode accepts local path packages and cannot be mixed with INPUT.vast or --lib.
+--dep adds a named dependency on a directory containing Vastitas.toml.
+Manifest mode accepts local path packages and cannot be mixed with INPUT.vast, --lib or --dep.
 Numerical builds need sequential LP64 OpenBLAS 0.3.34: --openblas-prefix, or the copy bundled in a native qualification archive.
 --native-cc explicitly selects the compiler/linker for native builds (for example cc on Linux).
 check --print-function-revision prints checked JSON; check/build --expect-function-revision FILE rechecks it.
@@ -104,6 +105,9 @@ def parse (args : Array ByteArray) : Except UsageError Command := do
       skip := true
       match flag with
       | "--lib" => libraries := libraries.push value
+      | "--dep" =>
+        if value.isEmpty then throw .invalid
+        req := { req with dependencies := req.dependencies.push value }
       | "--manifest-path" =>
         if manifest.isSome then throw .invalid
         manifest := some value
@@ -129,7 +133,7 @@ def parse (args : Array ByteArray) : Except UsageError Command := do
   if build && req.output.isNone then throw .invalid
   let program ← match input, manifest with
     | some file, none => pure (.files file libraries)
-    | none, some file => if libraries.isEmpty then pure (.package file) else throw .invalid
+    | none, some file => if libraries.isEmpty && req.dependencies.isEmpty then pure (.package file) else throw .invalid
     | _, _ => throw .invalid
   if req.expectedRevision.isSome && (printRevision || llvm == some "llvm-proof-input") then
     throw .invalid

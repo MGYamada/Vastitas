@@ -1,5 +1,8 @@
-fn main() -> Int {
-    let answer = 40 + 2;
-    println!(answer);
-    0
+fn main() -> StdIO<Int> {
+    StdIO::from_fn(fn(out: &mut StdOut) -> Int
+        !{io.stdout(out)} {
+        let answer = 40 + 2;
+        out.write_line_or_exit(answer);
+        0
+    })
 }

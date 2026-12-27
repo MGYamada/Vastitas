@@ -88,6 +88,7 @@ import tests.runtime_shape_source
 import tests.safediv
 import tests.scalar_float
 import tests.show
+import tests.stdio
 import tests.singleton_source
 import tests.smooth_differential
 import tests.spectral_declarations

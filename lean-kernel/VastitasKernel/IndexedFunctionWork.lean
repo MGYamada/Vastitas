@@ -33,7 +33,9 @@ mutual
     | .mk statements result _ => 1 + (statements.map statement).sum + expression result
 end
 
-def function (source : Function) : Nat := 1 + source.params.length + source.finiteBinders.length + block source.body
+def function (source : Function) : Nat :=
+  1 + source.params.length + source.finiteBinders.length + block source.body +
+    source.plan.groups.foldl (fun cost g => cost + 1 + g.continuations.length) 0
 
 def charge (used amount : Nat) (span : Span) : Namespace.Result Nat :=
   if used + amount > Limits.elaborationWork then

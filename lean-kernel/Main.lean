@@ -1,4 +1,5 @@
 import VastitasKernel.ResourceProtocol
+import VastitasKernel.Effects.LLVM
 import VastitasKernel.LLVM.Emission
 import VastitasKernel.WireScan
 import VastitasKernel.BuildIdentity
@@ -30,6 +31,44 @@ private def action : List String → Except Diagnostic Action
   | _ => .error {code := "E_ARGUMENT", message :=
       "usage: vastitas-kernel [check|check-entry|function-revision|census] or [llvm-check|llvm-build|llvm-proof-input|midir-dump] TRIPLE LAYOUT"}
 
+private def llvmResponse (header : LLVM.TargetHeader) (kind : String)
+    (runtime omitted : List String) (loops stops : Bool) (text : String) : Lean.Json :=
+  successJson.setObjVal! "llvm" <| Lean.Json.mkObj [
+    ("kind", kind), ("runtime", .arr (runtime.map Lean.toJson).toArray),
+    ("omitted", .arr (omitted.map Lean.toJson).toArray),
+    ("loops", loops), ("stops", stops), ("ir", text),
+    ("triple", String.ofList (header.triple.bytes.map fun b => Char.ofNat b.toNat)),
+    ("layout", String.ofList (header.dataLayout.bytes.map fun b => Char.ofNat b.toNat)),
+    ("verification_endpoint", "modeled-llvm-bytes"), ("verifier", "compiled-lean-checker"),
+    ("official_kernel_checked", false), ("native_generated", false)]
+
+/-- The revision retains the complete input, including the token table.
+Its indexed specialization fields come from the checked dependencies. -/
+private def effectsRevision (j : Lean.Json) : Lean.Json :=
+  match ResourceSource.Wire.checkEffects j false with
+  | .error d => failureJson d
+  | .ok receipt =>
+    let artifact := ResourceSource.FunctionRevision.artifact
+      (ResourceSource.Wire.revisionInput j) receipt.source.dependencies.checked
+    if ResourceSource.FunctionRevision.bounded artifact then
+      successJson.setObjVal! "function_revision" artifact
+    else failureJson {code := "E_LIMIT", message := "function revision exceeds its 64 MiB output limit"}
+
+/-- An effect entry cannot be proved by checking its header projection. -/
+private def effects (mode : Action) (j : Lean.Json) : Lean.Json :=
+  match mode with
+  | .check | .entry =>
+    let requireMain := match mode with | .entry => true | _ => false
+    match ResourceSource.Wire.checkEffects j requireMain with
+    | .error d => failureJson d
+    | .ok _ => successJson
+  | .llvm header _ false =>
+    match Effects.Native.check j header with
+    | .error d => failureJson d
+    | .ok artifact => llvmResponse header "program" ["exact", "stdio"] [] false false artifact.text
+  | _ => failureJson {code := "E_UNSUPPORTED", message :=
+      "effect programs do not yet support MidIR inspection or proof input"}
+
 private def process (mode : Action) (input : String) : Lean.Json := Id.run do
   if let .error message := WireScan.scan input then
     return failureJson { code := "E_PROTOCOL", message }
@@ -44,8 +83,29 @@ private def process (mode : Action) (input : String) : Lean.Json := Id.run do
     unless version == currentProtocol do
       return failureJson { code := "E_PROTOCOL", message := unsupportedProtocolVersion version } version
     let acknowledge (response : Lean.Json) :=
-      if (json.getObjVal? "expected_function_revision").isOk then
+      if (json.getObjVal? "expected_function_revision").isOk &&
+          (response.getObjVal? "ok").toOption == some (.bool true) then
         response.setObjVal! "function_revision_matched" true else response
+    let mut checked := json
+    if (json.getObjVal? "effects").isOk then
+      if let .revision := mode then return acknowledge (effectsRevision json)
+      match ResourceSource.Wire.hasSurfaceEntry json with
+      | .error message => return failureJson { code := "E_PROTOCOL", message }
+      | .ok true => return acknowledge (effects mode json)
+      | .ok false =>
+        -- Only dependencies contain quoted syntax. Check every one before
+        -- passing the exact projection to the ordinary entry compiler.
+        match ResourceSource.Wire.checkEffects json false with
+        | .error d => return failureJson d
+        | .ok receipt =>
+          match mode with
+          | .llvm _ _ true =>
+            if (json.getObjVal? "expected_function_revision").isOk then
+              return failureJson {code := "E_ARGUMENT", message := "proof input requires the original compilation request"}
+            if let .error d := ResourceSource.Wire.dependencySource receipt then return failureJson d
+          | _ => pure ()
+          checked := receipt.source.input.projection
+    let json := checked
     match mode with
     | .llvm header requireExecutable proofInput =>
       if proofInput && (json.getObjVal? "expected_function_revision").isOk then
@@ -53,15 +113,8 @@ private def process (mode : Action) (input : String) : Lean.Json := Id.run do
       match LLVM.Emission.check json header requireExecutable with
       | .error d => return failureJson d
       | .ok artifact =>
-        let evidence := Lean.Json.mkObj [
-          ("kind", artifact.kind), ("runtime", .arr (artifact.runtime.map Lean.toJson).toArray),
-          ("omitted", .arr (artifact.omitted.map Lean.toJson).toArray),
-          ("loops", artifact.loops), ("stops", artifact.stops), ("ir", artifact.text),
-          ("triple", String.ofList (header.triple.bytes.map fun b => Char.ofNat b.toNat)),
-          ("layout", String.ofList (header.dataLayout.bytes.map fun b => Char.ofNat b.toNat)),
-          ("verification_endpoint", "modeled-llvm-bytes"), ("verifier", "compiled-lean-checker"),
-          ("official_kernel_checked", false), ("native_generated", false)]
-        let response := successJson.setObjVal! "llvm" evidence
+        let response := llvmResponse header artifact.kind artifact.runtime artifact.omitted
+          artifact.loops artifact.stops artifact.text
         if proofInput then
           let some fields := ResourceSource.FunctionRevision.derivedFields? artifact.revision
             | return failureJson {code := "E_PROTOCOL", message := "invalid LLVM artifact revision"}

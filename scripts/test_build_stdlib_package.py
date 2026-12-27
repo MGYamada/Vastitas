@@ -20,6 +20,9 @@ class PackageGenerationTests(unittest.TestCase):
         shutil.copyfile(Path(generator.__file__), self.script)
         self.sources = self.root / "stdlib/src/arithmetic"
         self.sources.mkdir(parents=True)
+        self.utf8 = self.root / "stdlib/src/utf8/mod.vast"
+        self.utf8.parent.mkdir()
+        self.utf8.write_bytes(b"// pure scalar predicates\n")
         for name in ("int", "nat", "generic"):
             (self.sources / f"{name}.vast").write_bytes(b"// empty fixture\n")
         self.destination = self.root / "stdlib/target/package"
@@ -71,11 +74,12 @@ class PackageGenerationTests(unittest.TestCase):
 
     def test_entrypoint_reexports_each_library_package_of_the_manifest(self):
         self.run_generator()
+        self.assertEqual((self.destination / "utf8/mod.vast").read_bytes(), self.utf8.read_bytes())
         lib = (self.destination / "lib.vast").read_bytes()
         self.assertEqual(
             lib,
             generator.HEADER
-            + b"pub mod arithmetic;\n"
+            + b"pub mod arithmetic;\npub mod utf8;\n"
             + b"pub use geometry_library as geometry;\n"
             + b"pub use differential_library as differential;\n"
             + b"pub use linalg_library as linalg;\n"

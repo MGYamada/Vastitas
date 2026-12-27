@@ -21,7 +21,7 @@ def compare (name : String) (code : String) (factor : Nat) (small : (String × S
     discard <| s.write "Vastitas.toml" manifest
     discard <| s.write "main.vast" main
     discard <| s.write "dep/Vastitas.toml" (MANIFEST.replace "app" "dep")
-    discard <| s.write "dep/main.vast" "fn main() -> Int { println!(1); 0 }"
+    discard <| s.write "dep/main.vast" "fn main() -> StdIO<Int> { pure(1) }"
     let start ← IO.monoMsNow
     let output ← s.checkManifest "Vastitas.toml"
     let elapsed := ((← IO.monoMsNow) - start)
@@ -73,10 +73,10 @@ median of the first, the middle and the last item. -/
         return (s!"{MANIFEST}[dependencies]\n{dependencies}", MAIN))
 
 /-- Each method of the root module looks for its name among the aliases of the
-dependencies (#1181). The `println!` of the dependency is an error after
+dependencies (#1181). The `StdIO` entry of the dependency is an error after
 every name is resolved. -/
 @[test] def many_methods_and_aliases_of_one_dependency_are_not_compared_in_pairs : IO Unit := do
-  grows "methods and aliases" "E_UNSUPPORTED" 8000 (fun count => do
+  grows "methods and aliases" "E_MAIN" 8000 (fun count => do
         let aliases := repeated count fun i => s!"a{i.padded 5} = \{ path = \"dep\" }\n"
         let methods := repeated count fun i => s!"fn f{i.padded 5}(x: Number) -> Int \{ 0 }\n"
         return (s!"{MANIFEST}[dependencies]\n{aliases}", methods ++ MAIN))

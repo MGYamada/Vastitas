@@ -112,7 +112,7 @@ def rejects (raw : Json) (code : String) : IO Unit := do
       expect! message.contains "main.vast:1:" && message.contains expected, message
   -- The program of the issue: a shown pair compared with the expected one.
   let scratch ← Scratch.new
-      "fn main() -> Int {\n    let actual: Pair<Int> = show!(pair(33, 2));\n    let expected: Pair<Int> = pair(33, 2);\n    if actual == expected { 0 } else { 1 }\n}"
+      "fn main() -> StdIO<Int> { StdIO::from_fn(fn(log: &mut StdErr) -> Int !{io.stderr(log)} {\n    let actual: Pair<Int> = log.show_or_exit(pair(33, 2));\n    let expected: Pair<Int> = pair(33, 2);\n    if actual == expected { 0 } else { 1 }\n}) }"
   let output ← (← compiler scratch "check" false).output
   let message ← expectCode output "E_OPERATOR"
   expect! message.contains "main.vast:4:8:" && message.contains "type Pair<Int>", message

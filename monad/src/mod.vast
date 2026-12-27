@@ -2,3 +2,5 @@ pub mod kleisli;
 pub mod safediv;
 pub mod newmath;
 pub mod float;
+pub mod io;
+pub mod error;

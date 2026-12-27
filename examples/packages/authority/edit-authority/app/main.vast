@@ -7,7 +7,10 @@ assemble base::choose {
   transfer base::handoff;
   apply addon::boolean;
 }
-fn main() -> Int {
-    let total = show!(base::choose(40, 2) + base::choose(true, true));
-    0
+fn main() -> StdIO<Int> {
+    StdIO::from_fn(fn(log: &mut StdErr) -> Int
+        !{io.stderr(log)} {
+        let total = log.show_or_exit(base::choose(40, 2) + base::choose(true, true));
+        0
+    })
 }

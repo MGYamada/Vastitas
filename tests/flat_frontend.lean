@@ -1,22 +1,22 @@
 import tests.common
 
-/-! The fixtures pin the public CLI on 2371a5c2 (the last Rust flat parser).
-request.json is the kernel's stdin. revision.json is the matching
---print-function-revision stdout, including the trailing newline. -/
+/-! The original 2371a5c2 fixture now exercises rejection of direct output.
+flat-v017 reuses its libraries and pins the checked StdIO request and the
+matching --print-function-revision stdout, including the trailing newline. -/
 namespace Vastitas.Test.FlatFrontend
 
 open Lean (Json toJson)
 open System (FilePath)
 
-def ENTRY : IO String := read "tests/fixtures/flat-v012/main.vast"
+def ENTRY : IO String := read "tests/fixtures/flat-v017/main.vast"
 
 def COMPUTE : IO String := read "tests/fixtures/flat-v012/compute.vast"
 
 def TWICE : IO String := read "tests/fixtures/flat-v012/twice.vast"
 
-def REQUEST : IO String := read "tests/fixtures/flat-v012/request.json"
+def REQUEST : IO String := read "tests/fixtures/flat-v017/request.json"
 
-def REVISION : IO String := read "tests/fixtures/flat-v012/revision.json"
+def REVISION : IO String := read "tests/fixtures/flat-v017/revision.json"
 
 def unit : IO Scratch := do
   let s ← Scratch.empty "Lean flat frontend"
@@ -31,6 +31,16 @@ def command (s : Scratch) (action : String) : IO Command := do
   if action == "build" then
     cmd := cmd.args #["-o", "program"]
   return cmd
+
+@[test] def direct_output_in_the_retired_flat_fixture_is_rejected_on_both_sides : IO Unit := do
+  let s ← unit
+  discard <| s.write "main.vast" (← read "tests/fixtures/flat-v012/main.vast")
+  let bytes ← IO.FS.readBinFile "tests/fixtures/flat-v012/request.json"
+  for action in #["check", "build"] do
+    let msg ← expectCode (← (← command s action).output) "E_EFFECT"
+    expect! msg.contains "StdIO<Int>" && msg.contains "use monad::io::show;"
+  for mode in #["check", "check-entry"] do
+    assertWireRejected (← parseBytes (← kernelBytes mode bytes).stdout) "E_UNSUPPORTED"
 
 @[test] def check_and_build_send_one_identical_flat_request_for_independent_replay : IO Unit := do
   let s ← unit
@@ -51,7 +61,7 @@ def command (s : Scratch) (action : String) : IO Command := do
     (← tampered.pointer pointer).set value
     assertWireRejected (← kernel (← tampered.get) "check") code
 
-@[test] def the_previous_function_revision_replays_through_both_commands : IO Unit := do
+@[test] def the_checked_function_revision_replays_through_both_commands : IO Unit := do
   let s ← unit
   let printed ← (← command s "check").arg "--print-function-revision" |>.output
   success printed

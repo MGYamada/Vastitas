@@ -139,6 +139,38 @@ def Stmt.span : Stmt → Span
   | .letE _ _ _ span | .unpack _ _ _ span | .mutE _ _ _ span | .assign _ _ span | .ifE _ _ _ span
   | .forE _ _ _ _ _ span | .whileE _ _ span | .loopE _ span | .breakE _ span | .continueE span => span
 
+inductive Entry where
+  | direct
+  | pure
+  | fromFn (stdout stderr : Option String)
+  | callback (stdout stderr : Option String)
+  | named
+  | factory
+  deriving Repr, Inhabited, BEq
+
+def Entry.computation : Entry → Bool
+  | .pure | .fromFn .. | .named | .factory => true
+  | _ => false
+
+structure ActionGroup where
+  save : Option String
+  continuations : List Source.Path
+  deriving Repr, Inhabited
+
+structure ActionPlan where
+  groups : List ActionGroup := []
+  effects : Option (List String) := none
+  callbackResult : Option Core.PureType := none
+  deriving Repr, Inhabited
+
+def ActionPlan.steps (plan : ActionPlan) := plan.groups.flatMap (·.continuations)
+
+def FnType.ioData : FnType → Bool
+  | .data (.pure t) => match t with
+    | .int | .nat | .unit | .bool | .pair .. => true
+    | _ => false
+  | _ => false
+
 structure Function where
   name : String
   params : List Param
@@ -147,10 +179,16 @@ structure Function where
   isPublic : Bool := false
   span : Span := {}
   finiteBinders : List StaticBinder := []
+  /-- The data signature describes the values carried between actions.
+  Only a direct function can be called through this signature. -/
+  entry : Entry := .direct
+  plan : ActionPlan := {}
   deriving Repr, Inhabited
 
+def Function.stdio (f : Function) : Bool := f.entry != .direct
+
 def Function.callable (function : Function) : Option SignatureSyntax := do
-  guard function.finiteBinders.isEmpty
+  guard (function.finiteBinders.isEmpty && !function.stdio)
   let parameters ← function.params.mapM (fun param => param.type.callable)
   let result ← function.result.callable
   return .function parameters result

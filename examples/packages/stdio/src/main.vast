@@ -1,0 +1,22 @@
+use monad::io::show;
+use monad::io::println;
+
+fn program(input: &mut StdIn, out: &mut StdOut, err: &mut StdErr)
+    -> Result<Int, IOError>
+    !{io.stdin(input), io.stdout(out), io.stderr(err)} {
+    let x = read::<Int>(input)?;
+    let y = show!(x);
+    println!("{y:08b}");
+    Ok(0)
+}
+
+fn finish(r: Result<Int, IOError>) -> StdIO<Int> {
+    match r {
+        Ok(code) => pure(code),
+        Err(_)   => pure(1),
+    }
+}
+
+fn main() -> StdIO<Int> {
+    bind(StdIO::from_fn(program), finish)
+}

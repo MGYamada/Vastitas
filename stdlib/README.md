@@ -3,7 +3,8 @@
 The standard library `std` consists of ordinary `.vast` source files. Its
 functions pass through the same frontend and independent Lean checker
 as application code, and they do not require the proof oracle during
-compilation. It holds exact arithmetic on `Int` and `Nat`, the finite affine
+compilation. It holds exact arithmetic on `Int` and `Nat`, Unicode scalar
+predicates and UTF-8 widths, the finite affine
 geometry of the two settings `Scheme` and `CInfScheme`, presented affine
 geometry over the rational numbers, smooth affine geometry with metrics and
 frames, metric-free differentiation, and the exact spectral pairs and simple
@@ -29,6 +30,7 @@ exports of its module.
 | Module | Package | Page |
 | --- | --- | --- |
 | `std` | `vastitas_std` | [The package root](docs/README.md#the-package-root) |
+| `std::utf8` | `vastitas_std` | [`utf8.md`](docs/utf8.md) |
 | `std::arithmetic` | `vastitas_std` | [`arithmetic.md`](docs/arithmetic.md) |
 | `std::category` | `vastitas_category` | [`category.md`](docs/category.md) |
 | `std::geometry` | `vastitas_geometry` | [`geometry.md`](docs/geometry.md) |

@@ -3,8 +3,11 @@ fn ordered(a: Int, b: Int) -> Pair<Int> {
     if a < b { pair(a, b) } else { pair(b, a) }
 }
 
-fn main() -> Int {
-    let bounds = show!(ordered(50, 8));
-    let width = show!(pair_second(bounds) - pair_first(bounds));
-    0
+fn main() -> StdIO<Int> {
+    StdIO::from_fn(fn(log: &mut StdErr) -> Int
+        !{io.stderr(log)} {
+        let bounds = log.show_or_exit(ordered(50, 8));
+        let width = log.show_or_exit(pair_second(bounds) - pair_first(bounds));
+        0
+    })
 }

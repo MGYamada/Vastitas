@@ -50,7 +50,7 @@ class DerivationTests(unittest.TestCase):
     def test_free_texts_keep_the_depth_bound(self):
         toy = book_grammar.Grammar(book_grammar.read_productions(
             (book_grammar.ROOT / "docs" / book_grammar.GRAMMAR_CHAPTER).read_text().replace(
-                "SourceFile -> Item*", "SourceFile -> Item*\nNest -> `(` Nest `)` | `(` `)` | Nest Nest")))
+                "SourceFile -> Item* | EffectItem+", "SourceFile -> Item* | EffectItem+\nNest -> `(` Nest `)` | `(` `)` | Nest Nest")))
         deriver = derivations.Deriver(toy, seed=1, depth=4)
 
         def depth(node):
@@ -227,27 +227,24 @@ class RuleTests(unittest.TestCase):
                                                     "generic as a path segment in flat mode"])
 
 
-    def test_show_stands_only_at_the_top_level_of_main(self):
-        def show(value):
-            return Node("ShowStatement", ["let", "x", "=", "show", "!", "(", value, ")", ";"])
+    def test_stream_methods_need_a_callback_and_a_declared_receiver(self):
+        shown = Node("Statement", [Node("ShowStatement", [
+            "let", "x", "=", "log", ".", "show_or_exit", "(", expression("a"), ")", ";"])])
+        printed = Node("Statement", [Node("PrintlnStatement", [
+            "out", ".", "write_line_or_exit", "(", expression("a"), ")", ";"])])
+        block = Node("BlockExpression", ["{", shown, printed, expression("x"), "}"])
+        rejected = ["show_or_exit outside the top level of a callback",
+                    "write_line_or_exit outside the statements of a callback"]
+        for mode in ("flat", "manifest"):
+            self.assertEqual(self.names(shown, mode), rejected[:1])
+            self.assertEqual(self.names(printed, mode), rejected[1:])
+            self.assertEqual(self.names(block, mode), rejected)
+            nested = Node("BlockExpression", ["{", Node("Expression", [block]), "}"])
+            for kind in ("StdIOAction", "StreamCallback"):
+                self.assertEqual(self.names(Node(kind, [block]), mode), [])
+                self.assertEqual(self.names(Node(kind, [nested]), mode), rejected)
 
-        top = Node("Statement", [show(expression("a"))])
-        self.assertEqual(self.names(top), [])
-        nested = Node("Expression", [Node("BlockExpression", ["{", show(expression("a")), expression("b"), "}"])])
-        self.assertEqual(self.names(nested), ["show! outside the top level of main"])
-        inner = Node("Statement", [show(Node("Expression", [Node("BlockExpression", [
-            "{", show(expression("a")), expression("b"), "}"])]))])
-        self.assertEqual(self.names(inner), ["show! outside the top level of main"])
-        printed = Node("PrintlnStatement", ["println", "!", "(", expression("a"), ")", ";"])
-        self.assertEqual(self.names(Node("Statement", [printed])), [])
-        nested = Node("Expression", [Node("BlockExpression", ["{", printed, expression("b"), "}"])])
-        self.assertEqual(self.names(nested), ["println! outside the statements of main"])
-        # A flat program has the legacy geometry with show! too (#533).
-        legacy = Node("Statement", [show(expression("dim"))])
-        self.assertEqual(self.names(legacy), [])
-        self.assertEqual(self.names(legacy, "flat"), [])
-
-    def test_println_stands_in_the_loops_and_conditionals_of_main(self):
+    def test_write_line_in_the_loops_and_conditionals_of_a_callback(self):
         def statement(name, *children):
             return Node("Statement", [Node(name, list(children))])
 
@@ -257,19 +254,23 @@ class RuleTests(unittest.TestCase):
         def conditional():
             branches = Node("IfExpression", ["if", expression("a"), block(printed), "else", block(printed)])
             return Node("Expression", [Node("PrimaryExpression", [branches])])
-        printed = statement("PrintlnStatement", "println", "!", "(", expression("a"), ")", ";")
+
+        def callback(stmt):
+            return Node("StreamCallback", ["fn", "write", block(stmt)])
+
+        printed = statement("PrintlnStatement", "out", ".", "write_line_or_exit", "(", expression("a"), ")", ";")
         loop = statement("WhileStatement", "while", expression("a"), block(printed))
-        misplaced = "println! outside the statements of main"
+        misplaced = "write_line_or_exit outside the statements of a callback"
         for accepted in (loop, statement("IfStatement", "if", expression("a"), block(loop)),
                          statement("WhileStatement", "while", expression("a"), block(conditional())),
                          statement("LetStatement", "let", "x", "=", Node("LoopExpression", ["loop", block(printed)]), ";")):
-            self.assertEqual(self.names(accepted), [])
+            self.assertEqual(self.names(callback(accepted)), [])
         grouped = Node("Expression", [Node("GroupedExpression", ["(", conditional(), ")"])])
         for refused in (statement("WhileStatement", "while", expression("a"), block(grouped)),
                         statement("LetStatement", "let", "x", "=", conditional(), ";"),
-                        statement("WhileStatement", "while", Node("Expression", [block(printed)]), block()),
-                        Node("Item", [loop])):
-            self.assertEqual(self.names(refused), [misplaced])
+                        statement("WhileStatement", "while", Node("Expression", [block(printed)]), block())):
+            self.assertEqual(self.names(callback(refused)), [misplaced])
+        self.assertEqual(self.names(Node("Item", [loop])), [misplaced])
 
     def test_exits_belong_to_the_statements_of_a_loop(self):
         def statement(name, *children):

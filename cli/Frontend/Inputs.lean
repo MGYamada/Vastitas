@@ -1,5 +1,5 @@
 import cli.Files
-import cli.Frontend.Syntax
+import cli.Frontend.TokenTree
 
 /-! The one table of the files that a compilation reads. Byte offsets give
 each file its own interval of the unit. Lines and columns stay local to the
@@ -11,6 +11,12 @@ open Host (shown shownText)
 /-- A path on the disk. A `Path` is one of the source language. -/
 abbrev FilePath := Host.Path
 
+/-- Source whose bodies are checked with access to pre-expansion tokens. -/
+structure Surface where
+  owner : String
+  path : Array String
+  tokens : Array Macro.Entry
+
 /-- The request names a file by its `path`: as the command spells it, or by
 the label of its package and its place in the package. A request therefore
 does not depend on where the packages lie. -/
@@ -21,6 +27,10 @@ structure File extends Source where
   id : Host.FileId
   /-- The places of the geometry roles of a manifest. -/
   roles : Array (String × Span) := #[]
+  surface : Option Surface := none
+  /-- Generated module table and manifest of a flat unit with dependencies.
+  These have no filesystem identity and are never installation inputs. -/
+  synthetic : Bool := false
   deriving Inhabited
 
 def File.protected (f : File) : Host.Files.Protected :=
@@ -70,7 +80,11 @@ def fileAt (inputs : Inputs) (offset : Nat) : File :=
 is shown like the path. -/
 def diagnostic (inputs : Inputs) (e : Diagnostic) : String :=
   let file := inputs.fileAt e.span.start
-  s!"{shown file.location}:{e.span.line}:{e.span.column}: {e.code}: {shownText e.message}"
+  let message := s!"{e.code}: {shownText e.message}"
+  -- A whole-request error has no user source location in the generated
+  -- manifest or module table. Never direct the user to a virtual path.
+  if file.synthetic then message
+  else s!"{shown file.location}:{e.span.line}:{e.span.column}: {message}"
 
 def refuse (inputs : Inputs) (e : Diagnostic) : IO α := Host.fail (inputs.diagnostic e)
 

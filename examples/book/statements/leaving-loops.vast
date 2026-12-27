@@ -22,8 +22,11 @@ fn primes_below(n: Nat) -> Nat {
 }
 // ANCHOR_END: primes
 
-fn main() -> Int {
-    println!(smallest_divisor(91));
-    println!(primes_below(30));
-    0
+fn main() -> StdIO<Int> {
+    StdIO::from_fn(fn(out: &mut StdOut) -> Int
+        !{io.stdout(out)} {
+        out.write_line_or_exit(smallest_divisor(91));
+        out.write_line_or_exit(primes_below(30));
+        0
+    })
 }

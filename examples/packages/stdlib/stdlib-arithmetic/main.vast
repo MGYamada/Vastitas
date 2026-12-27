@@ -1,7 +1,10 @@
 use std::arithmetic::integers::int_abs;
 use std::arithmetic::integers::int_sub;
 
-fn main() -> Int {
-    let distance = show!(int_abs(int_sub(8, 50)));
-    0
+fn main() -> StdIO<Int> {
+    StdIO::from_fn(fn(log: &mut StdErr) -> Int
+        !{io.stderr(log)} {
+        let distance = log.show_or_exit(int_abs(int_sub(8, 50)));
+        0
+    })
 }

@@ -103,43 +103,46 @@ fn reads(value: Pair<Int>, n: Int, d: Int) -> Bool {
     pair_first(value) == n && pair_second(value) == d
 }
 
-fn main() -> Int {
-    let o: Smooth<Pt, Pt> = pt_at();
-    let p: Smooth<Pt, Plane> = plane_at(3, 4);
-    let q: Smooth<Pt, Plane> = plane_at(1, 0);
-    let r: Smooth<Pt, Plane> = plane_at(1, 2);
-    let z: Smooth<Pt, Plane> = plane_at(0, 0);
-    // 0 and N, 2I and J have the same invariants.
-    let failures = verdict(same_smooth(tr_zero(), tr_n()) && same_smooth(tr_two(), tr_j()) && same_smooth(c_two(), c_j()), 1)
-       // But not the same action; (t - 2)^2 annihilates J (Cayley-Hamilton).
-       + verdict(ann_zero(o) && !ann_n(o) && ann_two(o) && !ann_j(o) && ann_j2(o)
-           && reads(act_zero(o), 0, 1) && reads(act_n(o), 1, 1) && reads(act_two(o), 0, 1) && reads(act_j(o), 1, 1)
-           && reads(act_h(p), -6, 1), 2)
-       // tr2 is the reference; d tr1 = 0 is a covector; d c0 = -d tr2 / 2.
-       + verdict(same_smooth(tr2(), ref2()) && same_covector(differential(tr1(), p), dplane(p, 0, 0))
-           && same_covector(differential(c0(), r), dplane(r, -2, -4)), 4)
-       // The roadmap gradient (4x, 4y) through the Euclidean sharp.
-       + verdict(same_vector(sharp_euclid(differential(tr2(), r)), vplane(r, 4, 8))
-           && same_vector(sharp_euclid(differential(tr2(), p)), vplane(p, 12, 16))
-           && same_vector(sharp_euclid(differential(tr2(), z)), vplane(z, 0, 0)), 8)
-       // The branch points; the origin is off the chart although chi(0, 0) = 0.
-       + verdict(on(p, line_at(5)) && on(p, line_at(-5)) && on(q, line_at(1)) && on(q, line_at(-1))
-           && !on(p, line_at(4)) && !on(z, line_at(0)), 16)
-       // d lambda = (3/5, 4/5) and (-3/5, -4/5) at (3, 4), a unit covector; (1, 0) and (-1, 0) at (1, 0).
-       + verdict(reads(dx(dlambda(p, line_at(5))), 3, 5) && reads(dy(dlambda(p, line_at(5))), 4, 5)
-           && reads(dx(dlambda(p, line_at(-5))), -3, 5) && reads(dy(dlambda(p, line_at(-5))), -4, 5)
-           && reads(pairing(dlambda(p, line_at(5)), sharp_euclid(dlambda(p, line_at(5)))), 1, 1)
-           && same_covector(dlambda(q, line_at(1)), dplane(q, 1, 0))
-           && same_covector(dlambda(q, line_at(-1)), dplane(q, -1, 0)), 32)
-       // The eigenprojectors (1/5)[[4, 2], [2, 1]] and (1/5)[[1, -2], [-2, 4]], and [[1, 0], [0, 0]].
-       + verdict(reads(p11(p, line_at(5)), 4, 5) && reads(p12(p, line_at(5)), 2, 5) && reads(p22(p, line_at(5)), 1, 5)
-           && reads(p11(p, line_at(-5)), 1, 5) && reads(p12(p, line_at(-5)), -2, 5)
-           && reads(p22(p, line_at(-5)), 4, 5) && reads(p11(q, line_at(1)), 1, 1) && reads(p22(q, line_at(1)), 0, 1), 64)
-       // Off the branch: the failure values.
-       + verdict(reads(dx(dlambda(p, line_at(4))), 0, 0) && reads(dx(dlambda(z, line_at(0))), 0, 0)
-           && reads(p12(p, line_at(4)), 0, 0) && reads(p11(z, line_at(0)), 0, 0), 128)
-       // The average y^2 / (2(x^2 + y^2)): 8/25 at (3, 4), 0 at (1, 0), and (0, 0) at the origin.
-       + verdict(reads(avg(p), 8, 25) && reads(avg(q), 0, 1) && reads(avg(z), 0, 0), 256);
-    let shown = show!(failures);
-    if failures == 0 { 0 } else { 1 }
+fn main() -> StdIO<Int> {
+    StdIO::from_fn(fn(log: &mut StdErr) -> Int
+        !{io.stderr(log)} {
+        let o: Smooth<Pt, Pt> = pt_at();
+        let p: Smooth<Pt, Plane> = plane_at(3, 4);
+        let q: Smooth<Pt, Plane> = plane_at(1, 0);
+        let r: Smooth<Pt, Plane> = plane_at(1, 2);
+        let z: Smooth<Pt, Plane> = plane_at(0, 0);
+        // 0 and N, 2I and J have the same invariants.
+        let failures = verdict(same_smooth(tr_zero(), tr_n()) && same_smooth(tr_two(), tr_j()) && same_smooth(c_two(), c_j()), 1)
+           // But not the same action; (t - 2)^2 annihilates J (Cayley-Hamilton).
+           + verdict(ann_zero(o) && !ann_n(o) && ann_two(o) && !ann_j(o) && ann_j2(o)
+               && reads(act_zero(o), 0, 1) && reads(act_n(o), 1, 1) && reads(act_two(o), 0, 1) && reads(act_j(o), 1, 1)
+               && reads(act_h(p), -6, 1), 2)
+           // tr2 is the reference; d tr1 = 0 is a covector; d c0 = -d tr2 / 2.
+           + verdict(same_smooth(tr2(), ref2()) && same_covector(differential(tr1(), p), dplane(p, 0, 0))
+               && same_covector(differential(c0(), r), dplane(r, -2, -4)), 4)
+           // The roadmap gradient (4x, 4y) through the Euclidean sharp.
+           + verdict(same_vector(sharp_euclid(differential(tr2(), r)), vplane(r, 4, 8))
+               && same_vector(sharp_euclid(differential(tr2(), p)), vplane(p, 12, 16))
+               && same_vector(sharp_euclid(differential(tr2(), z)), vplane(z, 0, 0)), 8)
+           // The branch points; the origin is off the chart although chi(0, 0) = 0.
+           + verdict(on(p, line_at(5)) && on(p, line_at(-5)) && on(q, line_at(1)) && on(q, line_at(-1))
+               && !on(p, line_at(4)) && !on(z, line_at(0)), 16)
+           // d lambda = (3/5, 4/5) and (-3/5, -4/5) at (3, 4), a unit covector; (1, 0) and (-1, 0) at (1, 0).
+           + verdict(reads(dx(dlambda(p, line_at(5))), 3, 5) && reads(dy(dlambda(p, line_at(5))), 4, 5)
+               && reads(dx(dlambda(p, line_at(-5))), -3, 5) && reads(dy(dlambda(p, line_at(-5))), -4, 5)
+               && reads(pairing(dlambda(p, line_at(5)), sharp_euclid(dlambda(p, line_at(5)))), 1, 1)
+               && same_covector(dlambda(q, line_at(1)), dplane(q, 1, 0))
+               && same_covector(dlambda(q, line_at(-1)), dplane(q, -1, 0)), 32)
+           // The eigenprojectors (1/5)[[4, 2], [2, 1]] and (1/5)[[1, -2], [-2, 4]], and [[1, 0], [0, 0]].
+           + verdict(reads(p11(p, line_at(5)), 4, 5) && reads(p12(p, line_at(5)), 2, 5) && reads(p22(p, line_at(5)), 1, 5)
+               && reads(p11(p, line_at(-5)), 1, 5) && reads(p12(p, line_at(-5)), -2, 5)
+               && reads(p22(p, line_at(-5)), 4, 5) && reads(p11(q, line_at(1)), 1, 1) && reads(p22(q, line_at(1)), 0, 1), 64)
+           // Off the branch: the failure values.
+           + verdict(reads(dx(dlambda(p, line_at(4))), 0, 0) && reads(dx(dlambda(z, line_at(0))), 0, 0)
+               && reads(p12(p, line_at(4)), 0, 0) && reads(p11(z, line_at(0)), 0, 0), 128)
+           // The average y^2 / (2(x^2 + y^2)): 8/25 at (3, 4), 0 at (1, 0), and (0, 0) at the origin.
+           + verdict(reads(avg(p), 8, 25) && reads(avg(q), 0, 1) && reads(avg(z), 0, 0), 256);
+        let shown = log.show_or_exit(failures);
+        if failures == 0 { 0 } else { 1 }
+    })
 }

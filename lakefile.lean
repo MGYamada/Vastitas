@@ -2,7 +2,7 @@ import Lake
 open Lake DSL System
 
 package vastitas where
-  version := v!"0.1.6"
+  version := v!"0.1.7"
   -- One step writes both halves of the connection to LLVM. A cache would restore only one.
   enableArtifactCache := false
 
@@ -14,7 +14,7 @@ private def embeddedFiles : Array FilePath := #["lean-toolchain", "lean-kernel/l
   "config/lean-4.35.0-standard-axioms.ndjson", "lean-kernel/native/storage.h",
   "lean-kernel/native/diagonal.h", "lean-kernel/numerical/gemm.c", "lean-kernel/numerical/gemm.h",
   "lean-kernel/numerical/gemm_kernels.inc", "llvm/runtime/exact.c", "llvm/runtime/extent.c",
-  "llvm/runtime/output.c", "llvm/runtime/primitive.c"]
+  "llvm/runtime/output.c", "llvm/runtime/stdio.c", "llvm/runtime/streams.h", "llvm/runtime/primitive.c"]
 
 target embedded pkg : Array FilePath := do
   return Job.collectArray (← embeddedFiles.mapM fun file => inputTextFile (pkg.dir / file))
@@ -40,6 +40,10 @@ input_dir proofFixtures where
 lean_lib cliTests where
   roots := #[`cli.Tests]
   needs := #[proofFixtures]
+
+/-- Library semantics are checked independently of the compiler and oracle. -/
+lean_lib libraryProofs where
+  globs := #[.submodules `stdlib.proofs, .submodules `monad.proofs]
 
 /-- The program of `lake test`. Each file of `tests/` holds the tests of one
 part, and `tests.Main` imports them. -/

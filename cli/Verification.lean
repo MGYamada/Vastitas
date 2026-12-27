@@ -199,6 +199,12 @@ private def stages (v : Invocation) (work : Path) : Stages Unit := do
     ("revision_sha256", .str (Sha256.digest revision.bytes)),
     ("functions", .nat functions.size),
     ("integer_result", result)]
+  let input ← IO.ofExcept (revision.field "input")
+  if let some table := input.get? "effects" then
+    let files ← IO.ofExcept (table.arrField "files")
+    let source ← IO.ofExcept (sourceRevision revision)
+    record #[("replayed_dependency_files", .nat files.size),
+      ("source_revision_sha256", .str (Sha256.digest source.bytes))]
   -- The declarations, the authority and the public source program, in batches
   -- that one worker each elaborates.
   let proof ← proofModules work publication model v.triple v.layout package

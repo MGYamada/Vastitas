@@ -4,9 +4,12 @@ fn sign(x: Int) -> Int {
 }
 // ANCHOR_END: sign
 
-fn main() -> Int {
-    let below = show!(sign(-5));
-    let zero = show!(sign(0));
-    let above = show!(sign(7));
-    if below == -1 && zero == 0 && above == 1 { 0 } else { 1 }
+fn main() -> StdIO<Int> {
+    StdIO::from_fn(fn(log: &mut StdErr) -> Int
+        !{io.stderr(log)} {
+        let below = log.show_or_exit(sign(-5));
+        let zero = log.show_or_exit(sign(0));
+        let above = log.show_or_exit(sign(7));
+        if below == -1 && zero == 0 && above == 1 { 0 } else { 1 }
+    })
 }

@@ -1,7 +1,10 @@
 fn empty() -> Unit {}
-fn main() -> Int {
-    let u: Unit = empty();
-    let n: Nat = 2;
-    let floor = show!(n - 5);
-    if floor == 0 { 0 } else { 1 }
+fn main() -> StdIO<Int> {
+    StdIO::from_fn(fn(log: &mut StdErr) -> Int
+        !{io.stderr(log)} {
+        let u: Unit = empty();
+        let n: Nat = 2;
+        let floor = log.show_or_exit(n - 5);
+        if floor == 0 { 0 } else { 1 }
+    })
 }

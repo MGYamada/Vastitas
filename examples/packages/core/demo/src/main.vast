@@ -3,9 +3,12 @@ mod pipeline {
     use arithmetic::invoke;
     pub fn twice(f: Fn<Int, Int>, x: Int) -> Int { invoke(f, invoke(f, x)) }
 }
-fn main() -> Int {
-    let package = 40;
-    let callback: Fn<Int, Int> = if true { next } else { arithmetic::increment };
-    let result = show!(pipeline::twice(callback, package));
-    0
+fn main() -> StdIO<Int> {
+    StdIO::from_fn(fn(log: &mut StdErr) -> Int
+        !{io.stderr(log)} {
+        let package = 40;
+        let callback: Fn<Int, Int> = if true { next } else { arithmetic::increment };
+        let result = log.show_or_exit(pipeline::twice(callback, package));
+        0
+    })
 }

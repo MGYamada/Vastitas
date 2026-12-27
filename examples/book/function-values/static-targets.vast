@@ -4,7 +4,10 @@ fn pick(flag: Bool, f: Fn<Int, Int>, g: Fn<Int, Int>) -> Fn<Int, Int> {
     if flag { f } else { g }
 }
 
-fn main() -> Int {
-    let picked = show!(pick(true, increment, increment)(41));
-    0
+fn main() -> StdIO<Int> {
+    StdIO::from_fn(fn(log: &mut StdErr) -> Int
+        !{io.stderr(log)} {
+        let picked = log.show_or_exit(pick(true, increment, increment)(41));
+        0
+    })
 }

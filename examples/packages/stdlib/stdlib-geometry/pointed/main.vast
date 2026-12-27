@@ -10,13 +10,16 @@ fn preserve(X: Object<scheme::Scheme, scheme::QQ>, p: scheme::Point<X, scheme::B
     scheme::apply(scheme::compose(scheme::id(X), scheme::id(X)), p)
 }
 
-fn main() -> Int {
-    let problem = make_origin(3);
-    unpack problem as { witness: X, fields: [x] };
-    let y: scheme::Point<X, scheme::BaseQQ> = preserve(X, x);
-    let repacked = pack scheme::Pointed<scheme::Scheme, scheme::QQ> { witness: X, fields: [y] };
-    unpack repacked as { witness: Y, fields: [z] };
-    let checked_again = scheme::apply(scheme::id(Y), z);
-    let size = show!(scheme::dim(Y));
-    if size == 3 { 0 } else { 1 }
+fn main() -> StdIO<Int> {
+    StdIO::from_fn(fn(log: &mut StdErr) -> Int
+        !{io.stderr(log)} {
+        let problem = make_origin(3);
+        unpack problem as { witness: X, fields: [x] };
+        let y: scheme::Point<X, scheme::BaseQQ> = preserve(X, x);
+        let repacked = pack scheme::Pointed<scheme::Scheme, scheme::QQ> { witness: X, fields: [y] };
+        unpack repacked as { witness: Y, fields: [z] };
+        let checked_again = scheme::apply(scheme::id(Y), z);
+        let size = log.show_or_exit(scheme::dim(Y));
+        if size == 3 { 0 } else { 1 }
+    })
 }

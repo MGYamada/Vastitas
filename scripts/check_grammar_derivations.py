@@ -76,8 +76,13 @@ class Deriver:
         self.points = {}
         for name, expression in grammar.productions.items():
             if not is_lexical(name):
-                for item in book_grammar.symbols(expression):
-                    if isinstance(item, (Choice, Repeat)):
+                # The right side of "except" rules out tokens. It is never
+                # a derivation, even when the exclusion lists alternatives.
+                items = list(book_grammar.symbols(expression))
+                excluded = {id(part) for item in items if isinstance(item, Except)
+                            for part in book_grammar.symbols(item.excluded)}
+                for item in items:
+                    if isinstance(item, (Choice, Repeat)) and id(item) not in excluded:
                         self.points[id(item)] = (name, item)
         self.heights = self.compute_heights()
         self.distances = self.compute_distances()
@@ -350,6 +355,8 @@ CONTEXTS = (
     Context("type", "Type", "flat", "fn probe(value: {text}) -> Int {\n    0\n}\n"),
     Context("resource statement", "ResourceStatement", "manifest",
             "resource fn probe() -> Int {\n{indented}\n    value {\n        0\n    }\n}\n"),
+    Context("effect item", "EffectItem", "manifest",
+            "macro effect_anchor() -> expr { quote { 0 } }\n{text}\n"),
 )
 
 MANIFEST = '[package]\nedition = \'2026\'\nname = "derived"\nversion = "0.1.0"\nroot = "src/main.vast"\n'
@@ -368,6 +375,9 @@ def operator_chain(node):
     to the operand that follows it, so the chain continues through the
     callee of a call and the operand of a unary operator.
     """
+    if node.name == "EffectExpression":
+        return [(operator.children[0], operand)
+                for operator, operand in zip(node.children[1::2], node.children[2::2])]
     if node.name == "Expression":
         return operator_chain(node.children[0])
     if node.name == "OperatorExpression":
@@ -383,7 +393,7 @@ def operator_chain(node):
 def chained_comparison(tree, mode, grammar):
     """The operand after the second comparison. The compiler reads the operands before it first."""
     for node in tree.nodes():
-        if node.name == "OperatorExpression" and len(node.children) == 3:
+        if node.name in ("OperatorExpression", "EffectExpression") and len(node.children) >= 3:
             run = 0
             for operator, operand in operator_chain(node):
                 run = 0 if operator in ("&&", "||") else run + (operator in COMPARISONS)
@@ -586,23 +596,27 @@ def dimension_literal(tree, mode, grammar):
 
 
 def output_value(node):
-    """The expression that an output statement writes.
+    """Report the expression after the receiver and the stream method."""
+    return next(child for child in node.children
+                if isinstance(child, Node) and child.name == "Expression")
 
-    The frontend reads the name and the type of the `let` before `show`, so
-    the break lies at this expression, after any error of the name.
-    """
-    return [child for child in node.children if isinstance(child, Node) and child.name == "Expression"][-1]
+
+def stdio_bodies(tree):
+    """The named and inline callbacks that can borrow standard streams."""
+    for action in tree.nodes():
+        if action.name in {"StdIOAction", "StreamCallback"}:
+            yield from (child for child in action.children
+                        if isinstance(child, Node) and child.name == "BlockExpression")
 
 
 def misplaced_show(tree, mode, grammar):
-    """A `show!` anywhere but at the top level of fn main.
-
-    Only the statement context places its text at the top level of `fn main`,
-    and there only the derived statement itself is at the top level. A `show!`
-    in a nested block, a lambda or another function is misplaced.
-    """
+    """A show_or_exit outside an immediate binding of a stream callback."""
+    top = set()
+    for body in stdio_bodies(tree):
+        top.update(id(stmt.children[0]) for stmt in body.children
+                   if isinstance(stmt, Node) and stmt.name == "Statement")
     for node in tree.nodes():
-        if node.name == "ShowStatement" and not (tree.name == "Statement" and tree.children[0] is node):
+        if node.name == "ShowStatement" and id(node) not in top:
             yield output_value(node)
 
 
@@ -616,11 +630,13 @@ def whole_conditional(node):
 
 
 def misplaced_println(tree, mode, grammar):
-    """A `println!` in another place than the statements of fn main, with those of its loops and `if`s.
+    """A write_line_or_exit outside a callback and its loops and conditionals.
 
-    An expression between the statement and the top level of `fn main` makes
+    An expression between the statement and its enclosing function makes
     it misplaced, unless it is the result of its block and one `if` or `loop`.
     """
+    bodies = {id(body) for body in stdio_bodies(tree)}
+
     def visit(node, writes):
         for child in node.children:
             if not isinstance(child, Node):
@@ -628,9 +644,9 @@ def misplaced_println(tree, mode, grammar):
             if child.name == "PrintlnStatement" and not writes:
                 yield output_value(child)
             inner = child.name != "Expression" or node.name == "BlockExpression" and whole_conditional(child)
-            yield from visit(child, writes and inner)
+            yield from visit(child, id(child) in bodies or (writes and inner))
 
-    yield from visit(tree, tree.name == "Statement")
+    yield from visit(tree, False)
 
 
 LOOPS = frozenset({"ForStatement", "WhileStatement", "LoopExpression"})
@@ -763,12 +779,12 @@ RULES = (
          "form is an error", "E_PARSE", flat_unpack_witness),
     Rule("integer literal of a dimension", "Physical dimensions, Base dimensions and quantity kinds: the only "
          "integer literal of a dimension is 1", "E_PARSE", dimension_literal),
-    Rule("show! outside the top level of main", "Programs, Showing values with show!: show! stands only as "
-         "the whole initializer of a let statement at the top level of fn main", "E_UNSUPPORTED",
-         misplaced_show),
-    Rule("println! outside the statements of main", "Programs, Showing values with show!: println! stands only "
-         "as a statement at the top level of fn main or in a loop or an if there", "E_UNSUPPORTED",
-         misplaced_println),
+    Rule("show_or_exit outside the top level of a callback",
+         "Programs, Showing values with show!: show_or_exit initializes a let at the top level "
+         "of a stream callback", "E_EFFECT", misplaced_show),
+    Rule("write_line_or_exit outside the statements of a callback",
+         "Programs, Showing values with show!: write_line_or_exit is a statement of a stream callback, "
+         "including loops and conditionals", "E_EFFECT", misplaced_println),
     # The kernel gives these codes, after its errors of names and types.
     Rule("break or continue outside a loop", "Statements, break and continue: both must be statements of "
          "the body of a loop", "E_UNSUPPORTED", misplaced_exit, optional=True),

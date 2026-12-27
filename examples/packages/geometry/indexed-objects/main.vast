@@ -9,12 +9,15 @@ fn hide(X: Object<shapes::Shape, shapes::QQ>) -> shapes::Hidden<shapes::Shape, s
     pack shapes::Hidden<shapes::Shape, shapes::QQ> { witness: X, fields: [] }
 }
 
-fn main() -> Int {
-    let X = shapes::grid(42);
-    let hidden = hide(X);
-    unpack hidden as { witness: Y, fields: [] };
-    let size = show!(int(measure(X)));
-    0
+fn main() -> StdIO<Int> {
+    StdIO::from_fn(fn(log: &mut StdErr) -> Int
+        !{io.stderr(log)} {
+        let X = shapes::grid(42);
+        let hidden = hide(X);
+        unpack hidden as { witness: Y, fields: [] };
+        let size = log.show_or_exit(int(measure(X)));
+        0
+    })
 }
 // ANCHOR_END: object-types
 

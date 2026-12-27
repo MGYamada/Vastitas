@@ -22,9 +22,58 @@ private def rejects (texts : Array String) (code : String) : Bool :=
   | .error #[d] => d.code == code
   | _ => false
 
+#guard !Surface.needed ⟨.empty, "// macro stringify!(x) StdIn\nfn main() -> Int { 0 }", 0⟩
+#guard Surface.needed ⟨.empty, "// plain comment\nfn main() -> Int { let _ = stringify!(x); 0 }", 0⟩
+#guard !Surface.needed ⟨.empty, "fn f() -> Hidden { pack Hidden { witness: X, fields: [p] } }", 0⟩
+#guard !Surface.needed ⟨.empty, "mod m { resource fn f() -> Unit {
+  allocate a: F64<RR>[1]; drop(a);
+} }", 0⟩
+#guard !Surface.needed ⟨.empty, "fn main() -> StdIO<Int> {
+  StdIO::from_fn(fn(String: &mut StdOut) -> Int !{io.stdout(String)} {
+    String.write_line_or_exit(42); 0
+  })
+}", 0⟩
+#guard !Surface.needed ⟨.empty, "fn main() -> StdIO<Int> {
+  if true { let x = 0; } StdIO::pure(0)
+}", 0⟩
+#guard Surface.needed ⟨.empty, "fn main() -> StdIO<Int> {
+  if true { pure(1) } else { pure(0) }
+}", 0⟩
+#guard Surface.needed ⟨.empty, "fn f(text: &mut String) -> Int { 0 }", 0⟩
+#guard Surface.needed ⟨.empty, "fn f(input: &mut StdIn) -> Int { 0 }", 0⟩
+#guard Surface.needed ⟨.empty, "fn main() -> Int { let s = String::new(); 0 }", 0⟩
+
 #guard rejects #[] "E_INPUT"
 #guard rejects #["fn main() -> Int {", "0 }"] "E_PARSE"
 #guard rejects #["", "fn main() -> Int { 0 }"] "E_LIBRARY"
+#guard rejects #["", "fn main() -> StdIO<Int> { pure(0) }"] "E_LIBRARY"
+#guard rejects #["fn main() -> Int { 1 & 2 }"] "E_LEX"
+#guard rejects #["fn main() -> StdIO<Int> {
+  StdIO::from_fn(fn(a: &mut StdOut, b: &mut StdOut) -> Int !{io.stdout(a)} { 0 })
+}"] "E_EFFECT"
+#guard rejects #["fn main() -> StdIO<Int> {
+  StdIO::from_fn(fn(a: &mut StdOut, a: &mut StdErr) -> Int !{} { 0 })
+}"] "E_EFFECT"
+#guard match unit #["fn main() -> StdIO<Int> {
+  StdIO::from_fn(fn(dst: // stream
+      &mut StdErr) -> Int !{io.stderr(dst)} { let x = dst.show_or_exit(f(1)); x })
+}", "fn f(n:Int) -> Int { n+1 }"] with
+  | .ok m => m.functions[0]?.any (·.entry == .fromFn none (some "dst"))
+  | .error _ => false
+#guard rejects #["fn main() -> StdIO<Int> { let _ = pure(1); pure(0) }"] "E_MOVE"
+#guard rejects #["fn main() -> StdIO<Int> { let a = pure(1); let b = bind(a, pure); a }"] "E_MOVE"
+#guard rejects #["fn action(dst: &mut StdErr) -> Int !{io.stdout(dst)} { 0 }"] "E_EFFECT"
+#guard match unit #["fn main() -> StdIO<Int> {
+  let a = StdIO::from_fn(program);
+  StdIO::bind(bind(a, finish), StdIO::pure)
+}", "fn program(dst: &mut StdErr) -> Int !{io.stderr(dst)} { let x = dst.show_or_exit(42); x }
+fn finish(x: Int) -> StdIO<Int> { pure(x) }"] with
+  | .ok m => m.functions[0]?.any fun f => f.entry == .named &&
+      f.plan.groups.map (·.save) == #[some "a", none] &&
+      f.plan.groups[1]?.any (fun g => g.continuations.map (·.parts) == #[#["finish"], #["StdIO", "pure"]])
+  | .error _ => false
+#guard rejects #["fn main() -> Int { let x = show!(1); x }"] "E_EFFECT"
+#guard rejects #["fn main() -> Int { println!(42); 0 }"] "E_EFFECT"
 #guard rejects #["fn main() -> Int { 1 }", "fn main() -> Int { 2 }"] "E_DUPLICATE"
 #guard rejects #["fn a() -> Int { b() }", "fn b() -> Int { a() }"] "E_RECURSION"
 #guard rejects #["fn f(x:Int) -> Int { fn() -> Int { x }() }"] "E_CAPTURE"
@@ -71,7 +120,7 @@ private def program (texts : Array String) (name := "entry.vast".toUTF8) : Optio
 
 /-- A request is refused exactly from one byte above the bound on. -/
 private def bounded : Bool := Id.run do
-  let some program := program #["fn main() -> Int { let x = show!(f()); x }",
+  let some program := program #["fn main() -> StdIO<Int> { StdIO::from_fn(fn(log: &mut StdErr) -> Int !{io.stderr(log)} { let x = log.show_or_exit(f()); x }) }",
     "// \"quoted\"\\\tπ\nfn f() -> Int { 42 }"] | return false
   let .ok request := Wire.request program | return false
   let .ok exact := Wire.request program request.size | return false

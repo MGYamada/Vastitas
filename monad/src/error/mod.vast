@@ -1,0 +1,8 @@
+// A continuation for programs that want the usual success / failure codes.
+// A program can choose a different policy with its own exhaustive match.
+pub fn exit_status(result: Result<Int, IOError>) -> StdIO<Int> !{result()} {
+    match result {
+        Ok(code) => pure(code),
+        Err(_) => pure(1),
+    }
+}

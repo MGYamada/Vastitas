@@ -121,7 +121,7 @@ the route.
 A single-file request is `{ "version": 10, "file": "entry.vast", "root":
 "vastitas:compat:flat", "root_source": {"offset": 0, "text": "…"},
 "packages": [Package...] }`, with the optional
-fields `legacy_geometry` and `expected_function_revision`. These are its only fields: another top-level field is
+fields `legacy_geometry`, `effects` and `expected_function_revision`. These are its only fields: another top-level field is
 an error (`E_PROTOCOL`), with the message `unknown protocol field '<name>'`.
 So a request with the field `input` is an error, and so is a flat module with
 top-level `functions`, `generics` and `methods`. Every request is a package
@@ -132,12 +132,69 @@ Every optional record and field of the envelope is admitted in every request
 and validated where it occurs. Optional does not mean unchecked: a record with
 a missing, unknown or ill-formed field is an error (`E_PROTOCOL`), and the
 checker checks every admitted record as the sections below describe. The
-optional records are the observations of `show!` and `println!`, the field
+optional records are the [token table](#token-bearing-modules), the
+observations of indexed stream methods, the field
 `legacy_geometry`, resource functions, numerical representations, named
 recipients of grants, delegations and transfers, abstract declarations,
 contributions and assemblies, indexed declarations, the `geometry_compat`
 export of a package, and the algebraic, smooth, metric, frame,
 physical-dimension, spectral, transition-average and physical-model forms.
+
+## Token-bearing modules
+
+The `effects` field enables independent replay of the
+[macro and IO language](language/macros-and-io.md). It has exactly two
+fields. The Boolean `flat` selects the synthetic application used with
+`--dep`. The nonempty array `files` lists token-bearing source files in
+physical order. Each row has four fields.
+
+| Field | Meaning |
+| --- | --- |
+| `offset` | Global start byte of the physical file |
+| `package` | Defining package's source identity |
+| `path` | Module segments below that package's root |
+| `tokens` | Array of `[spelling, start, end]` triples with global, half-open UTF-8 byte spans |
+
+The kernel reads the original text from `root_source`, tokenizes it
+again, compares every triple and reconstructs token gaps and delimiter
+groups. Comments are absent from the table. A gap is determined by the
+physical positions. There is no wire field for expansion marks, selected
+overloads, inferred effects, a macro's expansion or native code. The
+kernel reconstructs them. It limits each file to 65,536 tokens and the
+whole table to 1,000,000. Every external child of a token-bearing module
+has its own row. Its visibility and declaration span agree with the
+parent. A second declaration table for the same module is an error.
+
+A dependency written in the common data language keeps its ordinary
+function table and the original physical checks. To call it from a
+token-bearing entry, the kernel also reads the definitions from those
+files. It checks the module path, name, visibility and declaration span
+before adding a function to its defining scope. The dependency and its
+dependencies must use direct data functions and external modules.
+Dispatch families, indexed declarations, `Fn` parameters and resources
+remain on the indexed path. The standard UTF-8 predicates have a shared
+module with a checked interface.
+
+For a single file without named dependencies, the package keeps the
+reserved flat identity. With `--dep`, the driver instead puts a synthetic
+`vastitas_application@0.0.0/Vastitas.toml` first. The manifest declares
+edition 2026, root `entry.vast` and a dependency map keyed by the supplied
+aliases. A synthetic root declares `mod part0;`, `mod part1;` and so on for
+the entry file followed by the `--lib` files. The kernel checks both
+synthetic texts, the number and order of files and the external package
+bindings. The parts contribute names to one scope. Only part 0 can
+define the entry. The driver keeps the user's paths for diagnostics and
+protects every actual input from output overwrites.
+
+`ResourceSource.Wire.checkSurface` checks that module projection and
+replays the ordinary authority and dependency checks. The projection
+keeps module headers, line feeds and byte extent. Token-bearing bodies
+are checked from their original text. An entry using this language cannot
+select `legacy_geometry`. The checker also audits token-bearing library
+modules when the entry uses the indexed language. Dependency names grant
+no stream access. The kernel checks every function, including unused
+callbacks, before it can emit an executable. See the
+[verification boundary](verification.md#token-replay-and-io).
 
 ## Function revision replay
 
@@ -151,6 +208,19 @@ to the emitted Core symbols, static uses, calls and exact arithmetic sites of
 their respective executable passes. The latter table is null when there are
 no resource value fragments. Ordinals and Core symbols are local to this
 revision, whereas an import alias does not change the defining function.
+With `effects`, `input` includes the original file texts and token rows.
+The dispatch tables still describe the checked indexed projection.
+Changing a quote changes the revision even when the projected headers
+and all dispatch tables stay the same.
+
+For an indexed entry with token-bearing dependencies, `--llvm-proof-input`
+retains the complete revision. The kernel checks every dependency before
+publishing this object. A second decoding step, `Wire.dependencySource`,
+checks `Wire.program` on the original physical texts after removing only
+the `effects` field. The [certificate](verification.md#token-replay-and-io)
+uses that exact source table. Replacing a body by spaces in the proof
+input would change the physical program. An entry that itself uses the
+token grammar cannot take this route.
 
 Each executable `static_uses` record identifies its caller by definition
 number and ordered static target arguments. Two specializations of one
@@ -210,7 +280,7 @@ and false categorical laws retain their own diagnostics.
 For an ordinary singleton `fn`, the same inventory includes each unused
 function. Lean checks its name, visibility, parameters, return type and body
 against the declaring file. The statement indices in `observations` select
-the initializers wrapped in `show!` and the statements with a `println!`. A mismatch in the physical singleton
+the initializers wrapped in `show_or_exit` and the statements with a `write_line_or_exit`. A mismatch in the physical singleton
 or its body has diagnostic `E_FUNCTION_SOURCE`. In a protected flat input,
 `main` belongs to the entry file. A definition of `main` in a `--lib` file
 has diagnostic `E_LIBRARY` at its declaration span.
@@ -379,20 +449,19 @@ and its checked functions, and carries no native or LLVM proof.
 ## Flat programs and the legacy geometry
 
 The driver writes protocol 10 for every program. In manifest mode the request
-holds the packages of the manifest. A flat program, with or without `--lib`
-inputs and with or without
-[`show!` or `println!`](language/programs.md#showing-values-with-show), is one package with
+holds the packages of the manifest. An indexed flat program with
+or without `--lib` inputs is one package with
 the reserved identity `vastitas:compat:flat`, `legacy_flat` and `1.0.0`
 (`flatPackage` of `cli/Frontend.lean`). Its one module is the public root module, and
 every function, generic and abstract type of the program is public in it. The
 driver shows the kernel's names of these declarations without the package
 prefix `legacy_flat::`.
 
-The request of every flat program has the field `legacy_geometry`
+The request of every such flat program has the field `legacy_geometry`
 ([Compatibility profile](#compatibility-profile)). A package request has it
 unless the program has one of these records:
 
-- a grant, delegation or transfer, an observation of `show!` or `println!`, resource
+- a grant, delegation or transfer, a stream observation, resource
   functions, an indexed declaration, an indexed type annotation, a typed
   `pack`, an `unpack` with ordered fields, or a `geometry_compat` export of a
   loaded package. The presented affine declarations of
@@ -542,19 +611,70 @@ statement the operators of the block are rejected, a binary one with
 `E_OPERATOR` and a negation with `E_TYPE`. If the block has no operator, the
 request is `E_FUNCTION_SOURCE`. The statement in another block is `E_NAME`.
 
+**Standard IO.** A [standard IO function](language/programs.md#standard-io)
+carries a `return_type` with `kind` equal to `stdio`. Its `result` is a
+scalar or pair type. The root `fn main() -> StdIO<Int>` must have no
+parameters and result `Int`. A builder may have one data parameter.
+The `action` field describes the first computation.
+
+- `pure` keeps the preceding statements and the argument of `pure` as
+  the block result. This block cannot observe values.
+- `from_fn` keeps the body of the inline function. `stdout` and `stderr`
+  are the names of the corresponding stream parameters, with JSON `null`
+  for each absent stream. For a callback returning a type other than
+  `Int`, `callback_result` records that type before any continuation.
+- `from_named` represents `StdIO::from_fn(program)`. The block result
+  is a `call` carrying the target path and zero or one data argument.
+  Its span starts at the path and ends after the closing parenthesis.
+- `call` uses the same block representation for a function returning an
+  action. This form requires a builder. `from_named` requires a function
+  returning data.
+
+A named callback borrowing streams has `return_type.kind` equal to
+`stream_callback`, with `result`, `stdout` and `stderr`. Only data
+parameters appear in `params`. The kernel compares the stream types,
+names and effect bindings to the declaring file. A declaration with
+either wrapper must be a concrete singleton. Neither wrapper grants
+an ordinary call, a `Fn` value or a foreign export of its data signature.
+
+Two optional fields describe composition on a `stdio` result.
+
+- `groups` is a nonempty array in source order. Each group records
+  `save`, the name of the binding or JSON `null` for the final result,
+  and `bind`, an array of continuation paths with spans in execution
+  order. Only the last group returns the computation. Each successive
+  group consumes the preceding name exactly once. The checker replays
+  all constructors, delimiters, bindings, moves, paths and spans. The
+  paths `pure` and `StdIO::pure` preserve the preceding value.
+- `effects` is the list of distinct `stdout` and `stderr` names in a
+  declared `!{result(…)}` bound. The checker verifies the union of the
+  component effects and enforces the contract of every public package
+  builder. The entry point may infer its effects.
+
+The kernel resolves each named target in the module of its use and checks
+its data parameter and result at the transfer. It checks each callback
+body in its defining scope, including unused definitions. Each indexed
+output method must name the exact stream parameter of its callback.
+Each invoked callback has fresh Core symbols for its bindings. A checked
+`let` transfers the preceding result once, even for an unused parameter.
+Only observations reached through the entry become output descriptors.
+The compiled entry returns the checked `Int` directly. No action or stream
+handle appears in Core. The direct `Int` entry keeps its ordinary return
+type.
+
 <a id="observations-of-show"></a>
 
-**Observations of `show!` and `println!`.** A pure function may carry a
+**Observations of indexed stream methods.** An output block may carry a
 nonempty `observations` array. Every record has exactly two fields.
 `statement` is the zero-based index among all top-level statements, a
 natural number below 2^64. The number of the statements stands for the result
 of the body. `label` selects the statement form.
 
-- A string represents `let x = show!(e);`. The request keeps the ordinary
+- A string represents `let x = log.show_or_exit(e);`. The request keeps the ordinary
   `let` with initializer `e`. The string supplies the label for standard error.
-- JSON `null` represents a statement that is a `println!(e);` or a loop, an
-  `if` or the result of the body with at least one `println!(e);` in it. It
-  has one record for all of them. For each `println!(e);`, the request uses an
+- JSON `null` represents a statement that is a `out.write_line_or_exit(e);` or a loop, an
+  `if` or the result of the body with at least one `out.write_line_or_exit(e);` in it. It
+  has one record for all of them. For each `out.write_line_or_exit(e);`, the request uses an
   unannotated `let` with initializer `e` and internal name `$println_N`, where
   `N` is the global start byte offset of the statement in decimal. This name is
   absent from the lexical context. Its value goes to standard output each time
@@ -564,22 +684,23 @@ Lean replays the corresponding tokens in the physical file. It checks that
 the form matches the binding (`E_PROTOCOL` on a mismatch). The following
 checks also run in `check` mode.
 
-- only the entry point `main` of the root module of the root package may have
-  observations. An observation on another function is an error
-  (`E_UNSUPPORTED`).
+- an output block belongs to a named or inline stream callback. It
+  needs the stream corresponding to each observation. A direct `Int`
+  entry with an output observation is an error (`E_EFFECT`).
 - the statements must increase strictly, and each must exist. The records
-  without a label must name exactly the statements with a `println!`. Another
+  without a label must name exactly the statements with a `write_line_or_exit`. Another
   list, an empty list or another field is an error (`E_PROTOCOL`). A label on
   a statement other than a `let` is an error (`E_UNSUPPORTED`);
-- a `println!` must stand in the body of `main`, or in a block of a loop or an
+- a call of `write_line_or_exit` must stand in an output block, or in a block of a loop or an
   `if` that is a statement there or that ends such a block. In another place
-  or in another function it is an error (`E_UNSUPPORTED`);
+  or in another function it is an error (`E_EFFECT`);
 - the value of each output, in the compiled Core of the checked
   program, must have type `Int`, `Nat`, `Bool`, `Unit` or `Pair`. Another type,
   including a function value, which Core erases to `Unit`, is an error
   (`E_TYPE`).
 
-The label text is presentation data. LLVM stores its escaped UTF-8 bytes
+The kernel normalizes the physical expression tokens and checks the label
+against the result. A substituted label is an error. LLVM stores its escaped UTF-8 bytes
 with an explicit length. Each output block receives the checked value as
 its first parameter and lends it to `vastitas_print_v1` before the next
 statement. The LLVM reader checks the call against the descriptor and the
@@ -2064,11 +2185,11 @@ receipts, doctest execution, or official package admission.
   pin the recipient fields.
 - `tests/show.lean::show_adds_observations_to_the_flat_request_and_check_is_unchanged`
   pins the request of a flat program with and without observations of
-  `show!` and their wire field, `show_stands_beside_legacy_geometry_in_flat_input`
+  `show_or_exit` and their wire field, `show_stands_beside_legacy_geometry_in_flat_input`
   builds and runs a flat program that shows a value beside the legacy
   geometry, also from a `--lib` input, and
   `the_kernel_refuses_tampered_observations` refuses an observation
-  outside `main`, of a function value, of a missing statement, an empty list
+  outside a stream callback, of a function value, of a missing statement, an empty list
   and a foreign field. The kernel regression
   `VastitasPublicTest.ObservationRegression` decodes, checks and generates the
   observations without the driver.

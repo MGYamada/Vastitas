@@ -174,7 +174,7 @@ def build_modes_prove_finite_programs_before_installing : IO Unit := do
     IO.FS.removeFile path
 
 /-- Both modes certify a program whose `main` returns 42. -/
-def replay (s : Scratch) (input : Array String) : IO Unit := do
+def replay (s : Scratch) (input : Array String) (tokenDependencies := false) : IO Unit := do
   let receipt := fun (mode : String) => do
     let output ← (← s.cli).arg "check"
         |>.args input
@@ -190,6 +190,12 @@ def replay (s : Scratch) (input : Array String) : IO Unit := do
     return receipt
   let fast ← receipt "fast"
   let official ← receipt "official"
+  if tokenDependencies then
+    expect! fast["replayed_dependency_files"] == 2
+    expect! fast["replayed_dependency_files"] == official["replayed_dependency_files"]
+    expect! !fast["source_revision_sha256"].isNull
+    expect! fast["source_revision_sha256"] != fast["revision_sha256"]
+    expect! fast["source_revision_sha256"] == official["source_revision_sha256"]
   for field in #["llvm_sha256", "revision_sha256", "certificate"] do
     expect! !fast[field].isNull, field
     expect! fast[field] == official[field], field
@@ -203,7 +209,7 @@ def replayFlow (source : String) : IO Unit := do
 does not lower fails in both modes before any proof. -/
 @[test ignore "needs the pinned Lean toolchain and the built proof oracle" limit 1800]
 def both_modes_replay_the_module_with_output_calls : IO Unit := do
-  replayFlow "fn main() -> Int { let x = show!(20 + 22); println!(x); x }"
+  replayFlow "fn main() -> StdIO<Int> { StdIO::from_fn(fn(out: &mut StdOut, log: &mut StdErr) -> Int !{io.stdout(out), io.stderr(log)} { let x = log.show_or_exit(20 + 22); out.write_line_or_exit(x); x }) }"
 
 @[test ignore "needs the pinned Lean toolchain and the built proof oracle" limit 1800]
 def both_modes_replay_erased_values_without_output : IO Unit := do
@@ -225,7 +231,7 @@ fn main() -> Int {
     float NativeFast { if third(1.0) == 0x1.5555555555555p-2 && single + 1.0 == single { 42 } else { 0 } }
 }"
       r#"monad = { path = "../monad" }"#
-  replay s #["--manifest-path", "app/Vastitas.toml"]
+  replay s #["--manifest-path", "app/Vastitas.toml"] true
 
 /-- Needs the pinned Lean toolchain and the built proof oracle; the compiler
 proof jobs of CI run it. The certificate covers a finite table beside
@@ -1000,33 +1006,34 @@ def flat_programs_prove_beyond_the_original_module_capacity : IO Unit := do
   -- a longer CLI kill limit (#1073).
   checkFlatCapacity programs 120.0
 
-/-- The bytes of the source texts under `directory` that contain a decoder
-trigger. -/
-partial def scannedBytes (directory : FilePath) : IO Nat := do
-  let mut total := 0
-  for entry in ← directory.readDir do
-    let path := entry.path
-    if (← path.isDir) then
-      total := total + (← scannedBytes path)
-    else if path.extension.any (fun extension => extension == "vast") then
+/-- Count physical inputs independently of the proof receipt. Every manifest
+and module in the scratch copy is an input, even when the decoder skips its
+text. A request makes the decoder scan all source texts. -/
+private def stdlibScan (directory : FilePath) (allSources : Bool) : IO (Nat × Nat) := do
+  let mut files := 0
+  let mut bytes := 0
+  for path in ← directory.walkDir do
+    if path.fileName == some "Vastitas.toml" then
+      files := files + 1
+    else if path.extension == some "vast" then
+      files := files + 1
       let text ← read path
-      if text.contains "resource" || text.contains "indexed" then
-        total := total + text.utf8ByteSize
-  return total
+      if allSources || text.contains "resource" || text.contains "indexed" then
+        bytes := bytes + text.utf8ByteSize
+  return (files, bytes)
 
 /-- Needs the pinned Lean toolchain and the built proof oracle; CI runs it on
-Linux for every pull request and on macOS every week (#1039). Ten of the 16
-standard library modules that the package reads contain a decoder trigger,
-so the kernel scans their texts (#282). The package's entry has a trigger
-too, and its comments fill the scan budget exactly (#1038); both modes
-reject a byte more before any proof (#1062). Both modes must seal the same
-certificate, and the CLI rejects the program when any proof worker exceeds
-its 120-second limit. Each mode's workers are printed for the CI log. -/
+Linux for every pull request and on macOS every week (#1039). The kernel
+scans the standard library modules with a decoder trigger (#282).
+The entry also has a trigger. Its comments fill the scan budget exactly
+(#1038). Both modes reject a byte more before any proof (#1062) and must
+seal the same certificate. The CLI rejects the program when a proof worker
+exceeds its 120-second limit. The CI log lists each mode's workers. -/
 @[test ignore "needs the pinned Lean toolchain and the built proof oracle" limit 1800]
 def std_dependent_packages_scan_texts_with_triggers_in_the_kernel : IO Unit := do
   let s ← Scratch.empty "verification mode stdlib"
   s.copyStdlib stdlibPackages #[]
-  let library ← scannedBytes (s.path / "stdlib")
+  let (files, library) ← stdlibScan (s.path / "stdlib") (allSources := false)
   let program := "fn keep(x: Int) -> Int { x }\nfn twice(x: Int) -> Int { keep(x) + x }\n\
                    fn main() -> Int { twice(21) - 42 }\n"
   let manifest := "std = { path = \"../stdlib\" }"
@@ -1050,7 +1057,7 @@ def std_dependent_packages_scan_texts_with_triggers_in_the_kernel : IO Unit := d
     expect! receipt["status"] == "passed", s!"{receipt.compress}"
     expect! receipt["public_source_program_checked"] == true
     expect! receipt["integer_result"] == "0"
-    expect! receipt["physical_inputs"] == 23
+    expect! receipt["physical_inputs"] == toJson (files + 2) -- app/Vastitas.toml and app/main.vast
     printWorkers mode seconds receipt
     return receipt
   let fast ← receipt "--mode=fast"
@@ -1101,17 +1108,6 @@ def numerical_identity_programs_prove_their_modules_in_both_modes : IO Unit := d
       expect! !fast[field].isNull, field
       expect! fast[field] == official[field], field
 
-/-- The bytes of the source texts under `directory`. -/
-partial def sourceBytes (directory : FilePath) : IO Nat := do
-  let mut total := 0
-  for entry in ← directory.readDir do
-    let path := entry.path
-    if (← path.isDir) then
-      total := total + (← sourceBytes path)
-    else if path.extension.any (fun extension => extension == "vast") then
-      total := total + (← read path).utf8ByteSize
-  return total
-
 /-- `program`, then exact declarations after runs of comment lines, exactly
 `size` bytes in all. Each declaration joins the program's request. One
 follows each 22 comment lines, about 1 KiB, because the scan reads a run of
@@ -1136,7 +1132,7 @@ modes; one byte more fails before any proof. -/
 def source_requests_prove_up_to_the_scan_budget : IO Unit := do
   let s ← Scratch.empty "verification mode request budget"
   s.copyStdlib stdlibPackages #[]
-  let library ← sourceBytes (s.path / "stdlib")
+  let (files, library) ← stdlibScan (s.path / "stdlib") (allSources := true)
   let identity ← read ((← root) / "examples/packages/float-complex-identity/src/main.vast")
   let manifest := "std = { path = \"../stdlib\" }"
   s.writePackage "app" (requestText identity (SCANNED_BYTES - library + 1)) manifest
@@ -1159,6 +1155,7 @@ def source_requests_prove_up_to_the_scan_budget : IO Unit := do
     expect! receipt["status"] == "passed", s!"{receipt.compress}"
     expect! receipt["public_source_program_checked"] == true
     expect! receipt["integer_result"] == "0"
+    expect! receipt["physical_inputs"] == toJson (files + 2) -- app/Vastitas.toml and app/main.vast
     printWorkers mode seconds receipt
     return receipt
   let fast ← receipt "--mode=fast"

@@ -5,11 +5,14 @@ fn make(n: Nat) -> geo::Pointed<geo::Scheme, geo::QQ> {
     pack geo::Pointed<geo::Scheme, geo::QQ> { witness: X, fields: [geo::origin(X)] }
 }
 
-fn main() -> Int {
-    let packed = make(41);
-    unpack packed as { witness: Y, fields: [p] };
-    let q: geo::Point<Y, geo::Base> = geo::apply(geo::identity(Y), p);
-    let increment: Fn<Int, Int> = fn(x: Int) -> Int { x + 1 };
-    let answer = show!(increment(int(geo::dim(Y))));
-    0
+fn main() -> StdIO<Int> {
+    StdIO::from_fn(fn(log: &mut StdErr) -> Int
+        !{io.stderr(log)} {
+        let packed = make(41);
+        unpack packed as { witness: Y, fields: [p] };
+        let q: geo::Point<Y, geo::Base> = geo::apply(geo::identity(Y), p);
+        let increment: Fn<Int, Int> = fn(x: Int) -> Int { x + 1 };
+        let answer = log.show_or_exit(increment(int(geo::dim(Y))));
+        0
+    })
 }

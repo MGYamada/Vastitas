@@ -126,10 +126,10 @@ fn order(a: T, b: T) -> Int {
     for check in group do
       source := source ++ s!"    if !({check}) \{ wrong = wrong + 1; }\n"
     source := source ++ "    wrong\n} }\n"
-  source := source ++ "fn main() -> Int {\n    let mut wrong = 0;\n"
+  source := source ++ "fn main() -> StdIO<Int> { StdIO::from_fn(fn(out: &mut StdOut) -> Int !{io.stdout(out)} {\n    let mut wrong = 0;\n"
   for i in [0:groups.size] do
     source := source ++ s!"    wrong = wrong + group{i}();\n"
-  source := source ++ "    println!(wrong);\n    if wrong == 0 { 0 } else { 1 }\n}\n"
+  source := source ++ "    out.write_line_or_exit(wrong);\n    if wrong == 0 { 0 } else { 1 }\n}) }\n"
   for (hole, text) in #[("T)", s!"{type.name})"), ("T,", s!"{type.name},"), ("-> T ", s!"-> {type.name} "),
       ("x: T ", s!"x: {type.name} ")] do
     source := source.replace hole text
@@ -274,7 +274,7 @@ intrinsic or attribute on them. -/
     discard <| s.write "app/main.vast" s!"use monad::float;\n{function}\nfn main() -> Int \{ 0 }\n"
     let message ← expectCode (← s.checkManifest MANIFEST) code
     expect! message.contains text, s!"{function}: {message}"
-  discard <| s.write "app/main.vast" "fn main() -> Int { println!(1.5); 0 }"
+  discard <| s.write "app/main.vast" "fn main() -> StdIO<Int> { StdIO::from_fn(fn(out: &mut StdOut) -> Int !{io.stdout(out)} { out.write_line_or_exit(1.5); 0 }) }"
   let message ← expectCode (← s.checkManifest MANIFEST) "E_TYPE"
   expect! message.contains "cannot display a value of type F64<RR>", message
 

@@ -1,4 +1,4 @@
-import cli.Frontend.Expressions
+import cli.Frontend.StdIO
 
 /-! File-local declaration syntax. Keep headers, contracts and bodies in
 source order until all files have been parsed successfully. -/
@@ -113,6 +113,22 @@ def functionDecl (isPublic := true) : Parser Decl := do
   let name ← functionName
   let staticArgs ← binders
   let finite := !staticArgs.isEmpty
+  let borrowed := (← atToken "(") && (← lookahead 2).value == ":" && (← lookahead 3).value == "&"
+  if borrowed then
+    if finite || name == "main" || name.contains "::" then
+      throw ⟨"E_MAIN", "a stream callback must be an ordinary named function other than main", start⟩
+    let streams ← streamParameters true
+    discard (expect "->")
+    let first ← peek
+    let result ← ty
+    let resultSpan ← through first.span
+    unless ioData result do throw ⟨"E_TYPE", "expected a standard IO result type", resultSpan⟩
+    let body ← streamBody streams
+    let observations := (← get).observations
+    modify fun c => { c with observations := #[] }
+    return .body {
+      name, params := streams.params, result, body, observations, span := ← through start,
+      entry := .callback streams.out streams.err, isPublic, binders := #[], requires := #[] } resultSpan
   let entries ← parens parameter
   let needsBody : Diagnostic := ⟨"E_TYPE", "a finite-indexed fn requires a body", start⟩
   if ← consume "domain" then
@@ -142,6 +158,22 @@ def functionDecl (isPublic := true) : Parser Decl := do
   discard (expect "->")
   let first ← peek
   if abstractSelector first.value then throw ⟨"E_TYPE", resultError, first.span⟩
+  let stdio := first.value == "StdIO" && (← secondIs "<")
+  if stdio then
+    if finite || early || name.contains "::" || (name == "main" && (!entry || !params.isEmpty)) then
+      throw ⟨"E_MAIN", "StdIO requires a concrete function and a parameterless root main", first.span⟩
+    unless params.size ≤ 1 && params.all (ioData ·.ty) do
+      throw ⟨"E_TYPE", "a StdIO function accepts at most one data parameter", first.span⟩
+    let result ← actionResult entry
+    let resultSpan ← through first.span
+    unless (← atToken "{") || (← atToken "!") do
+      throw ⟨"E_MAIN", "expected a concrete StdIO body", (← peek).span⟩
+    let (mode, body, plan) ← stdioBody
+    let observations := (← get).observations
+    modify fun c => { c with observations := #[] }
+    return .body {
+      name, params, result, body, observations, isPublic, span := ← through start,
+      entry := mode, plan, binders := #[], requires := #[] } resultSpan
   let result ← ty
   let resultSpan ← through first.span
   if ← consume "requires" then
@@ -154,10 +186,10 @@ def functionDecl (isPublic := true) : Parser Decl := do
     let stop ← expect ";"
     let span := start.through stop
     return .contract { name, params, result, requires, domain, span, isPublic }
-  let body ← block (if entry then .entry else .none)
+  let body ← block .none
   let observations := (← get).observations
   modify fun c => { c with observations := #[] }
-  let span := start.through body.span
+  let span ← through start
   let fn := { name, params, result, requires, binders := staticArgs, body, observations, span, isPublic }
   return .body fn resultSpan
 
@@ -253,7 +285,11 @@ def whole (limits : Limits) (file : Source) (package : Bool) (parse : Parser α)
   | .ok result _ => return result
   | .error e c =>
     let mut p := c.next
-    while p.byte < file.text.utf8ByteSize do p := (← lex file p).2
+    let mut afterColon := c.token.value == ":"
+    while p.byte < file.text.utf8ByteSize do
+      let (t, next) ← lex file p afterColon
+      afterColon := t.value == ":"
+      p := next
     throw e
 
 def parseFile (limits : Limits) (file : Source) (initial : Declarations) :

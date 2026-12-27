@@ -574,7 +574,7 @@
     {"name": "VastitasOracle.ResourceSource.physical_resource_values", "module": "VastitasOracle.ResourceSource", "kind": "theorem", "statement": "sha256:62a634502325c973a968805b3e55bd33d1eafc43fffaed6a09bab9d65c3656f2"},
     {"name": "VastitasOracle.ResourceSource.physical_root_modules", "module": "VastitasOracle.ResourceSource", "kind": "theorem", "statement": "sha256:eadd0f1dcb77e6fd63c35271ce380afa3125b2f52d53134770cabdb8a30d2216"},
     {"name": "VastitasOracle.ResourceSource.physical_selector_hierarchy", "module": "VastitasOracle.ResourceSource", "kind": "theorem", "statement": "sha256:736a6657253f7ffba1f789df7806f7256cdd867e976832ab2d3f8d6899fbf427"},
-    {"name": "VastitasOracle.ResourceSource.physical_singleton_function", "module": "VastitasOracle.ResourceSource", "kind": "theorem", "statement": "sha256:ce91fc80ccdebc0cdfdc4aaff40b960cb97d5812fe05d2fe530c085a3f9deabb"},
+    {"name": "VastitasOracle.ResourceSource.physical_singleton_function", "module": "VastitasOracle.ResourceSource", "kind": "theorem", "statement": "sha256:fda56a234138511d31ed4ef363fd498f383c4d5a4ecb118a9249ca7fbf8d122d"},
     {"name": "VastitasOracle.ResourceSource.public_finite_functor", "module": "VastitasOracle.ResourceSource", "kind": "theorem", "statement": "sha256:a52864a8dbb01d19f3674d9d0a2980d5313fd1d159e1c5d7008033df90c86f4e"},
     {"name": "VastitasOracle.ResourceSource.public_finite_iso", "module": "VastitasOracle.ResourceSource", "kind": "theorem", "statement": "sha256:9accb28551d9c6b4551613436c073c53d5dc7c681342bde2983d90cd7f642ce2"},
     {"name": "VastitasOracle.ResourceSource.public_finite_monad", "module": "VastitasOracle.ResourceSource", "kind": "theorem", "statement": "sha256:6d21e350d35d66254f41e83bf2a32d2c1e9dcd04f36027e7df98d841b899465a"},

@@ -62,30 +62,33 @@ fn reads(value: Cotangent<Line>, x: Smooth<Pt, Line>, n: Int) -> Bool {
     lies_over(value, x) && pair_first(dt(value)) == n && pair_second(dt(value)) == 1
 }
 
-fn main() -> Int {
-    let x: Smooth<Pt, Line> = line_at(3);
-    let gAfterF: Smooth<Line, Line> = compose(g(), f());
-    // One tape, two reverse passes.
-    let tape: Tape<Line, Line> = linearize(gAfterF, x);
-    let once: Cotangent<Line> = backward(tape, dline(line_at(18), 1));
-    let twice: Cotangent<Line> = backward(tape, dline(line_at(18), 2));
-    let returned: Tape<Line, Line> = recorded(gAfterF, x);
-    let seed: Cotangent<Line> = dline(line_at(18), 1);
-    let failures = verdict(reads(once, x, 12), 1)
-       + verdict(reads(twice, x, 24), 2)
-       + verdict(same_covector(once, pullback(gAfterF, x, seed)), 4)
-       // The same tape, passed to a function.
-       + verdict(reads(through(tape, dline(line_at(18), 3)), x, 36), 8)
-       + verdict(same_covector(through(tape, seed), once), 16)
-       // A tape from 3 rejects a seed at 17, compiled or not.
-       + verdict(!lies_over(backward(tape, dline(line_at(17), 1)), x), 32)
-       + verdict(!lies_over(through(tape, dline(line_at(17), 1)), x), 64)
-       // A returned tape, chosen tapes and tapes along a returned map.
-       + verdict(reads(backward(returned, seed), x, 12), 128)
-       + verdict(reads(chosen(true, x, seed), x, 12), 256)
-       + verdict(reads(chosen(false, x, seed), x, 6), 512)
-       + verdict(reads(along_call(true, x, seed), x, 12), 1024)
-       + verdict(reads(along_call(false, x, seed), x, 6), 2048);
-    let shown = show!(failures);
-    if failures == 0 { 0 } else { 1 }
+fn main() -> StdIO<Int> {
+    StdIO::from_fn(fn(log: &mut StdErr) -> Int
+        !{io.stderr(log)} {
+        let x: Smooth<Pt, Line> = line_at(3);
+        let gAfterF: Smooth<Line, Line> = compose(g(), f());
+        // One tape, two reverse passes.
+        let tape: Tape<Line, Line> = linearize(gAfterF, x);
+        let once: Cotangent<Line> = backward(tape, dline(line_at(18), 1));
+        let twice: Cotangent<Line> = backward(tape, dline(line_at(18), 2));
+        let returned: Tape<Line, Line> = recorded(gAfterF, x);
+        let seed: Cotangent<Line> = dline(line_at(18), 1);
+        let failures = verdict(reads(once, x, 12), 1)
+           + verdict(reads(twice, x, 24), 2)
+           + verdict(same_covector(once, pullback(gAfterF, x, seed)), 4)
+           // The same tape, passed to a function.
+           + verdict(reads(through(tape, dline(line_at(18), 3)), x, 36), 8)
+           + verdict(same_covector(through(tape, seed), once), 16)
+           // A tape from 3 rejects a seed at 17, compiled or not.
+           + verdict(!lies_over(backward(tape, dline(line_at(17), 1)), x), 32)
+           + verdict(!lies_over(through(tape, dline(line_at(17), 1)), x), 64)
+           // A returned tape, chosen tapes and tapes along a returned map.
+           + verdict(reads(backward(returned, seed), x, 12), 128)
+           + verdict(reads(chosen(true, x, seed), x, 12), 256)
+           + verdict(reads(chosen(false, x, seed), x, 6), 512)
+           + verdict(reads(along_call(true, x, seed), x, 12), 1024)
+           + verdict(reads(along_call(false, x, seed), x, 6), 2048);
+        let shown = log.show_or_exit(failures);
+        if failures == 0 { 0 } else { 1 }
+    })
 }

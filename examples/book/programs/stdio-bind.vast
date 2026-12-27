@@ -1,0 +1,17 @@
+fn program(err: &mut StdErr) -> Int !{io.stderr(err)} {
+    let answer = err.show_or_exit(40 + 2);
+    answer
+}
+
+fn write(out: &mut StdOut, answer: Int) -> Int !{io.stdout(out)} {
+    out.write_line_or_exit(answer);
+    0
+}
+
+fn finish(answer: Int) -> StdIO<Int> !{result(io.stdout)} {
+    StdIO::from_fn(write, answer)
+}
+
+fn main() -> StdIO<Int> {
+    bind(StdIO::from_fn(program), finish)
+}

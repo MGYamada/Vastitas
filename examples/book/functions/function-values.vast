@@ -1,8 +1,11 @@
 fn invoke(callback: Fn<Int, Int>, x: Int) -> Int { callback(x) }
 fn keep(callback: Fn<Int, Int>) -> Fn<Int, Int> { callback }
-fn main() -> Int {
-    let increment = fn(x: Int) -> Int { x + 1 };
-    let alias = keep(increment);
-    let result = show!(invoke(alias, 41));
-    0
+fn main() -> StdIO<Int> {
+    StdIO::from_fn(fn(log: &mut StdErr) -> Int
+        !{io.stderr(log)} {
+        let increment = fn(x: Int) -> Int { x + 1 };
+        let alias = keep(increment);
+        let result = log.show_or_exit(invoke(alias, 41));
+        0
+    })
 }

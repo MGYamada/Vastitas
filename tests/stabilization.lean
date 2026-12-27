@@ -14,7 +14,7 @@ open System (FilePath)
     native program #[] (exits 42) "constants.vast"
   discard <| reject "fn f(n: Nat) -> Nat { (-1 + 2) * n }" "E_TYPE" "negative.vast"
   discard <| reject "fn f(n: Nat, i: Int) -> Nat { (i + 2) * n }" "E_TYPE" "variable.vast"
-  native "fn main() -> Int { let shown: Int = show!((1 - 2) * 3); 0 }" #[]
+  native "fn main() -> StdIO<Int> { StdIO::from_fn(fn(log: &mut StdErr) -> Int !{io.stderr(log)} { let shown: Int = log.show_or_exit((1 - 2) * 3); 0 }) }" #[]
       (shows #["(1 - 2) * 3 = -3"]) "default.vast"
 
 @[test] def else_if_limit_names_the_chain_and_accepts_the_documented_boundary : IO Unit := do

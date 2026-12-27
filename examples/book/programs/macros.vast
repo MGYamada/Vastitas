@@ -1,0 +1,20 @@
+macro twice($x: expr) -> expr {
+    quote { { let value = $x; value + value } }
+}
+
+macro kind($x: expr) -> expr {
+    quote { "expression" }
+}
+
+macro kind($x: literal) -> expr {
+    quote { "literal" }
+}
+
+fn main() -> Int {
+    let value = 20;
+    let text = stringify!(twice!(value + 1));
+    if twice!(value + 1) == 42 && text == "twice!(value + 1)"
+        && kind!(42) == "literal" && kind!(value) == "expression" {
+        0
+    } else { 1 }
+}

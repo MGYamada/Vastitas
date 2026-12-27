@@ -1410,7 +1410,14 @@ def check_observed_rows(directory, args):
     manifest = directory / "Vastitas.toml"
     manifest.write_text('[package]\nname = "observed_rows"\nversion = "0.1.0"\nedition = "2026"\nroot = "main.vast"\n')
     helpers = "".join(f"fn f{i}(x: Int) -> Int {{ x }}\n" for i in range(8))
-    (directory / "main.vast").write_text(helpers + "pub fn main() -> Int { let a = show!(42); let b = show!(a); b }\n")
+    (directory / "main.vast").write_text(helpers + """pub fn main() -> StdIO<Int> {
+    StdIO::from_fn(fn(log: &mut StdErr) -> Int !{io.stderr(log)} {
+        let a = log.show_or_exit(42);
+        let b = log.show_or_exit(a);
+        b
+    })
+}
+""")
     revision = subprocess.check_output([args.frontend, "check", "--manifest-path", manifest.name,
                                         "--print-function-revision"], cwd=directory, timeout=args.timeout)
     wire = json.loads(revision)["input"]

@@ -10,8 +10,11 @@ use std::differential::differential;
 indexed morphism square: Smooth<Line, Line> = pullback(t -> t^2);
 indexed primitive dt = fiber_component(Cotangent, Line, t);
 
-fn main() -> Int {
-    let slope = show!(pair_first(dt(differential(square(), line_at(3)))));
-    0
+fn main() -> StdIO<Int> {
+    StdIO::from_fn(fn(log: &mut StdErr) -> Int
+        !{io.stderr(log)} {
+        let slope = log.show_or_exit(pair_first(dt(differential(square(), line_at(3)))));
+        0
+    })
 }
 // ANCHOR_END: all

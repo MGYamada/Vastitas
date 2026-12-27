@@ -2,7 +2,10 @@ mod math {
     pub fn increment(x: Int) -> Int { x + 1 }
 }
 use math::increment as next;
-fn main() -> Int {
-    let successor = show!(next(41));
-    0
+fn main() -> StdIO<Int> {
+    StdIO::from_fn(fn(log: &mut StdErr) -> Int
+        !{io.stderr(log)} {
+        let successor = log.show_or_exit(next(41));
+        0
+    })
 }

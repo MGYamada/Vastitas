@@ -73,6 +73,28 @@ def check_bundled_libraries(data, caller, run):
         raise ValueError(f"unexpected output of the bundled standard library: {shown!r}")
 
 
+def check_bundled_stdio(data, caller, run):
+    """Resolve dependencies inside the relocated tree, from an unrelated working directory."""
+    for name, fixture, packages, cases in [
+        ("stdio", "packages/stdio/src/main.vast", ["monad"],
+         [("5\n", 0, "00000101\n", "x = 5\n"), ("bad\n", 1, "", ""), ("", 1, "", "")]),
+        ("tokens", "book/programs/tokens.vast", ["monad", "stdlib"],
+         [("λ あ🌱\n", 0, "λ あ🌱 2 true\n", "")]),
+    ]:
+        source = f"{name}.vast"
+        shutil.copyfile(ROOT / "examples" / fixture, caller / source)
+        args = [source]
+        for package in packages:
+            alias = "std" if package == "stdlib" else package
+            args.extend(["--dep", f"{alias}={os.path.relpath(data / package, caller)}"])
+        run("vastitas", "check", *args, "--native")
+        run("vastitas", "build", *args, "-o", name)
+        for stdin, status, stdout, stderr in cases:
+            result = run(f"./{name}", stdin=stdin, expected=status)
+            if (result.stdout, result.stderr) != (stdout, stderr):
+                raise ValueError(f"{name}: unexpected output {result.stdout!r} {result.stderr!r}")
+
+
 def split_receipt(text):
     """The receipt that `build --mode` prints before its last line."""
     receipt, end = json.JSONDecoder().raw_decode(text)
@@ -130,9 +152,10 @@ def qualify(bundle, work, oracle=None):
     env = {"PATH": f"{commands}:/usr/bin:/bin", "HOME": str(home), "LANG": "C",
            "ELAN_HOME": str(home / "missing-elan"), "VASTITAS_KERNEL": str(home / "missing-kernel"),
            "VASTITAS_KERNEL_ROOT": str(home / "missing-sources"), "TMPDIR": str(work)}
-    def run(*args, expected=0, diagnostic=None, oracle=None):
+    def run(*args, expected=0, diagnostic=None, oracle=None, stdin=None):
         selected = {"VASTITAS_ORACLE_ROOT": str(oracle)} if oracle else {}
-        proc = subprocess.run(args, cwd=caller, env=env | selected, capture_output=True, text=True, timeout=600)
+        proc = subprocess.run(args, cwd=caller, env=env | selected, capture_output=True,
+                              input=stdin, encoding="utf-8", timeout=600)
         if proc.returncode != expected or diagnostic and diagnostic not in proc.stderr:
             raise ValueError(f"{args}: exit {proc.returncode}, expected {expected}\n{proc.stdout}\n{proc.stderr}")
         return proc
@@ -147,6 +170,7 @@ def qualify(bundle, work, oracle=None):
     run("./boxed", expected=84)
     run("vastitas", "check", "main.vast")
     check_bundled_libraries(data, caller, run)
+    check_bundled_stdio(data, caller, run)
     if oracle:
         check_verification_modes(oracle, caller, run)
     with absent(data / "openblas"):
@@ -178,7 +202,7 @@ def qualify(bundle, work, oracle=None):
     run("./pure", expected=42)
     with absent(data / "lean-kernel/.lake/build/bin/vastitas-kernel"):
         run("vastitas", "check", "main.vast", expected=1, diagnostic="missing executable")
-    print("Relocated check, nanoda audit, bundled libraries, both pure and GEMM backends, and component rejection passed.")
+    print("Relocated check, nanoda audit, bundled libraries, StdIO, UTF-8, both pure and GEMM backends, and component rejection passed.")
 
 
 def main():

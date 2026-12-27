@@ -49,7 +49,7 @@ target/lake/release/vastitas build examples/book/geometric-types/objects.vast -o
 
 The executable writes no line and exits with status 0, because the expression
 in `main` finds that the object has dimension 42.
-[`show!`](../language/programs.md#showing-values-with-show) can display
+[`show_or_exit`](../language/programs.md#indexed-callbacks) can display
 the integer dimension but cannot display the object itself.
 [Operations](../language/geometric-types.md#operations) lists the operations
 with their types.

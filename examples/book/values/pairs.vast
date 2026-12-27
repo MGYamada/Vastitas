@@ -6,16 +6,19 @@ fn choose(flag: Bool, left: Pair<Int>, right: Pair<Int>) -> Pair<Int> {
     if flag { left } else { right }
 }
 
-fn main() -> Int {
-    let big: Nat = 123456789012345678901234567890;
-    let zero: Nat = 0;
-    let values = show!(reverse(pair(big, zero)));
-    let signed = show!(choose(false, pair(0, 0), pair(-7, 42)));
-    let offset = fn(x: Int) -> Int {
-        let parts = pair(x, 2);
-        pair_first(parts) + pair_second(parts)
-    };
-    let shifted = show!(offset(40));
-    if pair_first(values) == zero && pair_second(values) == big &&
-       pair_first(signed) == -7 && pair_second(signed) == 42 { 0 } else { 1 }
+fn main() -> StdIO<Int> {
+    StdIO::from_fn(fn(log: &mut StdErr) -> Int
+        !{io.stderr(log)} {
+        let big: Nat = 123456789012345678901234567890;
+        let zero: Nat = 0;
+        let values = log.show_or_exit(reverse(pair(big, zero)));
+        let signed = log.show_or_exit(choose(false, pair(0, 0), pair(-7, 42)));
+        let offset = fn(x: Int) -> Int {
+            let parts = pair(x, 2);
+            pair_first(parts) + pair_second(parts)
+        };
+        let shifted = log.show_or_exit(offset(40));
+        if pair_first(values) == zero && pair_second(values) == big &&
+           pair_first(signed) == -7 && pair_second(signed) == 42 { 0 } else { 1 }
+    })
 }

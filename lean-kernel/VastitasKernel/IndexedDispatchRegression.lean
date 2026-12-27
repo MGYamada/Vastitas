@@ -12,7 +12,7 @@ private def var (name : String) : Expr := .variable name {}
 private def call (name : String) (args : List Expr := []) : Expr := .call (path name) args {}
 private def block (value : Expr) (statements : List Stmt := []) : Block := .mk statements value {}
 private def main (value : Expr) (statements : List Stmt := []) : FunctionSource.Function :=
-  ⟨"main", [], int, block value statements, true, {}, []⟩
+  ⟨"main", [], int, block value statements, true, {}, [], .direct, {}⟩
 private def generic : Namespace.Generic := {
   name := "adjust", params := [{ name := "value", span := {} }], domain := [[.named "Int"]],
   isPublic := true, span := {} }
@@ -101,7 +101,7 @@ private def fnType (arg result : Core.PureType) : FnType :=
 
 #eval accepts "return a monomorphic family specialization" (rootModule (program [broad, narrow]
     (main (.invoke (call "get") [num 1] {}))) fun m =>
-  { m with functions := m.functions ++ [⟨"get", [], fnType .int .int, block (var "adjust"), false, {}, []⟩] })
+  { m with functions := m.functions ++ [⟨"get", [], fnType .int .int, block (var "adjust"), false, {}, [], .direct, {}⟩] })
 #eval rejects "result annotation cannot select a losing method" "E_TYPE" (program [broad, narrow]
   (main (num 1) [.letE "f" (some (fnType .int .bool)) (var "adjust") {}]))
 #eval rejects "coercion cannot select outside an explicit domain" "E_DISPATCH_DOMAIN" (program [broad, narrow]
@@ -164,7 +164,7 @@ private def crossScope : Program :=
     { m with module := { m.module with generics := [{ generic with isPublic := false }] } }
   libraryModule p fun m =>
     { m with functions := m.functions ++
-      [⟨"consume", [⟨"callback", fnType .int .int, {}⟩], int, block (call "callback" [num 5]), true, {}, []⟩] }
+      [⟨"consume", [⟨"callback", fnType .int .int, {}⟩], int, block (call "callback" [num 5]), true, {}, [], .direct, {}⟩] }
 
 #eval check "a private selected family can cross scopes without granting name access" (match checkProgram crossScope true with
   | .error _ => false

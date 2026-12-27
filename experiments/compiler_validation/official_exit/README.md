@@ -97,9 +97,9 @@ physical bytes at offset zero and produces no assembly events. The reduction
 uses a kernel-checked equivalence between UTF-8 indexing and character
 indexing for this ASCII file. [Admission.lean](Admission.lean) composes the
 actual inner authority pass with the resource, work budget, assembly and
-revision checks. `wire_of_pass` proves the concrete public wire is accepted
-*if* the inner authority checker returns an artifact within the remaining
-budget and with the original empty event list.
+revision checks. `wire_of_pass` proves acceptance of the concrete public
+wire when the returned pass fits the remaining budget, has no assembly
+events or finite entries, and passes the output check with an empty list.
 
 The runner elaborates each fixture module and replays its new declarations
 with `leanchecker -v` over the pinned imports. A missing prerequisite skips its
@@ -181,8 +181,10 @@ for the signed literal. [PassAcceptance.lean](PassAcceptance.lean) combines the
 two pass validations and Core audits. [PureProgram.lean](PureProgram.lean)
 proves that reverse compilation accepts the unchanged module and identifies the
 full value returned by `Indexed.AuthoritySource.checkProgram`.
-[PublicWire.lean](PublicWire.lean) discharges the remaining source, resource,
-budget, revision and assembly obligations for this input. Replay it with
+[PublicWire.lean](PublicWire.lean) proves that `checkObservations` returns
+an empty list for that pass. It checks the compiled entry and its stream
+blocks, then discharges the remaining source, resource, budget, revision
+and assembly obligations for this input. Replay it with
 
 ```sh
 python3 experiments/compiler_validation/official_exit/run.py --wire --timeout 75 --memory 2048

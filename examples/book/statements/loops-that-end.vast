@@ -25,8 +25,11 @@ fn floor_sqrt(n: Int) -> Int {
 }
 // ANCHOR_END: root
 
-fn main() -> Int {
-    println!(gcd(1071, 462));
-    println!(floor_sqrt(2000000));
-    0
+fn main() -> StdIO<Int> {
+    StdIO::from_fn(fn(out: &mut StdOut) -> Int
+        !{io.stdout(out)} {
+        out.write_line_or_exit(gcd(1071, 462));
+        out.write_line_or_exit(floor_sqrt(2000000));
+        0
+    })
 }

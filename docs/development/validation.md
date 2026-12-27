@@ -19,6 +19,7 @@ python3 scripts/check_docs.py
 # Configure the LLVM SDK as in the installation guide.
 lake build vastitas vastitas-check
 lake build cli.Tests
+lake build libraryProofs
 python3 scripts/check_boundaries.py
 bash scripts/check_kernel_regressions.sh
 bash scripts/check_indexed_native.sh
@@ -55,10 +56,11 @@ python3 scripts/package_source.py target/vastitas-source.tar.gz
 | `check_primitive_table.py` | The primitive tables of the kernel and the frontend, as described below |
 | `unittest discover -s scripts` | The tests of the checkers and of the [reference models](../appendix/reference-models.md), among them `test_fixture_is_current` of `test_frame_reference.py`, which compares `tests/fixtures/frames.json` with the frame model |
 | `lake build cli.Tests` | CLI argument combinations, host requests, the generated proof modules of the programs in `tests/fixtures/verification`, the audit of proof exports and the frontend's file boundaries, scopes, spans, manifests, exact literals and wire size limit |
-| `check_conformance_corpus.py --run` | Checks every example in `examples/corpus.toml`. For explicit inputs it compares the exact exit status and both streams of 66 executables and matches the first diagnostic on 107 rejected inputs |
+| `lake build libraryProofs` | UTF-8 proofs and examples in `stdlib/proofs/` and the standard stream model and its tests in `monad/proofs/` |
+| `check_conformance_corpus.py --run` | Checks every example in `examples/corpus.toml`. For each case with expected output it builds the executable and compares the exit status and both streams. For each rejected input it compares the first diagnostic code |
 | `package_source.py` | Creates an archive from named build inputs and Git-listed sources. CI unpacks it into a fresh directory with a space in its name and builds the CLI, kernel and integration tests |
 | `measure_cli_profiles.py` | On the Linux and macOS Lake source jobs, compare `vastitas-check` with `vastitas`, both built from one source archive. Both must report the same parse error on inputs of 250 kB, 1 MB and 4 MB. `cli-profiles.json` records three elapsed times per compiler after a warmup. CI then changes the help text in the temporary copy, rebuilds, and checks the rebuilt compiler before and after `lake test` |
-| `check_cli_migration.py` | Compares the published v0.1.0 tag with the checkout on both input forms, each with its own kernel. It reads the version from `lakefile.lean`. Keep the comparison for future upgrades. Only the comparisons from v0.1.0 to v0.1.1, v0.1.2, v0.1.3, v0.1.4, v0.1.5 and v0.1.6 allow the documented help text changes. The CI artifacts record both commits and versions, elapsed time, maximum resident set size reported by `wait4`, sampled scratch bytes and executable sizes. A single sample cannot establish a performance bound |
+| `check_cli_migration.py` | Compares the published v0.1.0 tag with the checkout on both input forms, each with its own kernel. It reads the version from `lakefile.lean`. Keep the comparison for future upgrades. Only the comparisons from v0.1.0 to v0.1.1, v0.1.2, v0.1.3, v0.1.4, v0.1.5, v0.1.6 and v0.1.7 allow the documented help text changes. The CI artifacts record both commits and versions, elapsed time, maximum resident set size reported by `wait4`, sampled scratch bytes and executable sizes. A single sample cannot establish a performance bound |
 
 `build_stdlib_package.py` generates the standard-library package under the
 ignored directory `stdlib/target/package/`. With `--check` it compares that
@@ -81,6 +83,35 @@ The first runs the `nanoda_bin` of the pinned Lean toolchain on an exported
 proof, as [Appendix A](../guide/cli.md) describes. The second runs the
 [diagnostics model](../reference/compiler-tools.md#diagnostic-reference)
 against the built compiler.
+
+## Library proofs and macro tests
+
+The root Lake package checks these modules separately from the compiler,
+kernel and proof oracle.
+
+- `stdlib/proofs/UTF8.lean` defines a well-formed byte sequence as the encoding
+  of a list of Unicode scalar values. It proves the inverse equations,
+  preservation of concatenation and validity of slices between scalar
+  boundaries. `UTF8Rows.lean` proves that the same sequences are exactly
+  the concatenations of rows of Unicode Table 3-7.
+- `monad/proofs/StdIO.lean` proves the Monad laws for a state model. Each
+  execution starts with input bytes, a final EOF or read fault, and a
+  sequence of host write responses. The tests check recovery after an
+  invalid token, preservation of the destination on failure, output order,
+  partial writes and exit status. The model abstracts over allocation,
+  physical buffer refills and the lifetime of a loan.
+- `lake build cli.Tests` also runs `cli/Frontend/MacroTests.lean`. These tests
+  exercise token capture, selection by pattern inclusion, a single expansion
+  of a fixed-arity template, format parsing and output parameter selection.
+  They pass the resolved macro owner and effect bindings directly.
+
+The native tests in `tests/show.lean` check the
+[standard IO entry point](../language/programs.md#standard-io) in flat
+and manifest mode. Tests exercise named and inline callbacks, `bind`
+across different data types and modules, moves, output order and exit
+status. Both kernel checks receive altered targets, continuation paths,
+stream parameters and contracts. The model above also covers input and
+failure handling beyond these executable forms.
 
 ## Proof oracle and axiom audit
 
@@ -449,7 +480,7 @@ workflow has no name, so the table gives its identifier.
 
 | Workflow | Job | Hosts | Runs |
 | --- | --- | --- | --- |
-| CI, `ci.yml` | Repository checks | Linux | `check_docs.py`, `check_primitive_table.py`, `check_spec.py`, `lake build cli.Tests`, the Python tests under `scripts/`, `check_boundaries.py`, the [experiment harnesses](#experiment-harnesses), and the generation and `--check` of the standard-library package |
+| CI, `ci.yml` | Repository checks | Linux | `check_docs.py`, `check_primitive_table.py`, `check_spec.py`, `lake build cli.Tests`, `lake build libraryProofs`, the Python tests under `scripts/`, `check_boundaries.py`, the [experiment harnesses](#experiment-harnesses), and the generation and `--check` of the standard-library package |
 | CI, `ci.yml` | Lake source distribution (host) | Linux and macOS | Build the unpacked sources with Lake, compile the integration tests and compare the CLI and generated programs with v0.1.0 |
 | CI, `ci.yml` | Native compiler (ubuntu-latest, no mathlib) | Linux | The root Lake build, `check_boundaries.py` with the directory `lean/` absent, the four isolated 20,000-function watchdog cases, the boxed LLVM integer libraries and hosted executables against Lean-generated controls, the three regression scripts, `lake test`, `audit-lean`, `check_resource_cleanup.py` and the diagnostics model against the built compiler |
 | CI, `ci.yml` | Native compiler (macos-latest, no mathlib) | macOS | The root Lake build, the dependency boundary with `lean/` absent, the same four watchdog cases, flat request replay and scope scaling, and the tests of processes, proof workers, the file system and the build identity. Both native jobs retain the 1,000-operation reduction measurements. |
@@ -570,3 +601,45 @@ The oracle manifest contains only the local kernel, and Mathlib and its
 transitive packages are forbidden in the kernel and in the oracle. This build boundary
 preserves the separate mathematical-definition alignment principle in
 [ADR 0001](../adr/0001-mathematics-first-stdlib.md#9-mathematical-alignment-and-oracle-dependency-independence).
+
+## Integer input
+
+Run `lake test -- --file stdio` to check entry points, native streams and
+the token table sent to the kernel. The transfer test links the same
+runtime with replacement host reads and writes. They transfer one byte
+at a time, alternate with interruptions and can fail midway through a
+scalar, a batch, an invalid token or a buffered write. After a read fault,
+the test counts host calls and compares the previous destination bytes.
+
+After `lake build`, run `python3 scripts/benchmark_stdio.py` on a quiet
+macOS or Linux host. The command checks and builds
+`tests/fixtures/stdio-input/batch.vast` with `--dep monad=./monad` and
+compiles an independent C reader with `cc -O3`. It generates the same
+regular file for both executables. Sizes range from zero to one million
+signed integers, including the endpoints of `I64`. Each executable reads
+the count, constructs an owned vector, prints its length and two ends
+and prints the next token. A separate untimed ABI check compares every
+element with the generator under both single and bulk reads. It checks
+`I64` on the timed data and `Int` on a second data set that cubes the
+signed endpoints in each block of 8192 values. Both checks compare exact
+integers, read the trailing token and require EOF. The
+[IO tests](../verification.md#token-replay-and-io) cover invalid inputs.
+
+The table reports input bytes, median milliseconds over alternating runs
+including startup and IO, the ratio of these medians and peak resident
+memory in MiB from a separate run of each program. The C comparison
+assumes the generated ASCII records. It does not handle Unicode or
+arbitrary precision. Platform load and file cache state can affect the
+measurements. There is no pass threshold.
+
+The native reader has a 64 KiB byte window. A complete short decimal
+with an ASCII separator can be taken directly from that window. Other
+tokens use the Unicode decoder and reusable scratch string. A borrowed
+token shares the validated storage. A destination read copies validated
+bytes only on success, reusing exclusive space when it fits. `Vec<I64>`
+owns contiguous eight-byte elements. It initially reserves at most 4096
+elements. Growing it copies the initialized prefix into a buffer of up to
+four times the previous capacity, capped at the requested count. A failed
+batch releases its private buffer. `Vec<Int>` uses a Lean object array
+and may allocate an arbitrary precision value per element. Neither result
+borrows the input window.

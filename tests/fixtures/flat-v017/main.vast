@@ -1,0 +1,9 @@
+fn main() -> StdIO<Int> {
+    StdIO::from_fn(fn(out: &mut StdOut, log: &mut StdErr) -> Int
+        !{io.stdout(out), io.stderr(log)} {
+        let answer = log.show_or_exit(compute(
+            20));
+        out.write_line_or_exit(answer);
+        answer
+    })
+}

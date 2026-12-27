@@ -352,10 +352,35 @@ private partial def node (n : Node) : Write :=
 private def fields (body : Array (String × Node)) : Write := do
   for (key, value) in body do field key (node value)
 
+private def actionGroup (g : ActionGroup) : Write := do
+  first "save" (optional g.save string)
+  field "bind" (array g.continuations path)
+  raw "}"
+
 private def function (f : Function) : Write := do
   first "name" (string f.name)
   unless f.binders.isEmpty do field "finite_binders" (array f.binders binder)
-  signature f.params f.result
+  match f.entry with
+  | .direct => signature f.params f.result
+  | entry =>
+    field "params" (array f.params param)
+    field "return_type" do
+      tag (if entry matches .callback .. then "stream_callback" else "stdio")
+      field "result" (ty f.result)
+      match entry with
+      | .fromFn out err | .callback out err =>
+        if entry matches .fromFn .. then
+          field "action" (string "from_fn")
+          if let some t := f.plan.callbackResult then field "callback_result" (ty t)
+        field "stdout" (optional out string)
+        field "stderr" (optional err string)
+      | .named => field "action" (string "from_named")
+      | .factory => field "action" (string "call")
+      | .pure => field "action" (string "pure")
+      | .direct => pure ()
+      unless f.plan.groups.isEmpty do field "groups" (array f.plan.groups actionGroup)
+      if let some effects := f.plan.effects then field "effects" (array effects string)
+      raw "}"
   field "body" (block f.body)
   location f.span
   unless f.observations.isEmpty do field "observations" (array f.observations observation)
@@ -540,12 +565,35 @@ structure Program where
   packages : Array Package
   legacyGeometry : Bool
 
+/-- The physical source is authoritative. Spelling and exact byte offsets
+must match independent tokenization by the checker, including in unused files. -/
+private def surfaces (files : Array File) : Write := do
+  let parts := files.filterMap fun f => f.surface.map (f.offset, ·)
+  if parts.isEmpty then return
+  field "effects" do
+    first "flat" (raw (toString (files.any (·.synthetic))))
+    field "files" (array parts fun (offset, part) => do
+      first "offset" (nat offset)
+      field "package" (string part.owner)
+      field "path" (names part.path)
+      field "tokens" (array part.tokens fun entry => do
+        raw "["
+        string entry.token.value
+        raw ","
+        nat entry.token.span.start
+        raw ","
+        nat entry.token.span.stop
+        raw "]")
+      raw "}")
+    raw "}"
+
 private def program (p : Program) : Write := do
   first "version" (nat protocol)
   field "file" (string p.file)
   field "root" (string ((p.packages.back?.map (·.source)).getD ""))
   field "root_source" (rootSource p.entry p.files)
   field "packages" (array p.packages package)
+  surfaces p.files
   if p.legacyGeometry then field "legacy_geometry" (raw "true")
   raw "}"
 

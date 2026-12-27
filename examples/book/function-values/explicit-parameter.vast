@@ -1,6 +1,9 @@
-fn main() -> Int {
-    let offset = 2;
-    let shift = fn(x: Int, by: Int) -> Int { x + by };
-    let shifted = show!(shift(40, offset));
-    0
+fn main() -> StdIO<Int> {
+    StdIO::from_fn(fn(log: &mut StdErr) -> Int
+        !{io.stderr(log)} {
+        let offset = 2;
+        let shift = fn(x: Int, by: Int) -> Int { x + by };
+        let shifted = log.show_or_exit(shift(40, offset));
+        0
+    })
 }

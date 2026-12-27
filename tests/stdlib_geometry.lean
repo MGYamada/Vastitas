@@ -50,9 +50,10 @@ def fixture (source : String) (rewrite : String → String) : IO Scratch := do
   for (name, source) in ← LINALG do
     let source := source.replace "\"../geometry\"" "\"../geo\""
     discard <| s.write s!"linalg/{name}" (rewrite source)
+  s.copySources ((← root) / "stdlib/src/algebra") "algebra" #[]
   s.copySources ((← root) / "stdlib/src/category") "category" #[]
   discard <| s.write "standard/Vastitas.toml"
-      "[package]\nedition = \"2026\"\nname='vastitas_std'\nversion='0.1.0'\nroot='lib.vast'\n[dependencies]\ngeometry_library={path='../geo'}\ndifferential_library={path='../differential'}\nlinalg_library={path='../linalg'}\ncategory_library={path='../category'}\n"
+      "[package]\nedition = \"2026\"\nname='vastitas_std'\nversion='0.1.0'\nroot='lib.vast'\n[dependencies]\ngeometry_library={path='../geo'}\ndifferential_library={path='../differential'}\nlinalg_library={path='../linalg'}\ncategory_library={path='../category'}\nalgebra_library={path='../algebra'}\n"
   discard <| s.write "app/Vastitas.toml"
       "[package]\nedition = \"2026\"\nname='app'\nversion='0.1.0'\nroot='main.vast'\n[dependencies]\nstd={path='../standard'}\ngeo={path='../geo'}\nsame={path='../geo'}\n"
   discard <| s.write "app/main.vast" source

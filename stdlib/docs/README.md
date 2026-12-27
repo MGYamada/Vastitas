@@ -22,6 +22,7 @@ generates. It exports:
 | Name | Kind | Contract |
 | --- | --- | --- |
 | `arithmetic` | module | Exact arithmetic on `Int` and `Nat`, generated from the flat sources of [`stdlib/src/arithmetic/`](../src/arithmetic) ([page](arithmetic.md)) |
+| `algebra` | re-export | Operations on finite group models from the package `vastitas_algebra` ([page](algebra.md)) |
 | `category` | re-export | Finite categories, identities and composition from the package `vastitas_category` ([page](category.md)) |
 | `geometry` | re-export | The root module of the package `vastitas_geometry` of [`stdlib/src/geometry/`](../src/geometry), the dependency `geometry_library` ([page](geometry.md)) |
 | `differential` | re-export | The root module of the package `vastitas_differential` of [`stdlib/src/differential/`](../src/differential), the dependency `differential_library` ([page](differential.md)) |
@@ -36,6 +37,8 @@ name one declaration.
 | Module | Package | Content |
 | --- | --- | --- |
 | [`std::arithmetic`](arithmetic.md) | `vastitas_std` | Functions on `Int` and on `Nat`, and generics over both |
+| [`std::algebra`](algebra.md) | `vastitas_algebra` | Algebraic operations over the category package |
+| [`std::algebra::group`](algebra/group.md) | `vastitas_algebra` | Products, identity and equations on endomorphisms |
 | [`std::category`](category.md) | `vastitas_category` | Finite category, functor, natural transformation and Monad schemas, and category identities and composition |
 | [`std::geometry`](geometry.md) | `vastitas_geometry` | Points, morphisms and existential packages of the two settings of descriptor objects |
 | [`std::geometry::scheme`](geometry/scheme.md) | `vastitas_geometry` | The ordinary setting `Scheme` over the marker `QQ` |

@@ -637,6 +637,17 @@ name = "VastitasBridge"
                                       'nature = { path = ".." }\n')
         self.assertEqual(check_boundaries(self.root), [])
 
+    def test_algebra_may_only_depend_on_category(self):
+        self.library_packages()
+        self.manifest("stdlib/src/category")
+        self.manifest("stdlib/src/algebra", 'category = { path = "../category" }\n')
+        self.assertEqual(check_boundaries(self.root), [])
+        self.manifest("stdlib/src/algebra", 'geometry = { path = "../geometry" }\n')
+        self.assert_boundary_error("it may depend on stdlib/src/category/")
+        self.manifest("stdlib/src/algebra")
+        self.manifest("stdlib/src/category", 'algebra = { path = "../algebra" }\n')
+        self.assert_boundary_error("dependency `algebra` on ../algebra is not a package that it may depend on")
+
     def test_optional_monad_may_consume_category_without_std_loading_monad(self):
         self.library_packages()
         self.manifest("stdlib/src/category")

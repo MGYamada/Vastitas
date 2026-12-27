@@ -1,0 +1,44 @@
+// Operations common to the finite one-object models. For a general C
+// these are operations on End_C(X). Invertibility is separate evidence.
+use category::Category;
+
+pub fn one<C: Category, X: Obj<C>>() -> Hom<C, X, X> {
+    finite::lookup::<C::identities>(X)
+}
+
+// Left multiplication acts last, so mul(g, f) sends t to g(f(t)).
+pub fn mul<C: Category, X: Obj<C>>(
+    g: Hom<C, X, X>, f: Hom<C, X, X>
+) -> Hom<C, X, X> {
+    finite::lookup::<C::composition>(g, f)
+}
+
+pub fn is_inverse<C: Category, X: Obj<C>>(
+    g: Hom<C, X, X>, h: Hom<C, X, X>
+) -> Bool {
+    let e = finite::lookup::<C::identities>(X);
+    if finite::lookup::<C::composition>(g, h) == e {
+        finite::lookup::<C::composition>(h, g) == e
+    } else { false }
+}
+
+pub fn commutes<C: Category, X: Obj<C>>(
+    g: Hom<C, X, X>, h: Hom<C, X, X>
+) -> Bool {
+    finite::lookup::<C::composition>(g, h) == finite::lookup::<C::composition>(h, g)
+}
+
+// If g is a unit, g x = y g is equivalent to y = g x g^(-1).
+pub fn conjugates<C: Category, X: Obj<C>>(
+    g: Hom<C, X, X>, x: Hom<C, X, X>, y: Hom<C, X, X>
+) -> Bool {
+    finite::lookup::<C::composition>(g, x) == finite::lookup::<C::composition>(y, g)
+}
+
+// For units g and h, z h g = g h characterizes z = g h g^(-1) h^(-1).
+pub fn is_commutator<C: Category, X: Obj<C>>(
+    g: Hom<C, X, X>, h: Hom<C, X, X>, z: Hom<C, X, X>
+) -> Bool {
+    let hg = finite::lookup::<C::composition>(h, g);
+    finite::lookup::<C::composition>(z, hg) == finite::lookup::<C::composition>(g, h)
+}

@@ -1,0 +1,29 @@
+// The inclusion A3 -> S3 and the sign map S3 -> C2, written additively on Bit.
+use std::category::Functor;
+use package::bits::Xor;
+use package::bits::Obj as B;
+use package::cyclic3::C3;
+use package::cyclic3::Obj as C;
+use package::s3::S3;
+use package::s3::Obj as S;
+
+indexed table toS(C3::objects) -> S3::objects { (o) => o; }
+indexed table rotations(C3::arrows) -> S3::arrows {
+    (e) => p012; (r) => p120; (rr) => p201;
+}
+indexed instance Inclusion : Functor = finite_functor(C3, S3, toS, rotations);
+
+indexed table toB(S3::objects) -> Xor::objects { (o) => o; }
+indexed table parity(S3::arrows) -> Xor::arrows {
+    (p012) => zero; (p021) => one; (p102) => one;
+    (p120) => zero; (p201) => zero; (p210) => one;
+}
+indexed instance Sign : Functor = finite_functor(S3, Xor, toB, parity);
+
+pub fn include_c3(x: Hom<C3, C::o, C::o>) -> Hom<S3, S::o, S::o> {
+    finite::lookup::<Inclusion::arrows>(x)
+}
+
+pub fn sign(x: Hom<S3, S::o, S::o>) -> Hom<Xor, B::o, B::o> {
+    finite::lookup::<Sign::arrows>(x)
+}

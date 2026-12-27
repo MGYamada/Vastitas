@@ -1,0 +1,29 @@
+// Boolean AND is associative with unit true. Its constant-true map
+// reverses composition. The false element has no inverse.
+use std::category::Category;
+use std::category::Functor;
+use std::category::Iso;
+use std::algebra::group;
+
+indexed finite Obj { o; }
+indexed finite Bit { off; on; }
+indexed table atObject(Bit) -> Obj { (off) => o; (on) => o; }
+indexed table unit(Obj) -> Bit { (o) => on; }
+indexed table product(Bit, Bit) -> Bit where composable(atObject, atObject) {
+    (off, off) => off; (off, on) => off;
+    (on, off) => off;  (on, on) => on;
+}
+indexed instance And : Category = finite_graph(Obj, Bit, atObject, atObject, unit, product);
+indexed instance Rev : Category = Opposite<And>;
+indexed table onObjects(Obj) -> Obj { (o) => o; }
+indexed table constant(Bit) -> Bit { (off) => on; (on) => on; }
+indexed instance Anti : Functor = finite_functor(Rev, And, onObjects, constant);
+indexed table point() -> Obj { () => o; }
+indexed table pickOff() -> Bit { () => off; }
+indexed table pickOn() -> Bit { () => on; }
+indexed instance Bad : Iso = finite_iso(And, point, point, pickOff, pickOn);
+
+fn main() -> Int {
+    let image = finite::lookup::<Anti::arrows>(Rev::off);
+    if image == And::on && !group::is_inverse(And::off, image) { 0 } else { 1 }
+}

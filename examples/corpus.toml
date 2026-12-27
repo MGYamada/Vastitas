@@ -1545,6 +1545,31 @@ path = "packages/finite-functor/Vastitas.toml"
 expect = "accept"
 
 [[case]]
+id = "package.finite-group"
+kind = "package"
+path = "packages/finite-group/Vastitas.toml"
+expect = "accept"
+exit_code = 0
+stdout = ""
+stderr = ""
+
+[[case]]
+id = "package.finite-group.laws"
+kind = "package"
+path = "packages/finite-group/laws/Vastitas.toml"
+expect = "accept"
+exit_code = 0
+stdout = ""
+stderr = ""
+
+[[case]]
+id = "package.finite-group.models"
+kind = "package"
+path = "packages/finite-group/models/Vastitas.toml"
+expect = "dependency"
+covered_by = "package.finite-group.laws"
+
+[[case]]
 id = "package.finite-kleisli"
 kind = "package"
 path = "packages/finite-kleisli/Vastitas.toml"

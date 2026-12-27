@@ -79,7 +79,8 @@ class PackageGenerationTests(unittest.TestCase):
             + b"pub use geometry_library as geometry;\n"
             + b"pub use differential_library as differential;\n"
             + b"pub use linalg_library as linalg;\n"
-            + b"pub use category_library as category;\n",
+            + b"pub use category_library as category;\n"
+            + b"pub use algebra_library as algebra;\n",
         )
         # The tracked manifest declares exactly the re-exported packages.
         stdlib = generator.ROOT / "stdlib"
@@ -88,6 +89,8 @@ class PackageGenerationTests(unittest.TestCase):
             manifest["dependencies"],
             {alias: {"path": f"src/{name}"} for alias, name in generator.LIBRARIES},
         )
+        algebra = tomllib.loads((stdlib / "src/algebra/Vastitas.toml").read_text())
+        self.assertEqual(algebra["dependencies"], {"category": {"path": "../category"}})
         # Differential and linalg depend on geometry; geometry depends on nothing.
         geometry = tomllib.loads((stdlib / "src/geometry/Vastitas.toml").read_text())
         self.assertNotIn("dependencies", geometry)

@@ -1,0 +1,79 @@
+use std::algebra::group;
+use models::s3::S3;
+use models::s3::Obj;
+use models::s3::inv;
+use models::s3::conjugate;
+use models::s3::commutator;
+
+fn associative(x: Hom<S3, Obj::o, Obj::o>, y: Hom<S3, Obj::o, Obj::o>, z: Hom<S3, Obj::o, Obj::o>) -> Bool {
+    group::mul(group::mul(x, y), z) == group::mul(x, group::mul(y, z))
+}
+
+fn check_pair(x: Hom<S3, Obj::o, Obj::o>, y: Hom<S3, Obj::o, Obj::o>) -> Bool {
+    let xy = group::mul(x, y);
+    (group::is_inverse(x, y) == (inv(x) == y)) &&
+    inv(xy) == group::mul(inv(y), inv(x)) &&
+    group::conjugates(x, y, conjugate(x, y)) &&
+    group::is_commutator(x, y, commutator(x, y)) &&
+    action_agrees(x, y)
+}
+
+fn check_element(x: Hom<S3, Obj::o, Obj::o>) -> Bool {
+    let e = group::one::<S3, Obj::o>();
+    let y = inv(x);
+    group::mul(e, x) == x && group::mul(x, e) == x &&
+    group::is_inverse(x, y) && inv(y) == x &&
+    group::mul(x, y) == e && group::mul(y, x) == e
+}
+
+fn element(i: Int) -> Hom<S3, Obj::o, Obj::o> {
+    if i == 0 { S3::p012 }
+    else if i == 1 { S3::p021 }
+    else if i == 2 { S3::p102 }
+    else if i == 3 { S3::p120 }
+    else if i == 4 { S3::p201 }
+    else { S3::p210 }
+}
+
+pub fn run() -> Bool {
+    let mut ok = true;
+    for i in 0..6 {
+        ok = ok && check_element(element(i));
+        for j in 0..6 {
+            ok = ok && check_pair(element(i), element(j));
+            for k in 0..6 {
+                ok = ok && associative(element(i), element(j), element(k));
+            }
+        }
+    }
+    ok && element(0) == S3::p012 && element(1) == S3::p021 &&
+    element(2) == S3::p102 && element(3) == S3::p120 &&
+    element(4) == S3::p201 && element(5) == S3::p210 &&
+    group::one::<S3, Obj::o>() == S3::p012
+}
+
+// Read the images of the three points independently of the Cayley table.
+indexed finite Three { a; b; c; }
+
+fn act(p: Hom<S3, Obj::o, Obj::o>, t: Three<>) -> Three<> {
+    if t == Three::a {
+        if p == S3::p012 || p == S3::p021 { Three::a }
+        else if p == S3::p102 || p == S3::p120 { Three::b }
+        else { Three::c }
+    } else if t == Three::b {
+        if p == S3::p102 || p == S3::p201 { Three::a }
+        else if p == S3::p012 || p == S3::p210 { Three::b }
+        else { Three::c }
+    } else {
+        if p == S3::p120 || p == S3::p210 { Three::a }
+        else if p == S3::p021 || p == S3::p201 { Three::b }
+        else { Three::c }
+    }
+}
+
+fn action_agrees(x: Hom<S3, Obj::o, Obj::o>, y: Hom<S3, Obj::o, Obj::o>) -> Bool {
+    let xy = group::mul(x, y);
+    act(xy, Three::a) == act(x, act(y, Three::a)) &&
+    act(xy, Three::b) == act(x, act(y, Three::b)) &&
+    act(xy, Three::c) == act(x, act(y, Three::c))
+}

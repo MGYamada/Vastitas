@@ -1,0 +1,76 @@
+// pABC denotes the permutation 0 -> A, 1 -> B, 2 -> C.
+// The row is the outer permutation. The column acts first.
+use std::category::Category;
+use std::category::Iso;
+use std::algebra::group;
+
+pub indexed finite Obj { o; }
+indexed finite Arr { p012; p021; p102; p120; p201; p210; }
+indexed table atObject(Arr) -> Obj {
+    (p012) => o; (p021) => o; (p102) => o;
+    (p120) => o; (p201) => o; (p210) => o;
+}
+indexed table unit(Obj) -> Arr { (o) => p012; }
+indexed table product(Arr, Arr) -> Arr where composable(atObject, atObject) {
+    (p012, p012) => p012; (p012, p021) => p021; (p012, p102) => p102;
+    (p012, p120) => p120; (p012, p201) => p201; (p012, p210) => p210;
+
+    (p021, p012) => p021; (p021, p021) => p012; (p021, p102) => p201;
+    (p021, p120) => p210; (p021, p201) => p102; (p021, p210) => p120;
+
+    (p102, p012) => p102; (p102, p021) => p120; (p102, p102) => p012;
+    (p102, p120) => p021; (p102, p201) => p210; (p102, p210) => p201;
+
+    (p120, p012) => p120; (p120, p021) => p102; (p120, p102) => p210;
+    (p120, p120) => p201; (p120, p201) => p012; (p120, p210) => p021;
+
+    (p201, p012) => p201; (p201, p021) => p210; (p201, p102) => p021;
+    (p201, p120) => p012; (p201, p201) => p120; (p201, p210) => p102;
+
+    (p210, p012) => p210; (p210, p021) => p201; (p210, p102) => p120;
+    (p210, p120) => p102; (p210, p201) => p021; (p210, p210) => p012;
+}
+pub indexed instance S3 : Category =
+    finite_graph(Obj, Arr, atObject, atObject, unit, product);
+
+indexed table point() -> Obj { () => o; }
+indexed table a012() -> Arr { () => p012; }
+indexed table a021() -> Arr { () => p021; }
+indexed table a102() -> Arr { () => p102; }
+indexed table a120() -> Arr { () => p120; }
+indexed table a201() -> Arr { () => p201; }
+indexed table a210() -> Arr { () => p210; }
+indexed instance I012 : Iso = finite_iso(S3, point, point, a012, a012);
+indexed instance I021 : Iso = finite_iso(S3, point, point, a021, a021);
+indexed instance I102 : Iso = finite_iso(S3, point, point, a102, a102);
+indexed instance I120 : Iso = finite_iso(S3, point, point, a120, a201);
+indexed instance I201 : Iso = finite_iso(S3, point, point, a201, a120);
+indexed instance I210 : Iso = finite_iso(S3, point, point, a210, a210);
+
+// Return the checked inverse of the selected witness.
+pub fn inv(x: Hom<S3, Obj::o, Obj::o>) -> Hom<S3, Obj::o, Obj::o> {
+    if x == finite::lookup::<I021::forward>() {
+        finite::lookup::<I021::inverse>()
+    } else if x == finite::lookup::<I102::forward>() {
+        finite::lookup::<I102::inverse>()
+    } else if x == finite::lookup::<I120::forward>() {
+        finite::lookup::<I120::inverse>()
+    } else if x == finite::lookup::<I201::forward>() {
+        finite::lookup::<I201::inverse>()
+    } else if x == finite::lookup::<I210::forward>() {
+        finite::lookup::<I210::inverse>()
+    } else {
+        finite::lookup::<I012::inverse>()
+    }
+}
+
+// Explicit multiplication convention: g x g^(-1).
+pub fn conjugate(g: Hom<S3, Obj::o, Obj::o>, x: Hom<S3, Obj::o, Obj::o>)
+    -> Hom<S3, Obj::o, Obj::o> {
+    group::mul(group::mul(g, x), inv(g))
+}
+
+pub fn commutator(g: Hom<S3, Obj::o, Obj::o>, h: Hom<S3, Obj::o, Obj::o>)
+    -> Hom<S3, Obj::o, Obj::o> {
+    group::mul(conjugate(g, h), inv(h))
+}

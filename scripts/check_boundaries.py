@@ -433,6 +433,7 @@ LIBRARY_DEPENDENCIES = {
 # fails the check, so a new package needs an entry here.
 STDLIB_PACKAGES = {
     "category": (),
+    "algebra": ("category",),
     "geometry": (),
     "differential": ("geometry",),
     "linalg": ("geometry",),

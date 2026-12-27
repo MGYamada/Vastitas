@@ -37,7 +37,7 @@ def failure (output : Output) (expected : String) : IO String := do
   expect! changed != original
   write (sources / "int.vast") changed
   write (scratch.path / "stdlib/Vastitas.toml")
-      s!"[package]\nedition = \"2026\"\nname='stdlib'\nversion='0.1.0'\nroot='target/package/lib.vast'\n[dependencies]\ngeometry_library=\{path='{root / "stdlib/src/geometry"}'}\ndifferential_library=\{path='{root / "stdlib/src/differential"}'}\nlinalg_library=\{path='{root / "stdlib/src/linalg"}'}\ncategory_library=\{path='{root / "stdlib/src/category"}'}\n"
+      s!"[package]\nedition = \"2026\"\nname='stdlib'\nversion='0.1.0'\nroot='target/package/lib.vast'\n[dependencies]\ngeometry_library=\{path='{root / "stdlib/src/geometry"}'}\ndifferential_library=\{path='{root / "stdlib/src/differential"}'}\nlinalg_library=\{path='{root / "stdlib/src/linalg"}'}\ncategory_library=\{path='{root / "stdlib/src/category"}'}\nalgebra_library=\{path='{root / "stdlib/src/algebra"}'}\n"
   discard <| scratch.write "Vastitas.toml"
       "[package]\nedition = \"2026\"\nname='app'\nversion='0.1.0'\nroot='package.vast'\n[dependencies]\nstd={path='stdlib'}\n"
   discard <| scratch.write "flat.vast" "fn main() -> Int { self::add(2, 3) }"

@@ -315,7 +315,8 @@ Rules:
   at most 524,288 bytes in the text that the kernel decodes. A table of
   25 × 25 rows fits: on an Apple-silicon Mac its declarations took the kernel
   6.0 GiB, close to the limit of a worker, and a host that needs more memory
-  can fail there with `E_VERIFY`
+  can fail there with `E_VERIFY`. So can a host with less memory: on a macOS
+  runner with 7 GB, a table of 22 × 22 rows exceeded the time limit
   ([#1050](https://github.com/MGYamada/Vastitas/issues/1050)). The kernel
   checks the lines of a program or a library in parts, and one function is in
   one part. The entry of a `resource fn main` is one such function, with every

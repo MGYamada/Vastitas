@@ -26,8 +26,8 @@ def rejection (source : String) (code : String) : IO String := do
   expect! (← errors[0]?.must).rest.startsWith "/*"
   expect! (← errors[0]?.must).message.contains "use // line comments"
   for source in #[
-    "fn f() -> Pointed<Scheme, QQ> { let X = Affine(QQ, 1); pack { point: origin(X), scheme: X } }",
-    "fn f(p: Pointed<Scheme, QQ>) -> Int { unpack p as { point: x, scheme: X }; 0 }"] do
+    "fn f() -> Pointed<Scheme, RationalBase> { let X = Affine(RationalBase, 1); pack { point: origin(X), scheme: X } }",
+    "fn f(p: Pointed<Scheme, RationalBase>) -> Int { unpack p as { point: x, scheme: X }; 0 }"] do
     expect! (← rejection source "E_PARSE").contains "`scheme`, then `point`"
 
 @[test] def byte_order_marks_have_a_specific_diagnostic_and_exact_span : IO Unit := do
@@ -39,7 +39,7 @@ def rejection (source : String) (code : String) : IO String := do
 
 @[test] def native_explicit_embedding_and_else_if_preserve_exact_arithmetic : IO Unit := do
   let scratch ← Scratch.new
-      "fn main() -> Int { let n: Nat = 123456789012345678901234567890; let result = if false { 0 } else if dim(Base(QQ)) == 0 { nat_to_int(n) - int(1) } else { -1 }; if result == 123456789012345678901234567889 { 0 } else { 1 } }"
+      "fn main() -> Int { let n: Nat = 123456789012345678901234567890; let result = if false { 0 } else if dim(Base(RationalBase)) == 0 { nat_to_int(n) - int(1) } else { -1 }; if result == 123456789012345678901234567889 { 0 } else { 1 } }"
   let library := (← root) / "stdlib/src/arithmetic/nat.vast"
   success (← (← compiler scratch "check").arg "--lib" |>.arg library |>.output)
   let program := scratch.path / "program"
@@ -58,7 +58,7 @@ def rejection (source : String) (code : String) : IO String := do
 
 @[test] def identity_diagnostics_name_objects_and_their_introduction_sites : IO Unit := do
   let message ← rejection
-      "fn same(X: Scheme) -> Scheme { X }\nfn main() -> Int {\n let X = Affine(QQ, 2);\n let Y = same(X);\n let p: Point<Y, Base(QQ)> = origin(X);\n 0\n}"
+      "fn same(X: Scheme) -> Scheme { X }\nfn main() -> Int {\n let X = Affine(RationalBase, 2);\n let Y = same(X);\n let p: Point<Y, Base(RationalBase)> = origin(X);\n 0\n}"
       "E_TYPE"
   expect! message.contains "Point<Y," && message.contains "Point<X,", message
   expect! message.contains "main.vast:3:" && message.contains "main.vast:4:", message
@@ -67,7 +67,7 @@ def rejection (source : String) (code : String) : IO String := do
 @[test] def library_identity_notes_keep_library_source_locations : IO Unit := do
   let scratch ← Scratch.new "fn main() -> Int { 0 }"
   write (scratch.path / "library.vast")
-      "// library\nfn bad(X: Scheme, Y: Scheme) -> Point<X, Base(QQ)> { origin(Y) }"
+      "// library\nfn bad(X: Scheme, Y: Scheme) -> Point<X, Base(RationalBase)> { origin(Y) }"
   let output ← (← compiler scratch "check").args #["--lib", "library.vast"] |>.output
   expect! !output.success
   let message ← utf8 output.stderr

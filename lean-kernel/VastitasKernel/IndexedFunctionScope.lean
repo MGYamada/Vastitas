@@ -188,7 +188,7 @@ def Program.lambdaScopes (program : Program) : List (Namespace.Scope × LambdaSc
 def available (index : Namespace.Indexed) (scope : Namespace.Scope) (path : Source.Path) : Bool :=
   if [["int"], ["pair"], ["pair_first"], ["pair_second"],
       ["Affine"], ["Base"], ["origin"], ["id"], ["dim"], ["compose"], ["apply"],
-      ["QQ"], ["CInfReal"]].contains path.path then true
+      ["RationalBase"], ["CInfReal"]].contains path.path then true
   else if (Namespace.resolve index scope path.path path.span).isOk then true
   -- A finite member uses the namespace of its carrier or category declaration.
   -- The body checker validates the tag and its nominal type.

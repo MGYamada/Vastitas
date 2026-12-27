@@ -620,7 +620,7 @@ indexed morphism sq: Smooth<Line, Line> = pullback(t -> t^2);
 indexed primitive same = smooth_equal(Smooth);
 
 fn main() -> Int {
-    let X: Scheme = Affine(QQ, 20);
+    let X: Scheme = Affine(RationalBase, 20);
     let Y: CInfScheme = Affine(CInfReal, 22);
     if same(sq(), sq()) { int(dim(X)) + int(dim(Y)) } else { 0 }
 }

@@ -169,7 +169,7 @@ fn main() -> Int {
   expect! message.contains "`dbg!` is not supported", message
   -- A function value and a value of a legacy geometric type are not shown.
   discard <| reject "fn main() -> Int { let f = show!(fn(a: Int) -> Int { a }); 0 }" "E_TYPE"
-  let message ← reject "fn main() -> Int { let X = Affine(QQ, 2); let p = show!(origin(X)); 0 }"
+  let message ← reject "fn main() -> Int { let X = Affine(RationalBase, 2); let p = show!(origin(X)); 0 }"
       "E_TYPE"
   expect! message.contains "`show!` cannot display a value of type", message
 
@@ -177,12 +177,12 @@ fn main() -> Int {
 a `--lib` input (#533): every flat request carries `legacy_geometry`, which
 lifts the restriction of #836. -/
 @[test] def show_stands_beside_legacy_geometry_in_flat_input : IO Unit := do
-  let geometry := "fn carry(X: Scheme, p: Point<X, Base(QQ)>) -> Point<X, Base(QQ)> {
+  let geometry := "fn carry(X: Scheme, p: Point<X, Base(RationalBase)>) -> Point<X, Base(RationalBase)> {
     apply(compose(id(X), id(X)), p)
 }"
   let main := "fn main() -> Int {
-    let X = Affine(QQ, 3);
-    let q: Point<X, Base(QQ)> = carry(X, origin(X));
+    let X = Affine(RationalBase, 3);
+    let q: Point<X, Base(RationalBase)> = carry(X, origin(X));
     let d = show!(dim(X));
     let n = show!(int(d) - 3);
     n
@@ -222,7 +222,7 @@ lifts the restriction of #836. -/
   -- `show!` as the cause.
   let scratch ← Scratch.empty "show legacy package"
   scratch.writePackage "app"
-      "fn main() -> Int {\n    let X = Affine(QQ, 2);\n    let n = show!(int(dim(X)));\n    0\n}" ""
+      "fn main() -> Int {\n    let X = Affine(RationalBase, 2);\n    let n = show!(int(dim(X)));\n    0\n}" ""
   let message ← expectCode (← scratch.checkManifest "app/Vastitas.toml") "E_TYPE"
   expect! message.contains "main.vast:2:" &&
         message.contains
@@ -230,7 +230,7 @@ lifts the restriction of #836. -/
     message
   -- Without `show!` the same package checks.
   scratch.writePackage "app"
-      "fn main() -> Int {\n    let X = Affine(QQ, 2);\n    int(dim(X)) - 2\n}" ""
+      "fn main() -> Int {\n    let X = Affine(RationalBase, 2);\n    int(dim(X)) - 2\n}" ""
   success (← scratch.checkManifest "app/Vastitas.toml")
   -- An object is no displayable value; the kernel names its type.
   let scratch ← Scratch.empty "show object"
@@ -398,7 +398,7 @@ fn main() -> Int {
     discard <| reject source "E_PARSE"
   for source in #[
     "fn main() -> Int { println!(fn(x: Int) -> Int { x }); 0 }",
-    "fn main() -> Int { println!(Affine(QQ, 1)); 0 }"] do
+    "fn main() -> Int { println!(Affine(RationalBase, 1)); 0 }"] do
     expect! (← reject source "E_TYPE").contains "`println!` cannot display"
 
 /-- #1224: a statement in a loop writes a line each time that it runs, and the

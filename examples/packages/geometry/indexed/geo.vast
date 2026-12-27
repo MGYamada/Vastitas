@@ -1,8 +1,8 @@
 // ANCHOR: marker
-pub indexed marker QQ;
+pub indexed marker RationalBase;
 // ANCHOR_END: marker
 // ANCHOR: implementation
-pub indexed implementation Grid(QQ, affine_descriptor) capabilities(origin, dim);
+pub indexed implementation Grid(RationalBase, affine_descriptor) capabilities(origin, dim);
 // ANCHOR_END: implementation
 // ANCHOR: classification
 pub indexed classification Scheme { parents(); domain(Grid); };
@@ -16,15 +16,15 @@ pub indexed family Morphism(object(Scheme), object(Scheme)) = morphism constrain
 // ANCHOR_END: families
 // ANCHOR: package
 pub indexed package Pointed {
-    case(Scheme, QQ) { Point(witness, global(Base)); }
+    case(Scheme, RationalBase) { Point(witness, global(Base)); }
 };
 // ANCHOR_END: package
 // ANCHOR: primitives
 pub indexed primitive affine = descriptor(Grid);
 pub indexed primitive baseObject = global(Base);
-pub indexed primitive origin = origin((Scheme, QQ), Point, Base);
-pub indexed primitive identity = identity((Scheme, QQ), Morphism);
-pub indexed primitive dim = dim((Scheme, QQ));
+pub indexed primitive origin = origin((Scheme, RationalBase), Point, Base);
+pub indexed primitive identity = identity((Scheme, RationalBase), Morphism);
+pub indexed primitive dim = dim((Scheme, RationalBase));
 pub indexed primitive compose = compose(Morphism);
 pub indexed primitive apply = apply(Morphism, Point);
 // ANCHOR_END: primitives

@@ -178,7 +178,7 @@ Rules:
   [smooth open](gluing.md#smooth-opens), whose rules are in that section.
 - An `indexed global` under a `smooth_affine` implementation is an error
   (`E_SMOOTH`). Every smooth affine object is an `Affine(n)[…]` declaration.
-- In a function body, `Affine(QQ, n)` and `Affine(CInfReal, n)` keep their
+- In a function body, `Affine(RationalBase, n)` and `Affine(CInfReal, n)` keep their
   meaning in the [geometric core](geometric-types.md). They build
   descriptor objects, not smooth affine objects.
 

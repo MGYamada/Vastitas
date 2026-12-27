@@ -190,7 +190,7 @@ Rules:
   a package program that uses either macro has geometry only from a
   `geometry_compat` export or an `indexed` profile, as in
   [Indexed declarations](../indexed-source.md). Such a program that uses a
-  legacy form such as `Affine(QQ, 2)` without a `geometry_compat` export is an
+  legacy form such as `Affine(RationalBase, 2)` without a `geometry_compat` export is an
   error at the legacy form (`E_TYPE`), with a note about output statements.
 
 ```vast

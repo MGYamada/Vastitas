@@ -1013,7 +1013,7 @@ def oversized (head : String) (tail : String) : String :=
     let llvm ← utf8 result.stdout
     expect! llvm.contains "call i32 @vastitas_int_eq_v1"
     expect! llvm.contains " = phi ptr "
-  let object ← preview s "fn main() -> Int { let x = Affine(QQ, 1); int(dim(x)) }"
+  let object ← preview s "fn main() -> Int { let x = Affine(RationalBase, 1); int(dim(x)) }"
   success object
   expect! (← utf8 object.stdout).contains "call ptr (ptr, i32, ...) @vastitas_primitive_indexed_v1("
   let o ← preview s (oversized "resource fn main() -> Int { value {" "} }")

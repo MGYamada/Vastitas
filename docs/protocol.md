@@ -1329,8 +1329,8 @@ Types use a `kind` tag:
   This is a closed homogeneous value family, not general parametric data.
 - `point`: `target: Index`, `source: Index`.
 - `morphism`: `source: Index`, `target: Index`.
-- `pointed`: `setting` is `Scheme` or `CInfScheme`; `base` is `QQ` or `CInfReal`.
-  The base must be the base of the setting: `QQ` for `Scheme` and `CInfReal`
+- `pointed`: `setting` is `Scheme` or `CInfScheme`; `base` is `RationalBase` or `CInfReal`.
+  The base must be the base of the setting: `RationalBase` for `Scheme` and `CInfReal`
   for `CInfScheme` (`E_BASE`).
 - `function`: `params: [Type...]`, `return_type: Type`. The recursive contract
   contains only Nat, Int, Bool, Unit and function types. An empty `params` is
@@ -1338,7 +1338,7 @@ Types use a `kind` tag:
   constructor, not a `named` IR type. Type nesting is bounded to 64 levels.
 
 Index: `{ "kind": "name", "name": "X" }` or
-`{ "kind": "base", "ring": "QQ" }`.
+`{ "kind": "base", "ring": "RationalBase" }`.
 
 `Any` and `Number` are allowed only in method parameter selectors. Domain
 tuples accept only `Nat`, `Int`, `Bool`, and `Unit`. Method results additionally
@@ -1416,7 +1416,7 @@ and the callee `"dimension"` is an ordinary name that the checker resolves
 like any other. An unresolved `dimension` is `E_NAME` with a
 note.
 Only the ring argument of `Affine`/`Base` accepts the reserved variable
-`QQ` or `CInfReal`. Their use as ordinary values is invalid.
+`RationalBase` or `CInfReal`. Their use as ordinary values is invalid.
 
 ## Responses
 
@@ -1867,7 +1867,7 @@ Primitive bindings use `op`, with these payloads:
 | `apply` | `map_family:TypePath`, `point_family:TypePath` |
 
 The source and the wire spell the op and the capability of the operation
-`dim` as `dim`, as in `dim((Scheme, QQ))` and `capabilities(origin, dim)`.
+`dim` as `dim`, as in `dim((Scheme, RationalBase))` and `capabilities(origin, dim)`.
 The spelling `"dimension"` is an error (`E_PROTOCOL`) in both places: the op
 is an `unknown indexed primitive contract` and the capability an
 `unsupported implementation capability`. The kernel decodes both to the same

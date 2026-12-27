@@ -15,6 +15,7 @@ import VastitasOracle.Core
 import VastitasOracle.ExactOperators
 import VastitasOracle.ExactComplex
 import VastitasOracle.ExactComplexField
+import VastitasOracle.RationalMeadow
 import VastitasOracle.ExactAffine
 import VastitasOracle.Emission
 import VastitasOracle.HostRun

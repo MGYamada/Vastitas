@@ -414,7 +414,7 @@ the marker of its objects, and the type of an object names it again.
 Rules:
 
 - A marker is not an object. A marker in the place of an object, as in
-  `geo::Point<X, geo::QQ>`, is an error (`E_TYPE`).
+  `geo::Point<X, geo::RationalBase>`, is an error (`E_TYPE`).
 - A marker is not a value. The name of a marker in an expression is an error
   (`E_TYPE`).
 
@@ -594,7 +594,7 @@ Rules:
   of each branch must lie within the annotation instead.
 
 In `indexed-objects`, `shapes::grid` gives an object of type
-`Object<shapes::Grid, shapes::QQ>`. This type lies within the parameter types
+`Object<shapes::Grid, shapes::RationalBase>`. This type lies within the parameter types
 of both `measure` and `hide`:
 
 ```vast
@@ -602,7 +602,7 @@ of both `measure` and `hide`:
 ```
 
 The program shows `int(measure(X))`, whose value is 42. The witness `Y` has the object type
-`Object<shapes::Shape, shapes::QQ>`, so `measure(Y)` is an error. In the next
+`Object<shapes::Shape, shapes::RationalBase>`, so `measure(Y)` is an error. In the next
 program the annotation gives `Y` an object type that has the implementation
 `Plain`, which lacks the capability `dim`:
 
@@ -1020,7 +1020,7 @@ Rules:
 ## Core geometry syntax
 
 The [geometric core](language/geometric-types.md) has built-in types and
-operations, such as `Point<X, Base(QQ)>` and `origin(X)`. The **core syntax**
+operations, such as `Point<X, Base(RationalBase)>` and `origin(X)`. The **core syntax**
 is the spelling of these types and operations. In manifest mode an
 [export](packages.md#geometry-compatibility-exports), the `[geometry_compat]`
 table of a manifest, maps each of them to an indexed declaration.
@@ -1094,12 +1094,12 @@ object type the object type of the object lies within.
 | Core syntax | Meaning |
 | --- | --- |
 | `Scheme`, `CInfScheme` | The object type of the setting |
-| `Base(QQ)`, `Base(CInfReal)` as an argument of a core type | The global object `base_object` of the setting |
+| `Base(RationalBase)`, `Base(CInfReal)` as an argument of a core type | The global object `base_object` of the setting |
 | `Point<X, S>` | `point<X, S>` |
 | `Morphism<X, Y>` | `morphism<X, Y>` |
-| `Pointed<Scheme, QQ>`, `Pointed<CInfScheme, CInfReal>` | `pointed<domain, marker>` of the setting |
-| `Affine(QQ, n)`, `Affine(CInfReal, n)` | A call of `affine` of the setting |
-| `Base(QQ)`, `Base(CInfReal)` in an expression | A call of `base` of the setting |
+| `Pointed<Scheme, RationalBase>`, `Pointed<CInfScheme, CInfReal>` | `pointed<domain, marker>` of the setting |
+| `Affine(RationalBase, n)`, `Affine(CInfReal, n)` | A call of `affine` of the setting |
+| `Base(RationalBase)`, `Base(CInfReal)` in an expression | A call of `base` of the setting |
 | `origin(X)`, `id(X)`, `dim(X)` | A call of `origin`, `identity` or `dimension` of the setting of `X` |
 | `compose(g, f)`, `apply(f, p)` | A call of `compose` or `apply` |
 | `pack { scheme: X, point: p }` | `pack pointed<domain, marker> { witness: X, fields: [p] }` for the setting of `X` |
@@ -1149,7 +1149,7 @@ two profiles:
 
 | Declaration | `std::geometry::scheme` | `std::geometry::smooth` |
 | --- | --- | --- |
-| Marker | `QQ` | `CInfReal` |
+| Marker | `RationalBase` | `CInfReal` |
 | Implementation | `GridQQ` | `GridSmooth` |
 | Classification | `Scheme` | `CInfScheme` |
 | Global object | `BaseQQ` | `BaseSmooth` |

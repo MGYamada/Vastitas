@@ -15,7 +15,7 @@ apply = "self::apply"
 
 [geometry_compat.scheme]
 domain = "self::scheme::Scheme"
-marker = "self::scheme::QQ"
+marker = "self::scheme::RationalBase"
 base_object = "self::scheme::BaseQQ"
 affine = "self::scheme::Affine"
 base = "self::scheme::base"

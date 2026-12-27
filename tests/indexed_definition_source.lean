@@ -236,7 +236,7 @@ def assertFolded (wire : Json) : IO Unit := do
   expect! diagnostics.contains "main.vast", diagnostics
   let main ← read "examples/packages/geometry/indexed-objects/main.vast"
   discard <| s.write "main.vast"
-      (← checkedReplace main "Label<X, shapes::QQ, 7>" "Label<X, 7, shapes::QQ>")
+      (← checkedReplace main "Label<X, shapes::RationalBase, 7>" "Label<X, 7, shapes::RationalBase>")
   success (← s.checkManifest "Vastitas.toml")
 
 @[test] def package_cases_replay_witness_types_and_ordered_bound_fields : IO Unit := do
@@ -400,7 +400,7 @@ fn main() -> Int { 10 }"
      "p12 = branch_projector(Smooth, Line, branch = B, e1, e2)",
      "p12 = branch_projector(Smooth, Line, branch = B, e1, e1)",
      "e1)"),
-    ("indexed-objects", "shapes.vast", "dim((Measured, QQ))", "dim((Measured, QP))", "QP")] do
+    ("indexed-objects", "shapes.vast", "dim((Measured, RationalBase))", "dim((Measured, QP))", "QP")] do
     let manifest := (← root) / "examples/packages/geometry" / package / "Vastitas.toml"
     let wire ← Place.of (← capturedWire (← manifestCommand "check" manifest) currentProtocol)
     let isRoot := file == "main.vast"

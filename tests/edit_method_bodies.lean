@@ -98,8 +98,8 @@ fn inspect(n) domain((Nat));
 fn inspect(n: Number) -> Int { 0 }
 contribution geometry : inspect {
   fn inspect(n: Nat) -> Int {
-    let X: Object<geo::Scheme, geo::QQ> = geo::affine(n);
-    let packed = pack geo::Pointed<geo::Scheme, geo::QQ,> {
+    let X: Object<geo::Scheme, geo::RationalBase> = geo::affine(n);
+    let packed = pack geo::Pointed<geo::Scheme, geo::RationalBase,> {
       witness: X, fields: [geo::origin(X),], };
     unpack packed as { witness: Y, fields: [p,], };
     let q: geo::Point<Y, geo::Base>= geo::apply(geo::identity(Y), p);
@@ -157,10 +157,10 @@ fn main() -> Int { probe(true) }
 mod ops { pub fn twice(t: Int) -> Int { t + t } }
 fn inspect(flag) domain((Bool));
 fn inspect(flag: Bool) -> Int {
-    let X: Scheme = Affine(QQ, 21);
-    let p: Point<X, Base(QQ)> = origin(X);
+    let X: Scheme = Affine(RationalBase, 21);
+    let p: Point<X, Base(RationalBase)> = origin(X);
     let f: Morphism<X, X> = id(X);
-    let parcel: Pointed<Scheme, QQ>= pack { scheme: X, point: apply(f, p), };
+    let parcel: Pointed<Scheme, RationalBase>= pack { scheme: X, point: apply(f, p), };
     unpack parcel as { scheme: Y, point: q, };
     let cb: Fn<Int, Int> = ops::twice;
     let pairValue: Pair<Int> = pair(cb(int(dim(Y))), 0);

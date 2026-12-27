@@ -268,9 +268,9 @@ manifest. -/
     "Fn<(Int, Bool), Fn<Int, Int>>",
     "Scheme",
     "CInfScheme",
-    "Point<X, Base(QQ)>",
+    "Point<X, Base(RationalBase)>",
     "Morphism<X, Y>",
-    "Pointed<Scheme, QQ>",
+    "Pointed<Scheme, RationalBase>",
     "Object<Domain, Marker>",
     "Family<X>",
     "profile::Family<X, 2>"] do

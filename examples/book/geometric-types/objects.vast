@@ -1,10 +1,10 @@
-fn carry(X: Scheme, p: Point<X, Base(QQ)>) -> Point<X, Base(QQ)> {
+fn carry(X: Scheme, p: Point<X, Base(RationalBase)>) -> Point<X, Base(RationalBase)> {
     apply(compose(id(X), id(X)), p)
 }
 
 fn main() -> Int {
-    let X = Affine(QQ, 42);
+    let X = Affine(RationalBase, 42);
     let p = origin(X);
-    let q: Point<X, Base(QQ)> = carry(X, p);
+    let q: Point<X, Base(RationalBase)> = carry(X, p);
     if dim(X) == 42 { 0 } else { 1 }
 }

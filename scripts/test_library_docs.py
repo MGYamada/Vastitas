@@ -94,11 +94,11 @@ class LibraryDocsTests(unittest.TestCase):
             self.write(f"stdlib/src/arithmetic/{name}.vast", f"fn {name}_one() -> Int {{ 1 }}\n")
         self.write("stdlib/src/arithmetic/generic.vast",
                    "fn twice(value) domain((Int));\nfn twice(value: Int) -> Int { value }\n")
-        self.write("stdlib/src/geometry/mod.vast", "pub indexed marker QQ;\n")
+        self.write("stdlib/src/geometry/mod.vast", "pub indexed marker RationalBase;\n")
         self.write("stdlib/src/differential/mod.vast", "")
         self.write("stdlib/docs/README.md", TABLE + "".join(
             row(name, "module") for name in ["arithmetic", *(name for _, name in generator.LIBRARIES)]))
-        self.write("stdlib/docs/geometry.md", TABLE + row("QQ", "marker"))
+        self.write("stdlib/docs/geometry.md", TABLE + row("RationalBase", "marker"))
         self.write("stdlib/docs/differential.md", "No exports.\n")
         rows = [row("integers", "module"), row("integers::int_one()", "function"), row("naturals", "module"),
                 row("naturals::nat_one()", "function"), row("generic", "module")]

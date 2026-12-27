@@ -1,5 +1,5 @@
-fn make_origin(n: Nat) -> Pointed<Scheme, QQ> {
-    let X = Affine(QQ, n);
+fn make_origin(n: Nat) -> Pointed<Scheme, RationalBase> {
+    let X = Affine(RationalBase, n);
     pack { scheme: X, point: origin(X) }
 }
 

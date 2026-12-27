@@ -63,9 +63,9 @@ def getBinding (ctx : Context) (name : String) (span : Span) : CheckM Binding :=
 
 def parseBase (name : String) (span : Span) : CheckM BaseKind :=
   match name with
-  | "QQ" => pure .qq
+  | "RationalBase" => pure .qq
   | "CInfReal" => pure .cinfReal
-  | _ => fail span "E_BASE" s!"unsupported coefficient base '{name}'; expected QQ or CInfReal"
+  | _ => fail span "E_BASE" s!"unsupported coefficient base '{name}'; expected RationalBase or CInfReal"
 
 def resolveIndex (ctx : Context) (index : RawIndex) (span : Span) : CheckM ObjectRef := do
   match index with
@@ -155,7 +155,7 @@ def arity (name : String) (args : List RawExpr) (n : Nat) (span : Span) : CheckM
 def rawRing (e : RawExpr) : CheckM BaseKind :=
   match e with
   | .variable name s => parseBase name s
-  | _ => fail e.span "E_BASE" "coefficient base must be the static name QQ or CInfReal"
+  | _ => fail e.span "E_BASE" "coefficient base must be the static name RationalBase or CInfReal"
 
 def isInteger (t : Ty) : Bool := t == .nat || t == .int
 

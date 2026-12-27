@@ -279,8 +279,8 @@ def arithmeticNote (path : Path) (diagnostic : Diagnostic) : Diagnostic :=
 
 def legacyMarker (name : String) (span : Span) : M BaseKind :=
   match name with
-  | "QQ" => pure .qq | "CInfReal" => pure .cinfReal
-  | _ => fail span "E_RING" "Affine/Base requires QQ or CInfReal as a coefficient marker"
+  | "RationalBase" => pure .qq | "CInfReal" => pure .cinfReal
+  | _ => fail span "E_RING" "Affine/Base requires RationalBase or CInfReal as a coefficient marker"
 
 def emitLegacy (input : Input) (ctx : TypeContext) (name : String) (base : Option BaseKind)
     (values : List Core.Term) (span : Span) : M Core.Term := do

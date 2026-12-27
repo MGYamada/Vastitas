@@ -66,7 +66,7 @@ inductive BaseKind where
   deriving Repr, DecidableEq, BEq, ReflBEq, LawfulBEq, Hashable, Inhabited
 
 def BaseKind.ringName : BaseKind → String
-  | .qq => "QQ"
+  | .qq => "RationalBase"
   | .cinfReal => "CInfReal"
 
 def BaseKind.settingName : BaseKind → String

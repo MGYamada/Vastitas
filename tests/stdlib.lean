@@ -252,4 +252,20 @@ fn main() -> Int {
     |>.env "VASTITAS_ZZ_REQUEST" path
   success (← proof.output)
 
+@[test] def rational_meadow_and_geometry_have_distinct_names : IO Unit := do
+  let s ← Scratch.empty "rational meadow"
+  s.copyStdlib stdlibPackages #[]
+  let source := r#"use std::algebra::field::QQ;
+fn main() -> Int {
+    let X = Affine(RationalBase, 2);
+    if QQ::eq(QQ::fraction(int(dim(X)), 2), QQ::one()) { 0 } else { 1 }
+}"#
+  s.writePackage "app" source "std = { path = '../stdlib' }"
+  success (← s.checkManifest "app/Vastitas.toml")
+  for (bad, code) in #[
+    (source.replace "Affine(RationalBase," "Affine(QQ,", "E_RING"),
+    (source.replace "algebra::field::QQ" "geometry::scheme::QQ", "E_NAME")] do
+    discard <| s.write "app/main.vast" bad
+    discard <| failure (← s.checkManifest "app/Vastitas.toml") code
+
 end Vastitas.Test.Stdlib

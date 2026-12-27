@@ -22,7 +22,7 @@ generates. It exports:
 | Name | Kind | Contract |
 | --- | --- | --- |
 | `arithmetic` | module | Exact arithmetic on `Int` and `Nat`, generated from the flat sources of [`stdlib/src/arithmetic/`](../src/arithmetic) ([page](arithmetic.md)) |
-| `algebra` | re-export | Finite group operations and ring laws from the package `vastitas_algebra` ([page](algebra.md)) |
+| `algebra` | re-export | Finite group operations, ring laws and the rational meadow from the package `vastitas_algebra` ([page](algebra.md)) |
 | `category` | re-export | Finite categories, identities and composition from the package `vastitas_category` ([page](category.md)) |
 | `geometry` | re-export | The root module of the package `vastitas_geometry` of [`stdlib/src/geometry/`](../src/geometry), the dependency `geometry_library` ([page](geometry.md)) |
 | `differential` | re-export | The root module of the package `vastitas_differential` of [`stdlib/src/differential/`](../src/differential), the dependency `differential_library` ([page](differential.md)) |
@@ -37,13 +37,15 @@ name one declaration.
 | Module | Package | Content |
 | --- | --- | --- |
 | [`std::arithmetic`](arithmetic.md) | `vastitas_std` | Functions on `Int` and on `Nat`, and generics over both |
-| [`std::algebra`](algebra.md) | `vastitas_algebra` | Finite group operations and ring laws |
+| [`std::algebra`](algebra.md) | `vastitas_algebra` | Finite group operations, ring laws and the rational meadow |
 | [`std::algebra::group`](algebra/group.md) | `vastitas_algebra` | Products, identity and equations on endomorphisms |
 | [`std::algebra::ring`](algebra/ring.md) | `vastitas_algebra` | Unital ring and commutative ring laws on finite carriers |
 | [`std::algebra::ring::ZZ`](algebra/ring/ZZ.md) | `vastitas_algebra` | The integer ring on `Int` |
+| [`std::algebra::field`](algebra/field.md) | `vastitas_algebra` | The meadow equations |
+| [`std::algebra::field::QQ`](algebra/field/QQ.md) | `vastitas_algebra` | Exact rationals with total inverse |
 | [`std::category`](category.md) | `vastitas_category` | Finite category, functor, natural transformation and Monad schemas, and category identities and composition |
 | [`std::geometry`](geometry.md) | `vastitas_geometry` | Points, morphisms and existential packages of the two settings of descriptor objects |
-| [`std::geometry::scheme`](geometry/scheme.md) | `vastitas_geometry` | The ordinary setting `Scheme` over the marker `QQ` |
+| [`std::geometry::scheme`](geometry/scheme.md) | `vastitas_geometry` | The ordinary setting `Scheme` over the marker `RationalBase` |
 | [`std::geometry::scheme::affine`](geometry/scheme/affine.md) | `vastitas_geometry` | Presented affine objects over the rational numbers and morphisms over a base |
 | [`std::geometry::smooth`](geometry/smooth.md) | `vastitas_geometry` | The smooth setting `CInfScheme` over the marker `CInfReal` |
 | [`std::geometry::smooth::affine`](geometry/smooth/affine.md) | `vastitas_geometry` | Smooth affine objects, smooth maps, vectors, covectors and tapes |

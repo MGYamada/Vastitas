@@ -2,7 +2,7 @@
 // QQ-algebras and morphisms over a base, checked by the kernel. Each
 // declaration is one canonical object; separately declared presentations are
 // compared only through a checked isomorphism. See docs/affine-geometry.md.
-pub indexed implementation AffineQQ(super::QQ, presented_affine(rational)) capabilities();
+pub indexed implementation AffineQQ(super::RationalBase, presented_affine(rational)) capabilities();
 pub indexed classification AffineScheme { parents(); domain(AffineQQ); };
 pub indexed family Over(object(AffineScheme), object(AffineScheme), object(AffineScheme))
     = relative constraints(structural(0, 2), structural(1, 2));

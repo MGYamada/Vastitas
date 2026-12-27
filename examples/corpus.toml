@@ -1606,6 +1606,15 @@ stdout = ""
 stderr = ""
 
 [[case]]
+id = "package.rational-meadow"
+kind = "package"
+path = "packages/rational-meadow/Vastitas.toml"
+expect = "accept"
+exit_code = 0
+stdout = ""
+stderr = ""
+
+[[case]]
 id = "package.float-complex-identity"
 kind = "package"
 path = "packages/float-complex-identity/Vastitas.toml"

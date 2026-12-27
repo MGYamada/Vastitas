@@ -18,7 +18,7 @@ never used as a point of another.
 > MorphismType -> `Morphism` `<` Endpoint `,` Endpoint `>`
 > PointedType -> `Pointed` `<` SettingType `,` Marker `>`
 > Endpoint -> IDENTIFIER except `Base` | `Base` `(` Marker `)`
-> Marker -> `QQ` | `CInfReal`
+> Marker -> `RationalBase` | `CInfReal`
 > ```
 
 | Type | Values |
@@ -27,7 +27,7 @@ never used as a point of another.
 | `CInfScheme` | An affine descriptor object of the smooth setting |
 | `Point<X, S>` | A point of `X` with values in `S`: `X` is its **target** and `S` its **test object** |
 | `Morphism<X, Y>` | A morphism with **source** `X` and **target** `Y` |
-| `Pointed<Scheme, QQ>`, `Pointed<CInfScheme, CInfReal>` | An [existential package](#existential-packages) of an object and a point on it |
+| `Pointed<Scheme, RationalBase>`, `Pointed<CInfScheme, CInfReal>` | An [existential package](#existential-packages) of an object and a point on it |
 
 A **descriptor object** records only its dimension. The endpoints of point and
 morphism types are objects: an object parameter or binding, named by its
@@ -40,7 +40,7 @@ Rules:
   manifest mode). A binding that is not an object, and a reserved name other
   than `Base`, are errors (`E_TYPE`). `Base` alone begins no endpoint:
   `Point<Base, X>` is an error (`E_PARSE`).
-- The argument of `Base` in a type must be `QQ` or `CInfReal`, and the
+- The argument of `Base` in a type must be `RationalBase` or `CInfReal`, and the
   arguments of `Pointed` must be a setting and then a marker. Another name
   there is an error (`E_TYPE`).
 
@@ -50,14 +50,14 @@ says which programs use the types and operations of this chapter.
 ## Settings and markers
 
 The ordinary **setting** is `Scheme`, and the smooth setting is `CInfScheme`.
-Each setting has one **coefficient marker**: `QQ` for `Scheme` and `CInfReal`
+Each setting has one **coefficient marker**: `RationalBase` for `Scheme` and `CInfReal`
 for `CInfScheme`. `Base(K)` is the **base object** over the marker `K`, the
 object of dimension zero that is the test object of the points of `origin`. A
 marker is a static name, and the base object is distinct from it.
 
 Rules:
 
-- The first argument of `Affine` and of `Base` must be the name `QQ` or
+- The first argument of `Affine` and of `Base` must be the name `RationalBase` or
   `CInfReal`. A call without arguments, or another expression there, is an
   error (`E_RING`). A name there that nothing declares, such as `ZZ`, is an
   error with the code `E_NAME` in flat mode and `E_RING` in manifest mode.
@@ -84,7 +84,7 @@ describes.
 
 | Call | Arguments | Result |
 | --- | --- | --- |
-| `Affine(QQ, n)` | `n: Nat` | A fresh object of dimension `n`, of type `Scheme` |
+| `Affine(RationalBase, n)` | `n: Nat` | A fresh object of dimension `n`, of type `Scheme` |
 | `Affine(CInfReal, n)` | `n: Nat` | A fresh object of dimension `n`, of type `CInfScheme` |
 | `Base(K)` | A marker `K` | The base object over `K` |
 | `origin(X)` | An object `X` over `K` | The zero point of `X`, of type `Point<X, Base(K)>` |
@@ -176,7 +176,7 @@ In this program `X` and `Y` have the same dimension, but `p` is a point of `X`:
 
 ## Existential packages
 
-An **existential package** of type `Pointed<Scheme, QQ>` or
+An **existential package** of type `Pointed<Scheme, RationalBase>` or
 `Pointed<CInfScheme, CInfReal>` hides an object together with a point of it
 whose test object is the base object. [`pack`](expressions.md#pack-expressions)
 builds an existential package, and [`unpack`](statements.md#unpack-statements)
@@ -196,7 +196,7 @@ Rules:
   that block. A block introduces an object with a call of `Affine`, an
   `unpack`, a call of a function that returns an object, or an `if` over
   different objects. A point or morphism that leaves without its object is an
-  error (`E_ESCAPE`), as in `{ origin(Affine(QQ, 2)) }`. Packing the object
+  error (`E_ESCAPE`), as in `{ origin(Affine(RationalBase, 2)) }`. Packing the object
   with its point is valid.
 - An object itself is an immutable value, and it may leave its block. It
   keeps its identity: an object that an `unpack` opened is, outside the

@@ -42,58 +42,58 @@ def functions (request : Place) : Place := (flatModule request)["functions"]
 @[test] def aliases_preserve_object_identity : IO Unit := do
   success
       (← check
-          "fn main() -> Int { let X = Affine(QQ, 2); let Y = X; let p: Point<Y, Base(QQ)> = origin(X); let q = apply(id(Y), p); 0 }")
+          "fn main() -> Int { let X = Affine(RationalBase, 2); let Y = X; let p: Point<Y, Base(RationalBase)> = origin(X); let q = apply(id(Y), p); 0 }")
 
 @[test] def equal_dimensions_do_not_identify_objects : IO Unit := do
   discard <| reject
-      "fn main() -> Int { let X = Affine(QQ, 2); let Y = Affine(QQ, 2); let p: Point<Y, Base(QQ)> = origin(X); 0 }"
+      "fn main() -> Int { let X = Affine(RationalBase, 2); let Y = Affine(RationalBase, 2); let p: Point<Y, Base(RationalBase)> = origin(X); 0 }"
       "E_TYPE"
 
 @[test] def mixed_settings_and_wrong_test_objects_are_rejected : IO Unit := do
   discard <| reject "fn main() -> Int { let X: Scheme = Affine(CInfReal, 2); 0 }" "E_TYPE"
   discard <| reject
-      "fn main() -> Int { let X = Affine(QQ, 2); let S = Affine(QQ, 0); let p: Point<X, S> = origin(X); 0 }"
+      "fn main() -> Int { let X = Affine(RationalBase, 2); let S = Affine(RationalBase, 0); let p: Point<X, S> = origin(X); 0 }"
       "E_TYPE"
   discard <| reject
-      "fn main() -> Int { let X = Affine(QQ, 2); let p: Point<X, Base(CInfReal)> = origin(X); 0 }"
+      "fn main() -> Int { let X = Affine(RationalBase, 2); let p: Point<X, Base(CInfReal)> = origin(X); 0 }"
       "E_BASE"
 
 @[test] def dependent_arguments_are_substituted : IO Unit := do
   discard <| reject
-      "fn keep(X: Scheme, p: Point<X, Base(QQ)>) -> Point<X, Base(QQ)> { p } fn main() -> Int { let A = Affine(QQ, 2); let B = Affine(QQ, 2); let p = keep(A, origin(B)); 0 }"
+      "fn keep(X: Scheme, p: Point<X, Base(RationalBase)>) -> Point<X, Base(RationalBase)> { p } fn main() -> Int { let A = Affine(RationalBase, 2); let B = Affine(RationalBase, 2); let p = keep(A, origin(B)); 0 }"
       "E_TYPE"
   success
       (← check
-          "fn keep(X: Scheme, p: Point<X, Base(QQ)>) -> Point<X, Base(QQ)> { p } fn main() -> Int { let A = Affine(QQ, 2); let p: Point<A, Base(QQ)> = keep(A, origin(A)); 0 }")
+          "fn keep(X: Scheme, p: Point<X, Base(RationalBase)>) -> Point<X, Base(RationalBase)> { p } fn main() -> Int { let A = Affine(RationalBase, 2); let p: Point<A, Base(RationalBase)> = keep(A, origin(A)); 0 }")
 
 @[test] def mismatched_morphism_endpoints_are_rejected : IO Unit := do
   discard <| reject
-      "fn main() -> Int { let X = Affine(QQ, 2); let Y = Affine(QQ, 2); let f = compose(id(X), id(Y)); 0 }"
+      "fn main() -> Int { let X = Affine(RationalBase, 2); let Y = Affine(RationalBase, 2); let f = compose(id(X), id(Y)); 0 }"
       "E_ENDPOINT"
   discard <| reject
-      "fn main() -> Int { let X = Affine(QQ, 2); let Y = Affine(QQ, 2); let p = apply(id(X), origin(Y)); 0 }"
+      "fn main() -> Int { let X = Affine(RationalBase, 2); let Y = Affine(RationalBase, 2); let p = apply(id(X), origin(Y)); 0 }"
       "E_ENDPOINT"
 
 @[test] def package_cannot_lie_about_its_point_or_base : IO Unit := do
   discard <| reject
-      "fn make() -> Pointed<Scheme, QQ> { let X = Affine(QQ, 2); let Y = Affine(QQ, 2); pack { scheme: X, point: origin(Y) } }"
+      "fn make() -> Pointed<Scheme, RationalBase> { let X = Affine(RationalBase, 2); let Y = Affine(RationalBase, 2); pack { scheme: X, point: origin(Y) } }"
       "E_ENDPOINT"
   discard <| reject
-      "fn make() -> Pointed<Scheme, CInfReal> { let X = Affine(QQ, 2); pack { scheme: X, point: origin(X) } }"
+      "fn make() -> Pointed<Scheme, CInfReal> { let X = Affine(RationalBase, 2); pack { scheme: X, point: origin(X) } }"
       "E_BASE"
 
 @[test] def unsealed_local_point_cannot_escape_a_block : IO Unit := do
-  discard <| reject "fn main() -> Int { let p = { let X = Affine(QQ, 2); origin(X) }; 0 }"
+  discard <| reject "fn main() -> Int { let p = { let X = Affine(RationalBase, 2); origin(X) }; 0 }"
       "E_ESCAPE"
 
 @[test] def independent_openings_do_not_share_a_nominal_identity : IO Unit := do
   discard <| reject
-      "fn main() -> Int { let X = Affine(QQ, 2); let q = pack { scheme: X, point: origin(X) }; unpack q as { scheme: A, point: a }; unpack q as { scheme: B, point: b }; let p: Point<A, Base(QQ)> = b; 0 }"
+      "fn main() -> Int { let X = Affine(RationalBase, 2); let q = pack { scheme: X, point: origin(X) }; unpack q as { scheme: A, point: a }; unpack q as { scheme: B, point: b }; let p: Point<A, Base(RationalBase)> = b; 0 }"
       "E_TYPE"
 
 @[test] def scalar_coercions_and_geometry_equality_are_rejected : IO Unit := do
   discard <| reject "fn main() -> Int { let n: Nat = 1; n }" "E_TYPE"
-  discard <| reject "fn main() -> Int { let X = Affine(QQ, 1); if X == X { 1 } else { 0 } }"
+  discard <| reject "fn main() -> Int { let X = Affine(RationalBase, 1); if X == X { 1 } else { 0 } }"
       "E_OPERATOR"
 
 @[test] def library_check_does_not_require_an_entrypoint_but_build_does : IO Unit := do
@@ -128,7 +128,7 @@ def functions (request : Place) : Place := (flatModule request)["functions"]
 
 @[test] def backend_checks_forged_endpoint_annotations_and_recursion : IO Unit := do
   let value ← Place.of (← request
-      "fn main() -> Int { let X = Affine(QQ, 2); let Y = Affine(QQ, 2); let p: Point<X, Base(QQ)> = origin(X); 0 }")
+      "fn main() -> Int { let X = Affine(RationalBase, 2); let Y = Affine(RationalBase, 2); let p: Point<X, Base(RationalBase)> = origin(X); 0 }")
   (functions value)[0]["body"]["statements"][2]["annotation"]["target"]["name"].set (json% "Y")
   discard <| assertRejected (← value.get) "E_TYPE"
   let value ← Place.of (← request "fn main() -> Int { 1 }")
@@ -142,26 +142,26 @@ def functions (request : Place) : Place := (flatModule request)["functions"]
 @[test] def object_branch_merges_preserve_only_a_shared_identity : IO Unit := do
   success
       (← check
-          "fn main() -> Int { let X = Affine(QQ, 2); let Z = if true { X } else { X }; let p: Point<X, Base(QQ)> = origin(Z); 0 }")
+          "fn main() -> Int { let X = Affine(RationalBase, 2); let Z = if true { X } else { X }; let p: Point<X, Base(RationalBase)> = origin(Z); 0 }")
   discard <| reject
-      "fn main() -> Int { let X = Affine(QQ, 2); let Y = Affine(QQ, 2); let Z = if true { X } else { Y }; let p: Point<X, Base(QQ)> = origin(Z); 0 }"
+      "fn main() -> Int { let X = Affine(RationalBase, 2); let Y = Affine(RationalBase, 2); let Z = if true { X } else { Y }; let p: Point<X, Base(RationalBase)> = origin(Z); 0 }"
       "E_TYPE"
 
 @[test] def local_morphisms_cannot_escape_and_unpack_requires_a_package : IO Unit := do
-  let message ← reject "fn main() -> Int { let f = { let X = Affine(QQ, 1); id(X) }; 0 }" "E_ESCAPE"
+  let message ← reject "fn main() -> Int { let f = { let X = Affine(RationalBase, 1); id(X) }; 0 }" "E_ESCAPE"
   expect! !message.contains "return its object and point together with pack"
   discard <| reject "fn main() -> Int { unpack 1 as { scheme: X, point: p }; 0 }" "E_TYPE"
 
 @[test] def anonymous_outer_endpoints_remain_in_scope_for_nested_returns : IO Unit := do
   success
       (← check
-          "fn main() -> Int { let p = origin(Affine(QQ, 2)); let q = { p }; let r = { q }; let f = id(Affine(CInfReal, 2)); let g = { f }; let h = { g }; 0 }")
-  discard <| reject "fn main() -> Int { let p = { origin(Affine(QQ, 2)) }; 0 }" "E_ESCAPE"
+          "fn main() -> Int { let p = origin(Affine(RationalBase, 2)); let q = { p }; let r = { q }; let f = id(Affine(CInfReal, 2)); let g = { f }; let h = { g }; 0 }")
+  discard <| reject "fn main() -> Int { let p = { origin(Affine(RationalBase, 2)) }; 0 }" "E_ESCAPE"
   discard <| reject "fn main() -> Int { let f = { id(Affine(CInfReal, 2)) }; 0 }" "E_ESCAPE"
 
 @[test] def native_base_objects_pack_and_unpack_in_both_settings : IO Unit := do
   native
-      "fn main() -> Int { let X = Base(QQ); let Y = Base(CInfReal); let ordinary = pack { scheme: X, point: origin(X) }; let smooth = pack { scheme: Y, point: origin(Y) }; unpack ordinary as { scheme: A, point: a }; unpack smooth as { scheme: B, point: b }; let p: Point<A, Base(QQ)> = apply(id(A), a); let q: Point<B, Base(CInfReal)> = apply(id(B), b); if dim(A) == 0 && dim(B) == 0 { 42 } else { -1 } }"
+      "fn main() -> Int { let X = Base(RationalBase); let Y = Base(CInfReal); let ordinary = pack { scheme: X, point: origin(X) }; let smooth = pack { scheme: Y, point: origin(Y) }; unpack ordinary as { scheme: A, point: a }; unpack smooth as { scheme: B, point: b }; let p: Point<A, Base(RationalBase)> = apply(id(A), a); let q: Point<B, Base(CInfReal)> = apply(id(B), b); if dim(A) == 0 && dim(B) == 0 { 42 } else { -1 } }"
       (exits 42)
 
 @[test] def pair_literal_arguments_explain_independent_inference_without_changing_it : IO Unit := do
@@ -291,7 +291,7 @@ def kernel_checks_twenty_thousand_functions_within_the_watchdog : IO Unit := do
 
 def unpackBudgetSource (extraLet : Bool) : String := Id.run do
   let mut source :=
-      "fn main() -> Int {\nlet X = Affine(QQ, 2);\nlet package = pack { scheme: X, point: origin(X) };\n"
+      "fn main() -> Int {\nlet X = Affine(RationalBase, 2);\nlet package = pack { scheme: X, point: origin(X) };\n"
   -- 2 setup lets + 1,364 unpack expansions * 3 + 2 padding lets = 4,096.
   for i in [0:1364] do
     source := source ++ s!"unpack package as \{ scheme: X{i}, point: p{i} };\n"

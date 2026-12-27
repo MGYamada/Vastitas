@@ -27,7 +27,7 @@ def objectLabel (env : Core.Declarations) (geometry : Option (GeometryProfile De
   | .global id =>
     match geometry with
     | some profile =>
-      if id == profile.scheme.baseObject then "Base(QQ)"
+      if id == profile.scheme.baseObject then "Base(RationalBase)"
       else if id == profile.smooth.baseObject then "Base(CInfReal)" else id.name
     | none => id.name
   | .local type brand =>

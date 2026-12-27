@@ -45,11 +45,11 @@ private def family (repr : FamilyRepresentation) : Payload :=
 private def pointed (domain marker base : String) : PackageShape :=
   ⟨⟨compatOwner domain,compatOwner marker⟩,[⟨compatOwner "Point",[.witness,.global (compatOwner base)]⟩]⟩
 
-def rows := settingRows "Scheme" "QQ" "GridQQ" "QQ" ++ settingRows "CInfScheme" "CInfReal" "GridSmooth" "Smooth" ++
+def rows := settingRows "Scheme" "RationalBase" "GridQQ" "QQ" ++ settingRows "CInfScheme" "CInfReal" "GridSmooth" "Smooth" ++
   [⟨"Objects",.indexed (.classification [] [compatOwner "GridQQ",compatOwner "GridSmooth"]),["GridQQ","GridSmooth"]⟩,
    ⟨"Point",family .point,["Objects","Objects"]⟩, ⟨"Morphism",family .morphism,["Objects","Objects"]⟩,
-   ⟨"Pointed",.package [pointed "Scheme" "QQ" "BaseQQ",pointed "CInfScheme" "CInfReal" "BaseSmooth"],
-      ["Scheme","QQ","Point","BaseQQ","CInfScheme","CInfReal","Point","BaseSmooth"]⟩,
+   ⟨"Pointed",.package [pointed "Scheme" "RationalBase" "BaseQQ",pointed "CInfScheme" "CInfReal" "BaseSmooth"],
+      ["Scheme","RationalBase","Point","BaseQQ","CInfScheme","CInfReal","Point","BaseSmooth"]⟩,
    ⟨"compose",.primitive (.compose (compatOwner "Morphism")),["Morphism"]⟩,
    ⟨"apply",.primitive (.apply (compatOwner "Morphism") (compatOwner "Point")),["Morphism","Point"]⟩]
 
@@ -58,9 +58,9 @@ def bodyEdges := rows.foldl (fun rs row => row.record rs) []
 def profileSetting (domain marker suffix : String) : GeometrySetting DeclId :=
   ⟨compatOwner domain,compatOwner marker,compatOwner ("Base" ++ suffix),compatOwner ("affine" ++ suffix),
     compatOwner ("base" ++ suffix),compatOwner ("origin" ++ suffix),compatOwner ("identity" ++ suffix),compatOwner ("dimension" ++ suffix)⟩
-def geometry : GeometryProfile DeclId := ⟨profileSetting "Scheme" "QQ" "QQ",profileSetting "CInfScheme" "CInfReal" "Smooth",
+def geometry : GeometryProfile DeclId := ⟨profileSetting "Scheme" "RationalBase" "QQ",profileSetting "CInfScheme" "CInfReal" "Smooth",
   compatOwner "Point",compatOwner "Morphism",compatOwner "Pointed",compatOwner "compose",compatOwner "apply"⟩
-def geometryNames := ["Scheme","QQ","BaseQQ","affineQQ","baseQQ","originQQ","identityQQ","dimensionQQ",
+def geometryNames := ["Scheme","RationalBase","BaseQQ","affineQQ","baseQQ","originQQ","identityQQ","dimensionQQ",
   "CInfScheme","CInfReal","BaseSmooth","affineSmooth","baseSmooth","originSmooth","identitySmooth","dimensionSmooth","Point","Morphism","Pointed","compose","apply"]
 def resolved : Source.Resolved := ⟨accumulated,bodyEdges.reverse ++ geometryNames.map (ref ·),some geometry⟩
 

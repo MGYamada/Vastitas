@@ -21,17 +21,17 @@ constructs an object, a point and a morphism:
 {{#include ../../examples/book/geometric-types/objects.vast}}
 ```
 
-`Affine(QQ, 42)` constructs an object: an affine space of dimension 42 over
-the rational numbers. `QQ` is a [*marker*](../appendix/glossary.md#marker),
+`Affine(RationalBase, 42)` constructs an object: an affine space of dimension 42 over
+the rational numbers. `RationalBase` is a [*marker*](../appendix/glossary.md#marker),
 a name for the coefficients, and the type of the object is `Scheme`. The
 object is a [*descriptor object*](../appendix/glossary.md#descriptor-object):
 it records its dimension and nothing else. It has no coordinates.
 
-`origin(X)` is the zero point of `X`. Its type is `Point<X, Base(QQ)>`. The
+`origin(X)` is the zero point of `X`. Its type is `Point<X, Base(RationalBase)>`. The
 first argument is the object that the point lies on. The second is the
 [*test object*](../appendix/glossary.md#test-object) of the point, here the
-[*base object*](../appendix/glossary.md#base-object) `Base(QQ)`: the object
-of dimension zero over `QQ`.
+[*base object*](../appendix/glossary.md#base-object) `Base(RationalBase)`: the object
+of dimension zero over `RationalBase`.
 
 `id(X)` is the identity morphism of `X`, of type `Morphism<X, X>`.
 `compose(g, f)` is `g` after `f`, and `apply(f, p)` is the image of the point
@@ -85,7 +85,7 @@ gives the rules.
 ## Two settings
 
 `Scheme` is the ordinary [*setting*](../appendix/glossary.md#setting), with
-the marker `QQ`. The smooth setting is `CInfScheme`, with the marker
+the marker `RationalBase`. The smooth setting is `CInfScheme`, with the marker
 `CInfReal`: `Affine(CInfReal, n)` constructs an object of type `CInfScheme`,
 and `Base(CInfReal)` is its base object. The operations are the same in both
 settings. Nothing converts an object, a point or a morphism of one setting to
@@ -111,7 +111,7 @@ does this in the smooth setting:
 ```
 
 `Pointed<CInfScheme, CInfReal>` is the type of an existential package of the
-smooth setting, and `Pointed<Scheme, QQ>` is the type of the ordinary one.
+smooth setting, and `Pointed<Scheme, RationalBase>` is the type of the ordinary one.
 `pack { scheme: X, point: origin(X) }` builds the package. The `unpack`
 statement opens it: it binds `X` to the hidden object and `p` to its point,
 of type `Point<X, Base(CInfReal)>`.
@@ -203,8 +203,8 @@ depends on the standard library and uses both spellings:
 {{#include ../../examples/packages/geometry/geometry-compat/main.vast}}
 ```
 
-`Point<Y, Base(QQ)>` and `scheme::Point<Y, scheme::BaseQQ>` are the same
-type here, so `q` and `r` are points of one type. `Affine(QQ, n)` and
+`Point<Y, Base(RationalBase)>` and `scheme::Point<Y, scheme::BaseQQ>` are the same
+type here, so `q` and `r` are points of one type. `Affine(RationalBase, n)` and
 `origin(X)` are calls of the library's operations.
 
 ```sh

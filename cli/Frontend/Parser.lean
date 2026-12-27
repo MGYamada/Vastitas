@@ -16,7 +16,7 @@ def exactOperators : List String := ["add", "sub", "neg", "mul", "div"]
 
 def scalar (name : String) : Bool := ["Nat", "Int", "Bool", "Unit"].contains name
 def setting (name : String) : Bool := name == "Scheme" || name == "CInfScheme"
-def ring (name : String) : Bool := name == "QQ" || name == "CInfReal"
+def ring (name : String) : Bool := name == "RationalBase" || name == "CInfReal"
 def abstractSelector (name : String) : Bool := name == "Any" || name == "Number"
 def concreteType (name : String) : Bool :=
   scalar name || setting name || ["Point", "Morphism", "Pointed", "Fn", "Pair"].contains name
@@ -213,12 +213,12 @@ private def index : Parser Index := do
   if t.value == "Base" then
     discard (expect "(")
     let r ← identifier
-    unless ring r.value do throw ⟨"E_TYPE", "Base expects QQ or CInfReal", r.span⟩
+    unless ring r.value do throw ⟨"E_TYPE", "Base expects RationalBase or CInfReal", r.span⟩
     discard (expect ")")
     return .base r.value
   if t.value.startsWith "__vastitas_" then throw (privateName t.span)
   if reserved t.value then
-    throw ⟨"E_TYPE", "an endpoint index must name an object or use Base(QQ)/Base(CInfReal)", t.span⟩
+    throw ⟨"E_TYPE", "an endpoint index must name an object or use Base(RationalBase)/Base(CInfReal)", t.span⟩
   return .name t.value
 
 private def callable : Ty → Bool
@@ -338,7 +338,7 @@ partial def ty : Parser Ty := nested do
     let b ← identifier
     discard closeType
     unless setting a.value && ring b.value do
-      throw ⟨"E_TYPE", "Pointed expects a geometric setting and base, such as Pointed<Scheme, QQ>", t.span⟩
+      throw ⟨"E_TYPE", "Pointed expects a geometric setting and base, such as Pointed<Scheme, RationalBase>", t.span⟩
     return .pointed a.value b.value
   | _ => throw ⟨"E_UNSUPPORTED", s!"type `{name}` is not supported", t.span⟩
 

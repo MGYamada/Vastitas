@@ -29,7 +29,7 @@ coefficients of objects. A marker is not a value, and it is not an object.
 ```
 
 An [*implementation*](../appendix/glossary.md#implementation) is one kind
-of object. The objects of `Grid` have the marker `QQ`. `affine_descriptor` is
+of object. The objects of `Grid` have the marker `RationalBase`. `affine_descriptor` is
 the [*representation*](../appendix/glossary.md#representation) of the
 implementation, which says what an object holds: an object of `Grid` is a
 descriptor object and records its dimension.
@@ -92,8 +92,8 @@ because its declaration says `point`.
 ```
 
 An `indexed package` declaration declares types of existential packages,
-one for each `case`. `Pointed<Scheme, QQ>` is the type of a package that
-hides an object of `Scheme` over `QQ`, its
+one for each `case`. `Pointed<Scheme, RationalBase>` is the type of a package that
+hides an object of `Scheme` over `RationalBase`, its
 [*witness*](../appendix/glossary.md#witness). The braces list the
 [*fields*](../appendix/glossary.md#field): the values that the package
 holds beside the witness. Here it holds one value of the family `Point`, a
@@ -114,9 +114,9 @@ fixes the operands and the result:
 | --- | --- | --- |
 | `affine` | A `Nat` | A fresh object of `Grid` with that dimension |
 | `baseObject` | None | The global object `Base` |
-| `origin` | An object `X` of `Scheme` over `QQ` | The origin of `X`, of type `Point<X, Base>` |
-| `identity` | An object `X` of `Scheme` over `QQ` | The identity morphism, of type `Morphism<X, X>` |
-| `dim` | An object `X` of `Scheme` over `QQ` | The dimension of `X`, a `Nat` |
+| `origin` | An object `X` of `Scheme` over `RationalBase` | The origin of `X`, of type `Point<X, Base>` |
+| `identity` | An object `X` of `Scheme` over `RationalBase` | The identity morphism, of type `Morphism<X, X>` |
+| `dim` | An object `X` of `Scheme` over `RationalBase` | The dimension of `X`, a `Nat` |
 | `compose` | Two morphisms of the family `Morphism` | Their composite |
 | `apply` | A morphism and a point | The image of the point |
 
@@ -205,10 +205,10 @@ module of `indexed-objects` uses two object types:
 ```
 
 `shapes::grid(42)` gives an object of type
-`Object<shapes::Grid, shapes::QQ>`. `Grid` is in the domains of `Measured`
+`Object<shapes::Grid, shapes::RationalBase>`. `Grid` is in the domains of `Measured`
 and of `Shape`, so both `measure` and `hide` accept `X`. The witness `Y` has
 the type that the first case of `Hidden` declares,
-`Object<shapes::Shape, shapes::QQ>`. Here `measure(X)` has value 42.
+`Object<shapes::Shape, shapes::RationalBase>`. Here `measure(X)` has value 42.
 
 The object type belongs to a binding, not to the object: two bindings of
 one object can have different object types. An annotation with a wider

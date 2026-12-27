@@ -63,7 +63,7 @@ def resolveTypeArguments (program : Namespace.Indexed) (scope : Namespace.Scope)
 
 def geometryBase (name : String) : ResolveM BaseKind :=
   match name with
-  | "QQ" => pure .qq | "CInfReal" => pure .cinfReal
+  | "RationalBase" => pure .qq | "CInfReal" => pure .cinfReal
   | _ => Namespace.problem {} "E_RING" "unknown compatibility coefficient marker"
 
 def geometryIndex (profile : GeometryProfile DeclId) (ctx : TypeContext) : RawIndex → ResolveM Indexed.ObjectRef

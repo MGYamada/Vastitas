@@ -27,7 +27,7 @@ private def declaration (name : String) (body : Source.Body) : Source.Declaratio
 private def setting (base : BaseKind) : GeometrySetting Source.Path :=
   let suffix := if base == .qq then "QQ" else "Smooth"
   ⟨reference (if base == .qq then "Scheme" else "CInfScheme"),
-   reference (if base == .qq then "QQ" else "CInfReal"), reference ("Base" ++ suffix),
+   reference (if base == .qq then "RationalBase" else "CInfReal"), reference ("Base" ++ suffix),
    reference ("affine" ++ suffix), reference ("base" ++ suffix), reference ("origin" ++ suffix),
    reference ("identity" ++ suffix), reference ("dimension" ++ suffix)⟩
 

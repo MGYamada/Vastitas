@@ -54,7 +54,7 @@ set_option maxHeartbeats 8000000
 def compatibilityScope : Namespace.Scope := ⟨Indexed.CompatibilityProfile.profileId, []⟩
 abbrev compatOwner := CompatLookup.owner compatibilityScope
 abbrev compatTarget := CompatLookup.target compatibilityScope
-def names : List String := ["QQ", "GridQQ", "Scheme", "BaseQQ", "affineQQ", "baseQQ", "originQQ", "identityQQ", "dimensionQQ",
+def names : List String := ["RationalBase", "GridQQ", "Scheme", "BaseQQ", "affineQQ", "baseQQ", "originQQ", "identityQQ", "dimensionQQ",
   "CInfReal", "GridSmooth", "CInfScheme", "BaseSmooth", "affineSmooth", "baseSmooth", "originSmooth", "identitySmooth", "dimensionSmooth",
   "Objects", "Point", "Morphism", "Pointed", "compose", "apply"]
 

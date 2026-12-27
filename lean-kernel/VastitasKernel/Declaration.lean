@@ -7,7 +7,7 @@ namespace VastitasKernel.Declaration
 open Checker.Internal
 
 inductive Base : String → BaseKind → Prop
-  | qq : Base "QQ" .qq
+  | qq : Base "RationalBase" .qq
   | cinfReal : Base "CInfReal" .cinfReal
 
 inductive Index (ctx : Context) : RawIndex → ObjectRef → Prop

@@ -35,6 +35,8 @@ exports of its module.
 | `std::algebra::group` | `vastitas_algebra` | [`group.md`](docs/algebra/group.md) |
 | `std::algebra::ring` | `vastitas_algebra` | [`ring.md`](docs/algebra/ring.md) |
 | `std::algebra::ring::ZZ` | `vastitas_algebra` | [`ZZ.md`](docs/algebra/ring/ZZ.md) |
+| `std::algebra::field` | `vastitas_algebra` | [`field.md`](docs/algebra/field.md) |
+| `std::algebra::field::QQ` | `vastitas_algebra` | [`QQ.md`](docs/algebra/field/QQ.md) |
 | `std::category` | `vastitas_category` | [`category.md`](docs/category.md) |
 | `std::geometry` | `vastitas_geometry` | [`geometry.md`](docs/geometry.md) |
 | `std::geometry::scheme` | `vastitas_geometry` | [`geometry/scheme.md`](docs/geometry/scheme.md) |
@@ -61,7 +63,9 @@ stdlib/
     ├── algebra/           the package vastitas_algebra, std::algebra
     │   ├── Vastitas.toml
     │   ├── mod.vast
-    │   └── group/mod.vast
+    │   ├── group/mod.vast
+    │   ├── ring/
+    │   └── field/
     ├── category/          the package vastitas_category, std::category
     │   ├── Vastitas.toml
     │   └── mod.vast

@@ -60,12 +60,9 @@ theorem wire_from_checked {j : Json} {p : ResourceSource.Program} {main : Bool}
         contradiction
       · rfl
 
-/-- The signed literal has no `show!` and no `println!`, whatever its compiled Core is. -/
-theorem noOutputs (main : Bool) (pure : Indexed.AuthoritySource.CheckedProgram candidate.pureProgram main) :
-    ResourceSource.checkObservations candidate pure = .ok [] := by cbv
-
 theorem resourceFromPure (pure : Indexed.AuthoritySource.CheckedProgram candidate.pureProgram true)
-    (accepted : Indexed.AuthoritySource.checkProgram candidate.pureProgram true = .ok pure) :
+    (accepted : Indexed.AuthoritySource.checkProgram candidate.pureProgram true = .ok pure)
+    (observed : ResourceSource.checkObservations candidate pure = .ok []) :
     ∃ c : ResourceSource.Checked candidate true, ResourceSource.check candidate true = .ok c ∧ c.pureProgram = pure := by
   unfold ResourceSource.check
   split
@@ -81,7 +78,7 @@ theorem resourceFromPure (pure : Indexed.AuthoritySource.CheckedProgram candidat
       change Indexed.AuthoritySource.checkProgram candidate.pureProgram true = .ok a at actual
       replace actual := Except.ok.inj (actual.symm.trans accepted)
       subst a
-      rw [ResourceSource.withAcceptance_ok (noOutputs (true && candidate.entry.isNone) pure)]
+      erw [ResourceSource.withAcceptance_ok observed]
       exact ⟨_,rfl,rfl⟩
 theorem file : AssemblySource.rootFile wire = .ok ⟨0,text⟩ := by rfl
 theorem readEvents : AssemblySource.read wire = .ok [] := by rfl
@@ -145,25 +142,29 @@ theorem checkedIf (lexical : AssemblyText.parse text 0 = .ok []) (c : ResourceSo
 theorem wireFromPure (lexical : AssemblyText.parse text 0 = .ok [])
     (pure : Indexed.AuthoritySource.CheckedProgram candidate.pureProgram true)
     (accepted : Indexed.AuthoritySource.checkProgram candidate.pureProgram true = .ok pure)
+    (observed : ResourceSource.checkObservations candidate pure = .ok [])
     (cost : 34 + pure.namespaceUnits ≤ Limits.namespaceProgramWork)
     (events : pure.authority.headers.assembled.prepared.core.assembly.events = [])
     (finite : ResourceSource.Wire.coreFiniteEntries pure.compiled.core.module.declarations.indexed = []) :
     (ResourceSource.Wire.check wire true).isOk = true := by
-  obtain ⟨c,produced,kept⟩ := resourceFromPure pure accepted
+  obtain ⟨c,produced,kept⟩ := resourceFromPure pure accepted observed
   apply checkedIf lexical c produced
   · change 34 + (c.pureProgram.namespaceUnits + 0) ≤ _
     simpa only [kept,Nat.add_zero]
   · simpa [kept] using events
   · exact (congrArg (fun p => ResourceSource.Wire.coreFiniteEntries p.compiled.core.module.declarations.indexed) kept).trans finite
 
-/-- This gate reads the actual protected-profile pass and preserves its budget
-and original assembly obligations. An arbitrary prebuilt Core is insufficient. -/
+/-- Check the entry and stream blocks of the returned pass, together with
+its budget and original assembly obligations. -/
 def passReady : Bool :=
   match Indexed.AuthoritySource.checkProgram candidate.pureProgram true with
   | .error _ => false
-  | .ok p => decide (34 + p.namespaceUnits ≤ Limits.namespaceProgramWork) &&
-      p.authority.headers.assembled.prepared.core.assembly.events.isEmpty &&
-      (ResourceSource.Wire.coreFiniteEntries p.compiled.core.module.declarations.indexed).isEmpty
+  | .ok p =>
+    match ResourceSource.checkObservations candidate p with
+    | .ok [] => decide (34 + p.namespaceUnits ≤ Limits.namespaceProgramWork) &&
+        p.authority.headers.assembled.prepared.core.assembly.events.isEmpty &&
+        (ResourceSource.Wire.coreFiniteEntries p.compiled.core.module.declarations.indexed).isEmpty
+    | _ => false
 
 theorem wire_of_parts (pass : passReady = true) (lex : AssemblyText.parse text 0 = .ok []) :
     (ResourceSource.Wire.check wire true).isOk = true := by
@@ -171,12 +172,16 @@ theorem wire_of_parts (pass : passReady = true) (lex : AssemblyText.parse text 0
   cases h : Indexed.AuthoritySource.checkProgram candidate.pureProgram true with
   | error e => simp [h] at pass
   | ok p =>
-    obtain ⟨⟨cost,events⟩,finite⟩ :
-        (34 + p.namespaceUnits ≤ Limits.namespaceProgramWork ∧
-          p.authority.headers.assembled.prepared.core.assembly.events = []) ∧
-        ResourceSource.Wire.coreFiniteEntries p.compiled.core.module.declarations.indexed = [] := by
-      simpa [h] using pass
-    exact wireFromPure lex p h cost events finite
+    simp only [h] at pass
+    split at pass
+    · rename_i observed
+      obtain ⟨⟨cost,events⟩,finite⟩ :
+          (34 + p.namespaceUnits ≤ Limits.namespaceProgramWork ∧
+            p.authority.headers.assembled.prepared.core.assembly.events = []) ∧
+          ResourceSource.Wire.coreFiniteEntries p.compiled.core.module.declarations.indexed = [] := by
+        simpa using pass
+      exact wireFromPure lex p h observed cost events finite
+    · contradiction
 
 end VastitasQualification.ExitAdmission
 #print axioms VastitasQualification.ExitAdmission.wire_of_parts

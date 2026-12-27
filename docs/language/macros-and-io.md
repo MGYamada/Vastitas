@@ -103,8 +103,9 @@ once, with its own name. It cannot escape the call or be borrowed twice
 during one operation. The binding determines the target of a macro.
 
 - `StdIO::from_fn(program)` delays a named or closed inline callback.
-  The host lends the declared streams. A callback may also receive one
-  final data argument, supplied as `StdIO::from_fn(program, value)`.
+  Stream parameters are optional. The host lends each declared stream.
+  With or without streams, `StdIO::from_fn(program, value)` supplies one
+  final data argument.
 - `bind(m, k)` consumes the computation. Its continuation takes the
   precise result type of `m` and returns another action. It receives an
   `Err` in the same way as an `Ok`. Handle failures through `Result`,

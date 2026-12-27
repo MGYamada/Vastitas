@@ -109,11 +109,14 @@ private def lookup (idx : Index) (t : Tok) (allowDefault : Bool) : Check (Option
   let mut scope := t.scope
   let mut parts := (t.text.splitOn "::").toArray
   let first := parts[0]?.getD ""
-  if first == "package" || first == "self" || first == "super" then
+  if first == "super" then
+    let supers := parts.findIdx (· != "super")
+    let depth := scope.path.length
+    requireAt (supers ≤ depth) t.span "super has no parent at the package root" "E_NAME"
+    scope := { scope with path := scope.path.take (depth - supers) }
+    parts := parts.extract supers parts.size
+  else if first == "package" || first == "self" then
     if first == "package" then scope := { scope with path := [] }
-    if first == "super" then
-      if scope.path.isEmpty then throw (unknown t)
-      scope := { scope with path := scope.path.dropLast }
     parts := parts.extract 1 parts.size
   else if parts.size > 1 then
     if let some dep := idx.project.dependencies[(scope.owner, first)]? then

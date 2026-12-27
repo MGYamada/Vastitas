@@ -78,9 +78,9 @@ private def fromFn (ctx : Context) (infer : Infer) (name : Tok) (args : Array Ex
   let some i := first.head.callee | throw (problem "E_FUNCTION" "expected a named callback" first.head.span)
   let (fn, proc) ← signature ctx i name.span
   let data := fn.params.filter (fun p => !p.ty.capability)
-  requireAt (!fn.contract.streams.isEmpty && !fn.params.any (·.ty == .mutString) &&
-    data.size ≤ 1 && (data.isEmpty || fn.params.back?.map (·.name.text) == data.back?.map (·.name.text)))
-    name.span "a callback takes streams and at most one final data parameter" "E_FUNCTION"
+  requireAt (!fn.params.any (·.ty == .mutString) && data.size ≤ 1 &&
+    (data.isEmpty || fn.params.back?.map (·.name.text) == data.back?.map (·.name.text)))
+    name.span "a callback takes zero or more streams and at most one final data parameter" "E_FUNCTION"
   arity args (data.size+1) name
   let mut captured := #[]
   let mut source := none

@@ -184,6 +184,42 @@ fn main() -> Int { add_one!(supplies::plus!(help(30))) }"#
     "fn hidden() -> Int { 1 }\nfn inc(x: Int) -> Int { x + hidden() }"
   discard <| expectCode (← s.checkManifest "app/Vastitas.toml") "E_VISIBILITY"
 
+@[test] def ancestor_imports_and_calls_count_each_super : IO Unit := do
+  let s ← Scratch.empty "ancestor paths"
+  let manifest := "app/Vastitas.toml"
+  let leaf := "app/outer/middle/leaf.vast"
+  s.writePackage "app" r#"
+mod outer;
+fn helper() -> Int { 10 }
+fn main() -> Int { let _ = stringify!(x); outer::middle::leaf::value() }"# ""
+  discard <| s.write "app/outer/mod.vast" "pub mod middle; fn helper() -> Int { 32 }"
+  discard <| s.write "app/outer/middle/mod.vast" "pub mod leaf;"
+  let source := r#"
+use super::super::helper as imported;
+pub fn value() -> Int { imported() + super::super::super::helper() }"#
+  discard <| s.write leaf source
+  expect! (← s.checkBuildAndRun manifest) == exits 42
+  discard <| s.write leaf (source.replace "helper()" "super::helper()")
+  discard <| expectCode (← s.checkManifest manifest) "E_NAME"
+
+@[test] def streamless_callbacks_work_with_and_without_macros : IO Unit := do
+  let s ← Scratch.empty "streamless callbacks"
+  let header := r#"
+fn value() -> Int { 7 }
+fn inc(x: Int) -> Int { x + 1 }
+fn main() -> StdIO<Int> { "#
+  let source := fun setup args => header ++ setup ++ "StdIO::from_fn(" ++ args ++ ") }"
+  let withMacro := "let _ = stringify!(x); "
+  for setup in #["", withMacro] do
+    for (args, code) in #[("value", 7), ("inc, 41", 42)] do
+      let entry ← s.write "main.vast" (source setup args)
+      run (← compile s #[entry.toString]) .empty (exits code)
+  for (args, code) in #[("inc", "E_ARITY"), ("value, 41", "E_ARITY"),
+      ("fn(dst: &mut String) -> Int { 1 }", "E_FUNCTION"),
+      ("fn(x: Int, y: Int) -> Int { x + y }, 1, 2", "E_FUNCTION")] do
+    let entry ← s.write "main.vast" (source withMacro args)
+    discard <| expectCode (← (((← cli).arg "check").arg entry).output) code
+
 @[test] def action_expressions_without_streams_need_no_dependency : IO Unit := do
   let s ← Scratch.empty "pure actions"
   for (body, code) in #[

@@ -103,10 +103,33 @@ theorem store_bytes {t args param offset data u} (h : store t args param offset 
     · intro i hi
       simp [Region.overwrite, show ¬(l.start + offset ≤ i ∧ i < l.start + offset + data.length) by omega]
 
-theorem copy_safe {t args a b u} (h : copy t args a b = .ok u) :
-    Within t args a .read ∧ Within t args b .write ∧
-    a.bytes = b.bytes ∧ ∃ l m, args[a.parameter]? = some l ∧
-      args[b.parameter]? = some m ∧ separate l a m b := by
+private theorem atIndex {xs : List Nat} {f : Nat → Option UInt8} {ys}
+    (h : xs.mapM f = some ys) (i : Nat) : ys[i]? = xs[i]?.bind f := by
+  induction xs generalizing ys i with
+  | nil => simp at h; simp [h]
+  | cons x xs ih =>
+    cases hx : f x <;> cases hs : xs.mapM f <;> simp [hx, hs] at h
+    subst ys
+    cases i <;> simp [hx, ih hs]
+
+theorem load_bytes {t args a data l r} (h : load t args a = .ok data)
+    (hr : resolve t args a .read = .ok (l,r)) :
+    ∀ i < a.bytes, data[i]? = r.byte (l.start + a.offset + i) := by
+  unfold load at h
+  simp [hr, bind, Except.bind, pure, Except.pure, throw, throwThe] at h
+  split at h
+  · rename_i bytes hm
+    simp at h
+    subst data
+    intro i hi
+    simpa [List.getElem?_range hi] using atIndex hm i
+  · contradiction
+
+private theorem copy_steps {t args a b u} (h : copy t args a b = .ok u) :
+    a.bytes = b.bytes ∧ ∃ l r m s data,
+      resolve t args a .read = .ok (l,r) ∧ resolve t args b .write = .ok (m,s) ∧
+      separate l a m b ∧ load t args a = .ok data ∧
+      store t args b.parameter b.offset data = .ok u := by
   unfold copy at h
   cases ha : resolve t args a .read with
   | error => simp [ha, bind, Except.bind] at h
@@ -116,12 +139,36 @@ theorem copy_safe {t args a b u} (h : copy t args a b = .ok u) :
     | ok y =>
       obtain ⟨l, r⟩ := x
       obtain ⟨m, s⟩ := y
-      obtain ⟨hl, _⟩ := resolve_safe ha
-      obtain ⟨hm, ht, hp, _, bound, he⟩ := resolve_safe hb
       by_cases hn : a.bytes = b.bytes <;> cases hd : separate l a m b <;>
         cases hread : load t args a <;>
         simp [ha, hb, hn, hd, hread, bind, Except.bind, throw, throwThe] at h
-      exact ⟨(load_safe hread).1, ⟨m,s,hm,ht,hp,bound,he,by simp⟩, hn, l, m, hl, hm, hd⟩
+      exact ⟨hn,l,r,m,s,_,rfl,rfl,hd,rfl,h⟩
+
+theorem copy_safe {t args a b u} (h : copy t args a b = .ok u) :
+    Within t args a .read ∧ Within t args b .write ∧
+    a.bytes = b.bytes ∧ ∃ l m, args[a.parameter]? = some l ∧
+      args[b.parameter]? = some m ∧ separate l a m b := by
+  obtain ⟨hn,l,r,m,s,_,ha,hb,hd,hread,_⟩ := copy_steps h
+  obtain ⟨hl, _⟩ := resolve_safe ha
+  obtain ⟨hm, ht, hp, _, bound, he⟩ := resolve_safe hb
+  exact ⟨(load_safe hread).1, ⟨m,s,hm,ht,hp,bound,he,by simp⟩, hn, l, m, hl, hm, hd⟩
+
+/-- Every destination byte equals the corresponding source byte in the
+original table. Padding keeps its value or its uninitialized state. This
+also covers separate views within the same allocation. -/
+theorem copy_bytes {t args a b u} (h : copy t args a b = .ok u) :
+    ∃ l r m s s', args[a.parameter]? = some l ∧ t.slots l.owner = .live r ∧
+      args[b.parameter]? = some m ∧ t.slots m.owner = .live s ∧ u.slots m.owner = .live s' ∧
+      (∀ i < b.bytes, s'.byte (m.start + b.offset + i) = r.byte (l.start + a.offset + i)) ∧
+      ∀ i, i < m.start + b.offset ∨ m.start + b.offset + b.bytes ≤ i → s'.byte i = s.byte i := by
+  obtain ⟨hn,l,r,_,_,data,ha,_,_,hr,hw⟩ := copy_steps h
+  obtain ⟨hl, ht, _⟩ := resolve_safe ha
+  obtain ⟨m,s,s',hm,hs,hu,_,put,frame⟩ := store_bytes hw
+  have len := (load_safe hr).2.trans hn
+  rw [len] at put frame
+  refine ⟨l,r,m,s,s',hl,ht,hm,hs,hu,?_,frame⟩
+  intro i hi
+  exact (put i hi).trans (load_bytes hr ha i (by omega))
 
 def Event.Safe (t : Table) (args : List Loan) : Event → Prop
   | .read a => Within t args a .read

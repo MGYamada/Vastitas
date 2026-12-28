@@ -497,7 +497,9 @@ it prints each definition. Branches have separate scopes. The check visits
 both arms, including unused results. A pointer into a record keeps the
 remaining byte count. Only a declared pointer field can expose another region.
 The checker rejects a wrong right, an access past a fixed extent, a type
-mismatch, an unsupported promise or an unknown callee. Only an allocation
+mismatch, an unsupported promise or an unknown callee. When a diagnostic
+or output helper takes a local buffer and its capacity separately, the
+checker requires a constant capacity within the buffer. Only an allocation
 base can be passed to `free`. A loan, an offset and a stack slot lack that
 type. The arena separately checks the lifetime of each slot.
 
@@ -518,6 +520,8 @@ A transfer has equal lengths and disjoint ranges. For a failed trace,
 preceding events in their execution order. A store leaves other
 allocations unchanged. `store_bytes` gives the content of the written range
 and preserves every byte outside it, including uninitialized gaps.
+`load_bytes` and `copy_bytes` relate each result byte to its source before
+the transfer, including separate views of the same allocation.
 `dense_word_bounds` bounds both products of dimensions before scaling and
 the byte end after the division guard. `cell_in_view` proves the bound
 on the last byte of a cell for both orientations of a rectangle over
@@ -537,8 +541,14 @@ The checker uses the same `Claim.check` as the memory model.
 requested rights and respect every fixed limit. For each fixed claim,
 `Claim.Valid.resolve_fixed` proves that the access resolves if the caller
 supplies a live loan with the declared rights and extent at the chosen
-offset. A dynamic limit leaves a preflight obligation. These theorems do not prove that execution of the
-emitted LLVM has the modeled trace. Native tests exercise that boundary.
+offset. A dynamic limit leaves a preflight obligation. These theorems
+do not prove that execution of the emitted LLVM has the modeled trace.
+Native tests exercise that boundary.
+
+`lake build cli.Tests` checks the axiom dependencies of the imported
+runtime theorems, including private ones. It allows only `propext`,
+`Quot.sound` and `Classical.choice`. The kernel and oracle have their own
+[axiom audit](../verification.md).
 
 #### Checks before memory operations
 

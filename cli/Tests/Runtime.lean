@@ -1,10 +1,32 @@
 import cli.Runtime.Header
 import cli.Runtime.Safety
+import Lean.Elab.Command
+import Lean.Util.CollectAxioms
 
 /-! Exercise the object generator's checker, not a reimplementation for
 bad examples. Exercise the byte semantics separately. -/
 namespace Vastitas.Runtime.Tests
 open IR
+
+-- These modules belong to the driver, outside the kernel and oracle
+-- audit. Check private theorems as well as the exported memory results.
+open Lean Elab Command in
+run_cmd do
+  let header := (← getEnv).header
+  let mut checked : NameSet := {}
+  for mod in header.moduleNames, data in header.moduleData do
+    unless (`cli.Runtime).isPrefixOf mod do continue
+    for info in data.constants do
+      if let .axiomInfo _ := info then throwError "runtime axiom {info.name}"
+      let .thmInfo thm := info | continue
+      for ax in ← collectAxioms thm.name do
+        unless #[`propext, `Classical.choice, `Quot.sound].contains ax do
+          throwError "runtime theorem {thm.name} depends on {ax}"
+      checked := checked.insert (privateToUserName thm.name)
+  for name in [`Vastitas.Runtime.IR.checkFunction_safe, `Vastitas.Runtime.Memory.run_safe,
+      `Vastitas.Runtime.Memory.run_error, `Vastitas.Runtime.Memory.copy_bytes,
+      `Vastitas.Runtime.Exact.tagMask_iff, `Vastitas.Runtime.Exact.sum_bound] do
+    unless checked.contains name do throwError "missing runtime theorem {name}"
 
 #guard Header.generate.toOption == some (include_str "../../lean-kernel/native/runtime_abi.h")
 
@@ -58,6 +80,22 @@ private def shortPayload : Function := fn "short" [] .i64 do
   | .error e => e.contains "expected" && e.startsWith "short:"
   | .ok _ => false
 #guard rejected (fn "bad" [.ptr .read 8] ro do ret (.load ro (p 0))) "invalid load"
+-- An output buffer and its separate capacity must still match after
+-- the signature has accepted the pointer as a dynamically sized loan.
+private def messageCall (size : Nat) (capacity : E) : Function := fn "message_call" [.i64] .i64 do
+  ret (.call "vstorage_expect_message" [.stack size,capacity,0,0,n8 1,.stack 16,.stack 16])
+
+private def checkMessageCall (size : Nat) (capacity : E) : Except String String :=
+  emit .linux (libc ++ Storage.imports .linux) (messageCall size capacity :: Storage.functions)
+
+#guard (checkMessageCall 512 512).toOption.isSome
+#guard match checkMessageCall 511 512 with
+  | .error e => e.contains "bounds" && e.startsWith "message_call:"
+  | .ok _ => false
+#guard match checkMessageCall 512 (p 0) with
+  | .error e => e.contains "unbounded transfer" && e.startsWith "message_call:"
+  | .ok _ => false
+
 #guard rejected (fn "bad" [ro] ro do ret ((p 0).getPtr ro)) "no pointer field"
 #guard rejected (fn "bad" [Storage.inputDense] rw do ret (p 0).getPtr) "invalid indirect"
 #guard rejected (fn "bad" [.i64] .i64 do ret ((p 0).get 0)) "expected a byte region"

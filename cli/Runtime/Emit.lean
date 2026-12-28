@@ -132,8 +132,11 @@ private def callMemory (name : String) (args : List Reg) : M Unit := do
   | "memset_pattern4", [dst,_,n] | "memset_pattern8", [dst,_,n]
   | "memset_pattern16", [dst,_,n] => span dst n .write
   | "llvm.va_start.p0", [v] | "llvm.va_end.p0", [v] => checkVaList v
-  | "snprintf", dst :: n :: _ => span dst n .write
-  | "write", [_,src,n] => span src n .read
+  -- Preserve the capacity of a local array when the callee takes a
+  -- pointer and a separate length, including the internal line helpers.
+  | "snprintf", dst :: n :: _ | "vstorage_expect_message", dst :: n :: _ => span dst n .write
+  | "vs_line", dst :: n :: _ => span dst n .modify
+  | "write", [_,src,n] | "vs_write", [_,src,n] | "vs_buffer_line", [src,n] => span src n .read
   | "free", [ptr] =>
     unless ptr.type.canFree do throw "free requires an allocation base"
   | "calloc", [count,width] =>

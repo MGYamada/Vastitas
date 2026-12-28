@@ -336,6 +336,76 @@ fn main() -> StdIO<Int> {
     let bits := if width == "32" then "0x80000000" else "0x8000000000000000"
     expect! (← s.buildAndRun MANIFEST) == {exits 42 with stdout := bits ++ "\n"}
 
+/-- Compute each step on the host at the chosen precision. The intermediates
+cross the interface as bits, so a product cannot fuse with a later sum. -/
+private def components (t : Binary) (a b c d : UInt64) : Array UInt64 :=
+  let op := fun (k : Nat) x y => (t.compute x y).1[k]!
+  let add := op 0
+  let sub := op 1
+  let mul := op 2
+  let div := op 3
+  let mask := ((1 : UInt64) <<< (t.width - 1).toUInt64) - 1
+  let one := (((1 : UInt64) <<< (t.width - t.fraction - 2).toUInt64) - 1) <<< t.fraction.toUInt64
+  let scale := div one (add (c &&& mask) (d &&& mask))
+  let (x, y, u, v) := (mul a scale, mul b scale, mul c scale, mul d scale)
+  let inv := div one (add (mul u u) (mul v v))
+  #[sub (mul a c) (mul b d), add (mul a d) (mul b c),
+    mul (add (mul x u) (mul y v)) inv, mul (sub (mul y u) (mul x v)) inv]
+
+/-- Compare all bits including the sign of zero. Only the NaN class is
+specified for an arithmetic NaN. -/
+private def componentBits (t : Binary) (line : String) (expected : UInt64) : Bool := Id.run do
+  if !line.startsWith "0x" || line.length != 2 + t.width / 4 then return false
+  let mut actual := 0
+  for c in line.toList.drop 2 do
+    let digit := "0123456789abcdef".toList.idxOf c
+    if digit ≥ 16 then return false
+    actual := actual * 16 + digit
+  let sign := 2 ^ (t.width - 1)
+  let inf := (2 ^ (t.width - t.fraction - 1) - 1) * 2 ^ t.fraction
+  return actual == expected.toNat || (actual % sign > inf && expected.toNat % sign > inf)
+
+@[test] def complex_products_and_quotients_follow_the_host_at_each_step : IO Unit := do
+  for t in #[binary32, binary64] do
+    let values := samples t.width.toUInt64 t.fraction.toUInt64
+    let sign := 2 ^ (t.width - 1)
+    let literals := values.map fun x =>
+      let text := decimal t.width t.fraction (x.toNat % sign)
+      if x.toNat ≥ sign then s!"(-{text})" else text
+    let z := s!"F{t.width}<CC>"
+    let functions := "use monad::float;\n" ++
+      s!"fn product(a: {z}, b: {z}) -> {z} \{ float NativeFast \{ a * b } }\n" ++
+      s!"fn quotient(a: {z}, b: {z}) -> {z} \{ float NativeFast \{ a / b } }\n"
+    for fallible in #[false, true] do
+      let mut source := functions ++ if fallible then
+        "use monad::io::println;\nuse monad::error::exit_status;\n" ++
+        "fn run(out: &mut StdOut) -> Result<Int, IOError> !{io.stdout(out)} {\n"
+      else
+        "fn main() -> StdIO<Int> { StdIO::from_fn(fn(out: &mut StdOut) -> Int !{io.stdout(out)} {\n"
+      let mut expected := #[]
+      for i in [:values.size] do
+        let j := (17 * i + 28) % values.size
+        let (k, l) := if i == 0 then (0,24) else if i == 1 then (8,32)
+          else ((7 * i + 1) % values.size, (13 * i + 31) % values.size)
+        let arg := fun (x y : Nat) => s!"complex({literals[x]!}, {literals[y]!})"
+        let args := s!"({arg i j}, {arg k l})"
+        source := source ++ s!"let p{i} = product{args}; let q{i} = quotient{args};\n"
+        for item in #[s!"p{i}", s!"q{i}"] do
+          for part in #["real_part", "imag_part"] do
+            let value := s!"{part}({item})"
+            source := source ++ if fallible then "println!(\"{}\", " ++ value ++ ");\n"
+              else s!"out.write_line_or_exit({value});\n"
+        expected := expected ++ components t values[i]! values[j]! values[k]! values[l]!
+      source := source ++ if fallible then
+        "Ok(0) }\nfn main() -> StdIO<Int> { bind(StdIO::from_fn(run), exit_status) }"
+      else "0 }) }"
+      let result ← (← project source).buildAndRun MANIFEST
+      let lines := result.stdout.textLines
+      expect! result.status == 0 && result.stderr.isEmpty && lines.size == expected.size, s!"{repr result}"
+      for i in [:expected.size] do
+        expect! componentBits t lines[i]! expected[i]!,
+          s!"{z} fallible={fallible} case {i/4} component {i%4}: {lines[i]!} vs {expected[i]!}"
+
 @[test] def operators_need_the_block_and_operands_of_one_type : IO Unit := do
   let outside := "write `float NativeFast { … }` around the expression"
   let flat ← reject "fn f(x: F64<RR>) -> Int { 0 }" "E_UNSUPPORTED" "float.vast"

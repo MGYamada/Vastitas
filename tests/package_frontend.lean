@@ -171,6 +171,12 @@ and name modules, functions and parameters elsewhere. -/
       expect! why.contains "E_EFFECT"
       programs := programs.push (Json.mkObj [("manifest", program["manifest"]),
         ("files", program["files"]), ("error", toJson why)])
+    else if let some message := output["resource_diagnostics"][toString i].text? then
+      -- A scalar slot now also accepts represented reals and complex values.
+      -- Keep the location and code of each rejection in the original corpus.
+      let (prefix', _) ← ((← program["error"].text).splitOnce? ": resource ").must
+      expect! message.startsWith (prefix' ++ ": resource ")
+      programs := programs.push (program.setObjVal! "error" (toJson message))
     else if let some digest := output["accepted"][toString i].text? then
       -- The original syntax of a String initializer is now supported.
       expect! program["error"].text?.any (·.contains "string literals")

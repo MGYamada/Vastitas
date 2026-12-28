@@ -74,6 +74,7 @@ def BOXED_PAIRS : IO String := read "llvm/fixtures/BoxedPairs.vast"
   let library ← preview s ("pub " ++ same)
   success library
   expect! (← utf8 library.stdout).contains "public same"
+  success (← (← s.command "check" "app/Vastitas.toml").arg "--native" |>.output)
 
 @[test] def the_entry_owns_only_the_invoked_stdio_output : IO Unit := do
   let s ← Scratch.empty "LLVM StdIO bind"

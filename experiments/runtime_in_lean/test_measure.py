@@ -109,14 +109,26 @@ class QualificationTests(unittest.TestCase):
 
     def test_archived_timing_pairs_and_tables(self):
         """Recompute all intervals, including both C slots, from the CI outputs."""
-        budgets = verdict.load()
         readme = (measure.HERE / "README.md").read_text()
+        base = measure.HERE / "results" / "checked"
+        original, columns = readme.split("## Short transfers and complex columns")
+        first = self.check_run(base, original)
+        second = self.check_run(base / "columns", columns)
+        self.assertEqual(first["runtime.json"], second["runtime.json"])
+        for name, digest in first["checked-runtime.json"].items():
+            if not name.startswith("cli/Runtime/") or name.endswith("/Exact.lean"):
+                self.assertEqual(digest, second["checked-runtime.json"][name], name)
+
+    def check_run(self, directory, readme):
+        budgets = verdict.load()
         labels = {"linux-x86_64": "Linux x86-64", "macos-arm64": "macOS arm64"}
         sources = {}
+        runs = set()
         for host in verdict.HOSTS:
             label = labels[host]
-            path = measure.HERE / "results" / "checked" / f"{host}.json"
+            path = directory / f"{host}.json"
             record = json.loads(path.read_text())
+            runs.add((record["run"], record["revision"]))
             self.assertIn(f"/actions/runs/{record['run']}", readme)
             self.assertIn(f"/commit/{record['revision']}", readme)
             experiment, generated = record["experiment"], record["generated"]
@@ -158,7 +170,8 @@ class QualificationTests(unittest.TestCase):
             counts = Counter(r["summary"]["runtime"]["judgement"] for r in generated["times"])
             numbers = [str(counts[key]) for key in ("pass", "inconclusive", "fail")]
             self.assertIn("| " + " | ".join([label, *numbers]) + " |", readme)
-
+        self.assertEqual(len(runs), 1)
+        return sources
 
 
 class RecordTests(unittest.TestCase):

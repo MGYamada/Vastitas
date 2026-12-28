@@ -188,9 +188,10 @@ a null device after comparing the first two lines.
 
 A pair contains one batch per implementation, with alternating order for 24
 rounds. Calibration runs both implementations at each batch size and
-doubles the size until both take at least 2 ms. The report gives time per call and the same ratio and interval as
-above. Each timing includes the public operation's preflight and bookkeeping.
-Setup of the input arenas is outside the timed region. These samples
+doubles the size until both take at least 2 ms. The report gives time per
+call and the same ratio and interval as above. Each timing includes the
+public operation's preflight and bookkeeping. Setup of the input arenas
+is outside the timed region. These samples
 describe the chosen shapes and operands. They give no bound for a different
 shape, host or allocator.
 
@@ -242,6 +243,61 @@ two complex scalings, allocation and release, and integer comparison.
 The object and the isolated addition use different call sites. The
 object's small-addition ratio was 1.000 [0.999, 1.002] on Linux and
 0.895 [0.872, 0.913] on macOS.
+
+## Short transfers and complex columns
+
+We repeated the comparison after [changing the transfer and diagonal
+loops](https://github.com/MGYamada/Vastitas/commit/e07c9138411ed1011eae2176b9e924171373dab9).
+Regrouping unrolls the inner loop for one or two strided cells. Padded
+columns above 64 bytes use a variable-length copy. With a uniform weight,
+complex scaling and adjoint use vector instructions for conjugation and
+arithmetic. Both still accept byte alignment and handle an odd final
+complex binary32 cell separately.
+
+The [second balanced run](https://github.com/MGYamada/Vastitas/actions/runs/52207918222)
+used the same workloads, C functions and thresholds. The
+[Linux record](results/checked/columns/linux-x86_64.json) and
+[macOS record](results/checked/columns/macos-arm64.json) retain all the
+rounds. Each host again matched C in all 75 generated-object comparisons.
+
+| Host | Pass | Inconclusive | Slower |
+| --- | --- | --- | --- |
+| Linux x86-64 | 71 | 0 | 4 |
+| macOS arm64 | 70 | 5 | 0 |
+
+The five cases that exceeded 1.10 on the first Linux runner all passed
+on the second. The latter used an AMD EPYC 9V74 in place of a 9V45.
+Four operations exceeded 1.10 on that runner. The median ratios were
+1.501 for small natural addition, 1.176 for natural subtraction, 1.499
+for conversion to an integer and 1.124 for pair creation and projection.
+On macOS the intervals for two packing cases, a copy, an adjoint and
+allocation with release crossed 1.10.
+
+For small addition the generated object's ratio was 1.501 [1.500, 1.504]
+on Linux and 0.907 [0.880, 0.931] on macOS. Rebuilding both revisions
+with LLVM 23.1.4 reproduced each module and object digest. Within
+each target the emitted instructions for the integer and pair operations
+above were identical between revisions.
+
+The isolated experiment on the second Linux runner gives a different
+ratio. Even the same C addition of 123456789 and 987654321 took 1.64 ns
+in the first row below and 2.46 ns in the second. Within each row the
+two C slots agreed. The C reference in the generated-object test took
+1.64 ns. The data do not establish the cause of the timing difference
+between the two tests.
+
+The isolated experiment used unchanged sources. In both runs and on
+both hosts, the control interval for `nat-add-small` included 1.00 and
+the direct upper endpoint was at most 1.10.
+
+| Host | Input and tag test | C (ns) | C control / C | Direct / C | Ordinary / C |
+| --- | --- | --- | --- | --- | --- |
+| Linux x86-64 | `nat-add-separate` | 1.64 | 1.000 [0.999, 1.001] | 1.666 [1.665, 1.667] | 1.834 [1.832, 1.835] |
+| Linux x86-64 | `nat-add-small` | 2.46 | 1.000 [0.999, 1.001] | 0.667 [0.666, 0.668] | 1.223 [1.223, 1.226] |
+| Linux x86-64 | `nat-add-large` | 61.04 | 1.000 [0.999, 1.000] | 0.996 [0.988, 0.998] | 1.032 [1.030, 1.043] |
+| macOS arm64 | `nat-add-separate` | 1.72 | 0.982 [0.943, 1.070] | 1.041 [0.966, 1.061] | 1.504 [1.425, 1.591] |
+| macOS arm64 | `nat-add-small` | 1.68 | 1.055 [0.979, 1.100] | 0.907 [0.852, 1.002] | 1.551 [1.528, 1.597] |
+| macOS arm64 | `nat-add-large` | 139.55 | 1.000 [0.952, 1.029] | 0.993 [0.922, 1.044] | 1.015 [0.971, 1.050] |
 
 ## Reproduce
 

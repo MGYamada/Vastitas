@@ -289,14 +289,38 @@ static void measure(const Case *c, int rounds, uint64_t least) {
     while (timed(c, &s, C, repetitions) < least) repetitions *= 2;
     for (int i = 0; i < count; ++i) timed(c, &s, order[i], repetitions);
     const uint64_t calls = repetitions * (c->kind == VIEW ? VIEWS : is_addition(c) ? c->n : 1);
-    printf("{\"case\":\"%s\",\"n\":%llu,\"calls\":%llu,\"nanoseconds\":[", c->name, (unsigned long long)c->n,
-           (unsigned long long)calls);
+    /* Counterbalance inside every addition sample. The four forward
+     * orders put each slot in every position and after each other slot
+     * once. Pair each order with its reverse, then rotate the first slot
+     * in the next round. The two calls of C remain independent. */
+    static const int offsets[] = {0, 1, 3, 2};
+    const int batches = is_addition(c) && rounds > 1 ? 8 : 1;
+    int positions[8][4] = {{0}};
+    printf("{\"case\":\"%s\",\"n\":%llu,\"calls\":%llu", c->name, (unsigned long long)c->n,
+           (unsigned long long)(calls * batches));
+    if (batches > 1) {
+        require(count == 4, "expected four addition slots", c, C);
+        printf(",\"orders\":[");
+        for (int batch = 0; batch < batches; ++batch) {
+            printf("%s[", batch ? "," : "");
+            for (int k = 0; k < count; ++k) {
+                int pos = (batch / 2 + offsets[batch % 2 ? 3 - k : k]) % count;
+                positions[batch][k] = pos;
+                printf("%s\"%s\"", k ? "," : "", arms[order[pos]]);
+            }
+            printf("]");
+        }
+        printf("]");
+    }
+    printf(",\"nanoseconds\":[");
     for (int round = 0; round < rounds; ++round) {
         uint64_t times[ARMS] = {0};
-        /* Every slot leads equally often. Reverse the order on alternate cycles. */
-        for (int k = 0; k < count; ++k) {
-            int arm = order[(round + (round / count % 2 ? count - 1 - k : k)) % count];
-            times[arm] = timed(c, &s, arm, repetitions);
+        for (int batch = 0; batch < batches; ++batch) {
+            for (int k = 0; k < count; ++k) {
+                int pos = batches > 1 ? positions[batch][k] : (round / count % 2 ? count - 1 - k : k);
+                int arm = order[(round + pos) % count];
+                times[arm] += timed(c, &s, arm, repetitions);
+            }
         }
         printf("%s{", round ? "," : "");
         for (int arm = 0, first = 1; arm < ARMS; ++arm) if (has_arm(c, arm)) {

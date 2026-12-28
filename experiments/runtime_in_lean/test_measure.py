@@ -52,6 +52,25 @@ class InspectionTests(unittest.TestCase):
             with self.assertRaisesRegex(ValueError, "one indirect"):
                 measure.addition_loop(code.replace(instruction, instruction + "\n\t" + instruction))
 
+    def test_addition_samples_balance_positions_and_predecessors(self):
+        arms = ["c", "direct", "ordinary", "control"]
+
+        def pairs(offsets):
+            forward = [[arms[(i + offset) % 4] for offset in offsets] for i in range(4)]
+            return [order for f in forward for order in (f, f[::-1])]
+
+        orders = pairs([0, 1, 3, 2])
+        row = {"orders": orders, "calls": 8192, "n": 1024,
+               "nanoseconds": [dict.fromkeys(arms, 1)] * measure.ROUNDS}
+        measure.check_addition_orders(row)
+        with self.assertRaisesRegex(ValueError, "predecessors"):
+            measure.check_addition_orders(row | {"orders": pairs([0, 1, 2, 3])})
+        for change in ({"orders": []}, {"orders": orders[::2] + orders[1::2]}, {"orders": orders[:2] * 4},
+                       {"calls": 1024}, {"nanoseconds": row["nanoseconds"][:-1]},
+                       {"nanoseconds": [dict.fromkeys(arms[:-1], 1)] * measure.ROUNDS}):
+            with self.assertRaises(ValueError):
+                measure.check_addition_orders(row | change)
+
     def test_small_addition_requires_both_intervals(self):
         def judge(c, d):
             return tuple(measure.addition_verdict({"control": {"interval": c}, "direct": {"interval": d}}).values())

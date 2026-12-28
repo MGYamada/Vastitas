@@ -8,6 +8,7 @@ record. README.md explains the cases. `measure.py --table RECORD...` prints the
 rows of its table.
 """
 import argparse
+from collections import Counter
 import json
 import os
 from pathlib import Path
@@ -69,6 +70,23 @@ def addition_loop(assembly):
     if len(calls) != 1 or "nat_add" in body or "ordinary_borrowed" in body:
         raise ValueError("the addition loop must have one indirect call and no arm selection")
     return calls[0].strip()
+
+
+def check_addition_orders(row):
+    """Check positions and immediate predecessors within the timed batches."""
+    arms = {"c", "direct", "ordinary", "control"}
+    orders = row.get("orders", [])
+    if (len(orders) != 8 or any(len(order) != 4 or set(order) != arms for order in orders)
+            or any(a != b[::-1] for a, b in zip(orders[::2], orders[1::2]))
+            or any(Counter(column) != {arm: 2 for arm in arms} for column in zip(*orders))):
+        raise ValueError("unbalanced addition order")
+    pairs = Counter(pair for order in orders for pair in zip(order, order[1:]))
+    if pairs != {(a, b): 2 for a in arms for b in arms if a != b}:
+        raise ValueError("unbalanced addition predecessors")
+    if (row["calls"] <= 0 or row["n"] <= 0 or row["calls"] % (len(orders) * row["n"])
+            or len(row["nanoseconds"]) != ROUNDS
+            or any(sample.keys() != arms or min(sample.values()) <= 0 for sample in row["nanoseconds"])):
+        raise ValueError("incomplete addition samples")
 
 
 def addition_verdict(summary):
@@ -188,6 +206,8 @@ def main():
     for row in times:
         del row["sink"]
         if not args.smoke:
+            if row["case"].startswith("nat-add-"):
+                check_addition_orders(row)
             row["summary"] = summarize(row, budgets)
             if row["case"] == "nat-add-small":
                 row["acceptance"] = addition_verdict(row["summary"])

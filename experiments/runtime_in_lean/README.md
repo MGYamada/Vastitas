@@ -136,8 +136,21 @@ selects a function pointer before reading the clock. The four slots are C,
 direct, ordinary and the very same C function a second time. All use one
 out-of-line loop. `measure.py` inspects the optimized assembly for one
 indirect call and rejects a named addition in that loop. It calibrates the
-C batch to at least 5 ms, rotates the starting slot and reverses the order
-every four rounds.
+C batch to at least 5 ms.
+
+The [first CI run](https://github.com/MGYamada/Vastitas/actions/runs/52200075583)
+rotated slots between rounds. On Linux x86-64 the small-addition control
+was 1.004 [0.995, 1.010] and direct was 0.995 [0.993, 1.015]. On macOS
+arm64 the control was 0.888 [0.815, 0.989] and direct was 0.851
+[0.761, 0.918]. The macOS control missed 1.00, so this run did not
+qualify.
+
+Each timed addition round now sums eight batches per slot. The four
+forward orders put each slot in each position once and after each other
+slot once. Each order is followed by its reverse. The first round's
+orders are in `orders`. The labels rotate one step each round. The
+driver sums time and call counts within a round, keeping one sample per
+slot. The checker verifies the positions, adjacent pairs and reversals.
 
 The first small-addition row, `nat-add-separate`, keeps the original
 direct code. On arm64 Clang placed a taken branch on the path through

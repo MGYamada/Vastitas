@@ -1,0 +1,5 @@
+fn step(x: Int) -> Int
+  requires { 0 <= x && x < 10 }
+  ensures { x < result && result <= 10 }
+{ x + 1 }
+by grind

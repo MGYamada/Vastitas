@@ -1,5 +1,7 @@
 import cli.Audit
 import cli.Driver
+import cli.Contract
+import cli.VDTS
 
 /-! The commands of the compiler and their arguments. -/
 namespace Vastitas.CLI
@@ -37,6 +39,10 @@ Build from source: lake build
 inductive Command where
   | help
   | version
+  | vdtsHelp
+  | vdts (path : Path) (replay : Option Path)
+  | contractHelp
+  | contract (left : Path) (right : Option Path)
   | audit (path : Path)
   | run (request : Request)
   deriving BEq
@@ -62,6 +68,22 @@ def parse (args : Array ByteArray) : Except UsageError Command := do
   if args.size == 1 && cmd == "--version" then return .version
   if (args.size == 1 || (args.size == 2 && #["check", "build", "audit-lean"].contains cmd)) &&
       #["--help", "-h"].contains (text args.back!) then return .help
+  if cmd == "vdts" then
+    if args.size == 2 && #["--help", "-h"].contains (text args.back!) then
+      return .vdtsHelp
+    if h : args.size = 3 then
+      if text args[1] == "prove" then return .vdts args[2] none
+    if h : args.size = 4 then
+      if text args[1] == "replay" then return .vdts args[2] (some args[3])
+    throw .invalid
+  if cmd == "contract" then
+    if args.size == 2 && #["--help", "-h"].contains (text args.back!) then
+      return .contractHelp
+    if h : args.size = 3 then
+      if text args[1] == "check" then return .contract args[2] none
+    if h : args.size = 4 then
+      if text args[1] == "compare" then return .contract args[2] (some args[3])
+    throw .invalid
   if cmd == "audit-lean" then
     if h : args.size = 2 then return .audit args[1]
     throw .audit
@@ -170,6 +192,12 @@ def main : IO UInt32 := do
     match parse (← arguments) with
     | .ok .help => IO.print (usage version)
     | .ok .version => IO.println s!"vastitas {version} (wire protocol {Vastitas.Frontend.Wire.protocol})"
+    | .ok .vdtsHelp =>
+      IO.println "vastitas vdts prove INPUT.vdts > Proof.lean\nvastitas vdts replay INPUT.vdts Proof.lean"
+    | .ok (.vdts path proof) => return ← act (Vastitas.VDTS.run path proof)
+    | .ok .contractHelp =>
+      IO.println "vastitas contract check SPEC\nvastitas contract compare A B  (does A refine B?)"
+    | .ok (.contract a b) => return ← act (Vastitas.Contract.run a b)
     | .ok (.audit path) => return ← act (Audit.audit path)
     | .ok (.run request) => return ← act (run request)
     | .error reason =>

@@ -148,3 +148,16 @@ private def envelope (version : Nat) (ok : Bool) : Bool :=
   if ← Process.maySignal (pure true) (pure false) then throw (IO.userError "empty group")
   unless ← Process.maySignal (pure true) members do throw (IO.userError "descendant missed")
   unless ← checked.get do throw (IO.userError "missing group lookup")
+
+section
+open Vastitas.Contract
+private def dupEnv : Slot → List Int
+  | .input => [1, 0, 0]
+  | .output => [0, 1, 1]
+
+#guard !(Formula.permutation .input .output).eval dupEnv
+#guard (Formula.permutation .input .output).eval (fun s => match s with
+  | .input => [1, 0, 0]
+  | .output => [0, 0, 1])
+#guard rejects #["contract", "compare", "only-one.spec"]
+end

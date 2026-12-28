@@ -23,7 +23,7 @@ lean_lib cli where
   -- cli.LLVM.Generate runs only for the connection below.
   roots := #[`cli.Platform, `cli.Process, `cli.Files, `cli.Kernel, `cli.Frontend, `cli.Json,
     `cli.Sha256, `cli.SourceDigest, `cli.Toolchain, `cli.Verification, `cli.Audit, `cli.LLVM, `cli.LLVM.Main,
-    `cli.Runtime, `cli.Runtime.Header, `cli.Artifact, `cli.Build, `cli.Checker, `cli.Embedded, `cli.Revision, `cli.Driver, `cli.Main,
+    `cli.Runtime, `cli.Runtime.Header, `cli.Artifact, `cli.Build, `cli.Checker, `cli.Embedded, `cli.Revision, `cli.Driver, `cli.Contract, `cli.VDTS, `cli.VDTSTemplate, `cli.Main,
     `cli.Identity]
   needs := #[embedded]
 

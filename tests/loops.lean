@@ -38,6 +38,23 @@ fn main() -> Int { int(countdown(20, 3, 5) + gcd(81, 54)) }"
   native source #[] (exits 42) "countdown.vast"
   discard <| reject (source.replace "i > low" "i >= low") "E_TERMINATION" "zero.vast"
 
+@[test] def a_limited_search_reports_the_limit_instead_of_a_missing_comparison : IO Unit := do
+  let branches := String.join ((Array.range 7).map fun i =>
+    s!"if s > {i+1} \{ s = s + 1; } ").toList
+  let facts := String.join ((Array.range 3).map fun i =>
+    s!"let r{i} = i - i / (a + {i+1}) * (a + {i+1}); s = s + r{i}; ").toList
+  for (body, diagnostic) in #[(branches, "limit of 32 paths"), (facts, "at most 24 relations")] do
+    let source := s!"fn f(n: Nat, a: Nat, low: Nat) -> Nat \{
+        let mut i = n;
+        let mut s: Nat = 0;
+        while i > low \{ {body} i = i; }
+        s
+    }
+    fn main() -> Int \{ int(f(20, 3, 5)) }"
+    let message ← reject source "E_TERMINATION" "budget.vast"
+    expect! message.contains diagnostic && message.contains "after the update or into a function", message
+    expect! !message.contains "without the check", message
+
 @[test] def ignore_unrelated_joins_at_the_bisection_step : IO Unit := do
   let updates := #["let c = (i + j) / 2; if c * c <= n { i = c; } else { j = c; }",
     "if i < n { i = i + 1; } else { j = j - 1; }"]

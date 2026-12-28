@@ -712,7 +712,7 @@ static void exchange_cells(uint8_t scalar) {
     assert(a);
     const unsigned size = vstorage_element_bytes(scalar);
     const VStorageLayout full = {0, 16, 1, 16, 0};
-    uint8_t first[16], second[16], observed[16], saved[16];
+    _Alignas(16) uint8_t first[16], second[16], observed[16], saved[16];
     for (unsigned i = 0; i < 16; ++i) {
         first[i] = (uint8_t)(0x80 + i);
         second[i] = (uint8_t)(0x60 - i);
@@ -733,16 +733,18 @@ static void exchange_cells(uint8_t scalar) {
     assert(memcmp(observed, second, size) == 0);
     assert(memcmp(observed + size, saved + size, 16 - size) == 0);
 
-    /* Reject excessive raw words before any narrowing or writes. */
+    /* The public adapter reports the specific error on stderr and returns
+       one. check_storage_native.py checks the codes in this order. */
     memcpy(saved, observed, 16);
-    assert(vq_storage_exchange(a, UINT64_C(1) << 32, 0, 1, 1, 1, 0, 0, 0, scalar, 1, observed) == VS_HANDLE);
-    assert(vq_storage_exchange(a, 0, 0, 1, 1, 1, 256, 0, 0, scalar, 1, observed) == VS_LAYOUT);
-    assert(vq_storage_exchange(a, 0, 0, 1, 1, 1, 0, 0, 0, 256 + scalar, 1, observed) == VS_SCALAR);
-    assert(vq_storage_exchange(a, 0, 0, 1, 1, 1, 0, 0, 0, scalar ^ 1, 2, observed) == VS_SCALAR);
-    assert(vq_storage_exchange(a, 0, 0, 1, 1, 1, 0, 0, 0, scalar, 257, observed) == VS_OPERATION);
-    assert(vq_storage_exchange(a, 0, 0, 1, 1, 1, 0, 1, 0, scalar, 0, observed) == VS_OPERATION);
-    assert(vq_storage_exchange(a, 0, size, 2, 3, 4, 1, 1, 2, scalar, 1, observed) == VS_BOUNDS);
-    assert(vq_storage_exchange(a, 0, size, 2, 3, 4, 1, 3, 0, scalar, 2, observed) == VS_BOUNDS);
+    assert(vq_storage_exchange(a, UINT64_C(1) << 32, 0, 1, 1, 1, 0, 0, 0, scalar, 1, observed) == 1);
+    assert(vq_storage_exchange(a, 0, 0, 1, 1, 1, 256, 0, 0, scalar, 1, observed) == 1);
+    assert(vq_storage_exchange(a, 0, 0, 1, 1, 1, 0, 0, 0, 256 + scalar, 1, observed) == 1);
+    assert(vq_storage_exchange(a, 0, 0, 1, 1, 1, 0, 0, 0, scalar ^ 1, 2, observed) == 1);
+    assert(vq_storage_exchange(a, 0, 0, 1, 1, 1, 0, 0, 0, scalar, 257, observed) == 1);
+    assert(vq_storage_exchange(a, 0, 0, 1, 1, 1, 0, 1, 0, scalar, 0, observed) == 1);
+    assert(vq_storage_exchange(a, 0, size, 2, 3, 4, 1, 1, 2, scalar, 1, observed) == 1);
+    assert(vq_storage_exchange(a, 0, size, 2, 3, 4, 1, 3, 0, scalar, 2, observed) == 1);
+    assert(vq_storage_exchange(a, 0, 0, 1, 1, 1, 0, 0, 0, scalar, 2, NULL) == 1);
     assert(memcmp(observed, saved, 16) == 0);
     for (unsigned i = 0; i < 16; ++i) {
         uint8_t zero[16] = {0};

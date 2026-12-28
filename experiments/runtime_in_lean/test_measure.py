@@ -1,4 +1,6 @@
 """The committed records of the runtime experiment and the statements that README.md derives from them."""
+from collections import Counter
+import hashlib
 import json
 from pathlib import Path
 import unittest
@@ -91,6 +93,72 @@ class GeneratedRuntimeTests(unittest.TestCase):
                 checked.check_rows(changed, smoke=True)
         with self.assertRaisesRegex(ValueError, "incomplete runtime pairs"):
             checked.check_rows(lines, smoke=False)
+
+
+class QualificationTests(unittest.TestCase):
+    def test_original_control_missed_one_on_macos(self):
+        initial = json.loads((measure.HERE / "results/checked/initial.json").read_text())
+        self.assertEqual(set(initial["hosts"]), set(verdict.HOSTS))
+        for host, data in initial["hosts"].items():
+            row = data["row"]
+            self.assertEqual(row["case"], "nat-add-small")
+            self.assertEqual(len(row["nanoseconds"]), measure.ROUNDS)
+            self.assertEqual(row["summary"], measure.summarize(row, verdict.load()))
+            self.assertEqual(row["acceptance"], measure.addition_verdict(row["summary"]))
+            self.assertEqual(row["acceptance"]["control_includes_one"], host == "linux-x86_64")
+
+    def test_archived_timing_pairs_and_tables(self):
+        """Recompute all intervals, including both C slots, from the CI outputs."""
+        budgets = verdict.load()
+        readme = (measure.HERE / "README.md").read_text()
+        labels = {"linux-x86_64": "Linux x86-64", "macos-arm64": "macOS arm64"}
+        sources = {}
+        for host in verdict.HOSTS:
+            label = labels[host]
+            path = measure.HERE / "results" / "checked" / f"{host}.json"
+            record = json.loads(path.read_text())
+            self.assertIn(f"/actions/runs/{record['run']}", readme)
+            self.assertIn(f"/commit/{record['revision']}", readme)
+            experiment, generated = record["experiment"], record["generated"]
+            self.assertEqual(experiment["host"]["key"], host)
+            self.assertEqual(generated["host"], host)
+            self.assertEqual((experiment["schema"], generated["schema"]), (2, 1))
+            self.assertEqual(generated["pipeline"], "default<O2>")
+            self.assertEqual(generated["target"]["llvm"], measure.LLVM_VERSION)
+            for name in ("llvm_sha256", "object_sha256", "primitive_archive_sha256"):
+                self.assertRegex(generated[name], "^[0-9a-f]{64}$")
+            for name, result in (("runtime.json", experiment), ("checked-runtime.json", generated)):
+                # Reconstruct the exact JSON file written by the timing program.
+                data = (json.dumps(result, indent=1, sort_keys=True) + "\n").encode()
+                self.assertEqual(hashlib.sha256(data).hexdigest(), record["sha256"][name])
+                self.assertFalse(result["smoke"])
+                self.assertIn(f"clang version {measure.LLVM_VERSION} ", result["clang"] + " ")
+                self.assertEqual(sources.setdefault(name, result["sources"]), result["sources"])
+                for row in result["times"]:
+                    self.assertEqual(len(row["nanoseconds"]), measure.ROUNDS)
+                    self.assertEqual(row["summary"], measure.summarize(row, budgets), (host, row["case"]))
+
+            additions = {r["case"]: r for r in experiment["times"] if r["case"].startswith("nat-add-")}
+            self.assertEqual(set(additions), {"nat-add-separate", "nat-add-small", "nat-add-large"})
+            small = additions["nat-add-small"]
+            self.assertEqual(small["acceptance"], measure.addition_verdict(small["summary"]))
+            self.assertTrue(all(small["acceptance"].values()))
+            for case, row in additions.items():
+                measure.check_addition_orders(row)
+                summary = row["summary"]
+                cells = [label, f"`{case}`", f"{summary['c']['nanoseconds']:.2f}"]
+                for arm in ("control", "direct", "ordinary"):
+                    lo, hi = summary[arm]["interval"]
+                    cells.append(f"{summary[arm]['median_ratio']:.3f} [{lo:.3f}, {hi:.3f}]")
+                self.assertIn("| " + " | ".join(cells) + " |", readme)
+
+            cases = {(r["case"], r["scalar"], r["n"]) for r in generated["times"]}
+            self.assertEqual(cases, checked.cases())
+            self.assertEqual(len(generated["times"]), len(cases))
+            counts = Counter(r["summary"]["runtime"]["judgement"] for r in generated["times"])
+            numbers = [str(counts[key]) for key in ("pass", "inconclusive", "fail")]
+            self.assertIn("| " + " | ".join([label, *numbers]) + " |", readme)
+
 
 
 class RecordTests(unittest.TestCase):

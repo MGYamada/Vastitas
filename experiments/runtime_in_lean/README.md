@@ -143,7 +143,8 @@ rotated slots between rounds. On Linux x86-64 the small-addition control
 was 1.004 [0.995, 1.010] and direct was 0.995 [0.993, 1.015]. On macOS
 arm64 the control was 0.888 [0.815, 0.989] and direct was 0.851
 [0.761, 0.918]. The macOS control missed 1.00, so this run did not
-qualify.
+qualify. The [first samples](results/checked/initial.json) retain both
+`nat-add-small` rows and the SHA-256 of each full `runtime.json`.
 
 Each timed addition round now sums eight batches per slot. The four
 forward orders put each slot in each position once and after each other
@@ -192,6 +193,55 @@ above. Each timing includes the public operation's preflight and bookkeeping.
 Setup of the input arenas is outside the timed region. These samples
 describe the chosen shapes and operands. They give no bound for a different
 shape, host or allocator.
+
+## Qualification on two hosts
+
+The [timing run](https://github.com/MGYamada/Vastitas/actions/runs/52205393754)
+used [the same revision](https://github.com/MGYamada/Vastitas/commit/934f4f63267e7000b581a7a0fba846f0874eb143)
+on both runners. The [Linux record](results/checked/linux-x86_64.json)
+and [macOS record](results/checked/macos-arm64.json) contain both CI
+outputs, their SHA-256 digests, the job identifiers and the measured
+source digests. Rewriting either inner record with sorted keys, one
+space of indentation and a final newline reproduces the corresponding
+CI output. The tests reconstruct both files and recompute each ratio
+and interval from the paired samples.
+
+The first table gives nanoseconds per C addition and median ratios to C
+with their 95% intervals. The two C slots use the same function. The
+`nat-add-small` row uses the combined tag check.
+
+| Host | Input and tag test | C (ns) | C control / C | Direct / C | Ordinary / C |
+| --- | --- | --- | --- | --- | --- |
+| Linux x86-64 | `nat-add-separate` | 1.58 | 1.001 [0.999, 1.002] | 1.001 [0.998, 1.002] | 1.143 [1.140, 1.147] |
+| Linux x86-64 | `nat-add-small` | 1.58 | 1.000 [0.999, 1.003] | 0.999 [0.998, 1.002] | 1.142 [1.140, 1.145] |
+| Linux x86-64 | `nat-add-large` | 42.23 | 1.000 [0.998, 1.002] | 1.001 [0.998, 1.004] | 1.030 [1.027, 1.033] |
+| macOS arm64 | `nat-add-separate` | 1.50 | 0.997 [0.990, 1.019] | 1.010 [0.998, 1.035] | 1.510 [1.496, 1.544] |
+| macOS arm64 | `nat-add-small` | 1.41 | 0.998 [0.986, 1.009] | 0.874 [0.868, 0.883] | 1.513 [1.497, 1.522] |
+| macOS arm64 | `nat-add-large` | 110.18 | 1.003 [0.998, 1.014] | 0.998 [0.993, 1.004] | 1.010 [1.008, 1.018] |
+
+With selection outside the timed loop, even the original two tests met
+the 1.10 budget on both hosts. The combined test reduced the median
+further on arm64. Its C control includes 1.00 on both hosts. This run
+cannot separate the old selection cost from changes of runner and code
+layout. The ordinary Lean addition still exceeded the budget on both.
+
+For the generated object, all 75 comparisons agreed with C on each host.
+The table counts the 95% intervals for the generated time divided by the
+C time. A pass requires an upper endpoint at most 1.10. A lower endpoint
+above 1.10 indicates a slower case. Intervals crossing 1.10 are inconclusive.
+
+| Host | Pass | Inconclusive | Slower |
+| --- | --- | --- | --- |
+| Linux x86-64 | 70 | 0 | 5 |
+| macOS arm64 | 70 | 5 | 0 |
+
+On Linux the slower cases were a copy of eight padded columns of
+complex binary64 values, three short regroupings and a complex binary32
+adjoint at size 128. On macOS the five inconclusive cases were packing,
+two complex scalings, allocation and release, and integer comparison.
+The object and the isolated addition use different call sites. The
+object's small-addition ratio was 1.000 [0.999, 1.002] on Linux and
+0.895 [0.872, 0.913] on macOS.
 
 ## Reproduce
 

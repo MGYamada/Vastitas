@@ -1,5 +1,6 @@
 """Check the Lake compiler and kernel together before native measurements."""
 
+import argparse
 import json
 import os
 from pathlib import Path
@@ -35,7 +36,7 @@ def run(args, env, *, status=0):
     return result
 
 
-def check(work):
+def check(work, runtime=False):
     if sys.platform == "darwin":
         check_macos_frontend(FRONTEND)
     # One independently selected kernel. Ordinary check must need no PATH.
@@ -43,6 +44,11 @@ def check(work):
     manifest = work / "Vastitas.toml"
     for name in ("Vastitas.toml", "main.vast"):
         (work / name).write_bytes((ROOT / "tests/fixtures/llvm-cli" / name).read_bytes())
+    if runtime:
+        # A literal-only main needs no runtime. Keep the arithmetic of a
+        # branch live through the handoff for the separate object check.
+        (work / "main.vast").write_text("fn not(b: Bool) -> Bool { !b }\n"
+                                        "fn main() -> Int { if not(true) { 0 } else { 40 + 2 } }\n")
     package = ["--manifest-path", manifest]
     run([FRONTEND, "check", *package], dict(env, PATH=""))
     program = work / "answer"
@@ -66,9 +72,13 @@ os.execv(os.environ["PROBE_KERNEL"], [os.environ["PROBE_KERNEL"], *sys.argv[1:]]
     linker = work / "observe-link"
     linker.write_text("""#!/usr/bin/env python3
 import os, pathlib, shutil, sys
-obj, = [pathlib.Path(s) for s in sys.argv[1:] if pathlib.Path(s).name == "program.o"]
-for suffix in (".ll", ".o"):
-    shutil.copyfile(obj.with_suffix(suffix), pathlib.Path(__file__).with_suffix(suffix))
+for arg in sys.argv[1:]:
+    obj = pathlib.Path(arg)
+    name = obj.name
+    if name not in ("program.o", "runtime.o"):
+        continue
+    for suffix in (".ll", ".o"):
+        shutil.copyfile(obj.with_suffix(suffix), pathlib.Path(__file__).with_name(name).with_suffix(suffix))
 os.execvp("cc", ["cc", *sys.argv[1:]])
 """)
     linker.chmod(0o700)
@@ -79,17 +89,52 @@ os.execvp("cc", ["cc", *sys.argv[1:]])
         raise ValueError("expected one targeted llvm-build")
     preview = run([FRONTEND, "check", *package, "--llvm-preview", "--target-triple", triple,
                    "--data-layout", layout], dict(env, PATH=""))
-    if not preview.stdout or preview.stdout != linker.with_suffix(".ll").read_bytes():
+    if not preview.stdout or preview.stdout != (work / "program.ll").read_bytes():
         raise ValueError("checked LLVM differs from the public object handoff")
-    with linker.with_suffix(".o").open("rb") as obj:
+    with (work / "program.o").open("rb") as obj:
         if obj.read(4) not in (b"\x7fELF", b"\xcf\xfa\xed\xfe"):
             raise ValueError("expected an ELF or Mach-O object")
+    if runtime:
+        check_runtime(work, env, triple, layout)
+    elif (work / "runtime.ll").exists():
+        raise ValueError("the literal program linked a runtime")
     result = run([program], env, status=42)
     if result.stdout or result.stderr:
         raise ValueError("unexpected executable output")
     print(f"Checked LLVM handoff on {triple}, preserved input hard link, program returned 42")
 
 
+def check_runtime(work, env, triple, layout):
+    # Recreate this runtime separately from its component list and compare
+    # every byte. Even one changed byte of otherwise valid IR must fail.
+    expected = work / "authorized.ll"
+    run(["lake", "env", "lean", "--run", "scripts/emit_runtime.lean", triple, layout, expected, "exact"], env)
+    handoff = work / "runtime.ll"
+    original = handoff.read_bytes()
+    if expected.read_bytes() != original or b"@vastitas_int_add_v1" not in original:
+        raise ValueError("unexpected runtime module at link")
+    emit = [FRONTEND.with_name("vastitas-llvm"), "emit-runtime", expected, handoff]
+    obj = work / "again.o"
+    run([*emit, obj], env)
+    if obj.read_bytes() != (work / "runtime.o").read_bytes():
+        raise ValueError("the staged object differs from the authorized runtime")
+    changed = original.replace(b"@vastitas_int_add_v1", b"@vastitas_int_add_v2", 1)
+    for data in (changed, original[:-1], original + b" ", b" " + original[1:]):
+        handoff.write_bytes(data)
+        output = work / "unauthorized.o"
+        refused = run([*emit, output], env, status=1)
+        if b"complete LLVM byte comparison failed" not in refused.stderr or output.exists():
+            raise ValueError("incorrect handling of a changed runtime handoff")
+    print("Reproduced the runtime module and object and refused all four changed handoffs")
+
+
 if __name__ == "__main__":
+    parser = argparse.ArgumentParser()
+    parser.add_argument("--runtime", action="store_true", help="also test the object of a runtime-bearing program")
+    options = parser.parse_args()
     with tempfile.TemporaryDirectory(prefix="vastitas LLVM host ") as directory:
         check(Path(directory))
+    if options.runtime:
+        subprocess.run(["lake", "build", "+cli.Runtime.Header"], cwd=ROOT, check=True)
+        with tempfile.TemporaryDirectory(prefix="vastitas runtime ") as directory:
+            check(Path(directory), True)

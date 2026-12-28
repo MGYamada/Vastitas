@@ -12,6 +12,9 @@ import sys
 import tempfile
 
 ROOT = Path(__file__).resolve().parents[1]
+sys.path.insert(0, str(ROOT / "scripts"))
+from native_programs import NATIVE, runtime_ir, runtime_object
+
 BIG = 2**130 + 7
 
 
@@ -210,9 +213,14 @@ def native(args, work):
     def run(cmd):
         subprocess.run(cmd, cwd=work, check=True)
 
-    run([leanc, *sdk, "-O2", "-c", ROOT / "llvm/runtime/exact.c", "-o", "shim.o"])
-    run([leanc, *sdk, "-O2", "-Dvastitas_exit_status_v1=original_exit_status",
-         "-c", ROOT / "llvm/runtime/exact.c", "-o", "observed-shim.o"])
+    module = runtime_ir(work, "exact")
+    runtime_object(work, "shim", module)
+    runtime_object(work, "observed-shim", module, rename=[("vastitas_exit_status_v1", "original_exit_status")])
+    run(["cc", *sdk, "-std=c11", "-O2", "-I", prefix / "include",
+         "-c", NATIVE / "test_exact.c", "-o", "test-exact.o"])
+    with_extent = runtime_object(work, "with-extent", runtime_ir(work, "exact", "extent", "storage"))
+    run([leanc, *sdk, "test-exact.o", with_extent, "-o", "test-exact"])
+    run([work / "test-exact"])
     run(["cc", *sdk, "-std=c11", "-O2", "-I", prefix / "include",
          "-c", ROOT / "llvm/fixtures/BoxedResultProbe.c", "-o", "probe.o"])
 

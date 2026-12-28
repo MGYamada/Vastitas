@@ -457,7 +457,7 @@ premise excludes `descriptor`, the one allocating binding.
   the module in `scripts/check_kernel_regressions.sh`.
 - The runtime call. `PrimitiveCallRegression.lean` writes one call of each
   operation, reads it back and compares both. It also checks the eight natives
-  that the C adapter calls. Add the operation to its list of calls.
+  that the generated adapter calls. Add the operation to its list of calls.
 - The pinned generated code. `tests/emit_golden.lean` lists every wire
   operation in `WIRE_OPERATIONS` with the runtime operation that its lowering
   calls. It asserts that the list names each family of the table once, that the

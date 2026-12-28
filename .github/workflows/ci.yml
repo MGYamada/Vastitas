@@ -128,8 +128,8 @@ jobs:
           test ! -d lean
           test ! -d target
           test ! -d lean-kernel/.lake
-          lake build
-          python3 scripts/check_llvm_host.py
+          lake build vastitas vastitas-llvm
+          python3 scripts/check_llvm_host.py --runtime
           target/lake/release/vastitas check examples/book/geometry/pointed.vast
           target/lake/release/vastitas build tests/fixtures/llvm-cli/main.vast -o target/answer
           status=0
@@ -238,7 +238,7 @@ jobs:
           path: ${{ runner.temp }}/compiler-reduction-*.json
           if-no-files-found: warn
       - name: Build the CLI with and without LLVM and the matching kernel
-        run: lake build vastitas vastitas-check
+        run: lake build vastitas vastitas-check vastitas-llvm
       - name: Check the 20,000-function watchdog in isolation
         run: lake test -- --file compiler kernel_checks_twenty_thousand_functions_within_the_watchdog --ignored --exact --test-threads 1
       - name: Compare boxed LLVM libraries and executables with generated Lean controls
@@ -319,7 +319,12 @@ jobs:
           path: ${{ runner.temp }}/compiler-reduction-*.json
           if-no-files-found: warn
       - name: Build the CLI and matching kernel
-        run: lake build
+        run: lake build vastitas vastitas-llvm
+      - name: Exercise generated storage and indexed calls on Apple Silicon
+        run: |
+          bash scripts/check_storage_native.sh
+          bash scripts/check_indexed_native.sh
+          python3 scripts/check_resource_cleanup.py
       - name: Check the 20,000-function watchdog in isolation
         run: lake test -- --file compiler kernel_checks_twenty_thousand_functions_within_the_watchdog --ignored --exact --test-threads 1
       - name: Check dependency boundary
@@ -362,6 +367,7 @@ jobs:
       - uses: ./.github/actions/setup-python
       - uses: ./.github/actions/setup-rust
       - uses: ./.github/actions/setup-openblas
+      - uses: ./.github/actions/setup-elan
       - name: Install native uninitialized-memory checker
         if: runner.os == 'Linux'
         run: sudo apt-get update && sudo apt-get install -y valgrind
@@ -392,7 +398,6 @@ jobs:
             ${{ runner.temp }}/plain-c-baselines/cases/**/*-symbols.txt
           if-no-files-found: ignore
           retention-days: 30
-      - uses: ./.github/actions/setup-elan
       - uses: ./.github/actions/setup-llvm
       - name: Build the compiler and independent resource checker
         run: |

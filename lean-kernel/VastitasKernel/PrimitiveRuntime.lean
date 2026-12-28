@@ -376,9 +376,9 @@ def decode (text : String) : Option PrimitiveCall := do
 
 end PrimitiveCall
 
-/-! ### The functions that `llvm/runtime/primitive.c` calls
+/-! ### The functions that the generated primitive adapter calls
 
-A failure is a value outside the result type, on which the C adapter stops the
+A failure is a value outside the result type, on which the adapter stops the
 program. The checked model has a value for every call that it emits. -/
 
 @[export vastitas_primitive_operand_nat]

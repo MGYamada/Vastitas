@@ -1,3 +1,4 @@
+#include "runtime_abi.h"
 #include "storage_abi.h"
 #include "gemm.h"
 

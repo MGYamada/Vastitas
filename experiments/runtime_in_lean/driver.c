@@ -11,7 +11,7 @@
 extern void lean_initialize_runtime_module(void);
 extern lean_object *initialize_Ordinary(uint8_t builtin);
 
-typedef enum { COPY, TRANSPOSE, PRODUCT, VIEW, NAT } Kind;
+typedef enum { COPY, TRANSPOSE, PRODUCT, VIEW, NAT, NAT_SEPARATE } Kind;
 typedef struct {
     const char *name;
     Kind kind;
@@ -23,10 +23,11 @@ static const Case cases[] = {
     {"copy-transposed", TRANSPOSE, 8, 3, 5}, {"copy-transposed", TRANSPOSE, 64, 3, 5},
     {"copy-transposed", TRANSPOSE, 512, 3, 5},
     {"product", PRODUCT, 4, 0, 0}, {"product", PRODUCT, 32, 0, 0}, {"product", PRODUCT, 256, 0, 0},
-    {"view", VIEW, 1024, 0, 0}, {"nat-add-small", NAT, 1024, 0, 0}, {"nat-add-large", NAT, 1024, 1, 0},
+    {"view", VIEW, 1024, 0, 0}, {"nat-add-separate", NAT_SEPARATE, 1024, 0, 0},
+    {"nat-add-small", NAT, 1024, 0, 0}, {"nat-add-large", NAT, 1024, 1, 0},
 };
-enum { CASES = sizeof(cases) / sizeof(*cases), C = 0, DIRECT, ORDINARY, BLOCKS, ARMS, VIEWS = 1024 };
-static const char *const arms[ARMS] = {"c", "direct", "ordinary", "blocks"};
+enum { CASES = sizeof(cases) / sizeof(*cases), C = 0, DIRECT, ORDINARY, BLOCKS, CONTROL, ARMS, VIEWS = 1024 };
+static const char *const arms[ARMS] = {"c", "direct", "ordinary", "blocks", "control"};
 static const double untouched = -7;
 
 /* The regions of a case. An arm writes to `target` and, for a product, first
@@ -43,7 +44,14 @@ static void require(int condition, const char *what, const Case *c, int arm) {
     exit(1);
 }
 
-static int has_arm(const Case *c, int arm) { return arm != BLOCKS || c->kind == COPY; }
+static int is_addition(const Case *c) {
+    return c->kind == NAT || c->kind == NAT_SEPARATE;
+}
+
+static int has_arm(const Case *c, int arm) {
+    if (arm == CONTROL) return is_addition(c);
+    return arm != BLOCKS || c->kind == COPY;
+}
 static double *data(lean_object *array) { return (double *)lean_sarray_cptr(array); }
 
 static lean_object *region(uint64_t elements, unsigned width) {
@@ -60,7 +68,7 @@ static uint64_t next(uint64_t *random) {
 
 static State prepare(const Case *c) {
     State s = {0};
-    if (c->kind == NAT) {
+    if (is_addition(c)) {
         s.a = lean_cstr_to_nat(c->source_gap ? "1267650600228229401496703205376" : "123456789");
         s.b = lean_cstr_to_nat(c->source_gap ? "1267650600228229401496703205377" : "987654321");
         return s;
@@ -108,6 +116,38 @@ static void discard(State *s) {
     free(s->views);
 }
 
+/* All addition slots use one call site. Only the ordinary function owns
+ * arguments. Its adapter supplies them on each iteration. */
+typedef lean_obj_res (*Add)(b_lean_obj_arg, b_lean_obj_arg);
+
+static lean_obj_res ordinary_borrowed(b_lean_obj_arg a, b_lean_obj_arg b) {
+    lean_inc(a);
+    lean_inc(b);
+    return ordinary_nat_add(a, b);
+}
+
+static Add addition(const Case *c, int arm) {
+    switch (arm) {
+        case C: case CONTROL: return vastitas_nat_add_v1;
+        case DIRECT: return c->kind == NAT_SEPARATE ? separate_nat_add : direct_nat_add;
+        case ORDINARY: return ordinary_borrowed;
+        default: abort();
+    }
+}
+
+/* One compiled loop for all slots, including the second timing of C.
+ * measure.py checks the indirect call in the optimized machine code. */
+__attribute__((noinline))
+static uint64_t add_many(Add add, lean_object *a, lean_object *b, uint64_t calls) {
+    uint64_t sink = 0;
+    for (uint64_t i = 0; i < calls; ++i) {
+        lean_object *sum = add(a, b);
+        sink += lean_is_scalar(sum) ? lean_unbox(sum) : 1;
+        lean_dec(sum);
+    }
+    return sink;
+}
+
 /* The caller of an ordinary function gives away a reference to each source. */
 static void execute(const Case *c, State *s, int arm, uint64_t repetitions) {
     const uint64_t n = c->n, ls = n + c->source_gap, lt = n + c->target_gap;
@@ -149,16 +189,7 @@ static void execute(const Case *c, State *s, int arm, uint64_t repetitions) {
                                     : ordinary_view(v[0], v[1], v[2], v[3], v[4]);
             }
             break;
-        case NAT:
-            for (uint64_t i = 0; i < n; ++i) {
-                lean_object *sum;
-                if (arm == C) sum = vastitas_nat_add_v1(s->a, s->b);
-                else if (arm == DIRECT) sum = direct_nat_add(s->a, s->b);
-                else lean_inc(s->a), lean_inc(s->b), sum = ordinary_nat_add(s->a, s->b);
-                s->sink += lean_is_scalar(sum) ? lean_unbox(sum) : 1;
-                lean_dec(sum);
-            }
-            break;
+        case NAT: case NAT_SEPARATE: abort(); /* timed separately */
         }
 }
 
@@ -167,25 +198,34 @@ static void check(const Case *c, int arm) {
     State s = prepare(c);
     lean_object *const target = arm == BLOCKS ? s.target_bytes : s.target, *const scratch = s.scratch;
     const uint64_t n = c->n, ls = n + c->source_gap, lt = n + c->target_gap;
-    if (c->kind == NAT) {
+    if (is_addition(c)) {
         lean_object *expected = lean_nat_add(s.a, s.b), *sum;
-        if (arm == C) sum = vastitas_nat_add_v1(s.a, s.b);
-        else if (arm == DIRECT) sum = direct_nat_add(s.a, s.b);
-        else lean_inc(s.a), lean_inc(s.b), sum = ordinary_nat_add(s.a, s.b);
+        const Add add = addition(c, arm);
+        sum = add(s.a, s.b);
         require(lean_nat_eq(sum, expected), "wrong sum", c, arm);
         lean_dec(sum);
         lean_dec(expected);
         /* The largest number without an object, and the next one. */
         lean_object *top = lean_box(LEAN_MAX_SMALL_NAT), *one = lean_box(1), *zero = lean_box(0);
-        for (int i = 0; i < 2; ++i) {
-            lean_object *b = i ? one : zero;
-            sum = arm == C ? vastitas_nat_add_v1(top, b) : arm == DIRECT ? direct_nat_add(top, b) : ordinary_nat_add(top, b);
+        for (int i = 0; i < 3; ++i) {
+            lean_object *b = i == 0 ? zero : i == 1 ? one : top;
+            sum = add(top, b);
             require(lean_is_scalar(sum) == !i, "wrong representation", c, arm);
             expected = lean_nat_add(top, b);
             require(lean_nat_eq(sum, expected), "wrong sum at the limit", c, arm);
             lean_dec(sum);
             lean_dec(expected);
         }
+        /* A single heap operand must take the slow path in either position. */
+        lean_object *big = lean_nat_add(top, one);
+        for (int i = 0; i < 2; ++i) {
+            sum = i ? add(big, one) : add(one, big);
+            expected = lean_nat_add(big, one);
+            require(lean_nat_eq(sum, expected), "wrong mixed sum", c, arm);
+            lean_dec(sum);
+            lean_dec(expected);
+        }
+        lean_dec(big);
     } else if (c->kind == VIEW) {
         /* The runtime of the product decides the same. */
         VStorageArena *arena = vstorage_new(1 << 20);
@@ -227,26 +267,60 @@ static uint64_t now(void) {
     return (uint64_t)t.tv_sec * 1000000000u + (uint64_t)t.tv_nsec;
 }
 
+static uint64_t timed(const Case *c, State *s, int arm, uint64_t repetitions) {
+    if (is_addition(c)) {
+        Add add = addition(c, arm);
+        const uint64_t calls = c->n * repetitions;
+        const uint64_t start = now();
+        s->sink += add_many(add, s->a, s->b, calls);
+        return now() - start;
+    }
+    const uint64_t start = now();
+    execute(c, s, arm, repetitions);
+    return now() - start;
+}
+
 static void measure(const Case *c, int rounds, uint64_t least) {
     State s = prepare(c);
-    uint64_t repetitions = 1, elapsed;
-    for (;; repetitions *= 2) {
-        const uint64_t start = now();
-        execute(c, &s, C, repetitions);
-        if ((elapsed = now() - start) >= least) break;
+    int order[ARMS], count = 0;
+    for (int arm = 0; arm < ARMS; ++arm) if (has_arm(c, arm)) order[count++] = arm;
+    uint64_t repetitions = 1;
+    if (is_addition(c) && least > 1) least *= 5;
+    while (timed(c, &s, C, repetitions) < least) repetitions *= 2;
+    for (int i = 0; i < count; ++i) timed(c, &s, order[i], repetitions);
+    const uint64_t calls = repetitions * (c->kind == VIEW ? VIEWS : is_addition(c) ? c->n : 1);
+    /* Counterbalance inside every addition sample. The four forward
+     * orders put each slot in every position and after each other slot
+     * once. Pair each order with its reverse, then rotate the first slot
+     * in the next round. The two calls of C remain independent. */
+    static const int offsets[] = {0, 1, 3, 2};
+    const int batches = is_addition(c) && rounds > 1 ? 8 : 1;
+    int positions[8][4] = {{0}};
+    printf("{\"case\":\"%s\",\"n\":%llu,\"calls\":%llu", c->name, (unsigned long long)c->n,
+           (unsigned long long)(calls * batches));
+    if (batches > 1) {
+        require(count == 4, "expected four addition slots", c, C);
+        printf(",\"orders\":[");
+        for (int batch = 0; batch < batches; ++batch) {
+            printf("%s[", batch ? "," : "");
+            for (int k = 0; k < count; ++k) {
+                int pos = (batch / 2 + offsets[batch % 2 ? 3 - k : k]) % count;
+                positions[batch][k] = pos;
+                printf("%s\"%s\"", k ? "," : "", arms[order[pos]]);
+            }
+            printf("]");
+        }
+        printf("]");
     }
-    for (int arm = 0; arm < ARMS; ++arm) if (has_arm(c, arm)) execute(c, &s, arm, repetitions);
-    const uint64_t calls = repetitions * (c->kind == VIEW ? VIEWS : c->kind == NAT ? c->n : 1);
-    printf("{\"case\":\"%s\",\"n\":%llu,\"calls\":%llu,\"nanoseconds\":[", c->name, (unsigned long long)c->n,
-           (unsigned long long)calls);
+    printf(",\"nanoseconds\":[");
     for (int round = 0; round < rounds; ++round) {
         uint64_t times[ARMS] = {0};
-        for (int k = 0; k < ARMS; ++k) {
-            const int arm = (round + k) % ARMS;
-            if (!has_arm(c, arm)) continue;
-            const uint64_t start = now();
-            execute(c, &s, arm, repetitions);
-            times[arm] = now() - start;
+        for (int batch = 0; batch < batches; ++batch) {
+            for (int k = 0; k < count; ++k) {
+                int pos = batches > 1 ? positions[batch][k] : (round / count % 2 ? count - 1 - k : k);
+                int arm = order[(round + pos) % count];
+                times[arm] += timed(c, &s, arm, repetitions);
+            }
         }
         printf("%s{", round ? "," : "");
         for (int arm = 0, first = 1; arm < ARMS; ++arm) if (has_arm(c, arm)) {
@@ -267,7 +341,8 @@ static void count(const Case *c, int arm, int shared) {
     lean_object *const target = arm == BLOCKS ? s.target_bytes : s.target;
     if (shared) lean_inc(target);
     counts = (Counts){0};
-    execute(c, &s, arm, 1);
+    if (is_addition(c)) s.sink = add_many(addition(c, arm), s.a, s.b, c->n);
+    else execute(c, &s, arm, 1);
     const Counts seen = counts;
     const int moved = (arm == BLOCKS ? s.target_bytes : s.target) != target;
     printf("{\"case\":\"%s\",\"n\":%llu,\"arm\":\"%s\",\"shared\":%s,\"checks\":%llu,\"retains\":%llu,"
@@ -291,7 +366,7 @@ int main(int argc, char **argv) {
 #ifdef COUNTED
     if (argc == 2 && !strcmp(argv[1], "count")) {
         for (size_t i = 0; i < CASES; ++i)
-            for (int arm = ORDINARY; arm < ARMS; ++arm) if (has_arm(&cases[i], arm)) {
+            for (int arm = ORDINARY; arm < CONTROL; ++arm) if (has_arm(&cases[i], arm)) {
                 count(&cases[i], arm, 0);
                 if (cases[i].kind == COPY || cases[i].kind == TRANSPOSE) count(&cases[i], arm, 1);
             }

@@ -167,6 +167,25 @@ class CoverageTests(unittest.TestCase):
                          ["Kernel.First", "Kernel.Second", "Kernel.Shared", "Optional"])
         self.assertEqual(runtime["packages"][0]["modules"], ["Kernel.First", "Kernel.Second"])
 
+    def test_driver_runtime_uses_its_declared_source_base(self):
+        package = ('\n[[package]]\nid = "GENERATOR"\nname = "runtime generator"\n'
+                   'base = "repository"\ndirectory = ""\nforbidden = []\n'
+                   'modules = ["cli.Runtime"]\nfiles = ["llvm/abi.h"]\n')
+        self.write("config/midir-runtime.toml", MANIFEST + package)
+        self.write("cli/Runtime.lean", "import cli.Types\n")
+        self.write("cli/Types.lean", "import Std\n")
+        self.write("llvm/abi.h", "void f(void);\n")
+        ledger = guard.pending_ledger(self.root, "a" * 40)
+        runtime = ledger["schema"]["runtime"]
+        self.assertIn("cli.Types", [item["module"] for item in runtime["modules"]])
+        self.assertIn("llvm/abi.h", [item["source"] for item in runtime["files"]])
+        self.write("cli/Types.lean", "import Std\ndef field := 8\n")
+        with self.assertRaisesRegex(guard.CoverageError, "source schema drift"):
+            self.check(ledger)
+        self.write("config/midir-runtime.toml", MANIFEST + package.replace("repository", "other"))
+        with self.assertRaisesRegex(guard.CoverageError, "unknown runtime source base"):
+            self.check(ledger)
+
     def test_package_of_native_files_alone_is_covered_and_an_empty_one_fails(self):
         package = '\n[[package]]\nid = "C"\nname = "C runtime"\ndirectory = "optional"\nforbidden = []\nmodules = []\n'
         native = MANIFEST.replace('files = ["runtime.c"]', "files = []") + package + 'files = ["runtime.c"]\n'
@@ -813,8 +832,9 @@ class RegistryTests(unittest.TestCase):
         with self.assertRaisesRegex(guard.CoverageError, "closure theorem"):
             self.check(ledger=ledger)
 
-    def test_runtime_symbols_must_be_defined_by_the_c_runtime(self):
-        for field, extra in [("runtime_symbols", "vastitas_nat_pow_v1"), ("storage_symbols", "vq_storage_free")]:
+    def test_runtime_symbols_must_be_declared_by_the_generated_runtime_or_gemm(self):
+        for field, extra in [("runtime_symbols", "vastitas_nat_pow_v1"), ("storage_symbols", "vq_storage_free"),
+                             ("runtime_symbols", "vq_storage_copy"), ("storage_symbols", "vastitas_int_add_v1")]:
             registry = copy.deepcopy(self.registry)
             registry[field].append(extra)
             with self.subTest(field=field), self.assertRaisesRegex(guard.CoverageError, "does not define"):

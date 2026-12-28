@@ -23,5 +23,5 @@
     }
 
 EMBED(vastitas_embedded_identity, "identity.json")
-EMBED(vastitas_embedded_storage, "libvastitas_llvm_storage.a")
+EMBED(vastitas_embedded_gemm, "libvastitas_llvm_gemm.a")
 EMBED(vastitas_embedded_primitive, "libvastitas_llvm_primitive.a")

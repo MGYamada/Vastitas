@@ -1059,7 +1059,7 @@ distribution only. See [Compiler architecture](../development/architecture.md).
 ## Kernel root
 
 The directory of the Lake package of the [kernel](#kernel): its sources, its
-built executable, the [storage runtime](#storage-runtime) and the
+built executable, the ABI of the [storage runtime](#storage-runtime) and the
 [numerical runtime](#numerical-runtime). `VASTITAS_KERNEL_ROOT` names it. The
 driver finds the kernel executable there, and a native build reads its
 [runtime inputs](#runtime-input) there. See
@@ -1975,9 +1975,8 @@ The line that an executable writes to standard error when a
 
 ## Runtime input
 
-A file that Lake reads from the [kernel root](#kernel-root) when it compiles a
-generated program. The driver compares the runtime inputs with the files of
-its own build before a native build. See
+A module, header, object or archive used to build a native program.
+The driver records the digests of the selected files in the executable. See
 [The native build](../internals/driver.md#the-native-build).
 
 ## Runtime owner
@@ -2309,9 +2308,9 @@ storage loan grants no edit authority; compare [edit loan](#edit-loan). See
 
 ## Storage runtime
 
-The package `native` of the [kernel root](#kernel-root). An executable links
-it when its entry point is a resource function with an operation on an
-allocation or on runtime extents. Its checks report the
+The component of the [generated runtime](../internals/driver.md#the-generated-runtime)
+that manages arenas, views and transfers. The driver links it for a resource
+entry with operations on allocations or run-time extents. Its checks report the
 [run-time diagnostics](#run-time-diagnostic) with the prefix `E_NATIVE_`. See
 [What `check` and `build` start](../guide/cli.md#what-check-and-build-start).
 

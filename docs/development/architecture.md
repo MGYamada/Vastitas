@@ -33,8 +33,9 @@ checked entry needs one, and closes it at its end.
 | LLVM generator | `lean-kernel/VastitasKernel/LLVM/Emission.lean` | The checked program and target header | Checked LLVM assembly or an explicit rejection |
 | Verification modes | `cli/Verification.lean`, `cli/Verification/` | The proof input of a checked program, the oracle and the pinned proof tools | A receipt, or an error before any output |
 | Kernel runtime | `IndexedRuntime.lean`, `AlgebraRuntime.lean`, `SmoothRuntime.lean` and `FrameRuntime.lean` in the kernel | Calls of a generated program | The values of descriptor objects, points and morphisms, of exact polynomial algebra, of smooth maps and of coordinates and matrices in frames |
-| Primitive runtime | `PrimitiveRuntime.lean` in the kernel, `llvm/runtime/primitive.c` | Calls of indexed primitives in an LLVM program | The values of the kernel runtime, through a C adapter |
-| [Storage runtime](../appendix/glossary.md#storage-runtime) | `lean-kernel/native/` | Calls of a generated resource program | Buffers in an arena, with checks before each access |
+| [Generated runtime](../internals/driver.md#the-generated-runtime) | `cli/Runtime.lean` and `cli/Runtime/` | Runtime calls of the checked program and its target | The LLVM module and separate runtime object |
+| Primitive runtime | `PrimitiveRuntime.lean` in the kernel, `cli/Runtime/Primitive.lean` | Calls of indexed primitives in an LLVM program | The values of the kernel runtime through the generated adapter |
+| [Storage runtime](../appendix/glossary.md#storage-runtime) | `cli/Runtime/Storage.lean` and the ABI in `lean-kernel/native/` | Calls of a generated resource program | Buffers in an arena, with checks before each access |
 | [Numerical runtime](../appendix/glossary.md#numerical-runtime) | `lean-kernel/numerical/` | Calls of a generated numerical program | Matrix products through OpenBLAS |
 | Proof oracle | `lean/` | The definitions of the kernel | Theorems about those definitions. It has no executable |
 | Mathematical bridge | `lean-bridge/` | The definitions of the kernel and of the oracle, and mathlib | Theorems that relate those definitions to mathlib's mathematics |
@@ -115,7 +116,7 @@ states the guarantee and its evidence.
 | Kernel | Acceptance: every rule on names, types, dispatch, authority and resources | Implemented and Tested. Proved for the properties that [Verification boundaries](../verification.md) states |
 | Code generators | The generated source is the program that the kernel checked | The repeated check is Proved to precede every returned source. That the source computes what the Core denotes is Tested, not Proved |
 | Kernel runtime | The values of the operations that generated programs call: Lean definitions of the kernel | Proved for the properties that Verification boundaries states: [Primitive and package semantics](../verification.md#primitive-and-package-semantics), [Exact affine algebra checker](../verification.md#exact-affine-algebra-checker) and the [oracle theorems](../verification.md#oracle-theorems) of the smooth runtime. Tested otherwise |
-| Storage and numerical runtimes | The effects of the storage and numerical operations that generated programs call: C code | Tested, in part under sanitizers. Not Proved |
+| Storage and numerical runtimes | The effects of the generated storage operations and the optional C adapter for GEMM | [Memory model and fixed bounds](../internals/driver.md#what-the-memory-proofs-cover) Proved. Native execution Tested, in part under sanitizers |
 | Lean toolchain, Lake and the C compiler | The kernel executable runs the definitions of the kernel, and a generated program runs its source | Trusted. [Native refinement](../appendix/glossary.md#native-refinement) is not Proved |
 | Arithmetic of the Lean runtime | The rational and integer operations of the kernel runtime: Lean core `Rat` and the GMP library | Trusted |
 | OpenBLAS | The matrix products of a numerical program | Trusted. Tested by the checks of the [native GEMM adapter](../internals/numerical-backend.md#native-gemm-adapter) |
@@ -134,15 +135,14 @@ a row above: the parsing of the frontend, the Lean-to-C toolchain with the C
 compiler, Lean core `Rat` with GMP, and mathlib, in the row of the bridge.
 The fifth is the reflection of the promotion fixture, which
 [Promotion proofs and fixture](../internals/checking-pipeline.md#promotion-proofs-and-fixture)
-describes. The registry has no entry for the driver, for the C code of the
-storage, numerical and LLVM runtimes, such as `llvm/runtime/primitive.c`, or
-for OpenBLAS.
+describes. The registry has no entry for the driver, the generated runtime,
+the C adapter to the numerical backend or OpenBLAS.
 
 ## Dependencies
 
 | Package | Depends on |
 | --- | --- |
-| Root Lake package `vastitas` | The pinned Lean toolchain, the local build of the kernel, a C compiler and the [connection to LLVM](../internals/driver.md#the-connection-generated-from-lean). `cli/Identity.lean` reads `lean-kernel/lean-toolchain` and the sources of the kernel executable and of the proof oracle. The executable embeds the runtime inputs of `llvm/runtime/`, `native/` and `numerical/`. The test program is linked from `tests/` and the modules of `cli/` |
+| Root Lake package `vastitas` | The pinned Lean toolchain, the local build of the kernel, a C compiler and the [connection to LLVM](../internals/driver.md#the-connection-generated-from-lean). `cli/Identity.lean` reads `lean-kernel/lean-toolchain` and the sources of the kernel executable and of the proof oracle. The executable includes the [runtime generator](../internals/driver.md#the-generated-runtime), the stream host, the primitive archive and the inputs of the optional GEMM adapter. The test program is linked from `tests/` and the modules of `cli/` |
 | Rust package in `llvm/connection` | `llvm-sys` 231.0.1 only |
 | Lake package `vastitas_kernel`, `lean-kernel/` | The Lean distribution only |
 | Lake package `vastitas_oracle`, `lean/` | `vastitas_kernel` only |
@@ -154,8 +154,8 @@ for OpenBLAS.
   dependency of the bridge on them is one way.
   [ADR 0001, section 9](../adr/0001-mathematics-first-stdlib.md#9-mathematical-alignment-and-oracle-dependency-independence)
   holds this policy, with an amendment on the bridge.
-- The storage runtime and the numerical runtime are packages of their own.
-  Neither the kernel package nor the oracle depends on them.
+- The driver generates the storage runtime and supplies the numerical
+  adapter. The kernel and the oracle are independent of both.
 - No compilation needs mathlib, and `check` needs no OpenBLAS. A build
   links the storage runtime when the checked entry uses an arena. It links
   the numerical runtime and OpenBLAS when the entry point reaches a
@@ -170,9 +170,10 @@ for OpenBLAS.
   They repeat literals of the kernel's decoder and checker.
 
 `scripts/check_boundaries.py` checks these dependencies: the toolchains, the
-Lake configurations and manifests, and the imports of every Lean source of
-the kernel, of the two runtimes, of the oracle and of the bridge. It also
-checks that a runtime module imports no other module of the compiler. [Independent mathematical bridge](../verification.md#independent-mathematical-bridge)
+Lake configurations and manifests, and the imports of the kernel, the
+runtime generator, the oracle and the bridge. Each generator module can
+import `Init`, `Std` and other modules under `cli.Runtime`. The Lean runtime
+modules in the kernel also stay independent of other compiler modules. [Independent mathematical bridge](../verification.md#independent-mathematical-bridge)
 describes the check of the bridge.
 
 ## Evidence

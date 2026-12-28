@@ -396,8 +396,8 @@ gives the rules, and
 [Run-time diagnostics](../language/diagnostics.md#run-time-diagnostics) the
 form of the line.
 
-The storage runtime, in
-[`lean-kernel/native/storage.c`](https://github.com/MGYamada/Vastitas/blob/main/lean-kernel/native/storage.c),
+The [storage runtime](../internals/driver.md#the-generated-runtime) in
+[`cli/Runtime/Arena.lean`](https://github.com/MGYamada/Vastitas/blob/main/cli/Runtime/Arena.lean)
 reports these codes with these messages. The numerical runtime reports its
 errors with the same codes.
 
@@ -435,8 +435,9 @@ an accepted program reports a code of the first table only for a condition
 that depends on the machine or on the values of the run. Examples are a
 failed allocation, a failed `expect` and an OpenBLAS library of another
 build. [Resource checking](../internals/resource-checking.md#runtime-extent-proof-boundary)
-states what is Proved about the conditions on runtime extents. No theorem
-covers the C code of the runtime.
+states what is Proved about the conditions on runtime extents. The
+[generated runtime](../internals/driver.md#the-generated-runtime) has a
+checked byte model. Native diagnostics are Tested.
 
 ## Reference models
 

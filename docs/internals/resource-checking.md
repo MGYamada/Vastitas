@@ -137,8 +137,8 @@ supported hosts, so the ASCII message is identical there. The part before
 calls that led to it. The message is built only after the bit comparison fails. Handle, scalar, layout and bounds
 errors keep their precedence and fixed messages, and cleanup is unchanged.
 
-The C runtime in `lean-kernel/native` is linked only for a resource entry
-with an operation that uses an arena. A program with only an
+The [generated runtime](driver.md#the-generated-runtime) includes the storage
+component only for a resource entry with an operation that uses an arena. A program with only an
 ordinary pure entry still builds without that runtime, and so does one whose
 resource entry computes scalars alone. No route needs mathlib.
 A checked GEMM schedule additionally links

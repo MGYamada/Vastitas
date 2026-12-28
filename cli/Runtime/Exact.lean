@@ -1,0 +1,206 @@
+import cli.Runtime.Emit
+
+/-! Borrowing ABI of ExactFlow. On the pinned 64-bit Lean runtime a scalar
+Nat holds 63 bits and a scalar Int holds the low 32 bits of the signed
+value. All other integers stay in the runtime's arbitrary precision format.
+The result owns a reference even for a projection or repeated pair field. -/
+namespace Vastitas.Runtime.Exact
+open IR
+
+def obj := Ty.object
+def v (name : String) := s!"vastitas_{name}_v1"
+def scalar (a : E) := (a.bits &&& 1).ne 0
+def unbox (a : E) := a.bits >>> 1
+def signed (a : E) := E.cast .sign .i64 (unbox a).low
+
+def imports : List Sig :=
+  [foreignFn "llvm.trap" [] .void, foreignFn "lean_initialize_runtime_module" [] .void,
+   foreignFn "lean_io_mark_end_initialization" [] .void,
+   foreignFn "lean_cstr_to_nat" [ro] obj, foreignFn "lean_cstr_to_int" [ro] obj,
+   foreignFn "lean_alloc_small_object_core" [.i32] obj, foreignFn "lean_dec_ref_cold" [obj] .void,
+   foreignFn "lean_big_usize_to_nat" [.i64] obj, foreignFn "lean_big_size_t_to_int" [.i64] obj,
+   foreignFn "lean_big_int64_to_int" [.i64] obj, foreignFn "lean_int64_of_big_int" [obj] .i64,
+   foreignFn "lean_nat_overflow_mul" [.i64,.i64] obj, foreignFn "lean_int_big_neg" [obj] obj] ++
+  ["nat","int"].flatMap fun kind =>
+    let ops := if kind == "nat" then ["div","mod"] else ["ediv","emod"]
+    (["add","sub","mul"] ++ ops ++ ["eq","lt","le"]).map fun name =>
+      foreignFn s!"lean_{kind}_big_{name}" [obj,obj] (if ["eq","lt","le"].contains name then .bit else obj)
+
+def keep (a : E) := invoke (v "retain") [a]
+def drop (a : E) := invoke (v "release") [a]
+
+/-- Positive counts belong to one thread. Zero is persistent. Shared
+counts use the pinned sticky interval and a relaxed atomic increment of
+their magnitude. The allocator aligns heap headers to eight bytes. -/
+private def retain := fn (v "retain") [obj] .void do
+  let a := p 0
+  whenE (scalar a) done
+  let count ← save (.rc a)
+  whenE (.bin .slt (n32 0) count) do
+    setRC a (count + n32 1)
+    done
+  whenE (count.gt (n32 0x90000000)) (retainShared a)
+  done
+
+private def release := fn (v "release") [obj] .void do
+  let a := p 0
+  whenE (scalar a) done
+  let count ← save (.rc a)
+  whenE (.bin .slt (n32 1) count) do
+    setRC a (count - n32 1)
+    done
+  whenE (count.ne (n32 0)) (invoke "lean_dec_ref_cold" [a])
+  done
+
+private def decimal (kind : String) := fn (v (kind ++ "_decimal")) [ro] obj do
+  ret (.call s!"lean_cstr_to_{kind}" [p 0])
+
+private def pair (kind : String) := fn (v (kind ++ "_pair")) [obj,obj] obj do
+  keep (p 0)
+  keep (p 1)
+  ret (.pair (p 0) (p 1))
+
+private def projection (kind : String) (second : Bool) :=
+  fn (v (kind ++ if second then "_pair_second" else "_pair_first")) [obj] obj do
+    let field ← save (.field (p 0) second)
+    keep field
+    ret field
+
+private def toInt := fn (v "nat_to_int") [obj] obj do
+  let a := p 0
+  whenE (scalar a) do
+    let val ← save (unbox a)
+    reject (val.le 2147483647) a
+    ret (.call "lean_big_size_t_to_int" [val])
+  keep a
+  ret a
+
+private def returnInt (num : E) : M Unit := do
+  let x ← save num
+  reject ((x + 2147483648).le 4294967295) (.box x.low.word)
+  ret (.call "lean_big_int64_to_int" [x])
+
+private def neg := fn (v "int_neg") [obj] obj do
+  whenE (scalar (p 0)) (returnInt (0 - signed (p 0)))
+  ret (.call "lean_int_big_neg" [p 0])
+
+inductive Arithmetic where
+  | add | sub | mul | div
+  deriving BEq
+
+private def suffix : Arithmetic → String
+  | .add => "add" | .sub => "sub" | .mul => "mul" | .div => "div"
+
+def tagMask {α : Type} [AndOp α] [OfNat α 1] (a b : α) := a &&& b &&& 1
+
+/-- One mask recognizes exactly the cases selected by two scalar tests. -/
+theorem tagMask_iff (a b : BitVec 64) :
+    tagMask a b ≠ 0 ↔ a &&& 1 ≠ 0 ∧ b &&& 1 ≠ 0 := by
+  simp only [tagMask, ne_eq, BitVec.toNat_eq, BitVec.toNat_and,
+    (show (0 : BitVec 64).toNat = 0 by rfl),
+    (show (1 : BitVec 64).toNat = 1 by rfl), Nat.and_one_is_mod]
+  have h : (a.toNat &&& b.toNat) % 2 = 1 ↔ a.toNat % 2 = 1 ∧ b.toNat % 2 = 1 :=
+    Nat.and_mod_two_eq_one
+  omega
+
+def maxImmediate : Nat := 2^63 - 1
+
+/-- Both untagged operands fit in 63 bits. The sum fits a word and
+the immediate test is exactly the range check for tagging it again. -/
+theorem sum_bound (a b : BitVec 64) :
+    let v := a.toNat / 2 + b.toNat / 2
+    v < 2^64 ∧ (v ≤ maxImmediate ↔ 2*v + 1 < 2^64) ∧ (2*v + 1) / 2 = v := by
+  have ha := a.isLt
+  have hb := b.isLt
+  unfold maxImmediate
+  omega
+
+private def bothSmall := (tagMask (p 0).bits (p 1).bits).ne 0
+
+/-- A Nat sum fits 64 bits. Multiplication checks the full product before
+narrowing. Neither operation discards the high bits of an overflow. -/
+private def nat (op : Arithmetic) := fn (v ("nat_" ++ suffix op)) [obj,obj] obj do
+  whenE bothSmall do
+    let a ← save (unbox (p 0))
+    let b ← save (unbox (p 1))
+    match op with
+    | .add =>
+      let sum ← save (a+b)
+      reject (sum.le (n maxImmediate)) (.box sum)
+      ret (.call "lean_big_usize_to_nat" [sum])
+    | .sub => ret (.box (.mux (a.lt b) 0 (a-b)))
+    | .mul =>
+      let product ← save (E.cast .zero .i128 a * E.cast .zero .i128 b)
+      reject (product.le (.const .i128 maxImmediate)) (.box (.cast .narrow .i64 product))
+      ret (.call "lean_nat_overflow_mul" [a,b])
+    | .div =>
+      reject (b.eq 0) (.box 0)
+      ret (.box (a/b))
+  ret (.call ("lean_nat_big_" ++ suffix op) [p 0,p 1])
+
+/-- Widen before every operation, including INT32_MIN / -1. Adjust a
+negative remainder to give Euclidean division for either divisor sign. -/
+private def int (op : Arithmetic) := fn (v ("int_" ++ suffix op)) [obj,obj] obj do
+  whenE bothSmall do
+    let a ← save (signed (p 0))
+    let b ← save (signed (p 1))
+    match op with
+    | .add => returnInt (a + b)
+    | .sub => returnInt (a - b)
+    | .mul => returnInt (a * b)
+    | .div =>
+      reject (b.eq 0) (.box 0)
+      let q ← save (.bin .sdiv a b)
+      let neg := E.bin .slt (.bin .srem a b) 0
+      returnInt (.mux neg (.mux (.bin .slt b 0) (q+1) (q-1)) q)
+  let big := if op == .div then "ediv" else suffix op
+  ret (.call ("lean_int_big_" ++ big) [p 0,p 1])
+
+private def mixed (leftNat : Bool) :=
+  fn (v (if leftNat then "nat_int_div" else "int_nat_div")) [obj,obj] obj do
+    let n ← save (.call (v "nat_to_int") [p (if leftNat then 0 else 1)])
+    let result ← save (.call (v "int_div") (if leftNat then [n,p 1] else [p 0,n]))
+    drop n
+    ret result
+
+private def compare (kind name : String) := fn (v (kind ++ "_" ++ name)) [obj,obj] .i32 do
+  let reverse := name == "gt" || name == "ge"
+  let a := p (if reverse then 1 else 0)
+  let b := p (if reverse then 0 else 1)
+  let eq := name == "eq" || name == "ne"
+  let lt := name == "lt" || name == "gt"
+  let result := fun (x : E) => ret (.cast .zero .i32 (if name == "ne" then x.negated else x))
+  whenE bothSmall do
+    if eq then result (a.eq b)
+    else if kind == "nat" then result (.bin (if lt then .ult else .ule) a.bits b.bits)
+    else result (.bin (if lt then .slt else .sle) (signed a) (signed b))
+  let suffix := if eq then "eq" else if lt then "lt" else "le"
+  result (.call s!"lean_{kind}_big_{suffix}" [a,b])
+
+private def start := fn (v "initialize") [] .void do
+  invoke "lean_initialize_runtime_module" []
+  invoke "lean_io_mark_end_initialization" []
+  done
+
+private def exitStatus := fn (v "exit_status") [obj] .i32 do
+  let a := p 0
+  reject (scalar a) ((unbox a &&& 255).low)
+  let low ← save (.call "lean_int_big_emod" [a,.box 256])
+  let result ← save (unbox low).low
+  drop low
+  drop a
+  ret result
+
+private def extent := fn (v "extent") [obj] .i64 do
+  reject (scalar (p 0)) (signed (p 0))
+  ret (.call "lean_int64_of_big_int" [p 0])
+
+def functions (storage : Bool) :=
+  [retain,release,toInt,neg,mixed true,mixed false,start,exitStatus] ++
+  (if storage then [extent] else []) ++
+  [Arithmetic.add,.sub,.mul,.div].flatMap (fun op => [nat op,int op]) ++
+  ["nat","int"].flatMap fun kind =>
+    [decimal kind,pair kind,projection kind false,projection kind true] ++
+    ["eq","ne","lt","le","gt","ge"].map (compare kind)
+
+end Vastitas.Runtime.Exact

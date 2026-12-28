@@ -16,12 +16,17 @@ LAKEFILE = 'package vastitas where\n  version := v!"1.2.3"\n'
 class SourceDistributionTests(unittest.TestCase):
     def test_source_files_and_exclusions(self):
         kept = package_source.REQUIRED | {"cli/Json.lean", "tests/examples.lean",
+                 "cli/Runtime.lean", "cli/Runtime/Header.lean", "cli/Runtime/Memory.lean",
                  "examples/hello/main.vast", "stdlib/src/lib.vast", "nature/lib.vast",
                  "monad/Vastitas.toml", "monad/src/kleisli/mod.vast"}
         dropped = {".env", "cli/.env", "cli/.env.local", "cli/Build/.env.example",
                    "tests/.DS_Store", "examples/hello/.env", "lean-kernel/.DS_Store",
                    "lean-kernel/.lake/build/Check.olean", "lean/VastitasOracle/Capture.lean",
                    "stdlib/target/package/lib.vast",
+                   "lean-kernel/native/storage.c", "lean-kernel/native/diagonal.c",
+                   "lean-kernel/native/diagonal_kernels.inc", "llvm/runtime/storage.c",
+                   "llvm/runtime/exact.c", "llvm/runtime/extent.c", "llvm/runtime/output.c",
+                   "llvm/runtime/primitive.c",
                    "scripts/__pycache__/tool.pyc", "monad/src/kleisli/.DS_Store", "unrelated.txt"}
         with tempfile.TemporaryDirectory() as temp:
             root = Path(temp).resolve()

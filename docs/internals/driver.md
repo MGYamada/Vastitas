@@ -469,6 +469,150 @@ directory and write their digests, with that of the object, to the
 installs only the finished executable.
 [LLVM builds](../guide/cli.md#llvm-preview) describes the runtime choices.
 
+### The generated runtime
+
+For example, a program that computes with an `Int` in a resource function
+can need two modules. The kernel emits the program, with calls to the
+versioned integer and storage interfaces. The driver builds the definitions
+of those calls from `cli/Runtime.lean` for the same target.
+Only the program belongs to the [proof input](../verification.md).
+The source of the runtime is fixed in the compiler.
+
+| Component | What the object supplies |
+| --- | --- |
+| `exact` | Arithmetic and comparison on borrowed operands, conversion, pairs, retain and release, and the process status |
+| `extent` | Conversion from a boxed integer to a word for an arena operation |
+| `output` | Formatting, buffering, writes and final flush for indexed output |
+| `primitive` | Translation between the variable argument list of a checked call and the operand list of `PrimitiveRuntime` |
+| `storage` | The arena, views, byte transfers, packing, diagonal operations and diagnostics |
+
+A literal exit status can need no runtime object. A storage program can use
+one without linking Lean. The standard stream host of `monad::io`, the Lean
+archive of indexed primitives and the optional GEMM adapter remain separate
+inputs. The GEMM adapter uses the same arena as the program.
+
+`cli/Runtime/IR.lean` gives the operations and types.
+`cli/Runtime/Emit.lean` checks the arguments, results, scopes and calls while
+it prints each definition. Branches have separate scopes. The check visits
+both arms, including unused results. A pointer into a record keeps the
+remaining byte count. Only a declared pointer field can expose another region.
+The checker rejects a wrong right, an access past a fixed extent, a type
+mismatch, an unsupported promise or an unknown callee. When a diagnostic
+or output helper takes a local buffer and its capacity separately, the
+checker requires a constant capacity within the buffer. Only an allocation
+base can be passed to `free`. A loan, an offset and a stack slot lack that
+type. The arena separately checks the lifetime of each slot.
+
+#### What the memory proofs cover
+
+`cli/Runtime/Memory.lean` represents a byte by an optional value. A missing
+byte is uninitialized. A loan names an allocation, an offset, an extent and
+a right. Allocation reserves a fresh slot and checks the live byte budget.
+A failed operation returns a status. A successful free retires its identity.
+Zero bytes consume a slot and require no payload allocation.
+
+The memory events describe one path after the program has computed the
+operands and selected the branches. In `cli/Runtime/Safety.lean`,
+`run_safe` proves that every access in a successful trace has the right and
+bounds of a live loan at that step. A read sees only initialized bytes.
+A transfer has equal lengths and disjoint ranges. For a failed trace,
+`run_error` identifies the first failing event and proves safety of the
+preceding events in their execution order. A store leaves other
+allocations unchanged. `store_bytes` gives the content of the written range
+and preserves every byte outside it, including uninitialized gaps.
+`load_bytes` and `copy_bytes` relate each result byte to its source before
+the transfer, including separate views of the same allocation.
+`dense_word_bounds` bounds both products of dimensions before scaling and
+the byte end after the division guard. `cell_in_view` proves the bound
+on the last byte of a cell for both orientations of a rectangle over
+natural numbers. It shares the offset and end expressions with the
+generator. `complex_pair_in_view` bounds the 16-byte store of two adjacent
+complex binary32 cells. `complex_tail` places an odd final cell directly
+after the pairs.
+
+For the tagged integer ABI, `Exact.tagMask_iff` proves over 64-bit words
+that testing two low bits together is equivalent to testing each operand.
+`Exact.sum_bound` proves that adding the two untagged natural numbers fits
+one word. It also proves when the result can be tagged again. Larger sums
+use the arbitrary-precision runtime.
+
+The checker uses the same `Claim.check` as the memory model.
+`checkFunction_safe` proves that its recorded byte accesses have the
+requested rights and respect every fixed limit. For each fixed claim,
+`Claim.Valid.resolve_fixed` proves that the access resolves if the caller
+supplies a live loan with the declared rights and extent at the chosen
+offset. A dynamic limit leaves a preflight obligation. These theorems
+do not prove that execution of the emitted LLVM has the modeled trace.
+Native tests exercise that boundary.
+
+`lake build cli.Tests` checks the axiom dependencies of the imported
+runtime theorems, including private ones. It allows only `propext`,
+`Quot.sound` and `Classical.choice`. The kernel and oracle have their own
+[axiom audit](../verification.md).
+
+#### Checks before memory operations
+
+The [resource checker](resource-checking.md) supplies the loan order,
+initialized ranges and representation of the scheduled operands. The native
+arena stores a data pointer, capacity, representation and slot state. It
+needs no second array of initialization bits. The host supplies valid
+descriptors and heap objects for the duration of the synchronous call.
+A foreign caller has the same obligations.
+
+Before a nonempty transfer, the runtime checks live handles, physical
+dimensions, leading dimensions, byte arithmetic and the capacity of each
+region. It checks the component alignment and the address of the last byte.
+An identical copy needs no movement. Distinct views of one allocation can
+share a call when their accessed envelopes are disjoint. A transfer checks
+the write counters before changing the destination. Packing writes to the
+destination in the schedule and allocates no hidden buffer. A regrouping
+copies a whole run when both views have the same contiguous axis. The
+cell path follows the destination order. It specializes runs of one or
+two cells and issues one transfer per cell on this path.
+
+A complex scaling with a uniform weight and an adjoint with a uniform
+source diagonal use 128 bits for two binary32 cells or one binary64 cell.
+The first case reads two separate cells at the input stride and handles
+an odd final cell separately. Conjugation flips the imaginary sign bit
+in each binary32 pair and in the second word of a binary64 pair. The
+adjoint keeps multiplication and division separate in the precision of
+each component. Tests compare the resulting bits with scalar operations
+on padded and transposed views and check guards around short columns.
+The memory theorems above concern the byte ranges. They give no
+floating-point error bound.
+
+| LLVM operation | Premise and its check |
+| --- | --- |
+| Address and integer arithmetic | The printer emits no `inbounds` or `nuw`. The runtime checks dimensions and products before forming the data address. |
+| Ordinary byte loads and stores | The alignment is one byte. The generator refuses a stronger promise. |
+| Copy | No parameter claims `noalias`. The transfer checks disjointness, or copies between separate scratch and data regions. A fill reads only an earlier initialized block. |
+| Local pointer slots | The generator allocates the slot at alignment eight. Only a slot can supply its address. |
+| Variadic primitives | `va_start`, `va_arg` and `va_end` require a variadic signature and a 24-byte local slot aligned to 16. An offset into a byte array cannot supply it. |
+| Shared reference count | The pinned Lean header gives the field. The runtime checks alignment four before the atomic decrement of a shared count. |
+| Indirect arguments and results | The host ABI passes large records indirectly. Linux x86-64 copies arguments by value. Both targets supply an aligned result area for statistics. The C header comparison and layout tests check sizes, offsets and alignments. |
+
+`scripts/emit_runtime.lean --header` prints the declarations derived from the
+signatures. `cli.Tests.Runtime` checks the copy in
+`lean-kernel/native/runtime_abi.h`. The ABI covers Linux x86-64 and macOS
+arm64 with the pinned Lean toolchain. Layout of heap objects, the foreign
+functions, the assembler and LLVM optimization remain assumptions.
+
+#### Object identity
+
+The driver stages `runtime.ll` and compares every byte with the generated
+buffer. LLVM checks the target and verifies the module before and after
+`default<O2>`. The driver links `runtime.o` beside `program.o`. The program
+retains its own code generation settings. A failed comparison, verification
+or link leaves the installed output intact.
+
+The build record holds the implementation identifier, components, pipeline
+and file names under `runtime`. Its value is `null` when the program needs
+no runtime object. `link_inputs.sha256` includes both `runtime.ll` and
+`runtime.o`. On Linux the record uses a nonallocated ELF section with
+`SHF_GNU_RETAIN` so the linker keeps it during section garbage collection.
+The hashes identify the inputs to one build. A proof of program bytes
+does not certify the runtime object or the linked executable.
+
 ### The connection generated from Lean
 
 `vastitas build` and the program `vastitas-llvm`, which the checks of the

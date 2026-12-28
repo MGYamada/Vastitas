@@ -27,8 +27,9 @@ private def constant [Repr α] (value : α) : Json :=
 /-- Encode data as quoted assembler strings, so that no byte of it, such as a
 quote or a line feed in a path, becomes part of the assembly. -/
 private def assembly (record : ByteArray) : ByteArray := Id.run do
-  -- A section that is not allocated occupies no space in the process image.
-  let mut out := ".section .vastitas.build,\"\"".toUTF8
+  -- GNU ld can collect unreferenced input sections when leanc delegates
+  -- to a host compiler. Retain the record without mapping it into memory.
+  let mut out := ".section .vastitas.build,\"R\",@progbits".toUTF8
   for b in record, i in [0:record.size] do
     if i % 1024 == 0 then out := out ++ (if i == 0 then "\n.ascii \"" else "\"\n.ascii \"").toUTF8
     if b == 34 || b == 92 then out := (out.push 92).push b
@@ -56,6 +57,11 @@ def record (s : Stage) (a : Artifact) (arguments : Array ByteArray) (toolchain :
       ("cpu", .str LLVM.cpu), ("features", .str LLVM.features),
       ("codegen", constant LLVM.optimization), ("relocation", constant LLVM.relocation),
       ("code_model", constant LLVM.codeModel), ("passes", .arr #[]), ("ir", .str (String.fromUTF8! a.ir))]),
+    ("runtime", if a.runtime.parts.names.isEmpty then .null else .obj #[
+      ("implementation", .str "vastitas.runtime-ir.v1"),
+      ("parts", .arr (a.runtime.parts.names.toArray.map Json.str)),
+      ("passes", .arr #[.str LLVM.runtimePipeline]),
+      ("ir", .str "runtime.ll"), ("object", .str "runtime.o")]),
     ("driver", .str (if toolchain.isSome then "leanc" else "host-cc")),
     ("link_arguments", .arr shown),
     ("link_inputs", .obj #[

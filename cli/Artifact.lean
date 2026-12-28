@@ -1,4 +1,5 @@
 import cli.Json
+import cli.Runtime
 import cli.Platform
 
 /-! The checked LLVM module in an answer of the kernel. A build consumes
@@ -16,6 +17,9 @@ structure Runtime where
   integers, a call can take an extent that the run computed. -/
   storage : Bool
   gemm : Bool
+
+def Runtime.parts (r : Runtime) : Vastitas.Runtime.Parts :=
+  ⟨r.exact, r.storage, r.output, r.primitive⟩
 
 /-- Read the names that the checker publishes. An unknown name, a repeated name
 or a part without the part under it is an incompatible answer. -/

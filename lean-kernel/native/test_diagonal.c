@@ -101,13 +101,13 @@ static double sample(void) {
     }
     }
 }
-static double coefficient(void) { /* accepted entries: nonzero integers up to 2^53 */
-    uint64_t magnitude = next() % 4 ? 1 + next() % 4096 : 1 + next() % (UINT64_C(1) << 53);
+static double coefficient(unsigned precision) { /* nonzero integers representable at this precision */
+    uint64_t magnitude = next() % 4 ? 1 + next() % 4096 : 1 + next() % (UINT64_C(1) << precision);
     return next() % 2 ? -(double)magnitude : (double)magnitude;
 }
 /* Unaligned tables exercise memcpy decoding at every byte offset. */
-static VDiagonal table(uint8_t *storage, unsigned shift, uint64_t count, uint8_t uniform) {
-    for (uint64_t i = 0; i < (uniform ? 1 : count); ++i) encode(storage + shift + 8*i, coefficient());
+static VDiagonal table(uint8_t *storage, unsigned shift, uint64_t count, uint8_t uniform, unsigned precision) {
+    for (uint64_t i = 0; i < (uniform ? 1 : count); ++i) encode(storage + shift + 8*i, coefficient(precision));
     return (VDiagonal){storage + shift, 8*(uniform ? 1 : count), uniform};
 }
 static void decoding(void) {
@@ -121,52 +121,103 @@ static void decoding(void) {
         }
     }
 }
-static void old_decoding_outputs(unsigned scalar, unsigned transpose, uint8_t conjugate,
+/* Round the product in the destination precision before the division. */
+static uint64_t expected(uint8_t scalar, double value, double factor, double divisor) {
+    if (vstorage_component_bytes(scalar) == 4) {
+        float product = (float)value * (float)factor;
+        return component_bits(scalar, product / (float)divisor);
+    }
+    return bits((value * factor) / divisor);
+}
+
+static void old_decoding_outputs(uint8_t scalar, unsigned transpose, uint8_t conjugate,
                                  uint8_t source_uniform, uint8_t target_uniform, unsigned shift) {
-    enum { M = 5, N = 7 };
-    const uint64_t width = scalar ? 2 : 1;
+    enum { M = 5, N = 7 }; /* Include the odd final row of a complex binary32 adjoint. */
+    const uint64_t width = vstorage_element_bytes(scalar);
+    const int complex_value = vstorage_is_complex(scalar);
+    const unsigned precision = vstorage_component_bytes(scalar) == 4 ? 24 : 53;
     VStorageArena *arena = vstorage_new(1 << 16); assert(arena);
     for (uint32_t id = 0; id < 4; ++id) assert(vstorage_allocate(arena, id, (uint8_t)scalar, 64) == VS_OK);
     uint8_t source_bytes[8*N+8], target_bytes[8*M+8];
-    VDiagonal source = table(source_bytes, shift, N, source_uniform);
-    VDiagonal target = table(target_bytes, 7 - shift, M, target_uniform);
-    assert(vdiagonal_validate(source, N) == VS_OK && vdiagonal_validate(target, M) == VS_OK);
+    VDiagonal source = table(source_bytes, shift, N, source_uniform, precision);
+    VDiagonal target = table(target_bytes, 7 - shift, M, target_uniform, precision);
+    assert(vdiagonal_validate_for(source, N, scalar) == VS_OK && vdiagonal_validate_for(target, M, scalar) == VS_OK);
     /* Adjoint: logical input is M-by-N with a padded leading dimension (layouts
      * name physical rows/columns); the output is N-by-M. */
     VStorageLayout input = transpose ? layout(scalar, N, M, N+2, 1) : layout(scalar, M, N, M+3, 0);
     VStorageLayout output = layout(scalar, N, M, N+1, 0);
     double re[M][N], im[M][N];
     for (uint64_t i = 0; i < M; ++i) for (uint64_t j = 0; j < N; ++j) {
-        re[i][j] = sample(); im[i][j] = scalar ? sample() : 0.0;
-        assert(vstorage_store(arena, 0, input, i, j, (uint8_t)scalar, bits(re[i][j]), bits(im[i][j])) == VS_OK);
+        re[i][j] = sample(); im[i][j] = complex_value ? sample() : 0.0;
+        assert(vstorage_store(arena, 0, input, i, j, scalar, component_bits(scalar, re[i][j]),
+                              component_bits(scalar, im[i][j])) == VS_OK);
     }
     assert(vdiagonal_adjoint(arena, 0, input, 1, output, source, target, conjugate) == VS_OK);
     for (uint64_t j = 0; j < M; ++j) for (uint64_t i = 0; i < N; ++i) {
         double tw = old_entry(target, j), sw = old_entry(source, i);
-        double real = (re[j][i] * tw) / sw;
-        double imaginary = ((conjugate ? -im[j][i] : im[j][i]) * tw) / sw;
-        assert(vstorage_expect(arena, 1, output, i, j, (uint8_t)scalar, bits(real), scalar ? bits(imaginary) : 0) == VS_OK);
+        uint64_t real = expected(scalar, re[j][i], tw, sw);
+        uint64_t imaginary = expected(scalar, conjugate ? -im[j][i] : im[j][i], tw, sw);
+        assert(vstorage_expect(arena, 1, output, i, j, scalar, real, complex_value ? imaginary : 0) == VS_OK);
     }
     /* Scaling a column, contiguous or with an explicit physical stride. */
-    VStorageLayout column = transpose ? (VStorageLayout){width*8, 1, N, 3, 1} : (VStorageLayout){width*8, N, 1, N, 0};
-    VStorageLayout scaled = {width*8*2, N, 1, N, 0};
+    VStorageLayout column = transpose ? (VStorageLayout){width, 1, N, 3, 1} : (VStorageLayout){width, N, 1, N, 0};
+    VStorageLayout scaled = {width*2, N, 1, N, 0};
     double x[N], y[N];
     for (uint64_t i = 0; i < N; ++i) {
-        x[i] = sample(); y[i] = scalar ? sample() : 0.0;
-        assert(vstorage_store(arena, 2, column, i, 0, (uint8_t)scalar, bits(x[i]), bits(y[i])) == VS_OK);
+        x[i] = sample(); y[i] = complex_value ? sample() : 0.0;
+        assert(vstorage_store(arena, 2, column, i, 0, scalar, component_bits(scalar, x[i]),
+                              component_bits(scalar, y[i])) == VS_OK);
     }
     assert(vdiagonal_scale(arena, 2, column, 3, scaled, source, conjugate) == VS_OK);
     for (uint64_t i = 0; i < N; ++i) {
         double w = old_entry(source, i);
-        double real = x[i] * w, imaginary = (conjugate ? -y[i] : y[i]) * w;
-        assert(vstorage_expect(arena, 3, scaled, i, 0, (uint8_t)scalar, bits(real), scalar ? bits(imaginary) : 0) == VS_OK);
+        uint64_t real = expected(scalar, x[i], w, 1);
+        uint64_t imaginary = expected(scalar, conjugate ? -y[i] : y[i], w, 1);
+        assert(vstorage_expect(arena, 3, scaled, i, 0, scalar, real, complex_value ? imaginary : 0) == VS_OK);
     }
     vstorage_delete(arena);
 }
+/* No padding after the last input. A guard cell on each side of the
+ * destination detects a stray vector store, even for a zero length. */
+static void short_complex_columns(uint8_t scalar) {
+    uint8_t factor[8];
+    encode(factor, -3);
+    VDiagonal uniform = {factor, sizeof(factor), 1};
+    uint64_t guard = component_bits(scalar, 17);
+    for (uint64_t n = 0; n <= 5; ++n) for (uint8_t transpose = 0; transpose < 2; ++transpose) {
+        VStorageArena *a = vstorage_new(4096);
+        uint64_t stride = transpose ? 3 : 1;
+        assert(a && vstorage_allocate(a, 0, scalar, n ? (n-1)*stride+1 : 0) == VS_OK);
+        assert(vstorage_allocate(a, 1, scalar, n+2) == VS_OK);
+        VStorageLayout src = transpose ? (VStorageLayout){0,1,n,stride,1}
+                                       : (VStorageLayout){0,n,1,n+1,0};
+        VStorageLayout dst = layout(scalar, n, 1, n+1, 0);
+        VStorageLayout whole = {0,n+2,1,n+2,0};
+        assert(vstorage_fill(a, 1, whole, scalar, guard, guard) == VS_OK);
+        for (uint64_t i = 0; i < n; ++i)
+            assert(vstorage_store(a, 0, src, i, 0, scalar, component_bits(scalar, (double)i),
+                                  component_bits(scalar, -(double)i)) == VS_OK);
+        VStorageStats before = vstorage_stats(a);
+        assert(vdiagonal_scale(a, 0, src, 1, dst, uniform, 1) == VS_OK);
+        VStorageStats after = vstorage_stats(a);
+        assert(after.written_bytes - before.written_bytes == n*vstorage_element_bytes(scalar));
+        assert(after.copied_bytes == before.copied_bytes && after.data_allocations == before.data_allocations);
+        assert(vstorage_expect(a, 1, whole, 0, 0, scalar, guard, guard) == VS_OK);
+        assert(vstorage_expect(a, 1, whole, n+1, 0, scalar, guard, guard) == VS_OK);
+        for (uint64_t i = 0; i < n; ++i) {
+            uint64_t value = component_bits(scalar, -3.0 * (double)i);
+            assert(vstorage_expect(a, 1, dst, i, 0, scalar, value, value) == VS_OK);
+        }
+        vstorage_delete(a);
+    }
+}
+
 int main(void) {
+    short_complex_columns(VS_COMPLEX_F32);
+    short_complex_columns(VS_COMPLEX_F64);
     entries();
     decoding();
-    for (unsigned scalar=0;scalar<2;++scalar) for (unsigned transpose=0;transpose<2;++transpose)
+    for (uint8_t scalar=0;scalar<4;++scalar) for (unsigned transpose=0;transpose<2;++transpose)
         for (uint8_t conjugate=0;conjugate<2;++conjugate) for (uint8_t su=0;su<2;++su)
             for (uint8_t tu=0;tu<2;++tu) for (unsigned shift=0;shift<8;shift+=3)
                 old_decoding_outputs(scalar,transpose,conjugate,su,tu,shift);

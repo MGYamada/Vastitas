@@ -38,6 +38,7 @@ class ConnectionTests(unittest.TestCase):
             ("other type", "fn(LLVMModuleRef,", "fn(Module,"),
             ("mutable", "static vllvm_sys_LLVMContextCreate", "static mut vllvm_sys_LLVMContextCreate"),
             ("import", "use std::ffi", "use std::fs;\nuse std::ffi"),
+            ("pass builder", "transforms::pass_builder::*,", "transforms::*,"),
             ("function", FUNCTIONS, FUNCTIONS + "fn helper() {}\n"),
             ("comment", FUNCTIONS, FUNCTIONS + "// more\n"),
             ("assertion", "as u32 == 2)", "as u32 == value())"),

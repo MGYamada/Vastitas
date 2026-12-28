@@ -1,0 +1,132 @@
+{
+  "revision": "b6827dd7c5a66a769d0303d4c5d7d883c3de2fa9",
+  "run": 52200075583,
+  "hosts": {
+    "linux-x86_64": {
+      "job": 161419602937,
+      "cpu": "AMD EPYC 9V45 96-Core Processor",
+      "runtime_json_sha256": "acdb645a6709bedfb7ed6b2a0f86cb3526d33480a5055dfc7e29c70b58720e23",
+      "row": {
+        "acceptance": {
+          "control_includes_one": true,
+          "direct_within_budget": true
+        },
+        "calls": 4194304,
+        "case": "nat-add-small",
+        "n": 1024,
+        "nanoseconds": [
+          {"c": 7102238, "control": 7245314, "direct": 7051020, "ordinary": 8866703},
+          {"c": 7108337, "control": 7344734, "direct": 7211643, "ordinary": 8177862},
+          {"c": 7188028, "control": 7224842, "direct": 7139864, "ordinary": 8280869},
+          {"c": 7146034, "control": 7105703, "direct": 7073394, "ordinary": 8054056},
+          {"c": 7282871, "control": 6999863, "direct": 7129178, "ordinary": 8038833},
+          {"c": 7459597, "control": 7265775, "direct": 7709265, "ordinary": 8380689},
+          {"c": 7256881, "control": 7575913, "direct": 7309040, "ordinary": 8205324},
+          {"c": 7037339, "control": 7003479, "direct": 7438386, "ordinary": 8146706},
+          {"c": 7023258, "control": 7156510, "direct": 6985622, "ordinary": 7993694},
+          {"c": 7210081, "control": 7222049, "direct": 7363102, "ordinary": 8349031},
+          {"c": 7128517, "control": 7140836, "direct": 7099033, "ordinary": 8456524},
+          {"c": 7024371, "control": 7068847, "direct": 7150861, "ordinary": 8044871},
+          {"c": 7312525, "control": 7549824, "direct": 7377073, "ordinary": 8523615},
+          {"c": 7316271, "control": 7515172, "direct": 7148338, "ordinary": 9601663},
+          {"c": 7211573, "control": 7061496, "direct": 7114185, "ordinary": 8137752},
+          {"c": 7259815, "control": 7284804, "direct": 7150371, "ordinary": 8080876},
+          {"c": 7201478, "control": 7116640, "direct": 7157992, "ordinary": 8151112},
+          {"c": 7123871, "control": 7193676, "direct": 7087977, "ordinary": 8128868},
+          {"c": 7327719, "control": 7295520, "direct": 7422301, "ordinary": 8276661},
+          {"c": 7321980, "control": 7373547, "direct": 7278754, "ordinary": 8254058},
+          {"c": 7158633, "control": 7188648, "direct": 7298414, "ordinary": 8192805},
+          {"c": 7164041, "control": 7422111, "direct": 7406277, "ordinary": 8299606},
+          {"c": 7341770, "control": 7286897, "direct": 7868585, "ordinary": 8317483},
+          {"c": 7513989, "control": 7135959, "direct": 7310062, "ordinary": 8251504}
+        ],
+        "summary": {
+          "c": {
+            "nanoseconds": 1.7179917097091675
+          },
+          "control": {
+            "interval": [0.9951885222525162, 1.0097987456538728],
+            "judgement": "pass",
+            "median_ratio": 1.0038174691708726,
+            "nanoseconds": 1.7222036123275757
+          },
+          "direct": {
+            "interval": [0.9932994139700068, 1.0145330757390933],
+            "judgement": "pass",
+            "median_ratio": 0.995412691790158,
+            "nanoseconds": 1.7129939794540405
+          },
+          "ordinary": {
+            "interval": [1.1295003260905612, 1.1520362747613115],
+            "judgement": "fail",
+            "median_ratio": 1.1396245919504973,
+            "nanoseconds": 1.9618067741394043
+          }
+        }
+      }
+    },
+    "macos-arm64": {
+      "job": 161419602547,
+      "cpu": "Apple M1 (Virtual)",
+      "runtime_json_sha256": "3c5b3aed7058fbd4a1b1ab3dcb9810379f2f59a8ee4078d5c62ce667aafa5677",
+      "row": {
+        "acceptance": {
+          "control_includes_one": false,
+          "direct_within_budget": true
+        },
+        "calls": 4194304,
+        "case": "nat-add-small",
+        "n": 1024,
+        "nanoseconds": [
+          {"c": 7604000, "control": 7520000, "direct": 6333000, "ordinary": 11847000},
+          {"c": 7306000, "control": 10239000, "direct": 6528000, "ordinary": 11555000},
+          {"c": 9722000, "control": 7418000, "direct": 5673000, "ordinary": 10091000},
+          {"c": 7487000, "control": 6348000, "direct": 6637000, "ordinary": 12717000},
+          {"c": 8109000, "control": 6915000, "direct": 6191000, "ordinary": 10773000},
+          {"c": 7727000, "control": 7204000, "direct": 10689000, "ordinary": 12425000},
+          {"c": 8224000, "control": 6904000, "direct": 6440000, "ordinary": 9682000},
+          {"c": 8833000, "control": 8639000, "direct": 6320000, "ordinary": 13875000},
+          {"c": 7295000, "control": 6941000, "direct": 5869000, "ordinary": 15244000},
+          {"c": 8998000, "control": 6491000, "direct": 6064000, "ordinary": 13345000},
+          {"c": 6913000, "control": 10459000, "direct": 6597000, "ordinary": 14605000},
+          {"c": 6784000, "control": 10595000, "direct": 6446000, "ordinary": 11639000},
+          {"c": 6803000, "control": 8289000, "direct": 7366000, "ordinary": 10243000},
+          {"c": 9426000, "control": 6568000, "direct": 8194000, "ordinary": 12525000},
+          {"c": 9408000, "control": 8587000, "direct": 7083000, "ordinary": 10754000},
+          {"c": 6959000, "control": 9635000, "direct": 7161000, "ordinary": 12975000},
+          {"c": 9253000, "control": 7982000, "direct": 8871000, "ordinary": 13348000},
+          {"c": 10787000, "control": 8910000, "direct": 5974000, "ordinary": 14702000},
+          {"c": 10506000, "control": 7372000, "direct": 7704000, "ordinary": 12111000},
+          {"c": 7960000, "control": 6227000, "direct": 7180000, "ordinary": 11603000},
+          {"c": 6903000, "control": 8791000, "direct": 6671000, "ordinary": 10518000},
+          {"c": 7477000, "control": 7611000, "direct": 5746000, "ordinary": 10112000},
+          {"c": 8932000, "control": 6863000, "direct": 5802000, "ordinary": 10389000},
+          {"c": 9594000, "control": 6112000, "direct": 8556000, "ordinary": 11914000}
+        ],
+        "summary": {
+          "c": {
+            "nanoseconds": 1.915574073791504
+          },
+          "control": {
+            "interval": [0.8150780364356845, 0.9889531825355077],
+            "judgement": "pass",
+            "median_ratio": 0.8876864937994002,
+            "nanoseconds": 1.7807483673095703
+          },
+          "direct": {
+            "interval": [0.7606799670349617, 0.9183233839598701],
+            "judgement": "pass",
+            "median_ratio": 0.8510744091158651,
+            "nanoseconds": 1.564621925354004
+          },
+          "ordinary": {
+            "interval": [1.3287714831317632, 1.570813992980867],
+            "judgement": "fail",
+            "median_ratio": 1.4703853368867006,
+            "nanoseconds": 2.8325319290161133
+          }
+        }
+      }
+    }
+  }
+}

@@ -192,6 +192,9 @@ jobs:
             --clang "$LLVM_SYS_231_PREFIX/bin/clang" --lean-prefix "$(lean --print-prefix)" \
             --openblas-prefix "$RUNNER_TEMP/vastitas-openblas" \
             --output "$RUNNER_TEMP/llvm-qualification/runtime.json"
+          python3 experiments/runtime_in_lean/checked.py ${mode[@]+"${mode[@]}"} \
+            --clang "$LLVM_SYS_231_PREFIX/bin/clang" --lean-prefix "$(lean --print-prefix)" \
+            --output "$RUNNER_TEMP/llvm-qualification/checked-runtime.json"
       - name: Build the relocatable distribution
         if: inputs.distribution
         run: |
@@ -252,4 +255,5 @@ jobs:
             ${{ runner.temp }}/llvm-qualification/performance/*.json
             ${{ runner.temp }}/llvm-qualification/loops.json
             ${{ runner.temp }}/llvm-qualification/runtime.json
+            ${{ runner.temp }}/llvm-qualification/checked-runtime.json
             ${{ runner.temp }}/sdk-linker.txt

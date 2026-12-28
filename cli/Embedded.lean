@@ -6,8 +6,8 @@ a build and the identity of the sources that the compiler was built from. -/
 namespace Vastitas.Host.Embedded
 
 @[extern "vastitas_embedded_identity"] private opaque identityFile : BaseIO ByteArray
-/-- The checked storage calls and the GEMM entry points, as an archive. -/
-@[extern "vastitas_embedded_storage"] opaque storageArchive : BaseIO ByteArray
+/-- The fixed GEMM entry points, as an archive. -/
+@[extern "vastitas_embedded_gemm"] opaque gemmArchive : BaseIO ByteArray
 /-- The compiled runtime modules of the indexed primitives, as an archive. -/
 @[extern "vastitas_embedded_primitive"] opaque primitiveArchive : BaseIO ByteArray
 

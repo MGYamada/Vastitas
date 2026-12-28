@@ -735,7 +735,7 @@ declared primitive. In both MidIR phases the instruction gives the value of the 
 every failure. The LLVM module holds a table of runtime calls. An instruction names an entry of the
 table, and the entry is the runtime call of the binding that the checked program declares. The modeled
 call returns the erased value of the Core call. A `Nat`, `Bool`, `Int` or fraction result is the Core
-value itself. The theorems do not cover the C adapter, the compiled Lean definitions or the linked Lean
+value itself. The theorems do not cover the generated adapter, the compiled Lean definitions or the linked Lean
 runtime.
 """
 
@@ -858,7 +858,7 @@ evidence = [
   "scripts/test_check_midir_coverage.py::RegistryTests::test_unversioned_duplicate_or_unknown_vocabulary_fails",
   "scripts/test_check_midir_coverage.py::RegistryTests::test_phases_follow_the_lowering",
   "scripts/test_check_midir_coverage.py::RegistryTests::test_every_lowered_ledger_opcode_is_registered",
-  "scripts/test_check_midir_coverage.py::RegistryTests::test_runtime_symbols_must_be_defined_by_the_c_runtime",
+  "scripts/test_check_midir_coverage.py::RegistryTests::test_runtime_symbols_must_be_declared_by_the_generated_runtime_or_gemm",
   "scripts/test_check_midir_coverage.py::RegistryTests::test_compiled_registry_must_equal_the_reviewed_copy",
 ]
 note = """
@@ -866,7 +866,8 @@ The registry has one entry for each of the 51 opcode tags, 5 terminators, 12 sto
 Each entry records its versioned tag, family, legal phases, effect, typing rule and lowering to the execution phase.
 Kernel theorems check every opcode against its entry: its tag, its phase, its typing rule and its phase conversion.
 The dump reader admits each operation in exactly its registered phases.
-The boxed emitter calls exactly the registered runtime symbols, and the C runtime defines them and the twelve storage symbols.
+The boxed emitter calls the registered runtime symbols. The generated runtime interface and the GEMM
+adapter account for these symbols and the twelve storage symbols.
 The oracle names checked theorems for each tag. CI compares the compiled registry with config/midir-registry.json.
 Every lowered opcode of the coverage ledger is registered. The registry grants no admission; the coverage ledger has no pending row.
 """
@@ -2903,9 +2904,9 @@ issue = 751
 title = "Numerical execution uses declared foreign calls"
 subject = "The NativeFast and Lean runtime premises"
 statement = """
-Indexed primitives and arbitrary-precision Nat and Int call one Lean-compiled
-runtime library under a labeled foreign premise. A C shim exposes operations
-that the runtime offers only inline. Each admitted Nat or Int operation is a
+Indexed primitives and arbitrary-precision Nat and Int use the generated
+runtime object under a labeled foreign premise. That object calls the pinned
+Lean runtime and, for indexed primitives, the compiled primitive archive. Each admitted Nat or Int operation is a
 call in this profile.
 
 Represented scalars are values of pure functions and cross LLVM as float and

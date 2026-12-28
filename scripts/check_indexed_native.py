@@ -12,7 +12,7 @@ import subprocess
 import sys
 import tempfile
 
-from native_programs import CC, ROOT, RUNTIME, lean_target, run
+from native_programs import CC, ROOT, lean_target, run, runtime_ir, runtime_object
 
 KERNEL = ROOT / "lean-kernel"
 FIXTURES = {
@@ -62,14 +62,14 @@ class Linker:
         prefix = clang.parents[1]
         self.leanc = prefix / "bin/leanc"
         self.sdk = (["-isysroot", run(["xcrun", "--show-sdk-path"]).stdout.strip()] if sys.platform == "darwin" else [])
-        run([self.leanc, *self.sdk, "-O2", "-c", RUNTIME / "primitive.c", "-o", work / "primitive.o"])
         # The probe reads the whole integer before the exit status consumes it.
-        run([self.leanc, *self.sdk, "-O2", "-Dvastitas_exit_status_v1=original_exit_status",
-             "-c", RUNTIME / "exact.c", "-o", work / "exact.o"])
+        module = runtime_ir(work, "exact", "primitive")
+        runtime = runtime_object(work, "observed", module,
+                                 rename=[("vastitas_exit_status_v1", "original_exit_status")])
         run([*CC, *self.sdk, "-std=c11", "-O2", "-I", prefix / "include",
              "-c", ROOT / "llvm/fixtures/BoxedResultProbe.c", "-o", work / "probe.o"])
         directory = KERNEL / ".lake/build/ir/VastitasKernel"
-        self.objects = [work / "exact.o", work / "probe.o", work / "primitive.o",
+        self.objects = [runtime, work / "probe.o",
                         *(directory / f"{name}Runtime.c.o.export" for name in RUNTIMES)]
 
     def check(self, name, expected):

@@ -15,6 +15,8 @@ import sys
 import tempfile
 from time import perf_counter_ns
 
+from native_programs import runtime_ir, runtime_object
+
 ROOT = Path(__file__).resolve().parents[1]
 FIXTURE = ROOT / "tests/fixtures/stdio-input"
 
@@ -67,12 +69,13 @@ def main():
     with tempfile.TemporaryDirectory(prefix="vastitas-stdio-") as directory:
         work = Path(directory)
         native, baseline, verify = [work / name for name in ["native", "baseline", "verify"]]
+        exact = runtime_object(work, "verify-runtime", runtime_ir(work, "exact"))
         source = [FIXTURE / "batch.vast", "--dep", f"monad={ROOT / 'monad'}"]
         for cmd in ([args.compiler, "check", *source],
                     [args.compiler, "build", *source, "-o", native],
                     [os.environ.get("CC", "cc"), "-std=c11", "-O3", "-Wall", "-Wextra", "-Werror",
                      FIXTURE / "baseline.c", "-o", baseline],
-                    ["leanc", "-O2", FIXTURE / "verify.c", ROOT / "llvm/runtime/exact.c", "-o", verify]):
+                    ["leanc", "-O2", FIXTURE / "verify.c", exact, "-o", verify]):
             subprocess.run(cmd, check=True, timeout=180, stdout=subprocess.DEVNULL)
         data = work / "input"
         print(f"median of {args.rounds} alternating runs, peak RSS in a separate run")

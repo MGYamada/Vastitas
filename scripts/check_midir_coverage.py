@@ -188,8 +188,9 @@ REGISTRY_PHASES = ("optimization", "execution")
 REGISTRY_TAG = re.compile(r"[a-z][a-z0-9_]*(?:\.[a-z][a-z0-9_]*)*\.v[1-9][0-9]*\Z")
 THEOREM = re.compile(r"Vastitas[A-Za-z]*(?:\.[A-Za-z_][A-Za-z_0-9']*)+\Z")
 SYMBOL = re.compile(r"[a-z][a-z0-9_]*\Z")
-RUNTIME_SOURCES = {"runtime_symbols": ("llvm/runtime/exact.c", "llvm/runtime/primitive.c"),
-                   "storage_symbols": ("llvm/runtime/storage.c", "llvm/runtime/gemm.c")}
+# cli.Tests.Runtime regenerates this interface from the actual signatures.
+RUNTIME_SOURCES = {"runtime_symbols": ("lean-kernel/native/runtime_abi.h",),
+                   "storage_symbols": ("lean-kernel/native/runtime_abi.h", "llvm/runtime/gemm.c")}
 
 
 def digest(value):
@@ -421,8 +422,10 @@ def parse_runtime_manifest(source):
         raise CoverageError("missing runtime package")
     ids = set()
     for package in packages:
-        if not isinstance(package, dict) or set(package) != {"id", "name", "directory", "files", "forbidden", "modules"}:
+        if not isinstance(package, dict) or set(package) - {"base"} != {"id", "name", "directory", "files", "forbidden", "modules"}:
             raise CoverageError("incomplete runtime package")
+        if package.get("base", "kernel") not in ("kernel", "repository"):
+            raise CoverageError("unknown runtime source base")
         if any(not isinstance(package[key], str) for key in ("id", "name", "directory")):
             raise CoverageError("runtime package field type mismatch")
         if not re.fullmatch(r"[A-Z][A-Z0-9_]*", package["id"]) or package["id"] in ids:
@@ -456,9 +459,13 @@ def runtime_inventory(root):
             if library in libraries:
                 raise CoverageError(f"runtime shadows toolchain library: {library}")
             owners[library] = package
+    def location(package):
+        base = root if package.get("base") == "repository" else root / "lean-kernel"
+        return base / package["directory"]
+
     modules, files = {}, []
     for package in packages:
-        directory = root / "lean-kernel" / package["directory"]
+        directory = location(package)
         for name in package["forbidden"]:
             if (directory / relative_path(name)).exists():
                 raise CoverageError(f"forbidden runtime file: {package['id']}/{name}")
@@ -480,7 +487,7 @@ def runtime_inventory(root):
             continue
         if not MODULE.fullmatch(module):
             raise CoverageError(f"unsupported runtime module {module}")
-        path = root / "lean-kernel" / owner["directory"] / (module.replace(".", "/") + ".lean")
+        path = location(owner) / (module.replace(".", "/") + ".lean")
         if not path.is_file():
             raise CoverageError(f"missing runtime module: {module}")
         source = path.read_text()
@@ -742,7 +749,8 @@ def validate_registry(registry, ledger, root=ROOT):
                 or not all(isinstance(name, str) and SYMBOL.fullmatch(name) for name in symbols)):
             raise CoverageError(f"invalid {field}")
         text = "".join((root / source).read_text() for source in sources)
-        missing = [name for name in symbols if not re.search(rf"\b{name}\s*\(", text)]
+        prefix = "vastitas_" if field == "runtime_symbols" else "vq_storage_"
+        missing = [name for name in symbols if not name.startswith(prefix) or not re.search(rf"\b{name}\s*\(", text)]
         if missing:
             raise CoverageError(f"runtime does not define {field}: {', '.join(missing)}")
     return len(entries)

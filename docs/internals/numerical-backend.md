@@ -669,7 +669,8 @@ The [production allocation record](https://github.com/MGYamada/Vastitas/blob/mai
 counts the result objects of the Lean FFI of earlier versions separately from
 the arena costs. An LLVM program builds no result object for a product.
 
-ASan/UBSan cover the shim and storage runtime. Linux numerical CI additionally
+ASan instruments the generated storage module. ASan and UBSan instrument
+the C adapter and harness. Linux numerical CI additionally
 uses Valgrind on the actual linked OpenBLAS machine code to detect observable
 uninitialized-value use. Compile-time ILP64 rejection and simulated linked-library
 version/ABI/threading mismatches exercise rejection before output mutation.

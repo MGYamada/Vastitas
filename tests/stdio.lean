@@ -584,9 +584,20 @@ fn main() -> StdIO<Int> {
   let s ← Scratch.empty "short transfers"
   let exe := s.path / "faults"
   let repo ← root
+  -- Use the production boxed runtime, including its initialization and
+  -- status conversion. Interpose only the test's stream primitives.
+  let wrapper ← s.write "observe" ("#!/bin/sh\nset -eu\n" ++
+    "for arg do case \"$arg\" in */runtime.o) cp \"$arg\" \"$OBSERVE\" ;; esac; done\n" ++
+    "exec cc \"$@\"\n")
+  chmod wrapper "700"
+  let source ← s.write "exact.vast"
+    "fn not(b: Bool) -> Bool { !b }\nfn main() -> Int { if not(true) { 0 } else { 2 + 3 } }"
+  let runtime := s.path / "exact.o"
+  success (← ((← cli).args #["build", source.toString, "--native-cc", wrapper.toString,
+    "-o", (s.path / "probe").toString] |>.env "OBSERVE" runtime).output)
   let cc := (Command.new "leanc").within repo
   success (← (cc.args #["-O2", "tests/fixtures/stdio-input/faults.c",
-    "llvm/runtime/exact.c", "-o", exe.toString]).output)
+    runtime.toString, "-o", exe.toString]).output)
   for scenario in #["batch", "drain", "token", "split", "write", "failure"] do
     success (← ((Command.new exe).arg scenario).output)
 

@@ -170,6 +170,9 @@ On macOS arm64, use `__TEXT,__vastitas` for the section name.
 The `llvm.ir` field holds every byte of the checked assembly. The record also
 gives the native target, code generation settings and the ordered linker
 arguments for the program. It identifies private inputs by SHA-256.
+When the [generated runtime](../internals/driver.md#the-generated-runtime)
+is present, the record identifies its LLVM text and object separately.
+The `runtime.parts` field lists the components used for this build.
 Boxed integer programs include the Lean runtime archive. Programs that call an
 indexed primitive also include the archive of the compiled primitives and the
 archive of Lean's core library. Numerical
@@ -213,7 +216,7 @@ branch, a loop or a finite value against its Core body, with each call matched
 to its callee. Its evaluation budget
 allows up to 4,096 bits per intermediate and 32,768 units across calls,
 parameters and operations.
-A source build of this form needs the pinned Lean toolchain to link the shim.
+A source build of this form needs the pinned Lean toolchain to link the generated integer operations.
 
 When `main` returns only integer literals and the program computes with no other
 `Nat` or `Int`, the module holds each literal as its exit status. Such a
@@ -260,7 +263,7 @@ compiling the driver, set `LLVM_SYS_231_PREFIX` to the installation of LLVM
 checks the program, compares the complete assembly read back from its private
 directory with the checked output, and passes that buffer to libLLVM to
 produce an object. For a boxed integer program, the pinned `leanc` links the
-object with the embedded integer shim and the Lean runtime. A program that
+object with the generated runtime object and the Lean runtime. A program that
 calls an indexed primitive also links the embedded archive of the compiled
 primitives. Other supported
 entries link with the host `cc`, and so does a boxed program with a GEMM,
@@ -295,7 +298,7 @@ does not combine with `--expect-function-revision`.
 The two modes prove the same obligations. They cover the protocol input, the
 function revision, the typed instruction graph, the integer result and every
 byte of the LLVM module. For a program with output statements, this
-includes the calls and label bytes. Formatting in the C runtime and writes
+includes the calls and label bytes. Formatting in the runtime and writes
 to the two streams are covered by native tests. For a program whose `main` is
 an ordinary function, the Lean kernel checks the complete module, runs its
 entry to the integer result and prints every byte. The receipt then names the
@@ -550,9 +553,9 @@ Use `--native-cc` to select the host tool for a build.
 
 The **kernel root** is the directory of the kernel package. It holds the
 sources of the [kernel](../appendix/glossary.md#kernel) and its built
-executable. It also holds two packages that an executable can need: the
-**storage runtime**, in the directory `native`, and the **numerical
-runtime**, in the directory `numerical`.
+executable. Its `native` directory holds the storage interface and tests.
+The compiler generates the [storage runtime](../appendix/glossary.md#storage-runtime)
+from Lean. The `numerical` directory holds the numerical runtime.
 [What `check` and `build` start](#what-check-and-build-start) says which
 programs need them, and [Installation](installation.md) shows how to build
 the kernel.

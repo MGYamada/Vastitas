@@ -9,11 +9,12 @@ private def run : List String → IO Unit
     let ⟨triple, layout⟩ ← LLVM.hostTarget
     let level := ((repr LLVM.optimization).pretty.splitOn ".").getLast!
     IO.println s!"llvm={LLVM.version}\ntriple={triple}\nlayout={layout}\ncodegen={level}"
-  | ["emit", authorized, handoff, output] => do
+  | [mode, authorized, handoff, output] => do
+    unless mode == "emit" || mode == "emit-runtime" do fail "unknown object mode"
     let expected ← try IO.FS.readBinFile authorized
       catch _ => fail "cannot read authorized fixture bytes"
-    LLVM.emitObject expected handoff.toUTF8 output.toUTF8
-  | _ => fail "usage: vastitas-llvm describe | emit AUTHORIZED.ll HANDOFF.ll OUTPUT.o"
+    LLVM.emitObject expected handoff.toUTF8 output.toUTF8 (runtime := mode == "emit-runtime")
+  | _ => fail "usage: vastitas-llvm describe | (emit|emit-runtime) AUTHORIZED.ll HANDOFF.ll OUTPUT.o"
 
 def main (args : List String) : IO UInt32 := do
   try run args; return 0

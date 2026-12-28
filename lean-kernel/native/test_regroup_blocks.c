@@ -20,11 +20,12 @@ static void *observed_memcpy(void *target, const void *source, size_t bytes) {
     return memcpy(target, source, bytes);
 }
 
-/* Some SDKs expose the real memcpy above through a fortified macro. */
-#undef memcpy
-#define memcpy observed_memcpy
-#include "storage.c"
-#undef memcpy
+/* The harness redirects the module's byte-copy intrinsic to this observer. */
+#include "storage.h"
+void observed_copy(void *target, const void *source, uint64_t bytes, _Bool is_volatile) {
+    assert(!is_volatile);
+    observed_memcpy(target, source, bytes);
+}
 
 int main(void) {
     /* Explicit physical shapes/groupings keep the expectations independent

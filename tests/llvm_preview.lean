@@ -776,21 +776,36 @@ fn main() -> Int { relay(keep(42)) }"
   discard <| expectCode invalid "E_TYPE"
   expect! invalid.stdout.isEmpty
 
-@[test] def boxed_output_records_the_separate_output_shim : IO Unit := do
+/-- Both hashes name real inputs. Keeping an old C shim in addition to the
+new object would still let many programs pass a run-only test. -/
+private def expectRuntime (record : Json) (parts : Json) : IO Unit := do
+  let rt := record["runtime"]
+  expect! rt["implementation"] == "vastitas.runtime-ir.v1"
+  expect! rt["parts"] == parts
+  expect! rt["passes"] == json% ["default<O2>"]
+  expect! rt["ir"] == "runtime.ll"
+  expect! rt["object"] == "runtime.o"
+  let inputs := record["link_inputs"]["sha256"]
+  for name in #["runtime.ll", "runtime.o"] do
+    expect! (← inputs[name].text).utf8ByteSize == 64
+  for name in #["exact.c", "extent.c", "primitive.c", "output.c", "libvastitas_llvm_storage.a"] do
+    expect! (inputs.get? name).isNone, name
+  expect! (← record["link_arguments"].items).contains (json% "runtime.o")
+
+@[test] def boxed_output_records_the_output_runtime : IO Unit := do
   let s ← Scratch.empty "boxed output"
   s.writePackage "app" "fn main() -> StdIO<Int> { StdIO::from_fn(fn(out: &mut StdOut) -> Int !{io.stdout(out)} { out.write_line_or_exit(42); 0 }) }" ""
   success (← (← s.command "build" "app/Vastitas.toml").args #["-o", "program"] |>.output)
   let path := s.path / "program"
   let record ← nativeBuildRecord path
-  expect! record["link_inputs"]["sha256"]["output.c"] ==
-      s!"{(← sha256 (← IO.FS.readBinFile "llvm/runtime/output.c"))}"
+  expectRuntime record (json% ["exact", "output"])
   let run ← (Command.new path).output
   success run
   expect! run.stdout == "42\n".toUTF8
   expect! run.stderr.isEmpty
 
-/-- An extent of the run needs storage and boxed integers, so only such a program links the shim. -/
-@[test] def an_extent_of_the_run_records_the_separate_extent_shim : IO Unit := do
+/-- An extent of the run needs storage and boxed integers, so only such a program includes the conversion. -/
+@[test] def an_extent_of_the_run_records_the_extent_conversion : IO Unit := do
   let s ← Scratch.empty "runtime extent"
   s.writePackage "app" "resource fn main() -> Int {
     let n: Int = value { 2 + 1 };
@@ -799,11 +814,23 @@ fn main() -> Int { relay(keep(42)) }"
     value { n }
 }"
       ""
-  success (← (← s.command "build" "app/Vastitas.toml").args #["-o", "program"] |>.output)
+  let wrapper ← s.write "observe" ("#!/bin/sh\nset -eu\n" ++
+    "for arg do case \"$arg\" in */runtime.o) cp \"$arg\" \"$OBSERVE/runtime.o\"\n" ++
+    "  cp \"$(dirname \"$arg\")/runtime.ll\" \"$OBSERVE/runtime.ll\" ;; esac; done\n" ++
+    "exec cc \"$@\"\n")
+  chmod wrapper "700"
+  success (← (← s.command "build" "app/Vastitas.toml").args #["--native-cc", "./observe", "-o", "program"]
+    |>.env "OBSERVE" s.path |>.output)
   let path := s.path / "program"
   let record ← nativeBuildRecord path
-  expect! record["link_inputs"]["sha256"]["extent.c"] ==
-      s!"{(← sha256 (← IO.FS.readBinFile "llvm/runtime/extent.c"))}"
+  expectRuntime record (json% ["exact", "extent", "storage"])
+  for name in #["runtime.ll", "runtime.o"] do
+    let hash ← sha256 (← IO.FS.readBinFile (s.path / name))
+    expect! record["link_inputs"]["sha256"][name] == Json.str s!"{hash}"
+  let runtime ← IO.FS.readFile (s.path / "runtime.ll")
+  expect! runtime.contains "define i64 @vastitas_extent_v1"
+  expect! runtime.contains "define i32 @vstorage_allocate"
+  expect! !runtime.contains "define void @vastitas_print_v1"
   let run ← (Command.new path).output
   expect! run.code == some 3
 
@@ -817,7 +844,7 @@ def affineProgram (prefix' : String) (body : String) : IO Scratch := do
 /-- The runtime of the indexed primitives, in the order of the linker, joins the
 boxed runtime only for a program that calls one (#1018). -/
 @[test] def primitive_calls_link_their_runtime_and_return_the_exact_values : IO Unit := do
-  let PARTS := #["primitive.c", "libvastitas_llvm_primitive.a", "libInit.a"]
+  let PARTS := #["libvastitas_llvm_primitive.a", "libInit.a"]
   -- t^2 at -7 is 49, and at the larger point it has more than 64 bits. The
   -- coefficient of t in (t + 1)^2 is 2, and t^2 + 1 is another map.
   let s ← affineProgram "native primitive calls" "out.write_line_or_exit(value(compose(sq(), at(-7))));
@@ -832,7 +859,7 @@ boxed runtime only for a program that calls one (#1018). -/
                      (2, 1)\nfalse\ntrue\n" : Run }
   let record ← nativeBuildRecord (s.path / "program")
   let inputs := record["link_inputs"]["sha256"]
-  expect! inputs["primitive.c"] == s!"{(← sha256 (← IO.FS.readBinFile "llvm/runtime/primitive.c"))}"
+  expectRuntime record (json% ["exact", "output", "primitive"])
   let arguments := (← record["link_arguments"].items).filterMap (·.text?)
   let place := fun (name : String) => arguments.findIdx? (fun argument => argument == name)
   let archives ← #["libvastitas_llvm_primitive.a", "libInit.a", "libleanrt.a"].mapM (fun name => do
@@ -932,9 +959,7 @@ with the zero polynomial has no work that a budget could count. -/
     let record ← nativeBuildRecord path
     let inputs := record["link_inputs"]
     expect! inputs["lean_toolchain"] == (← read "lean-toolchain").trimmed
-    expect! (← inputs["sha256"]["exact.c"].text).utf8ByteSize == 64
-    expect! (inputs["sha256"].get? "output.c").isNone
-    expect! (inputs["sha256"].get? "extent.c").isNone
+    expectRuntime record (json% ["exact"])
     let prefix' ← (Command.new "lean").arg "--print-prefix" |>.output
     success prefix'
     let archive := ((← utf8 prefix'.stdout).trimmed : FilePath) / "lib/lean/libleanrt.a"
@@ -1371,7 +1396,7 @@ holds the status of each literal and links no Lean runtime. The second
 program computes an integer and links it. -/
 @[test] def a_program_that_returns_literals_links_no_runtime : IO Unit := do
   let s ← Scratch.empty "status program"
-  for (no, status, inputs) in #[("-3", 253, 1), ("2 + 3", 5, 3)] do
+  for (no, status, inputs) in #[("-3", 253, 1), ("2 + 3", 5, 4)] do
     let source := s!"fn not(b: Bool) -> Bool \{ !b }\n\
              fn main() -> Int \{ if not(true) \{ 263 } else \{ {no} } }"
     s.writePackage "app" source ""
@@ -1385,6 +1410,10 @@ program computes an integer and links it. -/
     expect! record["artifact"] == "program"
     let linked ← record["link_inputs"]["sha256"].fields
     expect! linked.size == inputs, s!"{repr linked}"
+    if inputs == 1 then
+      expect! record["runtime"] == json% null
+    else
+      expectRuntime record (json% ["exact"])
     let text ← record["llvm"]["ir"].text
     expect! text.contains " ; status -3\n" == (inputs == 1), text
     expect! text.contains "@vastitas_" == (inputs != 1), text

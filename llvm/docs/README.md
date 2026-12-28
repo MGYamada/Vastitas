@@ -71,7 +71,7 @@ libLLVM. [Action and readback theorems](../../lean/VastitasOracle/Emission.lean)
 
 The table's nominal input and output types are checked before lowering to the foreign `i32` ABI. The theorem `lookup_words` connects a lookup in Core and both MidIR phases to the parsed module for every tuple of 32-bit words, inside and outside the table, and `forward_words` does so for a call of another function. For the empty carrier every word is outside. [Lookup and call theorems](../../lean/VastitasOracle/TableFunction.lean) · [Instructions of a read](../../lean/VastitasOracle/TableLoad.lean)
 
-The boxed library requires an initialized Lean runtime and the versioned C shim. Its SSA registers hold Lean objects. A native caller supplies the declared Nat/Int kinds. The abstract call semantics assign no result to an ill-typed arithmetic call. The artifact checks the exported owner, specialization, operand types and current revision. Replay exchanges each operator spelling with its named-call spelling and compares all three protected family IDs and ordered operand keys. Both forms produce the same 1,118 bytes. Its parser reconstructs the exact calls and requires the canonical reference-counting instructions. The Oracle proves that the parsed model recovers the execution MidIR block and has the same return observation as both MidIR phases for every argument list under the shim contract. [Shim source](../runtime/exact.c) · [Oracle correspondence](../../lean/VastitasOracle/Composition.lean)
+The boxed library requires an initialized Lean runtime and the [generated runtime object](../../docs/internals/driver.md#the-generated-runtime). Its SSA registers hold Lean objects. A native caller supplies the declared Nat/Int kinds. The abstract call semantics assign no result to an ill-typed arithmetic call. The artifact checks the exported owner, specialization, operand types and current revision. Replay exchanges each operator spelling with its named-call spelling and compares all three protected family IDs and ordered operand keys. Both forms produce the same 1,118 bytes. Its parser reconstructs the exact calls and requires the canonical reference-counting instructions. The Oracle proves that the parsed model recovers the execution MidIR block and has the same return observation as both MidIR phases for every argument list under the shim contract. [Shim source](../runtime/exact.c) · [Oracle correspondence](../../lean/VastitasOracle/Composition.lean)
 
 ## Replay
 
@@ -371,7 +371,7 @@ rejected a value larger by 256. Lean 4.35.0’s `emitInc` emits the reference
 count increment requested by Lean IR. For the control `Int.ofNat` on a
 borrowed parameter, Lean’s generated C called `lean_inc` immediately before
 `lean_nat_to_int`; Clang 23.1.4 compiled the control and it returned status
-43. [Checked conversion](../src/assembled-conversion.ll) · [Vastitas runtime shim](../runtime/exact.c) · [Lean reference-count emission](https://github.com/leanprover/lean4/blob/eb6cafb7290e8bd5f2937522d8d804f58f02bafc/src/Lean/Compiler/IR/EmitLLVM.lean#L610-L624)
+43. [Checked conversion](../src/assembled-conversion.ll) · [Generated integer operations](../../cli/Runtime/Exact.lean) · [Lean reference-count emission](https://github.com/leanprover/lean4/blob/eb6cafb7290e8bd5f2937522d8d804f58f02bafc/src/Lean/Compiler/IR/EmitLLVM.lean#L610-L624)
 
 For every natural argument, the scoped conversion method returns the same
 unbounded integer through its retained Core call and both checked MidIR

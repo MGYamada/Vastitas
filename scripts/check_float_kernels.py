@@ -9,6 +9,7 @@ import tempfile
 
 import complex_division_reference as graph
 import float_reference as reference
+from native_programs import runtime_ir, runtime_object
 
 ROOT = Path(__file__).resolve().parents[1]
 
@@ -149,8 +150,9 @@ def main():
                 raise SystemExit(f"input {case}: {error}") from error
         native = ROOT / "lean-kernel/native"
         diagonal = directory / "diagonal"
+        storage = runtime_object(directory, "diagonal-storage", runtime_ir(directory, "storage"))
         subprocess.run(["cc", "-std=c11", "-O3", "-Wall", "-Wextra", "-Werror", "-fno-fast-math",
-                        "-ffp-contract=off", f"-I{native}", native / "storage.c", native / "diagonal.c",
+                        "-ffp-contract=off", f"-I{native}", storage,
                         ROOT / "scripts/check_diagonal_kernels.c", "-o", diagonal], check=True)
         cases = subprocess.check_output(["lake", "env", "lean", "--run", ROOT / "scripts/check_diagonal_kernels.lean"],
                                         cwd=ROOT / "lean")

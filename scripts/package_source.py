@@ -10,7 +10,13 @@ from pathlib import Path, PurePosixPath
 ROOT = Path(__file__).resolve().parents[1]
 DIRECTORIES = {"cli", "config", "lean-kernel", "examples", "tests",
                "stdlib", "monad", "nature", "llvm", "scripts"}
-REQUIRED = {"config/midir-runtime.toml", "LICENSE", "README.md", "rust-toolchain.toml",
+# Historical controls and their private include are useful in the checkout.
+# Exclude them so a build of the source archive exercises the generated runtime.
+RUNTIME_CONTROLS = {"lean-kernel/native/storage.c", "lean-kernel/native/diagonal.c",
+                    "lean-kernel/native/diagonal_kernels.inc", "llvm/runtime/storage.c",
+                    "llvm/runtime/exact.c", "llvm/runtime/extent.c", "llvm/runtime/output.c",
+                    "llvm/runtime/primitive.c"}
+REQUIRED = {"config/midir-runtime.toml", "lean-kernel/native/runtime_abi.h", "scripts/emit_runtime.lean", "LICENSE", "README.md", "rust-toolchain.toml",
             "lakefile.lean", "lake-manifest.json", "lean-toolchain", "cli/Main.lean", "cli/argv.c",
             "cli/Kernel.lean", "cli/Driver.lean", "cli/Embedded.lean", "cli/embedded.c", "cli/Identity/Main.lean",
             "cli/Frontend.lean", "cli/Frontend/Syntax.lean", "cli/Frontend/Lexer.lean", "cli/Frontend/Wire.lean",
@@ -54,7 +60,7 @@ EXCLUDED = {".env", ".DS_Store", ".git", ".lake", "target", "__pycache__"}
 def included(name):
     path = PurePosixPath(name)
     return (bool(path.parts) and not path.is_absolute() and ".." not in path.parts
-            and (name in REQUIRED or path.parts[0] in DIRECTORIES)
+            and name not in RUNTIME_CONTROLS and (name in REQUIRED or path.parts[0] in DIRECTORIES)
             and not any(p in EXCLUDED or p.startswith(".env.") for p in path.parts))
 
 

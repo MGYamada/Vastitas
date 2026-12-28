@@ -19,6 +19,8 @@ namespace Vastitas.Host.LLVM
 structure LLVMContextRef where address : USize deriving Inhabited
 structure LLVMMemoryBufferRef where address : USize deriving Inhabited
 structure LLVMModuleRef where address : USize deriving Inhabited
+structure LLVMPassBuilderOptionsRef where address : USize deriving Inhabited
+structure LLVMErrorRef where address : USize deriving Inhabited
 structure LLVMTargetDataRef where address : USize deriving Inhabited
 structure LLVMTargetMachineRef where address : USize deriving Inhabited
 structure LLVMTargetRef where address : USize deriving Inhabited
@@ -139,6 +141,15 @@ native_target
   BaseIO Borrowed
 @[extern "vllvm_LLVMVerifyModule"] opaque LLVMVerifyModule (module : LLVMModuleRef)
   (action : LLVMVerifierFailureAction) : BaseIO (Result Bool Message)
+@[extern "vllvm_LLVMCreatePassBuilderOptions"] opaque LLVMCreatePassBuilderOptions :
+  BaseIO LLVMPassBuilderOptionsRef
+@[extern "vllvm_LLVMDisposePassBuilderOptions"] opaque LLVMDisposePassBuilderOptions
+  (options : LLVMPassBuilderOptionsRef) : BaseIO Unit
+@[extern "vllvm_LLVMRunPasses"] opaque LLVMRunPasses (module : LLVMModuleRef)
+  (passes : @& Text) (machine : LLVMTargetMachineRef) (options : LLVMPassBuilderOptionsRef) :
+  BaseIO LLVMErrorRef
+@[extern "vllvm_LLVMGetErrorMessage"] opaque LLVMGetErrorMessage (error : LLVMErrorRef) : BaseIO Message
+@[extern "vllvm_LLVMDisposeErrorMessage"] opaque LLVMDisposeErrorMessage (msg : Message) : BaseIO Unit
 @[extern "vllvm_LLVMTargetMachineEmitToMemoryBuffer"] opaque LLVMTargetMachineEmitToMemoryBuffer
   (machine : LLVMTargetMachineRef) (module : LLVMModuleRef) (type : LLVMCodeGenFileType) :
   BaseIO (Result Bool (Message × LLVMMemoryBufferRef))

@@ -13,7 +13,7 @@ import tomllib
 ROOT = Path(__file__).resolve().parents[1]
 REGISTRY = "registry+https://github.com/rust-lang/crates.io-index"
 HEADER = """// Generated from cli/LLVM/API.lean.
-use llvm_sys::{analysis::*, core::*, ir_reader::*, prelude::*, target::*, target_machine::*};
+use llvm_sys::{analysis::*, core::*, error::*, ir_reader::*, prelude::*, target::*, target_machine::*, transforms::pass_builder::*};
 use std::ffi::{c_char, c_uint};
 
 """

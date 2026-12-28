@@ -77,7 +77,28 @@ private def readback (verified : ByteArray) (handoff : Path) : IO Text := do
   unless input.holds verified do fail "complete LLVM byte comparison failed"
   return input
 
-private def compile (input : Text) (size : USize) (triple : Text) (machine : LLVMTargetMachineRef)
+/-- The code of the runtime has local stack slots and separate helper
+functions. Optimize it independently. The program's verified module
+retains its original pipeline. -/
+def runtimePipeline := "default<O2>"
+
+private def verify (module : LLVMModuleRef) : IO Unit := do
+  let ⟨invalid, error⟩ ← LLVMVerifyModule module .LLVMReturnStatusAction
+  if invalid then fail (← take error)
+  if error.address != 0 then LLVMDisposeMessage error
+
+private def optimizeRuntime (machine : LLVMTargetMachineRef) (module : LLVMModuleRef) : IO Unit := do
+  owning LLVMCreatePassBuilderOptions LLVMDisposePassBuilderOptions fun options => do
+    let pipeline ← text runtimePipeline
+    let result ← LLVMRunPasses module pipeline machine options
+    pipeline.keep
+    if result.address != 0 then
+      owning (LLVMGetErrorMessage result) LLVMDisposeErrorMessage fun message => do
+        if message.address == 0 then fail "runtime optimization failed"
+        fail (lossy (← string message.address))
+    verify module
+
+private def compile (runtime : Bool) (input : Text) (size : USize) (triple : Text) (machine : LLVMTargetMachineRef)
     (llvm : LLVMContextRef) : IO LLVMMemoryBufferRef := do
   let name ← text "checked.ll"
   owning (LLVMCreateMemoryBufferWithMemoryRange input size name true) LLVMDisposeMemoryBuffer
@@ -91,9 +112,8 @@ private def compile (input : Text) (size : USize) (triple : Text) (machine : LLV
       fail "module target does not equal selected target"
     unless (← string (← LLVMGetDataLayoutStr module).address) == (← layout machine).toUTF8 do
       fail "module layout does not equal selected layout"
-    let ⟨invalid, error⟩ ← LLVMVerifyModule module .LLVMReturnStatusAction
-    if invalid then fail (← take error)
-    if error.address != 0 then LLVMDisposeMessage error
+    verify module
+    if runtime then optimizeRuntime machine module
     let ⟨failed, error, object⟩ ← LLVMTargetMachineEmitToMemoryBuffer machine module .LLVMObjectFile
     if failed then fail (← take error)
     return object
@@ -101,12 +121,12 @@ private def compile (input : Text) (size : USize) (triple : Text) (machine : LLV
 /-- Compile the file `handoff`, whose bytes must be `verified`, to the new
 object `output` in the private directory of the caller. LLVM reads the bytes
 that were compared, neither the file again nor a copy. -/
-def emitObject (verified : ByteArray) (handoff output : Path) : IO Unit := do
+def emitObject (verified : ByteArray) (handoff output : Path) (runtime := false) : IO Unit := do
   let input ← readback verified handoff
   let triple ← nativeTriple
   let object := owning (createMachine triple) LLVMDisposeTargetMachine fun machine =>
     owning LLVMContextCreate LLVMContextDispose <|
-      compile input verified.size.toUSize triple machine
+      compile runtime input verified.size.toUSize triple machine
   let object := try object finally input.keep
   owning object LLVMDisposeMemoryBuffer fun object => do
     let (data,size) := ((← LLVMGetBufferStart object).address, ← LLVMGetBufferSize object)

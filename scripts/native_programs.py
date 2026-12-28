@@ -1,8 +1,9 @@
 """Compile and run the LLVM modules of the kernel fixtures.
 
 The modules come from the test-only emitters of the kernel package, which use the
-module printer of the compiler. The C runtime is the one that the compiler links.
+module printer of the compiler. The runtime comes from the compiler's checked instruction definitions.
 """
+from functools import lru_cache
 import os
 from pathlib import Path
 import re
@@ -33,21 +34,61 @@ def lean_target():
     return clang, [target["triple"], target["datalayout"]]
 
 
+@lru_cache(maxsize=1)
+def prepare_runtime():
+    run(["lake", "build", "+cli.Runtime.Header"])
+
+
+def runtime_ir(work, *parts):
+    """Generate the production module before any test-only interposition."""
+    prepare_runtime()
+    _, target = lean_target()
+    path = work / ("-".join(parts) + ".ll")
+    run(["lake", "env", "lean", "--run", "scripts/emit_runtime.lean", *target, path, *parts])
+    return path.read_text()
+
+
+def runtime_object(work, name, module, *, rename=(), sanitize=False):
+    """Rename only the selected symbols in a private copy for observing a call."""
+    for symbol, replacement in rename:
+        if f"@{symbol}(" not in module or f"@{replacement}(" in module:
+            raise ValueError(f"unexpected runtime interposition site: {symbol}")
+        module = module.replace(f"@{symbol}(", f"@{replacement}(")
+    path = work / f"{name}.ll"
+    obj = work / f"{name}.o"
+    if sanitize:
+        # IR input bypasses Clang's frontend, so mark the generated definitions
+        # explicitly before running the address sanitizer instrumentation.
+        module = re.sub(r"^(define [^\n]+) \{$", r"\1 sanitize_address {", module, flags=re.M)
+        if " sanitize_address {" not in module:
+            raise ValueError("no runtime definitions to instrument")
+    path.write_text(module)
+    clang, _ = lean_target()
+    # Apple Clang's ASan and the toolchain's compiler-rt use different ABI
+    # versions. Use the same compiler as the harness for instrumented builds.
+    compiler = [*CC, "-Wno-override-module"] if sanitize and "clang" in run([*CC, "--version"]).stdout.lower() else [
+        clang, "-Werror=override-module"]
+    run([*compiler, "-O2", *(["-fsanitize=address"] if sanitize else []), "-c", path, "-o", obj])
+    return obj
+
+
 class Toolchain:
-    """The C objects of the storage runtime, and clang of the pinned Lean toolchain for the modules."""
+    """Storage runtime, optional numerical adapter and the toolchain's clang."""
 
     def __init__(self, work, *, flags=(), openblas=None):
         self.work, self.flags = work, [*STRICT, *flags]
         self.clang, self.target = lean_target()
         include = ["-I", NATIVE, "-I", NUMERICAL]
-        sources = [(NATIVE / "storage.c", ["-Dvstorage_delete=vstorage_free_arena"]), (NATIVE / "diagonal.c", []),
-                   (RUNTIME / "storage.c", ["-Dvq_storage_new=unused_storage_new"])]
+        self.module = runtime_ir(work, "storage")
+        self.objects = [runtime_object(work, "observed-storage", self.module, rename=[
+            ("vstorage_delete", "vstorage_free_arena"), ("vq_storage_new", "unused_storage_new")],
+            sanitize=any(flag.startswith("-fsanitize=address") for flag in flags))]
+        sources = []
         self.libraries = []
         if openblas is not None:
             sources += [(RUNTIME / "gemm.c", []),
                         (NUMERICAL / "gemm.c", ["-ffp-contract=off", "-fno-fast-math", "-I", openblas / "include"])]
             self.libraries = [openblas / "lib/libopenblas.a", "-pthread", "-lm"]
-        self.objects = []
         for index, (source, extra) in enumerate(sources):
             output = work / f"runtime-{index}.o"
             run([*CC, *self.flags, *include, *extra, "-c", source, "-o", output])

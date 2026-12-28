@@ -2,6 +2,7 @@ import cli.Main
 import cli.Frontend.Tests
 import cli.Frontend.MacroTests
 import cli.Tests.Generator
+import cli.Tests.Runtime
 import cli.Verification.Tests
 
 open Vastitas.CLI

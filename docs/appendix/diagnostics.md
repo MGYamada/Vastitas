@@ -396,8 +396,8 @@ gives the rules, and
 [Run-time diagnostics](../language/diagnostics.md#run-time-diagnostics) the
 form of the line.
 
-The storage runtime, in
-[`lean-kernel/native/storage.c`](https://github.com/MGYamada/Vastitas/blob/main/lean-kernel/native/storage.c),
+The [storage runtime](../internals/driver.md#the-generated-runtime) in
+[`cli/Runtime/Arena.lean`](https://github.com/MGYamada/Vastitas/blob/main/cli/Runtime/Arena.lean)
 reports these codes with these messages. The numerical runtime reports its
 errors with the same codes.
 

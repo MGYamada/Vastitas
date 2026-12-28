@@ -8,6 +8,7 @@ import shlex
 import shutil
 import subprocess
 import tempfile
+from native_programs import runtime_ir, runtime_object
 from native_sanitizers import FLAGS as SANITIZER_FLAGS
 
 ROOT = Path(__file__).resolve().parent.parent
@@ -29,14 +30,17 @@ def check(prefix: Path, valgrind: bool) -> None:
     # Neither normal compiler tests nor the storage-only suite call this script.
     with tempfile.TemporaryDirectory(prefix="vastitas-gemm-") as temporary:
         directory = Path(temporary)
-        sources = [str(native / "storage.c"), str(native / "diagonal.c"), str(numerical / "gemm.c"), str(numerical / "test_gemm.c")]
+        module = runtime_ir(directory, "storage")
+        storage = str(runtime_object(directory, "storage-abi", module))
+        checked = str(runtime_object(directory, "storage-asan", module, sanitize=True))
+        sources = [str(numerical / "gemm.c"), str(numerical / "test_gemm.c")]
         libraries = [str(archive), "-lm", "-lpthread"]
         executable = directory / "test-gemm"
-        run(flags + ["-O2", "-g", *sources, *libraries, "-o", str(executable)])
+        run(flags + ["-O2", "-g", storage, *sources, *libraries, "-o", str(executable)])
         run([str(executable)])
         sanitized = directory / "test-gemm-sanitized"
         run(flags + ["-O1", "-g", *SANITIZER_FLAGS,
-                     *sources, *libraries, "-o", str(sanitized)])
+                     checked, *sources, *libraries, "-o", str(sanitized)])
         run([str(sanitized)])
         # Exercise concurrent first use with the actual backend and count exact
         # provider calls with mocks. Fresh processes isolate each bad config;
@@ -49,7 +53,7 @@ def check(prefix: Path, valgrind: bool) -> None:
             for sanitized_mode in (False, True):
                 backend = directory / (f"test-backend-{mocked}-{sanitized_mode}") if mocked or sanitized_mode else threaded
                 run(flags + ["-O1", *definitions, *(SANITIZER_FLAGS if sanitized_mode else []),
-                             *backend_sources, *libraries, "-o", str(backend)])
+                             checked if sanitized_mode else storage, *backend_sources, *libraries, "-o", str(backend)])
                 run([str(backend)], timeout=120)
         rejected = subprocess.run(flags + ["-DOPENBLAS_USE64BITINT=1", "-c", str(numerical / "gemm.c"),
                                           "-o", str(directory / "bad-abi.o")], capture_output=True, text=True)

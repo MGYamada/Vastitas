@@ -1,0 +1,179 @@
+import cli.Runtime.Memory
+
+/-! Guarantees of the memory semantics. They concern successful byte events,
+including all intermediate states of a trace. A separate theorem concerns
+the static checks made by the renderer. Refinement of native execution to
+such a trace is a testing boundary. -/
+namespace Vastitas.Runtime.Memory
+
+def Within (t : Table) (args : List Loan) (a : Access) (right : Right) : Prop :=
+  ∃ l r, args[a.parameter]? = some l ∧ t.slots l.owner = .live r ∧
+    l.right.allows right = true ∧ a.offset + a.bytes ≤ l.extent ∧
+    l.start + a.offset + a.bytes ≤ r.extent ∧
+    (right = .read → ∀ i < a.bytes, (r.byte (l.start + a.offset + i)).isSome)
+
+private theorem initialized {xs : List Nat} {f : Nat → Option UInt8} {ys}
+    (h : xs.mapM f = some ys) : ys.length = xs.length ∧ ∀ i ∈ xs, (f i).isSome := by
+  induction xs generalizing ys with
+  | nil => simp at h; simp [← h]
+  | cons x xs ih =>
+    cases hx : f x <;> cases hs : xs.mapM f <;> simp [hx, hs] at h
+    obtain ⟨hlen, hmem⟩ := ih hs
+    subst ys
+    simpa [hx, hlen] using hmem
+
+theorem load_safe {t args a data} (h : load t args a = .ok data) :
+    Within t args a .read ∧ data.length = a.bytes := by
+  unfold load at h
+  cases hr : resolve t args a .read with
+  | error => simp [hr, bind, Except.bind] at h
+  | ok pair =>
+    obtain ⟨l, r⟩ := pair
+    obtain ⟨ha, ht, hp, _, hb, he⟩ := resolve_safe hr
+    simp [hr, bind, Except.bind, pure, Except.pure, throw, throwThe] at h
+    split at h
+    · rename_i bytes hm
+      obtain ⟨hlen, hmem⟩ := initialized hm
+      simp at h
+      subst data
+      exact ⟨⟨l, r, ha, ht, hp, hb, he, fun _ i hi => hmem i (List.mem_range.mpr hi)⟩,
+        by simpa using hlen⟩
+    · contradiction
+
+theorem store_safe {t args param offset data u} (h : store t args param offset data = .ok u) :
+    Within t args ⟨param,offset,data.length⟩ .write ∧
+    ∀ l, args[param]? = some l → ∀ k, k ≠ l.owner → u.slots k = t.slots k := by
+  unfold store at h
+  cases hr : resolve t args ⟨param, offset, data.length⟩ .write with
+  | error => simp [hr, bind, Except.bind] at h
+  | ok pair =>
+    obtain ⟨l, r⟩ := pair
+    obtain ⟨ha, ht, hp, _, hb, he⟩ := resolve_safe hr
+    refine ⟨⟨l,r,ha,ht,hp,hb,he,by simp⟩, ?_⟩
+    simp [hr, bind, Except.bind, pure, Except.pure] at h
+    subst u
+    intro m hm k hk
+    have : l = m := Option.some.inj (ha.symm.trans hm)
+    subst m
+    simp [Table.replace, Ne.symm hk]
+
+/-- This includes holes in a strided region. Only the written bytes
+become initialized, and the extent of the allocation stays fixed. -/
+theorem store_bytes {t args param offset data u} (h : store t args param offset data = .ok u) :
+    ∃ l r r', args[param]? = some l ∧ t.slots l.owner = .live r ∧
+      u.slots l.owner = .live r' ∧ r'.extent = r.extent ∧
+      (∀ i < data.length, r'.byte (l.start + offset + i) = data[i]?) ∧
+      ∀ i, i < l.start + offset ∨ l.start + offset + data.length ≤ i → r'.byte i = r.byte i := by
+  unfold store at h
+  cases hr : resolve t args ⟨param, offset, data.length⟩ .write with
+  | error => simp [hr, bind, Except.bind] at h
+  | ok pair =>
+    obtain ⟨l, r⟩ := pair
+    obtain ⟨ha, ht, _⟩ := resolve_safe hr
+    simp [hr, bind, Except.bind, pure, Except.pure] at h
+    subst u
+    refine ⟨l, r, r.overwrite (l.start + offset) data, ha, ht, ?_, rfl, ?_, ?_⟩
+    · simp [Table.replace]
+    · intro i hi
+      simp [Region.overwrite, hi]
+    · intro i hi
+      simp [Region.overwrite, show ¬(l.start + offset ≤ i ∧ i < l.start + offset + data.length) by omega]
+
+theorem copy_safe {t args a b u} (h : copy t args a b = .ok u) :
+    Within t args a .read ∧ Within t args b .write ∧
+    a.bytes = b.bytes ∧ ∃ l m, args[a.parameter]? = some l ∧
+      args[b.parameter]? = some m ∧ separate l a m b := by
+  unfold copy at h
+  cases ha : resolve t args a .read with
+  | error => simp [ha, bind, Except.bind] at h
+  | ok x =>
+    cases hb : resolve t args b .write with
+    | error => simp [ha, hb, bind, Except.bind] at h
+    | ok y =>
+      obtain ⟨l, r⟩ := x
+      obtain ⟨m, s⟩ := y
+      obtain ⟨hl, _⟩ := resolve_safe ha
+      obtain ⟨hm, ht, hp, _, bound, he⟩ := resolve_safe hb
+      by_cases hn : a.bytes = b.bytes <;> cases hd : separate l a m b <;>
+        cases hread : load t args a <;>
+        simp [ha, hb, hn, hd, hread, bind, Except.bind, throw, throwThe] at h
+      exact ⟨(load_safe hread).1, ⟨m,s,hm,ht,hp,bound,he,by simp⟩, hn, l, m, hl, hm, hd⟩
+
+def Event.Safe (t : Table) (args : List Loan) : Event → Prop
+  | .read a => Within t args a .read
+  | .write k off bytes => Within t args ⟨k,off,bytes.length⟩ .write
+  | .transfer a b => Within t args a .read ∧ Within t args b .write ∧
+    a.bytes = b.bytes ∧ ∃ l m, args[a.parameter]? = some l ∧
+      args[b.parameter]? = some m ∧ separate l a m b
+  | .alloc id s n _ => id < 4096 ∧ t.slots id = .fresh ∧ n*s.bytes < 2^63 ∧ n*s.bytes + t.used ≤ t.budget
+  | .free id => ∃ r, t.slots id = .live r
+
+theorem Event.safe {e : Event} {t args u} (h : e.step t args = .ok u) : e.Safe t args := by
+  cases e with
+  | read a =>
+    cases hr : load t args a with
+    | error => simp [step, hr, bind, Except.bind] at h
+    | ok => exact (load_safe hr).1
+  | write => exact (store_safe h).1
+  | transfer => exact copy_safe h
+  | alloc id s n avail =>
+    cases ht : t.slots id <;> simp [step, allocate, ht, throw, throwThe] at h
+    split at h
+    · contradiction
+    split at h
+    · contradiction
+    split at h
+    · contradiction
+    · rename_i hn
+      simp at hn
+      exact ⟨by omega, ht, by omega, hn.1⟩
+  | free id =>
+    cases ht : t.slots id <;> simp [step, release, ht, throw, throwThe] at h
+    exact ⟨_, ht⟩
+
+/-- Accesses in a successful trace are checked in the state in which they
+occur. In particular a later read cannot rely on a future store. -/
+inductive SafeTrace (args : List Loan) : Table → List Event → Prop
+  | nil : SafeTrace args t []
+  | cons : e.Safe t args → e.step t args = .ok u → SafeTrace args u es → SafeTrace args t (e :: es)
+
+theorem run_safe {args t es u} (h : run args t es = .ok u) : SafeTrace args t es := by
+  induction es generalizing t with
+  | nil => exact .nil
+  | cons e es ih =>
+    cases he : e.step t args with
+    | error => simp [run, he, bind, Except.bind] at h
+    | ok v =>
+      refine .cons (Event.safe he) he (ih ?_)
+      simpa [run, he, bind, Except.bind] using h
+
+/-- For a nonempty view the end of every full element is bounded by the
+exclusive end used by dense preflight, including the transposed case. -/
+theorem cell_in_view {rows cols ld i j width off capacity : Nat}
+    (hi : i < rows) (hj : j < cols)
+    (h : off + endCell rows cols ld * width ≤ capacity) :
+    off + cellOffset i j 1 ld width + width ≤ capacity ∧
+    off + cellOffset j i ld 1 width + width ≤ capacity := by
+  have hj' : j * ld ≤ (cols - 1) * ld := Nat.mul_le_mul_right ld (by omega)
+  have he : i + j*ld + 1 ≤ endCell rows cols ld := by unfold endCell; omega
+  have hm := Nat.mul_le_mul_right width he
+  rw [Nat.add_mul, Nat.one_mul] at hm
+  simp only [cellOffset, Nat.mul_one, Nat.add_comm (j*ld) i]
+  omega
+
+/-- The dimensions checked by prepare_dense bound both products before
+scaling. The division guard then keeps the byte end in signed range. -/
+theorem dense_word_bounds {rows cols ld off width : Nat}
+    (hr : rows ≤ 2147483647) (hc : cols ≤ 2147483647) (hl : ld ≤ 2147483647)
+    (ho : off < 2^63) (hw : width > 0)
+    (h : endCell rows cols ld ≤ (2^63 - 1 - off) / width) :
+    rows * cols < 2^62 ∧ endCell rows cols ld < 2^62 ∧
+    off + endCell rows cols ld * width < 2^63 := by
+  have hc' : cols - 1 ≤ 2147483647 := by omega
+  have h1 := Nat.mul_le_mul hr hc
+  have h2 := Nat.mul_le_mul hc' hl
+  have h3 := (Nat.le_div_iff_mul_le hw).mp h
+  unfold endCell at *
+  omega
+
+end Vastitas.Runtime.Memory

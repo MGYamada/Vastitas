@@ -3,7 +3,7 @@
   "scope": "constructor coverage only; no compiler admission",
   "snapshot": {
     "base_commit": "6c62fdc950a6a8d6d29ea9ecabc8a155e7e9f5e4",
-    "schema_sha256": "cacf93a374b6ed18cbe1e6e67379594a0fb91dc3da6e4e7d91552333f5029bb4"
+    "schema_sha256": "a4eb2b602b2529db5bd4b70cb00b9e27b6ef516ab5f8adabd75e047717c5ae24"
   },
   "schema": {
     "sources": [
@@ -4978,7 +4978,7 @@
     ],
     "runtime": {
       "manifest": "config/midir-runtime.toml",
-      "manifest_sha256": "382c39d993e3f8a5421f052498843586412dd6a9fec46e5226beed6cfc911153",
+      "manifest_sha256": "2ea144896002069867c1e680f8ade7553699707ce78e03f8e91e1283a854aa19",
       "packages": [
         {
           "id": "KERNEL",
@@ -5003,14 +5003,12 @@
         },
         {
           "id": "STORAGE",
-          "name": "storage runtime",
+          "name": "storage ABI",
           "directory": "native",
           "files": [
             "storage.h",
-            "storage.c",
-            "diagonal.c",
             "diagonal.h",
-            "diagonal_kernels.inc"
+            "runtime_abi.h"
           ],
           "forbidden": [
             "lakefile.toml",
@@ -5035,6 +5033,22 @@
             "lakefile.lean"
           ],
           "modules": []
+        },
+        {
+          "id": "GENERATOR",
+          "name": "program runtime and C interfaces",
+          "base": "repository",
+          "directory": "",
+          "files": [
+            "llvm/runtime/gemm.c",
+            "llvm/runtime/storage_abi.h",
+            "llvm/runtime/stdio.c",
+            "llvm/runtime/streams.h"
+          ],
+          "forbidden": [],
+          "modules": [
+            "cli.Runtime.Header"
+          ]
         }
       ],
       "toolchain_libraries": [
@@ -5094,6 +5108,135 @@
             "VastitasKernel.FrameRuntime"
           ],
           "sha256": "7d1ad4995571b86746d1e83217f57d786410473357876d9f0abd13d158ce737e"
+        },
+        {
+          "module": "cli.Runtime",
+          "package": "GENERATOR",
+          "source": "cli/Runtime.lean",
+          "imports": [
+            "cli.Runtime.Output",
+            "cli.Runtime.Primitive",
+            "cli.Runtime.Storage"
+          ],
+          "sha256": "621c9eacef7694755c2eabe261e7126b3216780146a8c469d909fdb109339f58"
+        },
+        {
+          "module": "cli.Runtime.Arena",
+          "package": "GENERATOR",
+          "source": "cli/Runtime/Arena.lean",
+          "imports": [
+            "cli.Runtime.Emit"
+          ],
+          "sha256": "1beb03818fd8e656ebdd4812ba719bbd8fabf2ef735645cbd844e6318d9d2956"
+        },
+        {
+          "module": "cli.Runtime.Cells",
+          "package": "GENERATOR",
+          "source": "cli/Runtime/Cells.lean",
+          "imports": [
+            "cli.Runtime.Arena"
+          ],
+          "sha256": "254f1a2e7cafce65d6c19c63027ebefa612552c15641e0c307f537b7b681ff71"
+        },
+        {
+          "module": "cli.Runtime.Diagonal",
+          "package": "GENERATOR",
+          "source": "cli/Runtime/Diagonal.lean",
+          "imports": [
+            "cli.Runtime.Arena"
+          ],
+          "sha256": "1ff4618df17453d0e35b75b5e72680fe6892353f260cc8580c8ba446389494cf"
+        },
+        {
+          "module": "cli.Runtime.Emit",
+          "package": "GENERATOR",
+          "source": "cli/Runtime/Emit.lean",
+          "imports": [
+            "cli.Runtime.IR"
+          ],
+          "sha256": "84aac8adf2a7a3fa53ee7b0d1c1ad25b1f015a62960cf9bb53cdb8348d690689"
+        },
+        {
+          "module": "cli.Runtime.Exact",
+          "package": "GENERATOR",
+          "source": "cli/Runtime/Exact.lean",
+          "imports": [
+            "cli.Runtime.Emit"
+          ],
+          "sha256": "b0837154d60040010643f180726c26ec4d2872e9ccf45a9ebe777824d329c50c"
+        },
+        {
+          "module": "cli.Runtime.Header",
+          "package": "GENERATOR",
+          "source": "cli/Runtime/Header.lean",
+          "imports": [
+            "cli.Runtime"
+          ],
+          "sha256": "ca06bd6cbe969c4709c07884ebcc1b73aba602ad0359acce348ad26abb5a380f"
+        },
+        {
+          "module": "cli.Runtime.IR",
+          "package": "GENERATOR",
+          "source": "cli/Runtime/IR.lean",
+          "imports": [
+            "Std.Data.HashMap",
+            "cli.Runtime.Memory"
+          ],
+          "sha256": "cef56df4592fff98ba077d6b043ac64b68e706b16a64d5b78541bad3d465ae55"
+        },
+        {
+          "module": "cli.Runtime.Memory",
+          "package": "GENERATOR",
+          "source": "cli/Runtime/Memory.lean",
+          "imports": [],
+          "sha256": "1740c80e2040c3073be398fba38da7fd7f0c7b69342e6ba198c273e8cac4bdf4"
+        },
+        {
+          "module": "cli.Runtime.Message",
+          "package": "GENERATOR",
+          "source": "cli/Runtime/Message.lean",
+          "imports": [
+            "cli.Runtime.Arena"
+          ],
+          "sha256": "21ebd35ec77ea7e3a388b7d7a3235f8c8156f9e692f934c275a09102e514d576"
+        },
+        {
+          "module": "cli.Runtime.Output",
+          "package": "GENERATOR",
+          "source": "cli/Runtime/Output.lean",
+          "imports": [
+            "cli.Runtime.Exact"
+          ],
+          "sha256": "318891b9cde106bb979ec0b890d2899e94d5c033b7bfc570b584ee4aa797d7eb"
+        },
+        {
+          "module": "cli.Runtime.Packing",
+          "package": "GENERATOR",
+          "source": "cli/Runtime/Packing.lean",
+          "imports": [
+            "cli.Runtime.Cells"
+          ],
+          "sha256": "f58c9dc004acfb646ed23076c7a795a82dfec71dadc4c504721dd80d3dcbad02"
+        },
+        {
+          "module": "cli.Runtime.Primitive",
+          "package": "GENERATOR",
+          "source": "cli/Runtime/Primitive.lean",
+          "imports": [
+            "cli.Runtime.Exact"
+          ],
+          "sha256": "a0f91b5ec615152834bafc2252fb998b1026ee2ea1e16323ed6008d3de640b6e"
+        },
+        {
+          "module": "cli.Runtime.Storage",
+          "package": "GENERATOR",
+          "source": "cli/Runtime/Storage.lean",
+          "imports": [
+            "cli.Runtime.Diagonal",
+            "cli.Runtime.Message",
+            "cli.Runtime.Packing"
+          ],
+          "sha256": "17f35125a59b5dbeec8363868ac947768d9b27aa9c4113c9a6402af825e163c1"
         }
       ],
       "files": [
@@ -5110,20 +5253,12 @@
           "sha256": "b8ae635bdd7144bcba526d4262c9058c80d1b77a3df99a4254285721e5fa1095"
         },
         {
-          "source": "lean-kernel/native/diagonal.c",
-          "sha256": "279843f4c88ee94059c2cef27b552324414044d3fcfe2ff0bcfd85921b89f05f"
-        },
-        {
           "source": "lean-kernel/native/diagonal.h",
           "sha256": "5cffa3a86add82aeca664abd18be85886653bd65722725a09924b476b98497c9"
         },
         {
-          "source": "lean-kernel/native/diagonal_kernels.inc",
-          "sha256": "f0402bb4d80cc4d57aaaa66416654bb96f4001eaaba1b900a3f36075807a7b42"
-        },
-        {
-          "source": "lean-kernel/native/storage.c",
-          "sha256": "a9e885687ca42856495fb544a72c9eebe1f55b75b7d6590318363cd152f0d7e0"
+          "source": "lean-kernel/native/runtime_abi.h",
+          "sha256": "03b6418581027df773c3fd6bc09e446fb65da70d2203f4b9f9f36728e1990073"
         },
         {
           "source": "lean-kernel/native/storage.h",
@@ -5152,6 +5287,22 @@
         {
           "source": "lean-kernel/numerical/scalar_kernels.inc",
           "sha256": "8d3b7c7ef80f66e5faacf2f0bec345973fdea67867c2f497e350ec91b1d5f25d"
+        },
+        {
+          "source": "llvm/runtime/gemm.c",
+          "sha256": "4f84028191863cbc6ab417038c2adcc8f91341445a61c99c393fcb3588da6ee7"
+        },
+        {
+          "source": "llvm/runtime/stdio.c",
+          "sha256": "17890b98a2d5713e2780a0c8576b73e42aba50761e686cd6aee06115cd9d4514"
+        },
+        {
+          "source": "llvm/runtime/storage_abi.h",
+          "sha256": "84e1cd99d46a69b1adf6dce1d631909f532c24633b0653fc3dfa411125bddd25"
+        },
+        {
+          "source": "llvm/runtime/streams.h",
+          "sha256": "9d2d61418ad5c5604a8ec75c1fbd36ea9d5696d4d5817a037354f5aaf8595b87"
         }
       ]
     }

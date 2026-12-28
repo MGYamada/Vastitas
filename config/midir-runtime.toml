@@ -1,8 +1,5 @@
-# Reviewed roots of the runtime models and the shared native components.
-# These are coverage inputs only. The LLVM driver never loads this file. The
-# storage and numerical runtimes are C sources. `lakefile.lean` compiles PrimitiveRuntime and the kernel
-# runtime modules that it imports into the archive that executables with
-# indexed primitives link.
+# Coverage roots only. The driver generates the program runtime from cli.Runtime
+# and links the kernel's primitive archive only when a program needs it.
 toolchain_libraries = ["Init", "Std", "Lean", "Lake"]
 
 [[package]]
@@ -15,9 +12,9 @@ modules = ["VastitasKernel.PrimitiveRuntime", "VastitasKernel.IndexedRuntime", "
 
 [[package]]
 id = "STORAGE"
-name = "storage runtime"
+name = "storage ABI"
 directory = "native"
-files = ["storage.h", "storage.c", "diagonal.c", "diagonal.h", "diagonal_kernels.inc"]
+files = ["storage.h", "diagonal.h", "runtime_abi.h"]
 forbidden = ["lakefile.toml", "lakefile.lean"]
 modules = []
 
@@ -28,3 +25,12 @@ directory = "numerical"
 files = ["gemm.h", "gemm.c", "gemm_kernels.inc", "scalar.c", "scalar.h", "scalar_kernels.inc"]
 forbidden = ["lakefile.toml", "lakefile.lean"]
 modules = []
+
+[[package]]
+id = "GENERATOR"
+name = "program runtime and C interfaces"
+base = "repository"
+directory = ""
+files = ["llvm/runtime/gemm.c", "llvm/runtime/storage_abi.h", "llvm/runtime/stdio.c", "llvm/runtime/streams.h"]
+forbidden = []
+modules = ["cli.Runtime.Header"]

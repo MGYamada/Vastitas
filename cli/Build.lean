@@ -61,7 +61,7 @@ private def write (what name : String) (bytes : ByteArray) : Staging Unit := do
   set (← context ((← get).write name bytes) fun _ => s!"E_BUILD: cannot {what}")
 
 private def primitives := "libvastitas_llvm_primitive.a"
-private def storage := "libvastitas_llvm_storage.a"
+private def gemm := "libvastitas_llvm_gemm.a"
 
 /-- The files that the fixed GEMM adapter is compiled from. -/
 private def adapter := #[
@@ -71,17 +71,25 @@ private def adapter := #[
   ("storage.h", include_str "../lean-kernel/native/storage.h"),
   ("diagonal.h", include_str "../lean-kernel/native/diagonal.h")]
 
-/-- The C sources over Lean's boxed integers that a program needs. -/
-private def shims (r : Runtime) : Array (String × String) :=
-  #[("exact.c", include_str "../llvm/runtime/exact.c")] ++
-  (if r.storage then #[("extent.c", include_str "../llvm/runtime/extent.c")] else #[]) ++
-  (if r.stdio then #[("stdio.c", include_str "../llvm/runtime/stdio.c")] else #[]) ++
-  (if r.output then #[("output.c", include_str "../llvm/runtime/output.c")] else #[]) ++
-  (if r.primitive then #[("primitive.c", include_str "../llvm/runtime/primitive.c")] else #[])
+/-- The separate runtime module is checked and printed by Lean. Compare
+the complete handoff before passing that same buffer to the pinned LLVM.
+Record both its source and the object supplied to the linker. -/
+private def runtimeObject (a : Artifact) (l : Linker) : Staging Linker := do
+  let parts := a.runtime.parts
+  if parts.names.isEmpty then return l
+  let ir ← IO.ofExcept (parts.compile a.target.triple a.target.layout)
+  let path := (← get).path
+  write "write runtime module" "runtime.ll" ir
+  checkInterrupt
+  context (LLVM.emitObject ir (path "runtime.ll") (path "runtime.o") (runtime := true))
+    fun _ => "E_BUILD: runtime object generation failed"
+  checkInterrupt
+  set (← context ((← get).identify "runtime.o") fun _ => "E_BUILD: cannot identify runtime object")
+  return l.addFile (path "runtime.o")
 
-/-- Compile and link the integer shims with the compiler that Lean brings or
-with `cc`. `leanc` only drives the C linker here. A program that calls indexed
-primitives also links their runtime modules, which use Lean's `Init`. -/
+/-- Link the program with the pinned Lean runtime. Only a program with
+indexed primitive calls also needs the primitive archive and Init.
+The host of the fallible stream API uses its own stream adapter. -/
 private def boxedLinker (cc : Option Path) (r : Runtime) : Staging Linker := do
   let directory := (← get).directory
   context (Files.writeNew (join directory "lean-toolchain") Toolchain.toolchain.toUTF8) fun _ =>
@@ -99,11 +107,10 @@ private def boxedLinker (cc : Option Path) (r : Runtime) : Staging Linker := do
     linker := (linker.add #["-L"]).addFile (join lean "lib")
   else linker := { linker with updates := linker.updates.push "LEAN_CC".toUTF8 }
   linker := linker.add #["-O2"]
-  if r.stdio || r.output then
+  if r.stdio then
     write "stage stream buffer" "streams.h" (include_str "../llvm/runtime/streams.h").toUTF8
-  for (name,text) in shims r do
-    write s!"write runtime shim {name}" name text.toUTF8
-    linker := linker.addFile (join directory name)
+    write "stage the stdio host" "stdio.c" (include_str "../llvm/runtime/stdio.c").toUTF8
+    linker := linker.addFile (join directory "stdio.c")
   if r.primitive then
     write "stage the primitive runtime" primitives (← Embedded.primitiveArchive)
   return linker
@@ -135,7 +142,7 @@ private def link (a : Artifact) (output : Path) (cc openblas : Option Path) : St
   context (LLVM.emitObject a.ir handoff (path "program.o")) fun _ => "E_BUILD: LLVM object generation failed"
   checkInterrupt
   set (← context ((← get).identify "program.o") fun _ => "E_BUILD: cannot identify LLVM object")
-  linker := linker.addFile (path "program.o")
+  linker ← runtimeObject a (linker.addFile (path "program.o"))
   if r.exact then
     -- Each archive comes before those that define its symbols.
     let archives := if r.primitive then #[primitives, "libInit.a", "libleanrt.a"] else #["libleanrt.a"]
@@ -143,10 +150,8 @@ private def link (a : Artifact) (output : Path) (cc openblas : Option Path) : St
   if provider.isSome then
     linker := linker.add #["-std=c11", "-O3", "-ffp-contract=off", "-fno-fast-math", "-I"]
     linker := (linker.addFile (path "openblas/include")).addFile (path "gemm.c")
-  if r.storage then
-    write "stage the storage runtime" storage (← Embedded.storageArchive)
-    linker := linker.addFile (path storage)
-  if provider.isSome then
+    write "stage the numerical adapter" gemm (← Embedded.gemmArchive)
+    linker := linker.addFile (path gemm)
     linker := (linker.addFile (path "openblas/lib/libopenblas.a")).add #["-pthread", "-lm"]
   let options ← context (record (← get) a linker.arguments (if r.exact then some Toolchain.toolchain else none))
     fun _ => "E_BUILD: cannot record native build"

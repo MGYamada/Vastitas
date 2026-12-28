@@ -91,54 +91,29 @@ PROGRAMS = [
 ]
 
 
-def once(source, before, after):
-    if source.count(before) != 1:
-        raise ValueError("unexpected native fault-injection site: " + before)
-    return source.replace(before, after)
-
-
 def instrument(work):
-    """Supply instrumented copies of the real runtime at the LLVM host link."""
-    native = ROOT / "lean-kernel/native"
-    adapter = ROOT / "llvm/runtime"
-    body = (adapter / "storage.c").read_text()
-    # The call with the number FAIL_AT fails. The calls count from one.
-    body = """#include <stdio.h>
-#include <stdlib.h>
-static int fails(const char *operation) {
-    static int calls;
-    fprintf(stderr, "%s\\n", operation);
-    return ++calls == atoi(getenv("FAIL_AT"));
-}
-""" + body
-    for operation, original, failure in [
-        ("new", "    VStorageArena *arena = vstorage_new(", "NULL"),
-        ("allocate", "    return checked(vstorage_allocate(", "1"),
-        ("fill", "    return checked(vstorage_fill(", "1"),
-        ("drop", "    return checked(vstorage_drop(", "1"),
-    ]:
-        body = once(body, original,
-                    f'    if (fails("{operation}")) return {failure};\n' + original)
-    (work / "calls.c").write_text(body)
-    storage = (native / "storage.c").read_text()
-    storage = once(storage, "    vstorage_close(arena);", r'''    vstorage_close(arena);
-    if (vstorage_stats(arena).live_bytes != 0) abort();
-    fprintf(stderr, "delete\n");''')
-    (work / "arena.c").write_text('#include <stdio.h>\n' + storage)
-    # Only the test link substitutes the runtime. Keep the checked object
-    # and all other arguments in the same order as the production link.
-    args = ["-std=c11", "-I", str(native), "-I", str(adapter), str(work / "calls.c"),
-            str(work / "arena.c"), str(native / "diagonal.c"), "-lm"]
+    """Redirect only the observed calls in a copy of the staged runtime."""
     wrapper = work / "test-linker"
-    wrapper.write_text(f"""#!{sys.executable}
-import os, sys
+    wrapper.write_text(f'''#!{sys.executable}
+import os, subprocess, sys
 from pathlib import Path
+sys.path.insert(0, {str(ROOT / "scripts")!r})
+from native_programs import CC, NATIVE, ROOT
+
 args = sys.argv[1:]
-index, = [i for i, a in enumerate(args) if Path(a).name == 'libvastitas_llvm_storage.a']
-args[index:index+1] = {args!r}
-cc = os.environ.get("CC", "cc")
-os.execvp(cc, [cc, *args])
-""")
+index, = [i for i, arg in enumerate(args) if Path(arg).name == "runtime.o"]
+runtime = Path(args[index]).with_suffix(".ll")
+symbols = ["vq_storage_new", "vq_storage_allocate", "vq_storage_fill", "vq_storage_drop", "vstorage_delete"]
+module = runtime.read_text()
+for name in symbols:
+    assert module.count("@" + name + "(") == 1, name
+    module = module.replace("@" + name + "(", "@original_" + name + "(")
+ir, obj = runtime.parent / "observed.ll", runtime.parent / "observed.o"
+ir.write_text(module)
+subprocess.run([ROOT / "target/lake/release/vastitas-llvm", "emit-runtime", ir, ir, obj], check=True)
+args[index:index+1] = ["-std=c11", str(NATIVE / "test_failures.c"), str(obj)]
+os.execvp(CC[0], [*CC, *args])
+''')
     wrapper.chmod(0o755)
     return wrapper
 

@@ -12,6 +12,7 @@ import subprocess
 import tempfile
 
 from check_float_kernels import ROOT, compare_bits
+from native_programs import runtime_ir, runtime_object
 import float_reference as fp
 
 
@@ -68,10 +69,11 @@ def check(prefix):
             rows.append([tag, cl, cr, len(pairs), *words])
         path.write_text("".join(" ".join(map(str, row)) + "\n" for row in rows))
         probe = work / "dot"
+        storage = runtime_object(work, "dot-storage", runtime_ir(work, "storage"))
         subprocess.run([*shlex.split(os.environ.get("CC", "cc")), "-std=c11", "-O3",
                         "-Wall", "-Wextra", "-Werror", "-fno-fast-math", "-ffp-contract=off",
                         f"-I{native}", f"-I{numerical}", f"-I{prefix / 'include'}",
-                        ROOT / "scripts/check_dot_kernel.c", native / "storage.c", native / "diagonal.c",
+                        ROOT / "scripts/check_dot_kernel.c", storage,
                         numerical / "gemm.c", prefix / "lib/libopenblas.a", "-lm", "-lpthread", "-o", probe],
                        check=True)
         with path.open() as source:

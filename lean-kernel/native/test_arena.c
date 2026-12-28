@@ -1,6 +1,6 @@
 /* Test-only arena of an emitted program. It replaces the two functions that the
  * program entry calls, limits the live bytes and prints the counters at the end.
- * storage.c is compiled with vstorage_delete renamed to vstorage_free_arena. */
+ * The test module renames vstorage_delete to vstorage_free_arena. */
 #include "storage.h"
 
 #include <inttypes.h>

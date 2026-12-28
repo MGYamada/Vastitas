@@ -527,7 +527,7 @@ def check_boundaries(root):
         check_executable_lake_dependencies(root, "root package", [], errors)
         if json.loads((root / "lake-manifest.json").read_text()).get("packages"):
             errors.append("root package must have no Lake package dependencies")
-    # The storage and GEMM runtimes are C sources that a program links. A module
+    # The storage ABI, its C controls and GEMM are native-only here. A module
     # of the kernel package below these directories would escape its lakefile.
     c_runtimes = (kernel / "native", kernel / "numerical")
     if not runtime.is_file():

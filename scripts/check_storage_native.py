@@ -11,16 +11,16 @@ import json
 from pathlib import Path
 import tempfile
 
-from native_programs import CC, NATIVE, ROOT, STRICT, Toolchain, calls, run
+from native_programs import CC, NATIVE, ROOT, STRICT, Toolchain, calls, run, runtime_object
 from native_sanitizers import FLAGS as SANITIZER_FLAGS
 
 EMITTER = "storage-native-fixture"
 
 
-def unit(work, name, *sources):
+def unit(work, name, source, runtime):
     """Run one C test of the runtime under the sanitizers."""
     program = work / name
-    run([*CC, *STRICT, *SANITIZER_FLAGS, *(NATIVE / source for source in sources), "-o", program])
+    run([*CC, *STRICT, *SANITIZER_FLAGS, NATIVE / source, runtime, "-lm", "-o", program])
     return run([program]).stdout.strip()
 
 
@@ -82,11 +82,17 @@ def main():
     with tempfile.TemporaryDirectory(prefix="vastitas-storage-") as directory:
         work = Path(directory)
         tools = Toolchain(work, flags=SANITIZER_FLAGS)
+        runtime = runtime_object(work, "storage-abi", tools.module, sanitize=True)
+        observed = runtime_object(work, "observe-copy", tools.module, sanitize=True,
+                                  rename=[("llvm.memcpy.p0.p0.i64", "observed_copy")])
+        allocator = runtime_object(work, "observe-allocator", tools.module, sanitize=True,
+                                   rename=[(f, "probe_" + f) for f in ("malloc", "calloc", "realloc", "free")])
         with ThreadPoolExecutor(4) as pool:
             units = [pool.submit(unit, work, *test) for test in [
-                ("storage-test", "storage.c", "test_storage.c"),
-                ("regroup-blocks-test", "test_regroup_blocks.c"),
-                ("diagonal-test", "storage.c", "diagonal.c", "test_diagonal.c")]]
+                ("storage-test", "test_storage.c", runtime),
+                ("allocator-test", "test_allocator.c", allocator),
+                ("regroup-blocks-test", "test_regroup_blocks.c", observed),
+                ("diagonal-test", "test_diagonal.c", runtime)]]
             programs = [pool.submit(execute, tools, *case) for case in CASES]
             for test in units + programs:
                 print(test.result())

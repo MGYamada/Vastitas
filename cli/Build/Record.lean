@@ -56,6 +56,11 @@ def record (s : Stage) (a : Artifact) (arguments : Array ByteArray) (toolchain :
       ("cpu", .str LLVM.cpu), ("features", .str LLVM.features),
       ("codegen", constant LLVM.optimization), ("relocation", constant LLVM.relocation),
       ("code_model", constant LLVM.codeModel), ("passes", .arr #[]), ("ir", .str (String.fromUTF8! a.ir))]),
+    ("runtime", if a.runtime.parts.names.isEmpty then .null else .obj #[
+      ("implementation", .str "vastitas.runtime-ir.v1"),
+      ("parts", .arr (a.runtime.parts.names.toArray.map Json.str)),
+      ("passes", .arr #[.str LLVM.runtimePipeline]),
+      ("ir", .str "runtime.ll"), ("object", .str "runtime.o")]),
     ("driver", .str (if toolchain.isSome then "leanc" else "host-cc")),
     ("link_arguments", .arr shown),
     ("link_inputs", .obj #[

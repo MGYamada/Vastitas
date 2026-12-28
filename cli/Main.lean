@@ -168,13 +168,13 @@ def main : IO UInt32 := do
   try
     let version := (← Embedded.identity).version
     match parse (← arguments) with
-    | .ok .help => IO.print (usage version)
-    | .ok .version => IO.println s!"vastitas {version} (wire protocol {Vastitas.Frontend.Wire.protocol})"
+    | .ok .help => return ← act (say (usage version).toUTF8 "cannot write help")
+    | .ok .version =>
+      let text := s!"vastitas {version} (wire protocol {Vastitas.Frontend.Wire.protocol})\n"
+      return ← act (say text.toUTF8 "cannot write the version")
     | .ok (.audit path) => return ← act (Audit.audit path)
     | .ok (.run request) => return ← act (run request)
     | .error reason =>
       IO.eprintln (reason.render version)
       return 1
-    (← IO.getStdout).flush
-    return 0
   catch _ => return 1

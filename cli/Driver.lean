@@ -28,7 +28,7 @@ structure Request where
   deriving BEq
 
 /-- Write to the standard output. -/
-private def say (text : ByteArray) (failure : String) (cancel := true) : IO Unit :=
+def say (text : ByteArray) (failure : String) (cancel := true) : IO Unit :=
   context (Files.writeAll 1 text cancel) fun _ => s!"E_OUTPUT: {failure}"
 
 /-- Prove the publication of an emission and print the receipt. `head` and

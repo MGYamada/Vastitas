@@ -536,10 +536,17 @@ The boxed proof regression creates its first certificate once. Each verifier reb
 and checks the entire export. The regression removes intermediate exports after their last consumer.
 
 For S3 and the closure Monad, the Linux `finite` suite records each replay
-in the test log. A run must leave room for a 20% slowdown.
+in the test log. The absolute targets leave room for a 20% slowdown.
 That gives `nanoda` 100 seconds against its 120-second deadline and
 `leanchecker` 200 seconds against its 240-second deadline. The test reports
 the program, worker, elapsed time and margin ([#1073](https://github.com/MGYamada/Vastitas/issues/1073)).
+For a Fast closure replay above 100 seconds, the suite also checks the
+ratio to the Fast S3 replay in that job. The three runs compared in
+[#1252](https://github.com/MGYamada/Vastitas/issues/1252) had ratios from
+1.33 to 1.47. A ratio up to 1.50 with S3 within its target gives a slow
+runner message. A larger ratio fails the test. This comparison detects
+growth relative to S3 and cannot separate costs shared by both proofs.
+The 120-second worker deadline still applies.
 
 The `assembly` suite grows flat programs through 256 functions and a
 single function through 256 additions. Run the larger reference test with

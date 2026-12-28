@@ -362,7 +362,7 @@ private def llvm (changes : Array (String × Json) := #[]) : Json :=
     ("triple", .str "t"), ("layout", .str "l"), ("verification_endpoint", .str "modeled-llvm-bytes"),
     ("verifier", .str "compiled-lean-checker"), ("official_kernel_checked", .bool false),
     ("native_generated", .bool false), ("loops", .bool false), ("stops", .bool false),
-    ("ir", .str "define")]
+    ("ir", .str "define"), ("runtime", .arr #[])]
   .obj (fields.map fun (key,value) => (key, ((changes.find? (·.1 == key)).map (·.2)).getD value))
 private def refusal (changes : Array (String × Json)) : Option String :=
   match certifiedKind (llvm changes) "t" "l" with
@@ -379,8 +379,10 @@ private def refusal (changes : Array (String × Json)) : Option String :=
     ("verifier", .str "other"), ("official_kernel_checked", .bool true),
     ("native_generated", .null), ("loops", .null), ("stops", .null)].all fun change =>
   refusal #[change] == some "expected the compiled checker's LLVM publication for this target"
-#guard (refusal #[("ir", .str "x\ndeclare void @vastitas_initialize_primitives_v1(ptr)\n")]).any
-  (·.endsWith "no certificate covers the runtime calls of indexed primitives")
+#guard ["program", "library"].all fun kind =>
+  (refusal #[("kind", .str kind), ("runtime", .arr #[.str "exact", .str "primitive"])]).any
+    (·.endsWith "no certificate covers the runtime calls of indexed primitives")
+#guard (refusal #[("runtime", .null)]).isSome
 -- Only a capture worker that reports the sources of this compiler belongs to it.
 private def checked (sources : String) (model : Array (String × Json)) : IO Bool := do
   let oracle : Oracle := ⟨"/o/lean".toUTF8, "/o/l".toUTF8, "/o/k".toUTF8⟩

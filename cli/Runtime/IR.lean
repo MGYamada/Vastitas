@@ -13,13 +13,13 @@ inductive Host where
 /-- The first word of these records has a declared pointer type. Ordinary
 byte regions have no such field. An offset into a record loses the tag. -/
 inductive Shape where
-  | bytes | allocation | arena | table | buffer | dense | layout | diagonal | message
+  | bytes | allocation | arena | table | buffer | dense | layout | diagonal | message | vaList
   deriving BEq, DecidableEq, Repr, Inhabited
 
 def Shape.size : Shape → Nat
   | .bytes | .allocation | .table => 0
   | .arena => 88
-  | .buffer | .message | .diagonal => 24
+  | .buffer | .message | .diagonal | .vaList => 24
   | .layout => 40
   | .dense => 64
 
@@ -56,7 +56,7 @@ def Ty.pointee : Ty → Option Ty
 through the platform ABI or through a local, aligned copy of the record. -/
 def Ty.validABI : Ty → Bool
   | .ptr _ _ .bytes => true
-  | .ptr _ _ .layout | .ptr _ _ .diagonal => false
+  | .ptr _ _ .layout | .ptr _ _ .diagonal | .ptr _ _ .vaList => false
   | .ptr _ n shape => n == shape.size
   | .slot | .f32x4 | .f64x2 => false
   | _ => true

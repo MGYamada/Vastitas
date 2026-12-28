@@ -116,6 +116,13 @@ private def span (ptr size : Reg) (right : Right) : M Unit := do
   else
     memory ptr right 0
 
+/-- Only a local slot with the native size and alignment can supply
+the va_list. Taking even a byte offset discards that shape. -/
+private def checkVaList (v : Reg) : M Unit := do
+  unless (← get).sig.variadic do throw "variadic operation in a fixed signature"
+  expect (.record .modify .vaList) v
+  memory v .modify Shape.vaList.size
+
 private def callMemory (name : String) (args : List Reg) : M Unit := do
   match name, args with
   | "llvm.memcpy.p0.p0.i64", [dst,src,n,_] =>
@@ -124,6 +131,7 @@ private def callMemory (name : String) (args : List Reg) : M Unit := do
   | "llvm.memset.p0.i64", [dst,_,n,_] => span dst n .write
   | "memset_pattern4", [dst,_,n] | "memset_pattern8", [dst,_,n]
   | "memset_pattern16", [dst,_,n] => span dst n .write
+  | "llvm.va_start.p0", [v] | "llvm.va_end.p0", [v] => checkVaList v
   | "snprintf", dst :: n :: _ => span dst n .write
   | "write", [_,src,n] => span src n .read
   | "free", [ptr] =>
@@ -283,7 +291,7 @@ private def lower : E → M Reg
     memory x .read t.size promise
     assign t s!"load {t.llvm}, {typed x}, align 1"
   | .stack size shape => do
-    let fixed := [Shape.layout, .diagonal, .dense, .message].contains shape && shape.size == size
+    let fixed := [Shape.layout, .diagonal, .dense, .message, .vaList].contains shape && shape.size == size
     unless 0 < size && size ≤ 8192 && (shape == .bytes || fixed) do
       throw "invalid stack slot"
     assign (.ptr .modify size shape) s!"alloca i8, i64 {size}, align 16"
@@ -293,8 +301,8 @@ private def lower : E → M Reg
     return result
   | .vararg list ty => do
     let v ← lower list
-    memory v .modify 24
-    unless (← get).sig.variadic && [Ty.object, .i32].contains ty do throw "invalid variadic load"
+    checkVaList v
+    unless [Ty.object, .i32].contains ty do throw "invalid variadic load"
     assign ty s!"va_arg {typed v}, {ty.llvm}"
 termination_by e => sizeOf e
 decreasing_by

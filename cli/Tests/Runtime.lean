@@ -68,6 +68,17 @@ private def shortPayload : Function := fn "short" [] .i64 do
   whenE (.const .bit 1) do discard <| save (n 3 + 4)
   ret (.localVal 1)) "out-of-scope"
 
+private def rejectedVa (variadic : Bool) (cell : E) (message : String) : Bool :=
+  let f := fn "test_va" [.i32] .void do invoke "llvm.va_start.p0" [cell]; done
+  match emit .linux Primitive.imports [{ f with sig := { f.sig with variadic } }] with
+  | .error e => e.contains message
+  | .ok _ => false
+
+#guard rejectedVa false (.stack 24 .vaList) "variadic operation"
+#guard rejectedVa true (.stack 8 .vaList) "invalid stack"
+#guard rejectedVa true ((E.stack 25).atByte 1) "expected"
+#guard rejectedVa true (.null (.record .modify .vaList)) "invalid null"
+
 private def supported (host : Host) : Bool :=
   let parts : Parts := ⟨true,true,true,true⟩
   match emit host (parts.imports host) parts.definitions with

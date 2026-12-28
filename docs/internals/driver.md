@@ -574,6 +574,7 @@ floating-point error bound.
 | Ordinary byte loads and stores | The alignment is one byte. The generator refuses a stronger promise. |
 | Copy | No parameter claims `noalias`. The transfer checks disjointness, or copies between separate scratch and data regions. A fill reads only an earlier initialized block. |
 | Local pointer slots | The generator allocates the slot at alignment eight. Only a slot can supply its address. |
+| Variadic primitives | `va_start`, `va_arg` and `va_end` require a variadic signature and a 24-byte local slot aligned to 16. An offset into a byte array cannot supply it. |
 | Shared reference count | The pinned Lean header gives the field. The runtime checks alignment four before the atomic decrement of a shared count. |
 | Indirect arguments and results | The host ABI passes large records indirectly. Linux x86-64 copies arguments by value. Both targets supply an aligned result area for statistics. The C header comparison and layout tests check sizes, offsets and alignments. |
 

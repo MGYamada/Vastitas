@@ -46,7 +46,7 @@ private def entry (kind : String) : Function :=
     params := [ro,.i32], variadic := true }
   let body : M Unit := do
     -- The native va_list fits in 24 bytes on both targets.
-    let list ← save (.stack 24)
+    let list ← save (.stack Shape.vaList.size .vaList)
     let reversed ← save .slot
     poke reversed (.box 0)
     invoke "llvm.va_start.p0" [list]

@@ -3,7 +3,7 @@
   "scope": "constructor coverage only; no compiler admission",
   "snapshot": {
     "base_commit": "6c62fdc950a6a8d6d29ea9ecabc8a155e7e9f5e4",
-    "schema_sha256": "03174652a9fa712c35174e274e395a082b4f97b2ad26e3a17d10442ddd0f9175"
+    "schema_sha256": "c2bbc676219355e5374d8c72b5e0548e2d71802b8c6f7f92508cafe7d19c7ab0"
   },
   "schema": {
     "sources": [
@@ -5154,7 +5154,7 @@
           "imports": [
             "cli.Runtime.IR"
           ],
-          "sha256": "faac9ae7bb45a3c4e18cbf854f7b69a4157bad2805f90227e4cd3012375ed04d"
+          "sha256": "98f805b919af6d21b83df57b0fdb3150eeec8dc96f54dddcd478a1dddb81f9ea"
         },
         {
           "module": "cli.Runtime.Exact",
@@ -5182,7 +5182,7 @@
             "Std.Data.HashMap",
             "cli.Runtime.Memory"
           ],
-          "sha256": "b5e6ed7667573ecb9995160ff8aca71cd0bfb2d2397fb84858d7e15f51730e0c"
+          "sha256": "6de63132602d157967ba47f8be38fdc1ae67c833ac5e2f01f437ea02e8c060b9"
         },
         {
           "module": "cli.Runtime.Memory",
@@ -5225,7 +5225,7 @@
           "imports": [
             "cli.Runtime.Exact"
           ],
-          "sha256": "a0f91b5ec615152834bafc2252fb998b1026ee2ea1e16323ed6008d3de640b6e"
+          "sha256": "ddfdd7f274324ba04a03309918d1435ebba1e4297b92b7eedbe26b698e160f35"
         },
         {
           "module": "cli.Runtime.Storage",

@@ -15,6 +15,45 @@ def prints (lines : Array String) : Run :=
 /-- `main` with the statements `body`, which exits with 0. -/
 def main (body : String) : String := s!"fn main() -> Int \{ {body} 0 }"
 
+@[test] def loop_counters_keep_their_bounds_across_remainders : IO Unit := do
+  let source := "
+fn countdown(n: Nat, a: Nat, low: Nat) -> Nat {
+    let mut i = n; let mut s: Nat = 0;
+    while i > low {
+        let r = i - i / a * a; s = s + r;
+        i = i - 1;
+    }
+    s
+}
+fn gcd(x: Nat, y: Nat) -> Nat {
+    let mut a = x; let mut b = y; let mut s: Nat = 0;
+    while b != 0 {
+        s = a / b; s = s - b;
+        let r = a - a / b * b;
+        a = b; b = r;
+    }
+    a
+}
+fn main() -> Int { int(countdown(20, 3, 5) + gcd(81, 54)) }"
+  native source #[] (exits 42) "countdown.vast"
+  discard <| reject (source.replace "i > low" "i >= low") "E_TERMINATION" "zero.vast"
+
+@[test] def ignore_unrelated_joins_at_the_bisection_step : IO Unit := do
+  let updates := #["let c = (i + j) / 2; if c * c <= n { i = c; } else { j = c; }",
+    "if i < n { i = i + 1; } else { j = j - 1; }"]
+  for update in updates do
+    for count in #[4, 5, 8] do
+      let noise := String.join ((Array.range count).map fun k =>
+        s!"if s > {k+3} \{ s = s + {k+1}; } ").toList
+      for body in #[noise ++ update, update ++ noise] do
+        let source := s!"fn f(n: Int, m: Int) -> Int \{
+            let mut i = 0; let mut j = m; let mut s = 0;
+            while j - i > 1 \{ {body} }
+            j - i
+        }
+        fn main() -> Int \{ f(3, 4) }"
+        native source #[] (exits 1) "bisection.vast"
+
 @[test] def ranges_run_in_order_over_every_integer_and_evaluate_their_bounds_once : IO Unit := do
   let source := "
 fn total(first: Int, last: Int) -> Int {
@@ -665,7 +704,7 @@ root package, and a function of a dependency only when another one calls it. -/
   expect! (← loops scratch #["again.vast"])
   let uncalled := s!"fn uncalled() -> Int \{ for i in 0..3 \{ } 0 } {main ""}"
   discard <| scratch.write "uncalled.vast" uncalled
-  expect! (← loops scratch #["uncalled.vast"])
+  expect! !(← loops scratch #["uncalled.vast"])
   let library := "pub fn plain(n: Int) -> Int { n + 1 }
 pub fn sum(n: Nat) -> Int { let mut s = 0; for k in 0..n { s = s + int(k); } s }"
   scratch.writePackage "library" library ""

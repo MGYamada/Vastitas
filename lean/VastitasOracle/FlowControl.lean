@@ -118,7 +118,7 @@ theorem output_skip (c : Scanned) (fn i : Nat) (ps : List Kind) (w : PhiInputs)
   apply ordinary
   apply String.startsWith_string_iff.mpr
   simp only [outputCall,Line.text,List.cons_append,String.join_cons,String.toList_append,List.append_assoc]
-  exact List.IsPrefix.trans (l₂ := "  call void @vastitas_print_v1(".toList) (by decide) (List.prefix_append ..)
+  exact List.IsPrefix.trans (l₂ := "  call void @vastitas_print".toList) (by decide) (List.prefix_append ..)
 
 theorem rc_skip (name : String) (slot : Nat) :
     row c fn i ps (rc name i slot).text (running w ops) = some (.yield (running w ops)) := by

@@ -29,10 +29,8 @@ structure Output where
 
 namespace Observation
 
-/-- `show!` writes a value of type `Int`, `Nat`, `Bool`, `Unit` or `Pair`, and
-of no other type. A represented scalar has no text. -/
+/-- Streams display exact data and the unsigned bits of represented reals. -/
 def displayable : DataType → Bool
-  | .pure (.real _) => false
   | .pure _ => true
   | _ => false
 

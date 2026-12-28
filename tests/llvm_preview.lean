@@ -48,6 +48,33 @@ def BOXED_PAIRS : IO String := read "llvm/fixtures/BoxedPairs.vast"
     success actual
     expect! actual.stdout == expected.stdout
 
+@[test] def output_count_is_independent_of_block_number : IO Unit := do
+  let s ← Scratch.empty "output block index"
+  let line := "out.write_line_or_exit(42); "
+  let entry := fun body => "fn main() -> StdIO<Int> { StdIO::from_fn(fn(out: &mut StdOut) -> Int !{io.stdout(out)} { " ++ body ++ "0 }) }"
+  for (count, first) in #[(1364, false), (1365, false), (1365, true)] do
+    let branches := "if true {} ".times count
+    let body := if first then line ++ branches else branches ++ line
+    s.writePackage "app" (entry body) ""
+    success (← (← s.command "check" "app/Vastitas.toml").arg "--native" |>.output)
+    expect! (← s.buildAndRun "app/Vastitas.toml") == { exits 0 with stdout := "42\n" }
+  -- Split the output sites across arms so no path reaches the separate
+  -- checking-depth bound.
+  let many := "if true { " ++ line.times 2048 ++ "} else { " ++ line.times 2049 ++ "}"
+  let rejected ← preview s (entry many)
+  expect! (← expectCode rejected "E_LIMIT").contains "4096 output descriptors", rejected.err
+
+@[test] def object_parameters_can_be_returned_unchanged : IO Unit := do
+  let s ← Scratch.empty "Scheme identity"
+  let same := "fn same(x: Scheme) -> Scheme { x }"
+  for body in #["let x = same(Affine(QQ, 2)); 42", "42"] do
+    s.writePackage "app" s!"{same}\nfn main() -> Int \{ {body} }" ""
+    success (← (← s.command "check" "app/Vastitas.toml").arg "--native" |>.output)
+    expect! (← s.buildAndRun "app/Vastitas.toml") == exits 42
+  let library ← preview s ("pub " ++ same)
+  success library
+  expect! (← utf8 library.stdout).contains "public same"
+
 @[test] def the_entry_owns_only_the_invoked_stdio_output : IO Unit := do
   let s ← Scratch.empty "LLVM StdIO bind"
   let source ← read "examples/book/programs/stdio-bind.vast"
@@ -792,6 +819,15 @@ private def expectRuntime (record : Json) (parts : Json) : IO Unit := do
     expect! (inputs.get? name).isNone, name
   expect! (← record["link_arguments"].items).contains (json% "runtime.o")
 
+@[test] def native_record_preserves_excluded_roots : IO Unit := do
+  let s ← Scratch.empty "unused roots"
+  s.writePackage "app" "fn hidden() -> Int { 43 } fn main() -> Int { 42 }" ""
+  success (← (← s.command "build" "app/Vastitas.toml").args #["-o", "program"] |>.output)
+  let record ← nativeBuildRecord (s.path / "program")
+  let names ← record["llvm"]["unreachable"].items
+  expect! names.size == 1 && (names[0]?.bind Json.text?).any (·.endsWith "::hidden")
+  expect! (← record["llvm"]["originals"].items).size == 1
+
 @[test] def boxed_output_records_the_output_runtime : IO Unit := do
   let s ← Scratch.empty "boxed output"
   s.writePackage "app" "fn main() -> StdIO<Int> { StdIO::from_fn(fn(out: &mut StdOut) -> Int !{io.stdout(out)} { out.write_line_or_exit(42); 0 }) }" ""
@@ -876,6 +912,34 @@ boxed runtime only for a program that calls one (#1018). -/
     expect! (record["link_inputs"]["sha256"].get? name).isNone, name
   let ir ← record["llvm"]["ir"].text
   expect! !ir.contains "primitive", ir
+
+/-- The same derivative, directly and through a call of `slope`. The first
+programs exceed the execution budget after visiting every primitive site.
+In the last ones a site follows the loop, so the refusal still needs a place. -/
+@[test] def primitive_loops_keep_their_result_or_a_source_place : IO Unit := do
+  let path := "examples/packages/geometry/first-derivative"
+  let (declarations, _) ← ((← read (path ++ "/main.vast")).splitOnce? "fn main()").must
+  let derivative := "pair_first(dt(differential(square(), line_at(i))))"
+  let slope := s!"fn slope(i: Int) -> Int \{ {derivative} }\n"
+  let entry := fun body => "fn main() -> StdIO<Int> { StdIO::from_fn(fn(out: &mut StdOut) -> Int !{io.stdout(out)} {\n" ++
+    body ++ "\n0 }) }"
+  let manifest := (← read (path ++ "/Vastitas.toml")).replace "../../../../stdlib" "../stdlib"
+  let app ← stdlibApp "primitive loop" manifest "" #[]
+  for (n, term) in #[(1488, derivative), (1489, derivative), (1024, "slope(i)"), (1100, "slope(i)")] do
+    let total := s!"fn total(n: Int) -> Int \{ let mut s = 0;\n    for i in 0..n \{ s = s + {term}; } s }\n"
+    let body := s!"    out.write_line_or_exit(total({n}));"
+    let code := declarations ++ slope ++ total
+    discard <| app.write "app/main.vast" (code ++ entry body)
+    expect! (← app.buildAndRun "app/Vastitas.toml") == { exits 0 with stdout := s!"{n * (n-1)}\n" }
+  let after := "\n    let later = line_at(1);"
+  for (n, twice) in #[(1100, false), (20000, false), (669, true), (1338, true)] do
+    let more := if twice then "s = s + slope(i);" else ""
+    let loop := s!"    for i in 0..n \{ s = s + slope(i); {more} }"
+    let total := s!"fn total(n: Int) -> Int \{ let mut s = 0;\n{loop} s }\n"
+    let source := declarations ++ slope ++ total ++ entry (s!"    out.write_line_or_exit(total({n}));" ++ after)
+    discard <| app.write "app/main.vast" source
+    let msg ← expectCode (← (← app.command "check" "app/Vastitas.toml").args TARGET |>.output) "E_LIMIT"
+    expect! msg.contains "main.vast:" && msg.contains "in the call of" && msg.contains "32768", msg
 
 /-- The kernel runs a program once before it emits it, so it stops a call whose
 polynomial is too large before it expands it. Each `twice` squares the
@@ -1071,14 +1135,14 @@ def oversized (head : String) (tail : String) : String :=
 
 @[test] def llvm_preview_rejects_unsupported_bodies_and_stale_revisions_before_printing : IO Unit := do
   let s ← Scratch.empty "LLVM preview rejected"
-  for source in #[
-    "fn choose(n: Int) -> Int { if n == 0 { 1 } else { n } } fn main() -> Int { choose(4) }",
-    "fn f(n: Int) -> Int { if n == 0 { 1 } else { n } } fn main() -> Int { 7 }"] do
+  for (source, reached) in #[
+    ("fn choose(n: Int) -> Int { if n == 0 { 1 } else { n } } fn main() -> Int { choose(4) }", true),
+    ("fn f(n: Int) -> Int { if n == 0 { 1 } else { n } } fn main() -> Int { 7 }", false)] do
     let result ← preview s source
     success result
     let llvm ← utf8 result.stdout
-    expect! llvm.contains "call i32 @vastitas_int_eq_v1"
-    expect! llvm.contains " = phi ptr "
+    expect! llvm.contains "call i32 @vastitas_int_eq_v1" == reached
+    expect! llvm.contains " = phi ptr " == reached
   let object ← preview s "fn main() -> Int { let x = Affine(QQ, 1); int(dim(x)) }"
   success object
   expect! (← utf8 object.stdout).contains "call ptr (ptr, i32, ...) @vastitas_primitive_indexed_v1("
@@ -1695,12 +1759,10 @@ resource fn main() -> Int { call touch() -> (); value { 42 } }"
     success other
     expect! other.stdout == output.stdout, silent
     expect! (← s.buildAndRun "app/Vastitas.toml") == exits 42
-  -- A pure function that no value calls stays in the module, as in every
-  -- other program.
+  -- Only functions that the schedule reaches enter a resource executable.
   let spare ← preview s s!"fn spare() -> Unit \{ () }\n{source}"
   success spare
-  let text ← utf8 spare.stdout
-  expect! text.count "define internal " == 2, text
+  expect! spare.stdout == output.stdout
   expect! (← s.buildAndRun "app/Vastitas.toml") == exits 42
   -- Values computed at run time decide a branch between two storage effects.
   -- Both arms join, and the program returns what the callee computed.

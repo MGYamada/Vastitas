@@ -5,6 +5,7 @@ import VastitasKernel.MidIR.StraightLine
 import VastitasKernel.LLVM.ExactFlowExecution
 import VastitasKernel.LLVM.ExactFlowParse
 import VastitasKernel.LLVM.FiniteCost
+import VastitasKernel.LLVM.WorkLimit
 
 set_option autoImplicit false
 
@@ -143,14 +144,14 @@ structure Stopped {json : Lean.Json} {main : Bool} {req : Request json main} {li
 /-- A program whose loop runs past the limits of one compilation. Structural
 checks connect its stages: the lowering of the checked Core, the translation of
 the exact MidIR module and the validity of each. No check compares a value of
-the entry, and no theorem states that the stages agree on it. A loop-free
-program and one that calls an indexed primitive keep the limits. The limit on
+the entry, and no theorem states that the stages agree on it. A program
+with primitives must discharge the bounded prefix check. The limit on
 expanded Core work counts the body of a loop once and holds for every program. -/
 structure Exhausted {json : Lean.Json} {main : Bool} {req : Request json main} {linked : Linked req}
     (assembled : Assembled linked) (model : Code) : Prop where
   bounded : assembled.cost.isSome = true
   looping : model.looping = true
-  noPrimitives : model.primitives = #[]
+  prefixChecked : WorkLimit.canDefer model = true
   exhausted : model.exhausted = true
 
 inductive Run {json : Lean.Json} {main : Bool} {req : Request json main} {linked : Linked req}
@@ -199,10 +200,10 @@ private def stop {json : Lean.Json} {main : Bool} {req : Request json main} {lin
 private def exhaust {json : Lean.Json} {main : Bool} {req : Request json main} {linked : Linked req}
     (assembled : Assembled linked) (model : Code) : Option (PLift (Exhausted assembled model)) := do
   let ⟨looping⟩ ← certify (model.looping = true)
-  let ⟨noPrimitives⟩ ← certify (model.primitives = #[])
   let ⟨bounded⟩ ← certify (assembled.cost.isSome = true)
   let ⟨exhausted⟩ ← certify (model.exhausted = true)
-  return ⟨{bounded, looping, noPrimitives, exhausted}⟩
+  let ⟨prefixChecked⟩ ← certify (WorkLimit.canDefer model = true)
+  return ⟨{bounded, looping, prefixChecked, exhausted}⟩
 
 /-- Translate the functions of a request. -/
 def emit {json : Lean.Json} {main : Bool} (req : Request json main) (header : TargetHeader) :

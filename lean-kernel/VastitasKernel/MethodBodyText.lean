@@ -337,6 +337,7 @@ private def valuedArm : Stmt → Bool
 result of the block, not its last statement. -/
 private def resultForm : Stmt → Bool
   | .loopE .. => true
+  | .ifE c yes no span => floatStatement c yes no || complete (.ifE c yes no span)
   | s => complete s
 
 /-- Match the transfer of each saved action exactly once. Reversing the
@@ -588,9 +589,14 @@ mutual
           expr fuel 0 value
           takeText ";"
         | .ifE condition yes no _ => do
-          takeText "if"
-          expr fuel 0 condition
-          block [] fuel yes
+          if floatStatement condition yes no then
+            let .mk (header :: rest) result span := yes | throw "missing float block"
+            floatHeader header
+            block [] fuel (.mk rest result span)
+          else
+            takeText "if"
+            expr fuel 0 condition
+            block [] fuel yes
           if let some no := no then
             takeText "else"
             if (← peek) == "if" then

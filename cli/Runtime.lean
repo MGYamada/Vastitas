@@ -1,5 +1,6 @@
 import cli.Runtime.Storage
 import cli.Runtime.Output
+import cli.Runtime.Conversion
 import cli.Runtime.Primitive
 
 /-! The separate runtime object of a native program. Select only the
@@ -20,13 +21,13 @@ def Parts.names (p : Parts) : List String :=
     (p.primitive,"primitive"),(p.storage,"storage")].filterMap fun (use,name) => if use then some name else none
 
 def Parts.definitions (p : Parts) : List Function :=
-  (if p.exact then Exact.functions p.storage else []) ++
+  (if p.exact then Exact.functions p.storage ++ Conversion.functions else []) ++
   (if p.output then Output.functions else []) ++
   (if p.primitive then Primitive.functions else []) ++
   (if p.storage then Storage.functions else [])
 
 def Parts.imports (p : Parts) (host : Host) : List Sig :=
-  libc ++ (if p.exact then Exact.imports else []) ++
+  libc ++ (if p.exact then Exact.imports ++ Conversion.imports else []) ++
   (if p.output then Output.imports host else []) ++
   (if p.primitive then Primitive.imports else []) ++
   (if p.storage then Storage.imports host else [])

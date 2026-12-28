@@ -36,27 +36,39 @@ def assertRejected (request : Json) (code : String) : IO Json := do
   Test.native (← read "examples/book/dispatch/dispatch-arithmetic.vast") libraries
       (shows #["maximum(nat_to_int(total), 41) = 42"]) FILE
 
-@[test] def unused_specializations_are_checked_and_retained : IO Unit := do
+@[test] def unused_specializations_are_checked_and_recorded_once_per_family : IO Unit := do
   let source := fun (parameters : Array String) => do
     let typed := parameters.map (fun p => s!"{p}: Any")
     request s!"fn wide({parameters.joined ","}) domain();
 fn wide({typed.joined ","}) -> Int \{ 0 }
 fn unused() -> Int \{ 7 }
 fn main() -> Int \{ 42 }"
-  -- The module has a function for each of the 4^5 specializations, although
-  -- `main` calls none. A link keeps every function of the root package.
-  let program ← lowered (← source #["a", "b", "c", "d", "e"])
-  expect! (← program.functions).size == 1024 + 2
-  expect! !program.ir.contains "call i32 @vq_f0(", program.ir
-  -- The checker accepts the 4^6 specializations of six parameters, its
-  -- limit. With `main` and `unused` they pass the limit of a build.
+  -- The checker accepts all 4^6 specializations of six parameters.
+  -- The LLVM module contains just the entry.
   let limit ← source #["a", "b", "c", "d", "e", "f"]
   expect! (← Test.kernel limit "check-entry")["ok"] == true
   let build := #["llvm-build", llvmTriple, llvmLayout]
-  assertWireRejected (← kernelWithArgs limit build) "E_LIMIT"
+  let result ← kernelWithArgs limit build
+  expect! result["ok"] == true
+  let names ← result["llvm"]["unreachable"].items
+  expect! names.size == 2 && names.any (·.text?.any (·.endsWith "::wide")) &&
+      names.any (·.text?.any (·.endsWith "::unused"))
+  expect! (← (← lowered limit).functions).size == 1
   discard <| reject "fn wide(x) domain();
 fn wide(x: Any) -> Int { x + 1 }
 fn main() -> Int { 0 }" "E_TYPE"
+
+@[test] def four_thousand_uncalled_root_functions_have_dispositions : IO Unit := do
+  let names := (Array.range 4096).map (fun i => s!"f{i}")
+  let body := String.join (names.toList.map (fun name => s!"fn {name}(x: Int) -> Int \{ x + 1 }\n"))
+  let program := body ++ "fn main() -> Int { 42 }"
+  let response ← kernelWithArgs (← request program) #["llvm-build", llvmTriple, llvmLayout]
+  expect! response["ok"] == true
+  let absent ← (← response["llvm"]["unreachable"].items).mapM fun n => do
+    return (← n.text).splitOn "::" |>.getLast!
+  expect! absent.size == names.size && absent.qsort (· < ·) == names.qsort (· < ·)
+  native program #[] (exits 42)
+  discard <| reject "fn unused() -> Int { false } fn main() -> Int { 42 }" "E_TYPE"
 
 @[test] def specialization_cycles_use_readable_names : IO Unit := do
   let message ← reject "fn recursive(x) domain((Int));

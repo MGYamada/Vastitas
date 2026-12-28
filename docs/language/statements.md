@@ -24,7 +24,7 @@ which this chapter does not cover.
 > ```text
 > Statement -> LetStatement | AssignmentStatement | IfStatement
 >     | ForStatement | WhileStatement | LoopStatement | BreakStatement | ContinueStatement
->     | UnpackStatement | ShowStatement | PrintlnStatement
+>     | UnpackStatement | ShowStatement | PrintlnStatement | FloatExpression
 > ```
 
 ## Scopes of bindings
@@ -111,8 +111,9 @@ Rules:
   name that its own statement binds is an error (`E_NAME`): the name is
   unknown there.
 - A binding without `mut` keeps its value.
-- A mutable variable must have the type `Bool`, `Nat`, `Int`, `Pair<Nat>` or
-  `Pair<Int>`. Another type is an error (`E_TYPE`).
+- A mutable variable must have the type `Bool`, `Nat`, `Int`, `Pair<Nat>`,
+  `Pair<Int>` or a [represented scalar](types.md#represented-scalar-types).
+  Another type is an error (`E_TYPE`).
 
 ```vast
 let n: Nat = 2;
@@ -160,6 +161,14 @@ This program assigns to a binding without `mut`:
 ```text
 {{#include ../../examples/reject/statements/immutable-assignment.stderr}}
 ```
+
+## Floating-point statements
+
+A [`float NativeFast` block](expressions.md#floating-point-blocks-with-float)
+of type `Unit` can stand before another statement or a block result. Changes to
+outer mutable variables survive the block. The floating-point profile and new
+bindings end at its closing brace. Inside a loop, `break` and `continue` still
+refer to the enclosing loop.
 
 ## `if` statements
 
@@ -255,7 +264,7 @@ as the whole value of an assignment, and as the result of a block. There
 
 - Every `break` of a loop with a value must give a value of one type (`E_TYPE`).
   `break;` gives `()`. The type must be `Bool`, `Nat`, `Int`, `Unit`,
-  `Pair<Nat>` or `Pair<Int>`.
+  `Pair<Nat>`, `Pair<Int>` or a [represented scalar](types.md#represented-scalar-types).
 - `loop` at another place of an expression is an error (`E_UNSUPPORTED`).
 
 ```vast
@@ -295,8 +304,8 @@ Rules:
 
 ## What a loop body contains
 
-These rules apply to the body of a loop and to the blocks of an `if`
-statement:
+The following rules apply to loop bodies and to the blocks of `if` and
+`float NativeFast` statements.
 
 - A body must have type `Unit`. Another type is an error (`E_TYPE`).
 - A body must not create a geometric object, and it must not contain
@@ -359,8 +368,11 @@ evidence. A loop with a variable step `k` needs `k > 0` in a condition of its
 own, and a loop that halves a `Nat` declares its divisor `let two: Nat = 2;` in
 its block.
 
-Up to 32 paths of one iteration count one by one. Where more of them meet, the
-compiler keeps what they have in common. It tries the first measures that the
+Each proof of an inequality reads at most 24 relations. Up to 32 paths of
+one iteration count one by one. Where more of them meet, the compiler keeps
+what they have in common. For a loop with a guard, it also tries splitting
+only where a join supplies a value used to update a variable in the guard.
+It tries the first measures that the
 conditions give, up to the limit
 [`loopProposals`](../appendix/limits.md#functions), and a loop that needs a
 later one is an error (`E_LIMIT`).

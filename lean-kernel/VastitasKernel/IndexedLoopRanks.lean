@@ -61,6 +61,7 @@ mutual
   def fallsStatement : Stmt → Bool
     | .breakE .. | .continueE _ => false
     | .ifE _ yes (some no) _ => falls yes || falls no
+    | .ifE c yes none _ => !floatStatement c yes none || falls yes
     | _ => true
   def fallsResult : Expr → Bool
     | .branch _ yes no _ => falls yes || falls no

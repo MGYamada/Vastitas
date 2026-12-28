@@ -239,11 +239,15 @@ Rules:
 - Another word in place of `NativeFast` is an error (`E_UNSUPPORTED`).
 - A `newmath` block inside a `float` block, and the reverse, is an error
   (`E_UNSUPPORTED`), because each selects its own division by zero.
-- A represented scalar cannot be an argument to `show_or_exit` or `write_line_or_exit` (`E_TYPE`).
-  Neither `std::operator::add` nor another family of `std::operator` accepts
-  one (`E_OPERATOR`).
+- A [floating-point statement](statements.md#floating-point-statements)
+  may update a mutable variable and write to an authorized stream. Both
+  [stream methods](programs.md#showing-values-with-show) and
+  [output macros](macros-and-io.md#output-macros) display represented
+  reals in hexadecimal.
+- The families of `std::operator` reject represented scalars (`E_OPERATOR`).
 - `float` is no reserved name. The word begins a block only before a name
-  and `{`. In flat mode the block form is an error (`E_PARSE`).
+  and `{`. An IO program can use the module from a flat file with the
+  `monad` package dependency.
 
 The exact result of each operation is the one of the
 [reference definitions](https://github.com/MGYamada/Vastitas/blob/main/lean-kernel/VastitasKernel/BinaryFloat.lean).

@@ -1573,7 +1573,12 @@ or `library`. The field `runtime` lists the runtimes that the module calls,
 such as `storage` and `gemm`. The field `omitted` lists the public functions of
 a library that have no symbol, because they take static arguments such as a
 function or a type. The driver reports each of them on the standard error, and
-the list of a program is empty. The field `loops` tells whether a function
+the list of a program is empty. The field `unreachable` lists the qualified
+names of concrete root families left out of an executable by the MidIR link.
+The list of a library is empty. The array `originals` gives the original Core
+symbol at each local address in that link, including generated backward
+functions. A resource schedule has its own entry after these functions.
+The field `loops` tells whether a function
 has a backward edge, and the field `stops` whether the run that the kernel
 evaluated ends at a false test of a run-time extent.
 Notes carry related source locations, including object introduction sites. They

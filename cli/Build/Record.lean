@@ -56,6 +56,7 @@ def record (s : Stage) (a : Artifact) (arguments : Array ByteArray) (toolchain :
       ("triple", .str a.target.triple), ("layout", .str a.target.layout),
       ("cpu", .str LLVM.cpu), ("features", .str LLVM.features),
       ("codegen", constant LLVM.optimization), ("relocation", constant LLVM.relocation),
+      ("originals", .arr (a.originals.map Json.nat)), ("unreachable", .arr (a.unreachable.map Json.str)),
       ("code_model", constant LLVM.codeModel), ("passes", .arr #[]), ("ir", .str (String.fromUTF8! a.ir))]),
     ("runtime", if a.runtime.parts.names.isEmpty then .null else .obj #[
       ("implementation", .str "vastitas.runtime-ir.v1"),

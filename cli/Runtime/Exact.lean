@@ -20,6 +20,7 @@ def imports : List Sig :=
    foreignFn "lean_alloc_small_object_core" [.i32] obj, foreignFn "lean_dec_ref_cold" [obj] .void,
    foreignFn "lean_big_usize_to_nat" [.i64] obj, foreignFn "lean_big_size_t_to_int" [.i64] obj,
    foreignFn "lean_big_int64_to_int" [.i64] obj, foreignFn "lean_int64_of_big_int" [obj] .i64,
+   foreignFn "lean_nat_log2" [obj] obj, foreignFn "lean_big_int_to_nat" [obj] obj,
    foreignFn "lean_nat_overflow_mul" [.i64,.i64] obj, foreignFn "lean_int_big_neg" [obj] obj] ++
   ["nat","int"].flatMap fun kind =>
     let ops := if kind == "nat" then ["div","mod"] else ["ediv","emod"]
@@ -75,7 +76,7 @@ private def toInt := fn (v "nat_to_int") [obj] obj do
   keep a
   ret a
 
-private def returnInt (num : E) : M Unit := do
+def returnInt (num : E) : M Unit := do
   let x ← save num
   reject ((x + 2147483648).le 4294967295) (.box x.low.word)
   ret (.call "lean_big_int64_to_int" [x])
@@ -195,8 +196,23 @@ private def extent := fn (v "extent") [obj] .i64 do
   reject (scalar (p 0)) (signed (p 0))
   ret (.call "lean_int64_of_big_int" [p 0])
 
+/-- Consume the magnitude only. A large Int can become a scalar Nat on
+conversion, even though the two heap representations agree. -/
+private def magnitude := helper "vs_magnitude" [obj,.bit] obj do
+  let a := p 0
+  whenE (p 1) do
+    keep a
+    ret a
+  whenE ((E.call (v "int_lt") [a,.box 0]).ne (n32 0)) do
+    let abs ← save (.call (v "int_neg") [a])
+    reject (scalar abs) abs
+    ret (.call "lean_big_int_to_nat" [abs])
+  reject (scalar a) a
+  keep a
+  ret (.call "lean_big_int_to_nat" [a])
+
 def functions (storage : Bool) :=
-  [retain,release,toInt,neg,mixed true,mixed false,start,exitStatus] ++
+  [retain,release,toInt,neg,magnitude,mixed true,mixed false,start,exitStatus] ++
   (if storage then [extent] else []) ++
   [Arithmetic.add,.sub,.mul,.div].flatMap (fun op => [nat op,int op]) ++
   ["nat","int"].flatMap fun kind =>

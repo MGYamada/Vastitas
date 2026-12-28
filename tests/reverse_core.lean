@@ -143,7 +143,7 @@ def run (s : Scratch) : IO Run := do
   let program ← lowered request
   let revision ← kernel request "function-revision"
   let symbols ← revision["function_revision"]["pure"]["symbols"].items
-  let count := symbols.size
+  let count := (program.originals.filter (· < symbols.size)).size
   -- Each metric instantiates one reverse site in the same library body.
   let gradients := (symbols.filter (fun (s : Json) => s["id"]["name"] == "gradient")).size
   expect! gradients == 3
@@ -183,7 +183,8 @@ def run (s : Scratch) : IO Run := do
     let caller ← (← sources.findM?
         (fun source => do return !(← source.calls function.id).isEmpty)).must
     let map ← (← (← caller.calls function.id)[0]?.must)[0]?.must
-    let symbol ← (symbols.find? (fun (s : Json) => s["core"] == caller.id)).must
+    let original ← program.originals[caller.id]?.must
+    let symbol ← (symbols.find? (fun (s : Json) => s["core"] == original)).must
     let caller ← if symbol["id"]["name"] == "main" then
         -- The composite is evaluated before the site and passed as the map.
         let composite := caller.primitives.find? (·.result == map)

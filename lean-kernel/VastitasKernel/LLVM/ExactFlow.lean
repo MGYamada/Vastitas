@@ -326,7 +326,7 @@ def Code.validEntry (c : Code) (entry : Nat) : Bool := Id.run do
   for (i,label) in c.outputs do
     let some b := start.blocks[i]? | return false
     bytes := bytes + (label.getD "").utf8ByteSize
-    unless prior < i && !b.params.isEmpty && !(b.params.head? matches some .indexed | some .finite | some .status | some (.real _)) &&
+    unless prior < i && !b.params.isEmpty && !(b.params.head? matches some .indexed | some .finite | some .status) &&
         bytes ≤ maxLabelBytes do
       return false
     prior := i

@@ -117,8 +117,9 @@ Rules:
   (`E_UNSUPPORTED`).
 - `F32<CC>` and `F64<CC>` are types of storage elements only. As the type of
   a value each is an error (`E_UNSUPPORTED`). Another name than `RR` and `CC`
-  between the brackets is an error (`E_TYPE`). `F32` or `F64` alone is the name
-  of a type only where the program declares one (`E_NAME`).
+  between the brackets is an error (`E_TYPE`). A bare `F32` or `F64` as a
+  result type is an error (`E_UNSUPPORTED`). In a parameter list, a bare name
+  can also be a dispatch selector. An unknown selector gives `E_NAME`.
 - `F32<RR>` and `F64<RR>` are distinct types, and both are distinct from `Nat`
   and `Int`. No conversion between any two of them exists, neither implicit
   nor by a function.

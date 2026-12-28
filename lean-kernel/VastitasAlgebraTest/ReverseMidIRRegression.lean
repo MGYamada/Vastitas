@@ -62,16 +62,19 @@ private def renamed (id : DeclId) (name : String) : DeclId := { id with name }
   let some linked := PackageLink.link accepted
     | throw (IO.userError "reverse MidIR regression failed: MidIR lowering rejects the fixture")
   let m := linked.opt
-  check "a site records Core symbols, so the link keeps every function at its symbol"
-    (linked.originals == Array.range source.compiled.core.module.functions.length &&
-      linked.dispositions.all fun d => d.localId == some d.original)
+  check "every original has a disposition and each local address points back to its original"
+    (linked.dispositions.size == source.compiled.core.module.functions.length &&
+      linked.dispositions.all fun d => d.localId == linked.originals.idxOf? d.original)
   check "`compile` refuses a request with a reverse site" (PackageLink.compile accepted).isNone
   let pulled := pullbacks m
   check "the five compiled sites" (entries.length == 5)
   check "each site keeps one pullback in the function that holds it, to its generated function"
     (pulled.length == 5 && entries.all fun entry => pulled.any fun (caller, e, target) =>
-      e == entry && caller == entry.caller && target.symbol == entry.function &&
+      { e with caller := entry.caller, function := entry.function } == entry &&
+        linked.originals[caller]? == some entry.caller && linked.originals[target.symbol]? == some entry.function &&
         (m.functions[target.symbol]?).any fun (callee : Function .optimization) => callee.target == target)
+  check "a missing generated symbol cannot leave its caller linked"
+    (entries.all fun e => !PackageLink.sitesCovered (linked.originals.filter (· != e.function)) m.functions entries)
   check "the generated functions follow the source functions, in Core order"
     (m.functions.toList.zipIdx.all fun (f, i) => f.coreId == i)
   check "a generated function takes its caller's specialization and runs no call"

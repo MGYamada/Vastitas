@@ -128,6 +128,14 @@ def nativeFloat (name : String) (annotation : Option FnType) (value : Expr) (hea
     callee.path == ["float", "native_fast"] && span == header)
   return callee
 
+/-- A statement scope uses a one-arm conditional. Its synthetic true
+condition has exactly the span of the profile header. -/
+def floatStatement (condition : Expr) (yes : Block) (no : Option Block) : Bool :=
+  match condition, yes, no with
+  | .boolean true span, .mk (.letE name ty value header :: _) _ _, none =>
+    span == header && (nativeFloat name ty value header).isSome
+  | _, _, _ => false
+
 def Expr.span : Expr → Span
   | .integer _ span | .float _ span | .boolean _ span | .unit span | .variable _ span
   | .finiteCall _ _ _ span | .finiteLookup _ _ span | .functionValue _ span | .call _ _ span

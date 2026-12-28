@@ -243,6 +243,11 @@ def replayFlow (source : String) : IO Unit := do
   discard <| s.write "main.vast" source
   replay s #["main.vast"]
 
+@[test ignore "needs the pinned Lean toolchain and the built proof oracle" limit 1800]
+def both_modes_replay_an_entry_without_its_uncalled_loop : IO Unit := do
+  replayFlow "fn unused() -> Int { for _ in 0..9 { } 0 }
+fn main() -> Int { 42 }"
+
 /-- Every LLVM publication of the preview is certified; a program the preview
 does not lower fails in both modes before any proof. -/
 @[test ignore "needs the pinned Lean toolchain and the built proof oracle" limit 1800]

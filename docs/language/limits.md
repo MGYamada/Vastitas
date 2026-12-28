@@ -174,6 +174,7 @@ these limits are the only reason to refuse a build of it.
 | Execution | 4096 bits of magnitude per executed integer, including each component of a pair. A program with a loop may exceed this limit |
 | Finite tables | 4096 rows and 4096 tags per axis for each table, and 16,384 rows for the tables of a module |
 | LLVM text | 16 MiB per module, with at most 4 MiB of `show_or_exit` label bytes before escaping |
+| Output | 4096 output descriptors per module. The block number of a write has the block limit of its function |
 | Core entry | 1,000,000 expanded work units. Each call pays its callee's cost again, both arms of a branch count, and the body of a loop counts once. This limit holds for a program with a loop too |
 
 The number of calls alone does not determine the cost. For example, take
@@ -186,12 +187,14 @@ the manifest or the source file when there is none. The error for the expanded
 work points to the call that needs the most. Both give the units that the
 program needs where the compiler counts them.
 
-A program with a loop that exceeds a limit of the execution still
-builds, unless it calls an indexed primitive. The build then compares no value
-of the entry before it links, as
+A program with a loop can exceed the execution limits. When it calls
+indexed primitives, only the aggregate work may exceed the limit, and only
+after a loop has repeated and every block with a primitive call has completed
+at least once. A call above the algebra limit during the check still gives
+`E_LIMIT`. The build compares no final value of a longer run, as
 [Closed finite LLVM executables](../verification.md#closed-finite-llvm-executables)
-says. The number of iterations changes neither the time of the build nor the
-size of the LLVM text.
+says. The check stops at the work limit. Later iterations run in the
+executable. The build makes no prediction about their cost.
 
 ## What has no limit
 

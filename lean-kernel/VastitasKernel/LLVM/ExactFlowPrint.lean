@@ -36,7 +36,7 @@ def cmpReg (block slot : Nat) : Line := ["%cmp", toString block, "_", toString s
 /-- The tag of a value that a call passes to the runtime with its kind. -/
 def kindTag : Kind → Nat
   | .int => 0 | .nat => 1 | .bool => 2 | .unit => 3 | .pair .int => 4 | .pair .nat => 5 | .indexed => 6
-  -- No runtime call takes a represented scalar, an ordinal or a status.
+  -- Real output has its own typed ABI. No variadic call takes these kinds.
   | .real _ => 7 | .finite => 8 | .status => 9
 
 def primitiveSymbol (result : Kind) : Line :=
@@ -226,7 +226,10 @@ def outputCall (i : Nat) (k : Kind) (label : Option String) : Line :=
     | some s => ["ptr @show", toString i, ", i64 ", toString s.utf8ByteSize]
     | none => ["ptr null, i64 0"]
   let arg := if k.abi == "ptr" then "ptr " :: reg i 0 ++ [", i32 0"] else "ptr null, i32 " :: reg i 0
-  "  call void @vastitas_print_v1(" :: name ++ [", i32 ", toString (kindTag k), ", "] ++ arg ++ [")"]
+  "  call void @vastitas_print" :: match k with
+  | .real f =>
+    ["_f", toString f.width, "_v1("] ++ name ++ [", ", realType f, " "] ++ reg i 0 ++ [")"]
+  | _ => "_v1(" :: name ++ [", i32 ", toString (kindTag k), ", "] ++ arg ++ [")"]
 
 def storageSymbol (callee : StorageEffects.Callee) : Line := ["@vq_storage_", callee.name]
 
@@ -405,8 +408,9 @@ theorem tablesLines_append (narrow : Bool) (ys : List FiniteTable) : ∀ (xs : L
 
 /-- A module links the Lean runtime when a slot holds a value of it. -/
 def Code.boxed (c : Code) : Bool :=
+  let signatures := c.signatures
   !c.primitives.isEmpty || c.functions.toList.any fun f => f.result.abi == "ptr" || f.blocks.toList.any fun b =>
-    b.params.any (·.abi == "ptr") || b.ops.any fun op => (op.result c.signatures).any (·.abi == "ptr")
+    b.params.any (·.abi == "ptr") || b.ops.any fun op => (op.result signatures).any (·.abi == "ptr")
 
 /-- A module that calls primitives also initializes their linked runtime. -/
 def initializer (c : Code) : String :=
@@ -439,6 +443,11 @@ def Code.storageLines (c : Code) : List Line :=
       (if c.refuses then [["declare void @vq_storage_refuse(i32)"]] else []) ++
       (StorageEffects.Callee.all.filter fun callee => calls.any (·.target == callee)).map storagePrototype
 
+/-- Each stream method observes the first parameter of its continuation. -/
+def Code.outputsReal (c : Code) (format : BinaryFloat.Format) : Bool := Id.run do
+  let some entry := c.entry.bind (c.functions[·]?) | return false
+  return c.outputs.any fun (i,_) => (entry.blocks[i]?).any fun b => b.params.head? == some (.real format)
+
 /-- The lines before the tables and the functions. -/
 def Code.preludeLines (c : Code) : List Line :=
   let ops := c.functions.toList.flatMap fun f => f.blocks.toList.flatMap fun b =>
@@ -451,7 +460,10 @@ def Code.preludeLines (c : Code) : List Line :=
   let status : List Line := if c.entry.all c.printsStatus then [] else [["declare i32 @vastitas_exit_status_v1(ptr)"]]
   let counts : List Line := if c.boxed then
     [["declare void @vastitas_retain_v1(ptr)"], ["declare void @vastitas_release_v1(ptr)"]] else []
-  outputs ++ start ++ status ++ counts ++ (ops.eraseDupsBy sameDeclaration).map declaration ++ primitiveLines c ++
+  let single := if c.outputsReal .binary32 then [["declare void @vastitas_print_f32_v1(ptr, i64, float)"]] else []
+  let double := if c.outputsReal .binary64 then [["declare void @vastitas_print_f64_v1(ptr, i64, double)"]] else []
+  outputs ++ start ++ status ++ counts ++ single ++ double ++
+    (ops.eraseDupsBy sameDeclaration).map declaration ++ primitiveLines c ++
     c.storageLines
 
 /-- The process entry of a program. An entry with storage calls runs in one

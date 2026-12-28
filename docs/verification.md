@@ -309,6 +309,10 @@ evidence depends on the run of its entry:
   entry in Core, both MidIR phases and the LLVM model and compares the
   integers.
 - For a longer run, the kernel compares no value.
+  For a loop with indexed primitives it first checks that the bounded
+  prefix has completed each block with a primitive call and taken a
+  backward edge. Exceeding the budget of one call still stops the build.
+  This check gives no bound on the operands or work of later calls.
   `VastitasOracle.ExactFlow.published` states the structural evidence. Its
   premise is an artifact whose MidIR phases both pass their checks. It
   concludes that the module is the translation of the lowered checked Core and

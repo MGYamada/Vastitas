@@ -349,6 +349,10 @@ partial def ty : Parser Ty := nested do
     unless setting a.value && ring b.value do
       throw ⟨"E_TYPE", "Pointed expects a geometric setting and base, such as Pointed<Scheme, QQ>", t.span⟩
     return .pointed a.value b.value
+  | "F32" | "F64" =>
+    let help := if (← get).package then s!"write `{name}<RR>` for a represented real"
+      else "put the source in a package and pass `--manifest-path Vastitas.toml`"
+    throw ⟨"E_UNSUPPORTED", s!"type `{name}` is not supported; help: {help}", t.span⟩
   | _ => throw ⟨"E_UNSUPPORTED", s!"type `{name}` is not supported", t.span⟩
 
 /-- The name of a function parameter, with advice for `mut` before it. -/

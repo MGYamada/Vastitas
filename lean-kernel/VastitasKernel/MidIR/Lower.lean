@@ -1005,8 +1005,9 @@ def lowerObservedEntry (env : Environment) (origin : FunctionSource.Compiler.Key
   let (_, drafts) ← (finishBlock last (.ret ⟨last⟩ result)).run drafts
   let blocks ← drafts.mapM fun d => do return (⟨d.params, d.ops, ← d.terminator⟩ : Block .optimization)
   let written := drafts.toList.zipIdx.filterMap fun (d, i) => d.output.map (i, ·)
-  -- Every output is written at one place, and the reader takes 4096 of them.
-  guard (written.all (·.1 < 4096) && written.length == outputs.length && labels.size == outputs.length &&
+  -- Each output has one place. Its block index is independent of the
+  -- descriptor count, which the link checks over the complete module.
+  guard (written.length == outputs.length && labels.size == outputs.length &&
     (Std.HashSet.ofList (written.map (·.2.symbol))).size == outputs.length)
   let out : Function .optimization := ⟨⟨f.definition⟩, f.id, origin, #[], .int, blocks⟩
   guard (validFunction env out)

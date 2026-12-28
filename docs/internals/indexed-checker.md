@@ -731,8 +731,14 @@ the oracle live in `IndexedAudit` and `IndexedContractAudit`, allowing executabl
 decisions without classical choice or mathlib. Existing oracle names are exported.
 
 The lowering to MidIR takes a request with the certificate of the complete audit.
-It keeps every function of the root package and leaves out the unused functions
-of dependencies. `VastitasOracle.EmittedProgram.core_checked` proves that the Core
+The link starts at the entry, or at the calls of a resource schedule. A
+library starts at the root functions and the families the root edits or seals.
+The closure follows calls and static references and includes all emitted
+siblings. The linker relocates a compiled reverse site and its caller
+together. The ledger gives every original symbol its local address or
+records its exclusion. The list of omissions distinguishes unreachable
+families from declarations without instances and resource functions.
+`VastitasOracle.EmittedProgram.core_checked` proves that the Core
 checker accepts the module that it lowers. Representations come from validated family
 contracts. A package value of the runtime holds the witness and every ordered
 field. Symbols are numeric identifiers, so no source name reaches the LLVM text.

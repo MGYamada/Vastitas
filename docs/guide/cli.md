@@ -234,10 +234,12 @@ is false even though both integers give exit status zero.
 A nullary table has one row. For two or more inputs,
 each coordinate must be in range before the helper computes a row-major index. For example, the closure Monad
 program calls all four functions in the optional `monad::kleisli` module.
-The checker retains every concrete root function, all callees and all emitted
-specializations of a retained family. The linker also keeps an otherwise unused
-family explicitly sealed with `assemble` and its applied implementations,
-including methods written in a dependency.
+The checker checks every body. The linker starts at `main` or the calls of
+a resource schedule. It follows calls and static function arguments, keeping
+all emitted specializations of each family it reaches. A library keeps all
+root functions and the families that the root edits or seals with `assemble`.
+For each retained reverse site the linker keeps the generated backward
+function and checks its new address against that of its caller.
 Repeated calls each count toward the entry's table lookup work limit.
 [Source fixtures and retained LLVM assembly](https://github.com/MGYamada/Vastitas/tree/main/llvm/docs)
 
@@ -340,9 +342,8 @@ Rules:
   whose module has a backward edge
   ([#1200](https://github.com/MGYamada/Vastitas/issues/1200)). A
   [loop](control-flow-and-pairs.md#loops) that can repeat makes one in every
-  function that the module keeps. The module keeps each function of the root
-  package, even one that nothing calls, and a function of a dependency only
-  when a function that it keeps calls it. A program whose run stops at
+  function that the module keeps. A loop in a function outside the entry's
+  reach therefore need not prevent verification of a program. A program whose run stops at
   a test of a [runtime extent](../storage/resource-programs.md#runtime-extents)
   is an error (`E_VERIFY`) too, because no certificate covers such a run. A
   program beyond a limit of the LLVM preview is an error (`E_LIMIT`) before any

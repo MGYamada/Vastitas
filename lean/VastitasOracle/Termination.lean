@@ -288,7 +288,9 @@ theorem near_mem {facts : List Fact} {fact : Fact} : ∀ {fuel : Nat} {atoms : L
       exact index_mem member
     rcases gather_mem member with member | member
     · rcases gather_mem member with member | member
-      · exact inside fact member
+      · rcases gather_mem member with member | member
+        · exact inside fact member
+        · exact about (List.mem_filter.mp member).1
       · exact about (List.mem_filter.mp member).1
     · exact about member
 
@@ -1563,8 +1565,10 @@ theorem repeat_decreases {module : Module} {fuel steps label : Nat} {values open
       simp only [variables, List.mem_append, List.mem_filter] at member ⊢
       exact member.imp_right And.left)
   unfold repeats at accepted
-  obtain ⟨paths, _, accepted⟩ := List.any_eq_true.mp accepted
-  obtain ⟨found, member, same, more, k, all⟩ := exits_sound module fuel steps (paths := paths) (before := []) known reads ended
+  obtain ⟨⟨paths, focus⟩, _, accepted⟩ := List.any_eq_true.mp accepted
+  have focused : Facts opened [] { header (variables ctx parameters body) with focus } :=
+    ⟨known.fresh, known.facts, known.quotients⟩
+  obtain ⟨found, member, same, more, k, all⟩ := exits_sound module fuel steps (paths := paths) (before := []) focused reads ended
   have proof := List.all_eq_true.mp accepted found member
   simp only [same, again, bne_self_eq_false, Bool.false_or, Bool.and_eq_true] at proof
   replace proof := proof.2

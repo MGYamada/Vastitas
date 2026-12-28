@@ -605,6 +605,11 @@ buffer. LLVM checks the target and verifies the module before and after
 retains its own code generation settings. A failed comparison, verification
 or link leaves the installed output intact.
 
+The native build record preserves the checked module's `llvm.originals`
+mapping and `llvm.unreachable` names. A program can reproduce the same
+instructions after an edit confined to an unused body. The function
+revision still covers that edit.
+
 The build record holds the implementation identifier, components, pipeline
 and file names under `runtime`. Its value is `null` when the program needs
 no runtime object. `link_inputs.sha256` includes both `runtime.ll` and

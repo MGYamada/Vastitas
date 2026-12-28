@@ -1,6 +1,7 @@
 import tests.common
 
-/-! Root-authored methods retain their writing scope when the family is owned by a dependency. -/
+/-! Edited and sealed families retain their writing scope in the audit.
+Only a reached family contributes bodies to a program. -/
 namespace Vastitas.Test.LlvmPackageRoots
 
 open Lean (Json toJson)
@@ -8,15 +9,16 @@ open System (FilePath)
 
 def MANIFEST : String := "app/Vastitas.toml"
 
-def package (base : String) (contribution : String) (applied : Bool) : IO Scratch := do
+def package (base : String) (contribution : String) (applied : Bool) (called := false) : IO Scratch := do
   let project ← Scratch.empty "root contribution to unused dependency"
   project.writePackage "lib" s!"pub fn choose(b: Bool) -> Bool \{ {base} }\n\
              pub grant write : choose to app \{ domain (Bool); }" ""
   let assembly :=
       if applied then "assemble lib::choose { borrow lib::write { apply local; } }" else ""
+  let run := if called then "let _ = lib::choose(true); " else ""
   project.writePackage "app" s!"contribution local : lib::choose \{\n\
                fn lib::choose(b: Bool) requires (HasEq) -> Bool \{ {contribution} }\n\
-             }\n{assembly}\nfn main() -> Int \{ 7 }" "lib={path='../lib'}"
+             }\n{assembly}\nfn main() -> Int \{ {run}7 }" "lib={path='../lib'}"
   return project
 
 def preview (project : Scratch) : IO Output := do
@@ -29,29 +31,36 @@ def preview (project : Scratch) : IO Output := do
             "e-m:o-i64:64-n32:64-S128"]
       |>.output
 
-@[test] def uncalled_root_contribution_and_its_foreign_family_sibling_are_linked : IO Unit := do
+@[test] def uncalled_root_contribution_and_its_foreign_sibling_are_audited_only : IO Unit := do
   let project ← package "false" "b && b" true
   success (← project.checkManifest MANIFEST)
   let result ← preview project
   success result
   let llvm ← utf8 result.stdout
-  expect! llvm.count "; flow -> Bool\n" == 2, llvm
-  expect! llvm.contains "and i32", llvm
-  expect! llvm.contains "or i32 0, 0", llvm
-  expect! llvm.count "call " == 1, llvm
+  expect! llvm.count "; flow -> Bool\n" == 0, llvm
+  expect! !llvm.contains "and i32" && !llvm.contains "or i32 0, 0", llvm
+  for (base,method) in #[("missing","b && b"),("false","missing")] do
+    let bad ← package base method true
+    discard <| expectCode (← preview bad) "E_NAME"
+  let used ← package "false" "b && b" true true
+  let out ← preview used
+  success out
+  let ir ← utf8 out.stdout
+  expect! ir.count "; flow -> Bool\n" == 2, ir
+  expect! ir.contains "and i32" && ir.contains "or i32 0, 0", ir
 
-@[test] def an_uninvoked_borrowed_integer_family_keeps_both_bodies_and_the_revision : IO Unit := do
+@[test] def uninvoked_borrowed_integer_family_stays_in_the_revision : IO Unit := do
   let entry ← read "llvm/fixtures/uncalled-operator/main.vast"
   let project ← examplePackage "uncalled boxed methods" "examples/packages/authority/edit-borrow"
       #[("app/main.vast", entry)]
   let output ← preview project
   success output
   let llvm ← utf8 output.stdout
-  -- `main` returns its status, and the five operators return integers.
-  expect! llvm.count "define internal ptr @vq_f" == 5
+  -- The five operators are still pinned by the revision below.
+  expect! llvm.count "define internal ptr @vq_f" == 0
   expect! llvm.count "define internal i32 @vq_f" == 1
   expect! llvm.count "call ptr @vq_f" == 0, llvm
-  expect! llvm.contains "call ptr @vastitas_int_add_v1", llvm
+  expect! !llvm.contains "call ptr @vastitas_int_add_v1", llvm
   let revision ← (← project.command "check" MANIFEST).arg "--print-function-revision" |>.output
   success revision
   let saved := project.path / "revision.json"
@@ -77,12 +86,12 @@ def preview (project : Scratch) : IO Output := do
   expect! stale.stdout.isEmpty
   let revised ← preview project
   success revised
-  expect! revised.stdout != llvm.toUTF8
+  expect! revised.stdout == llvm.toUTF8
 
-@[test] def unit_slots_in_an_uncalled_contribution_or_sibling_reach_the_preview : IO Unit := do
+@[test] def unit_slots_in_a_reached_contribution_or_sibling_reach_the_preview : IO Unit := do
   let body := "let empty = (); let p = pair(1, 2); b"
   for (base, implementation) in #[("false", body), (body, "b")] do
-    let project ← package base implementation true
+    let project ← package base implementation true true
     let output ← preview project
     success output
     let llvm ← utf8 output.stdout
@@ -93,7 +102,7 @@ def preview (project : Scratch) : IO Output := do
 @[test] def a_unit_comparison_beside_a_pair_reaches_the_preview_from_either_side : IO Unit := do
   let body := "let empty = (); let p = pair(1, 2); b && empty == ()"
   for (base, implementation) in #[("false", body), (body, "b")] do
-    let project ← package base implementation true
+    let project ← package base implementation true true
     success (← preview project)
     expect! (← project.checkBuildAndRun MANIFEST) == exits 7
 
@@ -106,7 +115,7 @@ def preview (project : Scratch) : IO Output := do
   let invalid ← package "false" "missing" false
   discard <| expectCode (← preview invalid) "E_NAME"
 
-@[test] def an_empty_explicit_seal_retains_the_unused_foreign_family : IO Unit := do
+@[test] def an_empty_explicit_seal_does_not_retain_an_unused_foreign_family : IO Unit := do
   for (body, expected) in #[
     ("!b", "; flow -> Bool\n"),
     ("let p = pair(1, 2); b", "call ptr @vastitas_int_pair_v1")] do
@@ -116,7 +125,7 @@ def preview (project : Scratch) : IO Output := do
     let output ← preview project
     success output
     let llvm ← utf8 output.stdout
-    expect! llvm.count expected == 1, llvm
+    expect! llvm.count expected == 0, llvm
 
 @[test] def explicit_seal_without_a_concrete_specialization_adds_no_function : IO Unit := do
   let project ← Scratch.empty "seal of an unused higher-order dependency"
@@ -129,7 +138,7 @@ def preview (project : Scratch) : IO Output := do
   expect! llvm.count "define internal" == 1, llvm
   expect! (← project.checkBuildAndRun MANIFEST) == exits 7
 
-@[test] def root_borrow_and_apply_retains_a_wholly_foreign_family_and_implementation : IO Unit := do
+@[test] def root_borrow_and_apply_keeps_a_reached_wholly_foreign_family : IO Unit := do
   let project ← Scratch.empty "explicit external package seal"
   project.writePackage "lib"
       "pub fn choose(b: Bool) -> Bool { false } pub grant write : choose to addon { domain (Bool); }"
@@ -138,7 +147,7 @@ def preview (project : Scratch) : IO Output := do
       "pub contribution other : lib::choose { fn lib::choose(b: Bool) requires (HasEq) -> Bool { b && b } }"
       "lib={path='../lib'}"
   project.writePackage "app"
-      "assemble lib::choose { borrow lib::write { apply addon::other; } } fn main() -> Int { 7 }"
+      "assemble lib::choose { borrow lib::write { apply addon::other; } } fn main() -> Int { if lib::choose(true) { 7 } else { 1 } }"
       "lib={path='../lib'}\naddon={path='../addon'}"
   success (← project.checkManifest MANIFEST)
   let result ← preview project
@@ -146,7 +155,8 @@ def preview (project : Scratch) : IO Output := do
   let llvm ← utf8 result.stdout
   expect! llvm.count "; flow -> Bool\n" == 2, llvm
   expect! llvm.contains "and i32", llvm
-  expect! llvm.count "call " == 1, llvm
+  expect! llvm.count "call i32 @vq_f" == 2, llvm
+  expect! (← project.checkBuildAndRun MANIFEST) == exits 7
 
 @[test] def assembled_predicate_and_nominal_multi_axis_lookup_share_the_checked_module : IO Unit := do
   let SOURCE := (← read "llvm/fixtures/StructuredLookup.vast")

@@ -152,7 +152,7 @@ theorem published_entry {req : CheckedInput json true} (a : Artifact req header)
     · rename_i size
       have written : _ = a.linked.outputs := congrArg Prod.snd (Option.some.inj last)
       rw [outputs, ← written]
-      exact eq_of_beq size
+      exact eq_of_beq (Bool.and_eq_true_iff.mp size).1
     · cases count
 
 /-! ## Programs without a resource entry -/

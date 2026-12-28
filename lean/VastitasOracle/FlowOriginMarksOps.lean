@@ -111,8 +111,8 @@ theorem stored (ds : Array (List UInt64)) (i : Nat) (call : StorageCall) :
   · safeParts
 
 theorem output (i : Nat) (k : ExactLibrary.Kind) (label : Option String) : L (outputCall i k label) := by
-  cases label <;> simp only [outputCall,reg] <;> safeParts
-  all_goals split <;> safeParts
+  cases k <;> cases label <;> simp only [outputCall,reg] <;> safeParts
+  all_goals try split <;> safeParts
 
 set_option maxHeartbeats 450000 in
 theorem block_tail (narrow : Bool) (fs : Array Signature) (tables : Array FiniteTable)

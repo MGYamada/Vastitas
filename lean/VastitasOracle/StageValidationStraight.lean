@@ -601,6 +601,24 @@ private theorem bind_exists : ∀ (ps : List Core.Parameter) (args : List Value)
     obtain ⟨rest, bound⟩ := bind_exists ps args (by simpa using h)
     exact ⟨bindValue rest p.symbol a, by simp [bindArguments, bound]⟩
 
+/-- Removing the static reference on return preserves the entire Core
+object, including its nominal implementation. -/
+theorem walkResult_sound (env : Environment) (call : Evaluation.Resolver) (m : Core.Module)
+    (resolve : Nat → Option CallTarget) (calls : CallsSound m resolve call)
+    (t : Core.Term) (ctx : List (Nat × Nat)) (result : Core.DataType)
+    (s : StraightLine.State) (slot : Nat) (s' : StraightLine.State)
+    (h : StraightLine.walkResult resolve ctx t result s = some (slot, s'))
+    (shared : ∀ op ∈ s.ops, Shared env m op.code) : WalkSound env call m ctx t s slot s' := by
+  unfold StraightLine.walkResult at h
+  split at h
+  · obtain ⟨⟨a, before⟩, walked, view⟩ := Option.bind_eq_some_iff.mp h
+    apply sound_unary env call m (walk_sound env call m resolve calls t ctx s a before walked shared) view
+    intro values x v eval meaning
+    cases x <;> simp [Evaluation.denote] at meaning
+    subst v
+    exact eval
+  · exact walk_sound env call m resolve calls t ctx s slot s' h shared
+
 /-- What a matched function is: one block over the function's parameters
 that returns the slot of the walk of the body, which consumes every
 instruction. -/
@@ -608,7 +626,7 @@ theorem matchedWith_spec {resolve : Nat → Option CallTarget} {f : Core.Functio
     {g : MidIR.Function .optimization} {w : List Nat} (h : StraightLine.matchedWith resolve f g = some w) :
     ∃ b tok result s, g.blocks = #[b] ∧ b.term = .ret tok ⟨0, result⟩ ∧ b.params = g.params ∧
       b.params.size = f.parameters.length ∧
-      StraightLine.walk resolve (f.parameters.zipIdx.map fun (p, i) => (p.symbol, i)) f.body
+      StraightLine.walkResult resolve (f.parameters.zipIdx.map fun (p, i) => (p.symbol, i)) f.body f.returnType
         ⟨b.ops.toList, b.params.size, []⟩ = some (result, s) ∧ s.ops = [] ∧ w = s.lets.reverse := by
   unfold StraightLine.matchedWith at h
   split at h
@@ -648,7 +666,7 @@ theorem matchedWith_sound (env : Environment) (m : Core.Module) {resolve : Nat �
     obtain ⟨vals', ran, read⟩ := Option.bind_eq_some_iff.mp run
     obtain ⟨values, bound⟩ := bind_exists f.parameters args (by rw [len, size])
     refine ⟨values, bound, ?_⟩
-    obtain ⟨pre, ops, _, sem⟩ := walk_sound env call m resolve calls f.body _ _ result s walked
+    obtain ⟨pre, ops, _, sem⟩ := walkResult_sound env call m resolve calls f.body _ _ _ result s walked
       (shared b (by simp [blocks]))
     rw [empty, List.append_nil] at ops
     have agree : Agree _ values args := fun x k found => by
@@ -705,9 +723,12 @@ theorem validateWith_sound (env : Environment) (m : Core.Module) {resolve : Nat 
 /-! ## A value for every argument list of the parameter types -/
 
 /-- Values of the types the straight-line validator admits. A finite value is
-a declared tag of its sort. -/
+a declared tag of its sort. At the word boundary an object is the canonical
+representation of its descriptor. The Core walk above preserves even the
+implementation that the runtime erases. -/
 def HasTy (env : Environment) : VastitasKernel.MidIR.Ty → Value → Prop
   | .nat, .natural _ | .int, .integer _ | .bool, .boolean _ => True
+  | .object .., .object o => o.implementation = default
   | .pair .nat, .pairNat _ _ | .pair .int, .pairInt _ _ => True
   | .finite sort, .finiteTag owner tag => owner = sort ∧ (FiniteSort.tags env sort).any (·.contains tag) = true
   | _, _ => False
@@ -799,6 +820,9 @@ theorem typed_represents : ∀ {t : VastitasKernel.MidIR.Ty} {v : Value}, HasTy 
     obtain ⟨n, position⟩ := Option.isSome_iff_exists.mp (List.isSome_idxOf?.mpr (by simpa using mem))
     exact ⟨.natural n, tags, tag, n, known, rfl, position, rfl⟩
   case nat | int | bool | pair => exact ⟨v, .inl rfl⟩
+  case object =>
+    cases v <;> try exact typed.elim
+    exact ⟨_, _, rfl, rfl⟩
   all_goals exact typed.elim
 
 theorem typed_represented : ∀ {ts : List VastitasKernel.MidIR.Ty} {vs : List Value}, Typed env ts vs →
@@ -845,6 +869,9 @@ theorem total_progress {code : Opcode .optimization}
     ∃ v, Evaluation.denote env code xs ⟨fun _ _ => none, fun _ _ => none⟩ = some v ∧ HasTy env code.result v := by
   cases code
   case exactOp op => exact exact_progress op typed
+  case view =>
+    obtain ⟨x, rfl, hx⟩ := typed_one typed
+    cases x <;> first | exact hx.elim | exact ⟨_, rfl, hx⟩
   case compare k t =>
     obtain ⟨x, y, rfl, hx, hy⟩ := typed_two typed
     cases t <;> simp only [StraightLine.total, Bool.false_eq_true, Bool.or_eq_true, beq_iff_eq] at total

@@ -231,10 +231,72 @@ intrinsic or attribute on them. -/
     "frem"] do
     expect! !text.contains word, word
 
+@[test] def native_fast_belongs_to_the_resolved_float_module : IO Unit := do
+  let body := "fn main() -> Int { float NativeFast { if 2.0 + 2.0 == 4.0 { 42 } else { 0 } } }"
+  let s ← project ("use monad::float;\n" ++ body)
+  expect! (← s.buildAndRun MANIFEST) == exits 42
+  -- The defining module also selects its own marker in neg, add, sub, mul and div.
+  success (← s.checkManifest "monad/Vastitas.toml")
+  for header in #[
+      "mod float { pub fn native_fast() -> Unit { () } }",
+      "mod other { pub fn native_fast() -> Unit { () } } use other as float;"] do
+    discard <| s.write "app/main.vast" (header ++ "\n" ++ body)
+    for args in #[#[], #["--native"]] do
+      let rejected ← (← s.command "check" MANIFEST).args args |>.output
+      expect! (← expectCode rejected "E_TYPE").contains "monad::float::native_fast", rejected.err
+
+@[test] def break_values_use_the_profile_at_the_jump : IO Unit := do
+  for jump in #["break 1.0 == 1.0;", "let b = 1.0 == 1.0; break b;",
+      "if true { break 1.0 == 1.0; } else { break false; }"] do
+    let s ← project s!"use monad::float;
+fn main() -> Int \{
+    let ok: Bool = loop \{ float NativeFast \{ {jump} } };
+    if ok \{ 42 } else \{ 0 }
+}"
+    expect! (← s.buildAndRun MANIFEST) == exits 42
+  for body in #["let b = loop { break 1.0 == 1.0; };",
+      "let b = loop { float NativeFast { break true; } }; let c = 1.0 == 1.0;"] do
+    let s ← project s!"use monad::float; fn main() -> Int \{ {body} 0 }"
+    discard <| expectCode (← s.checkManifest MANIFEST) "E_OPERATOR"
+
+@[test] def statement_float_blocks_update_only_outer_mutable_bindings : IO Unit := do
+  let s ← project "use monad::float;
+fn main() -> StdIO<Int> {
+  StdIO::from_fn(fn(out: &mut StdOut) -> Int !{io.stdout(out)} {
+    let mut y: F64<RR> = 1.0;
+    for i in 0..60 {
+      float NativeFast {
+        y = y * 0.5;
+        if y < 1e-3 { out.write_line_or_exit(i); break; }
+      }
+    }
+    float NativeFast { y = y * 0.5; out.write_line_or_exit(y < 0.0005); }
+    let small = float NativeFast { y < 0.0005 };
+    if small { 42 } else { 0 }
+  })
+}"
+  expect! (← s.buildAndRun MANIFEST) == { exits 42 with stdout := "9\ntrue\n" }
+  for (body, code) in #[
+      ("float NativeFast { 1.0 } 0", "E_TYPE"),
+      ("float NativeFast { let u = 1.0; } let v = u; 0", "E_NAME"),
+      ("float NativeFast { y = y * 0.5; } let x = y * y; 0", "E_OPERATOR")] do
+    discard <| s.write "app/main.vast"
+      s!"use monad::float; fn main() -> Int \{ let mut y = 1.0; {body} }"
+    discard <| expectCode (← s.checkManifest MANIFEST) code
+
 @[test] def operators_need_the_block_and_operands_of_one_type : IO Unit := do
   let outside := "write `float NativeFast { … }` around the expression"
+  let flat ← reject "fn f(x: F64<RR>) -> Int { 0 }" "E_UNSUPPORTED" "float.vast"
+  expect! flat.contains "--manifest-path", flat
   let cases :=
       #[
+        ("fn f() -> F64 { 0 }", "E_UNSUPPORTED", "write `F64<RR>`"),
+        ("fn f() -> Int { let y = float NativeFast { 2 * 1.5 }; 0 }", "E_TYPE",
+          "a floating-point literal has a point or an exponent"),
+        ("fn f(i: Int) -> Int { let y = float NativeFast { i * 1.5 }; 0 }", "E_TYPE",
+          "an integer is never converted implicitly"),
+        ("fn f(x: F64<RR>) -> F64<RR> { float NativeFast { let mut s = 0.0; while s < x { s = s + 1.0; } s } }",
+          "E_TERMINATION", "variable of type `Nat` or `Int`"),
         ("fn f(a: F64<RR>) -> F64<RR> { a + a }", "E_OPERATOR", outside),
         ("fn f(a: F32<RR>) -> Bool { a < a }", "E_OPERATOR", outside),
         ("fn f(a: F64<RR>) -> F64<RR> { -a }", "E_TYPE", outside),
@@ -275,8 +337,15 @@ intrinsic or attribute on them. -/
     let message ← expectCode (← s.checkManifest MANIFEST) code
     expect! message.contains text, s!"{function}: {message}"
   discard <| s.write "app/main.vast" "fn main() -> StdIO<Int> { StdIO::from_fn(fn(out: &mut StdOut) -> Int !{io.stdout(out)} { out.write_line_or_exit(1.5); 0 }) }"
-  let message ← expectCode (← s.checkManifest MANIFEST) "E_TYPE"
-  expect! message.contains "cannot display a value of type F64<RR>", message
+  expect! (← s.buildAndRun MANIFEST) == {exits 0 with stdout := "0x3ff8000000000000\n"}
+  discard <| s.write "app/main.vast" "fn main() -> StdIO<Int> {
+    StdIO::from_fn(fn(log: &mut StdErr) -> Int !{io.stderr(log)} {
+      let x: F32<RR> = -0.0;
+      let y = log.show_or_exit(x);
+      0
+    })
+  }"
+  expect! (← s.buildAndRun MANIFEST) == {exits 0 with stderr := "x = 0x80000000\n"}
 
 /-- Set the fields of the first record that has the fields `found`. -/
 def change (value : Place) (found fields : Json) : IO Bool := do

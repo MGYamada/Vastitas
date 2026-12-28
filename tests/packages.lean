@@ -284,6 +284,21 @@ names nothing (`E_NAME`), or the declaration `package` of the module. -/
   (← raw.pointer import')["path"].set (json% ["package"])
   expect! (← kernel (← raw.get) "check")["ok"] == false
 
+@[test] def complex_has_distinct_module_and_call_uses : IO Unit := do
+  let s ← Scratch.empty "packages"
+  package s "app" "mod complex { pub fn answer() -> Int { 42 } }
+fn main() -> Int {
+    let z: F64<CC> = complex(1.0, -2.0);
+    let y = imag_part(z);
+    complex::answer()
+}" ""
+  success (← check s)
+  for source in #["fn complex() -> Int { 0 }",
+      "mod units { pub mod complex {} } use self::units::complex;",
+      "fn f() -> Int { let floor_int = 1; floor_int }"] do
+    package s "app" (source ++ "\nfn main() -> Int { 0 }") ""
+    discard (rejects s "E_RESERVED")
+
 /-- A module may take the name of one of the seven geometric operations, as
 `mod dim;`. Paths through it resolve, and the bare name in a call stays
 the operation, even in the module that declares the module. -/

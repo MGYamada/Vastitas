@@ -51,17 +51,19 @@ def BOXED_PAIRS : IO String := read "llvm/fixtures/BoxedPairs.vast"
 @[test] def output_count_is_independent_of_block_number : IO Unit := do
   let s ← Scratch.empty "output block index"
   let line := "out.write_line_or_exit(42); "
-  let entry := fun body => "fn main() -> StdIO<Int> { StdIO::from_fn(fn(out: &mut StdOut) -> Int !{io.stdout(out)} { " ++ body ++ "0 }) }"
+  let entry := fun body => "fn main() -> StdIO<Int> { StdIO::from_fn(fn(out: &mut StdOut) -> Int !{io.stdout(out)} { " ++ body ++ " }) }"
   for (count, first) in #[(1364, false), (1365, false), (1365, true)] do
     let branches := "if true {} ".times count
     let body := if first then line ++ branches else branches ++ line
-    s.writePackage "app" (entry body) ""
+    s.writePackage "app" (entry (body ++ "0")) ""
     success (← (← s.command "check" "app/Vastitas.toml").arg "--native" |>.output)
     expect! (← s.buildAndRun "app/Vastitas.toml") == { exits 0 with stdout := "42\n" }
   -- Split the output sites across arms so no path reaches the separate
   -- checking-depth bound.
-  let many := "if true { " ++ line.times 2048 ++ "} else { " ++ line.times 2049 ++ "}"
-  let rejected ← preview s (entry many)
+  let many := fun n => entry ("if true { " ++ line.times 2048 ++ "0 } else { " ++ line.times n ++ "0 }")
+  s.writePackage "app" (many 2048) ""
+  expect! (← s.buildAndRun "app/Vastitas.toml") == { exits 0 with stdout := "42\n".times 2048 }
+  let rejected ← preview s (many 2049)
   expect! (← expectCode rejected "E_LIMIT").contains "4096 output descriptors", rejected.err
 
 @[test] def object_parameters_can_be_returned_unchanged : IO Unit := do

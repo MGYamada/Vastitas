@@ -42,16 +42,23 @@ class Library(unittest.TestCase):
         self.compile(STEP.replace("x < 10", "x < 11"), error="E_UNPROVED")
         self.compile(STEP.replace("+ 1", "+ 2"), "--emit-proof", error="E_UNPROVED")
 
-    def test_changed_bytes(self):
+    def test_subtraction(self):
+        source = STEP.replace("x < result", "result < x").replace("+ 1", "- 1")
+        self.assertIn(b"define", self.compile(source))
+
+    def test_changed_bytes_or_target(self):
         proof = self.compile(STEP, "--emit-proof").decode()
         self.assertIn("theorem llvmCertified", proof)
         marker = 'def ir : String := "'
-        changed = proof.replace(marker, marker + ";changed", 1)
-        self.assertNotEqual(proof, changed)
         env = dict(os.environ, LEAN_PATH="lean/.lake/build/lib/lean:lean-kernel/.lake/build/lib/lean")
-        p = run(["lean", "--stdin"], input=changed, env=env, text=True, capture_output=True, timeout=60)
-        self.assertNotEqual(p.returncode, 0)
-        self.assertIn("VDTS library or bytes differ", p.stdout)
+        for changed in [proof.replace(marker, marker + ";changed", 1),
+                        proof.replace(f'("{TARGET[1]}" : String)', '("x86_64-unknown-linux-gnu" : String)')]:
+            with self.subTest(changed_target=marker + ";changed" not in changed):
+                self.assertNotEqual(proof, changed)
+                p = run(["lean", "--stdin"], input=changed, env=env, text=True,
+                        capture_output=True, timeout=60)
+                self.assertNotEqual(p.returncode, 0)
+                self.assertIn("VDTS library or bytes differ", p.stdout)
 
 
 if __name__ == "__main__":

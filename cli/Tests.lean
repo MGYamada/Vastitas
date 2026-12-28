@@ -170,4 +170,12 @@ open Vastitas.VDTS
 #guard !acceptedReport "'VDTS.correct' depends on axioms: [propext]\nVDTS_CORE_OK\n"
 #guard !acceptedReport "'VDTS.certified' depends on axioms: [propext]\n"
 #guard !acceptedReport "'VDTS.certified' depends on axioms: [propext]\nVDTS_CORE_OK\nextra"
+private def coreReport := "'VDTS.certified' depends on axioms: [propext]\nVDTS_CORE_OK\n"
+#guard acceptedLLVMReport (coreReport ++
+  "'VDTS.llvmCertified' depends on axioms: [Classical.choice, Quot.sound]\nVDTS_LLVM_OK\n")
+#guard !acceptedLLVMReport (coreReport ++
+  "'VDTS.llvmCertified' depends on axioms: [sorryAx]\nVDTS_LLVM_OK\n")
+#guard !acceptedLLVMReport coreReport
+#guard rejects #["vdts", "compile", "input.vdts"]
+#guard rejects #["vdts", "compile", "input.vdts", "--target-triple", "t", "--data-layout", "l", "--extra"]
 end

@@ -48,13 +48,18 @@ private def weight (single : Bool) (data i : E) : E :=
 
 private def transform (ty : Ty) (src dst scale conjugate : E) (divisor : Option E)
     (pair : Bool) : M Unit := do
-  let element := fun (i : Nat) => do
-    let x ← save (.load ty (src.atByte i))
-    let signed := if i == 0 then x else E.mux conjugate (.fneg x) x
-    let y := E.bin .fmul signed scale
-    put (dst.atByte i) (divisor.elim y (E.bin .fdiv y ·))
-  element 0
-  if pair then element ty.size
+  let value := fun x =>
+    let y := E.bin .fmul x scale
+    divisor.elim y (E.bin .fdiv y ·)
+  let re ← save (.load ty src)
+  if pair then
+    -- Read both components before either store. This keeps a whole complex
+    -- element available for packed arithmetic without a noalias promise.
+    let im ← save (.load ty (src.atByte ty.size))
+    put dst (value re)
+    put (dst.atByte ty.size) (value (.mux conjugate (.fneg im) im))
+  else
+    put dst (value re)
 
 /-- Specialize on component width, complex representation and uniformity
 before entering the element loop. -/
@@ -101,6 +106,31 @@ private def scale := fn "vdiagonal_scale" [arenaPtr,.i32,.layout,.i32,.layout,.d
   invoke "vdiagonal_weight_prepared" [src,dst,p 5,p 6]
   written (p 0) b.bytes
 
+/-- In a uniform complex adjoint the two components have the same
+factor and divisor. A 128-bit operation takes one complex Double or two
+complex Floats, with an ordinary scalar tail for an odd number of rows.
+The sign mask changes only the imaginary lanes on our little-endian ABIs.
+Neither a packed input view nor alignment beyond one byte is required. -/
+private def complexColumn (ty : Ty) (rows src dst stride scale divisor conjugate : E) : M Unit := do
+  let narrow := ty == .f32
+  let lanes := if narrow then Ty.f32x4 else Ty.f64x2
+  let sign := if narrow then 2^127 + 2^63 else 2^127
+  let mask ← save (.mux conjugate (.const .i128 sign) (.const .i128 0))
+  let count ← if narrow then save (rows / 2) else pure rows
+  each count fun k => do
+    let bits ← if narrow then do
+      let left ← save (.addr src (k * 2 * stride))
+      let half := fun a => E.cast .zero .i128 (.load .i64 a)
+      save (half left ||| (half (.addr left stride) <<< .const .i128 64))
+    else save (.load .i128 (.addr src (k * stride)))
+    let value := E.cast .bits lanes (bits ^^^ mask)
+    let scaled := E.bin .fmul value (.splat scale)
+    put (.addr dst (k * 16)) (.bin .fdiv scaled (.splat divisor))
+  if narrow then
+    whenE ((rows &&& 1).ne 0) do
+      let last ← save (rows - 1)
+      transform ty (.addr src (last * stride)) (.addr dst (last * 8)) scale conjugate (some divisor) true
+
 private def adjoint := fn "vdiagonal_adjoint"
     [arenaPtr,.i32,.layout,.i32,.layout,.diagonal,.diagonal,.i8] .i32 do
   let (_,_,a,b) ← operands (p 7)
@@ -120,11 +150,14 @@ private def adjoint := fn "vdiagonal_adjoint"
     let fixed ← if uniform then save (weight (ty == .f32) source 0) else pure 0
     each b.cols fun j => do
       let factor ← save (weight (ty == .f32) target (j * targetStep))
-      each b.rows fun i => do
-        let divisor ← if uniform then pure fixed else save (weight (ty == .f32) source i)
-        let src ← save (.addr a.data (j * row + i * col))
-        let dst ← save (.addr b.data ((i + j * b.ld) * w))
-        transform ty src dst factor conjugate (some divisor) pair
+      let src ← save (.addr a.data (j * row))
+      let dst ← save (.addr b.data (j * b.ld * w))
+      if uniform && pair then
+        complexColumn ty b.rows src dst col factor fixed conjugate
+      else
+        each b.rows fun i => do
+          let divisor ← if uniform then pure fixed else save (weight (ty == .f32) source i)
+          transform ty (.addr src (i * col)) (.addr dst (i * w)) factor conjugate (some divisor) pair
   written (p 0) b.bytes
 
 def diagonalFunctions := [validate,validate64,entry,overlaps,weightPrepared,scale,adjoint]

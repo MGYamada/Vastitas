@@ -6,6 +6,30 @@ the static checks made by the renderer. Refinement of native execution to
 such a trace is a testing boundary. -/
 namespace Vastitas.Runtime.Memory
 
+private theorem grant {given held need : Right}
+    (a : given.allows held = true) (b : held.allows need = true) :
+    given.allows need = true := by
+  revert a b
+  cases given <;> cases held <;> cases need <;> decide
+
+/-- A caller may give more rights or a longer loan than a callee requests.
+If the caller supplies a live region covering the declared extent at this
+offset, a valid fixed claim resolves, without a bound premise for the
+individual access. Contents and dynamic extents need separate checks. -/
+theorem Claim.Valid.resolve_fixed {c : Claim} {t : Table} {args : List Loan}
+    {param offset n : Nat} {l : Loan} {r : Region}
+    (checked : c.Valid) (fixed : c.limit = some n)
+    (parameter : args[param]? = some l) (live : t.slots l.owner = .live r)
+    (right : l.right.allows c.held = true) (extent : offset + n ≤ l.extent)
+    (within : l.start + l.extent ≤ r.extent) :
+    resolve t args ⟨param,offset,c.stop⟩ c.need c.promises = .ok (l,r) := by
+  obtain ⟨allowed, promises, bound⟩ := checked
+  have h := bound n fixed
+  have endByte : offset + c.stop ≤ l.extent := by omega
+  have granted := grant right allowed
+  simp [resolve, parameter, live, Claim.check, permit, promises, Promises.valid,
+    granted, Nat.not_lt.mpr endByte, within, bind, Except.bind, pure, Except.pure]
+
 def Within (t : Table) (args : List Loan) (a : Access) (right : Right) : Prop :=
   ∃ l r, args[a.parameter]? = some l ∧ t.slots l.owner = .live r ∧
     l.right.allows right = true ∧ a.offset + a.bytes ≤ l.extent ∧
@@ -147,6 +171,26 @@ theorem run_safe {args t es u} (h : run args t es = .ok u) : SafeTrace args t es
       refine .cons (Event.safe he) he (ih ?_)
       simpa [run, he, bind, Except.bind] using h
 
+/-- At a failed operation the earlier effects still form a safe trace.
+The event that failed sees the state left by exactly that prefix. -/
+theorem run_error {t args es status} (h : run args t es = .error status) :
+    ∃ pre e post u, es = pre ++ e :: post ∧ SafeTrace args t pre ∧
+      run args t pre = .ok u ∧ e.step u args = .error status := by
+  induction es generalizing t with
+  | nil => simp [run] at h
+  | cons e es ih =>
+    cases he : e.step t args with
+    | error err =>
+      simp [run, he, bind, Except.bind] at h
+      subst err
+      exact ⟨[], e, es, t, rfl, .nil, rfl, he⟩
+    | ok v =>
+      have rest : run args v es = .error status := by
+        simpa [run, he, bind, Except.bind] using h
+      obtain ⟨pre, bad, post, u, split, safe, ran, failed⟩ := ih rest
+      exact ⟨e :: pre, bad, post, u, by simp [split], .cons (Event.safe he) he safe,
+        by simpa [run, he, bind, Except.bind] using ran, failed⟩
+
 /-- For a nonempty view the end of every full element is bounded by the
 exclusive end used by dense preflight, including the transposed case. -/
 theorem cell_in_view {rows cols ld i j width off capacity : Nat}
@@ -159,6 +203,23 @@ theorem cell_in_view {rows cols ld i j width off capacity : Nat}
   have hm := Nat.mul_le_mul_right width he
   rw [Nat.add_mul, Nat.one_mul] at hm
   simp only [cellOffset, Nat.mul_one, Nat.add_comm (j*ld) i]
+  omega
+
+/-- An adjoint writes two adjacent complex binary32 cells at a time
+in one destination column. The second row gives the end of the store. -/
+theorem complex_pair_in_view {rows cols ld off capacity k j : Nat}
+    (hk : k < rows / 2) (hj : j < cols)
+    (h : off + endCell rows cols ld * 8 ≤ capacity) :
+    k * 2 + 1 < rows ∧ off + j * ld * 8 + k * 16 + 16 ≤ capacity := by
+  have hi : k * 2 + 1 < rows := by omega
+  have bound := (cell_in_view hi hj h).1
+  simp only [cellOffset, Nat.mul_one] at bound
+  exact ⟨hi, by omega⟩
+
+/-- When the row count is odd the scalar tail begins exactly at the
+end of the last vector and ends at the last active byte. -/
+theorem complex_tail (rows : Nat) (odd : rows % 2 = 1) :
+    rows > 0 ∧ (rows - 1) * 8 = rows / 2 * 16 ∧ (rows - 1) * 8 + 8 = rows * 8 := by
   omega
 
 /-- The dimensions checked by prepare_dense bound both products before

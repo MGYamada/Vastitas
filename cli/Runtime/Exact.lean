@@ -91,7 +91,31 @@ inductive Arithmetic where
 private def suffix : Arithmetic → String
   | .add => "add" | .sub => "sub" | .mul => "mul" | .div => "div"
 
-private def bothSmall := ((p 0).bits &&& (p 1).bits &&& 1).ne 0
+def tagMask {α : Type} [AndOp α] [OfNat α 1] (a b : α) := a &&& b &&& 1
+
+/-- One mask recognizes exactly the cases selected by two scalar tests. -/
+theorem tagMask_iff (a b : BitVec 64) :
+    tagMask a b ≠ 0 ↔ a &&& 1 ≠ 0 ∧ b &&& 1 ≠ 0 := by
+  simp only [tagMask, ne_eq, BitVec.toNat_eq, BitVec.toNat_and,
+    (show (0 : BitVec 64).toNat = 0 by rfl),
+    (show (1 : BitVec 64).toNat = 1 by rfl), Nat.and_one_is_mod]
+  have h : (a.toNat &&& b.toNat) % 2 = 1 ↔ a.toNat % 2 = 1 ∧ b.toNat % 2 = 1 :=
+    Nat.and_mod_two_eq_one
+  omega
+
+def maxImmediate : Nat := 2^63 - 1
+
+/-- Both untagged operands fit in 63 bits. The sum fits a word and
+the immediate test is exactly the range check for tagging it again. -/
+theorem sum_bound (a b : BitVec 64) :
+    let v := a.toNat / 2 + b.toNat / 2
+    v < 2^64 ∧ (v ≤ maxImmediate ↔ 2*v + 1 < 2^64) ∧ (2*v + 1) / 2 = v := by
+  have ha := a.isLt
+  have hb := b.isLt
+  unfold maxImmediate
+  omega
+
+private def bothSmall := (tagMask (p 0).bits (p 1).bits).ne 0
 
 /-- A Nat sum fits 64 bits. Multiplication checks the full product before
 narrowing. Neither operation discards the high bits of an overflow. -/
@@ -102,12 +126,12 @@ private def nat (op : Arithmetic) := fn (v ("nat_" ++ suffix op)) [obj,obj] obj 
     match op with
     | .add =>
       let sum ← save (a+b)
-      reject (sum.le 9223372036854775807) (.box sum)
+      reject (sum.le (n maxImmediate)) (.box sum)
       ret (.call "lean_big_usize_to_nat" [sum])
     | .sub => ret (.box (.mux (a.lt b) 0 (a-b)))
     | .mul =>
       let product ← save (E.cast .zero .i128 a * E.cast .zero .i128 b)
-      reject (product.le (.const .i128 9223372036854775807)) (.box (.cast .narrow .i64 product))
+      reject (product.le (.const .i128 maxImmediate)) (.box (.cast .narrow .i64 product))
       ret (.call "lean_nat_overflow_mul" [a,b])
     | .div =>
       reject (b.eq 0) (.box 0)

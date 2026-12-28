@@ -29,13 +29,14 @@ private def cType (name : String) (result : Bool) (index : Nat) (ty : Ty) : Exce
   | .ptr r _ .dense =>
     return if r == .read || name == "vdiagonal_weight_prepared" then
       "const VStorageDense *" else "VStorageDense *"
-  | .ptr .read _ .bytes =>
+  | .ptr .read 16 .bytes => return "const uint64_t [2]"
+  | .ptr .write 16 .bytes => return "uint64_t [2]"
+  | .ptr .read 0 .bytes =>
     if name.startsWith "vq_storage_diagonal" then return "const uint8_t *"
-    if name == "vstorage_expect_message" then return "const uint64_t *"
+    if name == "vstorage_expect_message" then throw "expected a two-word input"
     return "const char *"
-  | .ptr .write _ .bytes =>
+  | .ptr .write 0 .bytes =>
     if name == "vstorage_expect_message" then return "char *"
-    if name == "vstorage_expect_observed" then return "uint64_t *"
     throw s!"unknown output of {name}"
   | _ => throw s!"no C type for {repr ty} of {name}"
 

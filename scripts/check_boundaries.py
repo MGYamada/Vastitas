@@ -508,11 +508,33 @@ def check_rust(root, names, errors):
         errors.append(f"{connection}: {error}")
 
 
+def check_runtime_generator(root, errors):
+    """The standalone generator needs the standard library and its own modules."""
+    driver = root / "cli"
+    sources = set((driver / "Runtime").rglob("*.lean"))
+    entry = driver / "Runtime.lean"
+    if entry.is_file():
+        sources.add(entry)
+    elif sources:
+        errors.append("runtime generator entry is missing")
+    modules = {".".join(path.relative_to(root).with_suffix("").parts) for path in sources}
+    for path in sorted(sources):
+        try:
+            imports = lean_imports(path.read_text())
+        except ValueError as error:
+            errors.append(f"{path.relative_to(root)}: {error}")
+            continue
+        for name in imports:
+            if not module_allowed(name, {"Init", "Std"}) and name not in modules:
+                errors.append(f"{path.relative_to(root)}: runtime generator must not import {name}")
+
+
 def check_boundaries(root):
     root = Path(root)
     kernel = root / "lean-kernel"
     errors = []
     check_library_manifests(root, errors)
+    check_runtime_generator(root, errors)
     check_lake_dependencies(kernel, "lean-kernel", errors)
     runtime = kernel / "VastitasKernel" / "Runtime.lean"
     runtimes = {runtime, kernel / "VastitasKernel" / "IndexedRuntime.lean",

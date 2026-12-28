@@ -814,10 +814,11 @@ private def expectRuntime (record : Json) (parts : Json) : IO Unit := do
     value { n }
 }"
       ""
+  let flags := if System.Platform.isOSX then "" else "-Wl,--gc-sections "
   let wrapper ← s.write "observe" ("#!/bin/sh\nset -eu\n" ++
     "for arg do case \"$arg\" in */runtime.o) cp \"$arg\" \"$OBSERVE/runtime.o\"\n" ++
     "  cp \"$(dirname \"$arg\")/runtime.ll\" \"$OBSERVE/runtime.ll\" ;; esac; done\n" ++
-    "exec cc \"$@\"\n")
+    "exec cc " ++ flags ++ "\"$@\"\n")
   chmod wrapper "700"
   success (← (← s.command "build" "app/Vastitas.toml").args #["--native-cc", "./observe", "-o", "program"]
     |>.env "OBSERVE" s.path |>.output)

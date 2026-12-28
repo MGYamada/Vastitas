@@ -27,8 +27,9 @@ private def constant [Repr α] (value : α) : Json :=
 /-- Encode data as quoted assembler strings, so that no byte of it, such as a
 quote or a line feed in a path, becomes part of the assembly. -/
 private def assembly (record : ByteArray) : ByteArray := Id.run do
-  -- A section that is not allocated occupies no space in the process image.
-  let mut out := ".section .vastitas.build,\"\"".toUTF8
+  -- GNU ld can collect unreferenced input sections when leanc delegates
+  -- to a host compiler. Retain the record without mapping it into memory.
+  let mut out := ".section .vastitas.build,\"R\",@progbits".toUTF8
   for b in record, i in [0:record.size] do
     if i % 1024 == 0 then out := out ++ (if i == 0 then "\n.ascii \"" else "\"\n.ascii \"").toUTF8
     if b == 34 || b == 92 then out := (out.push 92).push b

@@ -29,8 +29,8 @@ private def pack := fn "vstorage_pack3" rankThree .i32 do
   before a b
   let w ← save (width a.scalar)
   let block ← save (i*w)
-  each k fun z => each j fun y =>
-    memcpy (.addr b.data (z*b.ld*w + y*block)) (.addr a.data ((z + k*y)*a.ld*w)) block
+  let step ← save (a.ld * w)
+  invoke "vs_blocks" [a.data,b.data,j,k,k * step,step,block,b.ld * w,block]
   written (p 0) b.bytes true
 
 private structure Axes where
@@ -69,7 +69,7 @@ Only the common contiguous axis can be collapsed. -/
 private def blocks := helper "vs_blocks" [ro,wo,.i64,.i64,.i64,.i64,.i64,.i64,.i64] .void do
   let transfer := fun size => each (p 3) fun z => each (p 2) fun y =>
     memcpy (.addr (p 1) (y*p 6 + z*p 7)) (.addr (p 0) (y*p 4 + z*p 5)) size
-  for size in [8,12,16,20,24,28,32,36,40,44,48,52,56,60,64] do
+  for size in [4,8,12,16,20,24,28,32,36,40,44,48,52,56,60,64,128] do
     whenE ((p 8).eq (n size)) do
       transfer (n size)
       done
@@ -94,9 +94,21 @@ private def regroup := fn "vstorage_regroup3" (rankThree ++ [.i64,.i64]) .i32 do
   branch (span.gt 1 &&& (u.pick fast).eq w &&& (v.pick fast).eq w)
     (invoke "vs_blocks" [a.data,b.data,d.pick mid,d.pick slow,u.pick mid,u.pick slow,
       v.pick mid,v.pick slow,span * w]) do
+    -- Traverse in destination order on the scalar path. A strided read
+    -- can then feed a contiguous run of writes even for a permutation.
+    let ⟨i,j,k⟩ := dst.axes
+    let fromX ← save (u.pick i)
+    let fromY ← save (u.pick j)
+    let fromZ ← save (u.pick k)
+    let toY ← save (v.pick j)
+    let toZ ← save (v.pick k)
+    let rows ← save (d.pick i)
+    let cols ← save (d.pick j)
+    let depth ← save (d.pick k)
     byWidth w fun size =>
-      each d.z fun z => each d.y fun y => each d.x fun x =>
-        memcpy (.addr b.data (x*v.x + y*v.y + z*v.z)) (.addr a.data (x*u.x + y*u.y + z*u.z)) (n size)
+      each depth fun z => each cols fun y => each rows fun x =>
+        memcpy (.addr b.data (x*n size + y*toY + z*toZ))
+          (.addr a.data (x*fromX + y*fromY + z*fromZ)) (n size)
   written (p 0) b.bytes true
 
 def packFunctions := [pack,blocks,regroup]

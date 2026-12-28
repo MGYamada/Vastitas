@@ -216,7 +216,15 @@ static void measure(FILE *out, Kind kind, uint8_t scalar, uint64_t n, int rounds
     compare(&c, &g, kind);
     uint64_t calls = 1;
     if (rounds > 1) {
-        while (timed(kind, &c, calls) < 2000000 || timed(kind, &g, calls) < 2000000) calls *= 2;
+        /* Calibrate both arms equally. Short-circuiting the second timer
+         * gives only one allocator and instruction path a full warm-up. */
+        for (;;) {
+            uint64_t x = timed(kind, &c, calls);
+            uint64_t y = timed(kind, &g, calls);
+            if (x >= 2000000 && y >= 2000000) break;
+            assert(calls <= UINT64_MAX / 2);
+            calls *= 2;
+        }
     }
     fprintf(out, "{\"case\":\"%s\",\"scalar\":%u,\"n\":%" PRIu64 ",\"calls\":%" PRIu64 ",\"nanoseconds\":[",
             names[kind], scalar, n, calls);

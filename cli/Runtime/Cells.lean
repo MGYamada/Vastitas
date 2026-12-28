@@ -7,13 +7,13 @@ open IR
 
 def fillImports (host : Host) : List Sig :=
   if host == .linux then [] else
-    [4,8,16].map fun w => foreignFn s!"memset_pattern{w}" [wo,ro,.i64] .void
+    [4,8,16].map fun w => foreignFn s!"memset_pattern{w}" [wo,.ptr .read w,.i64] .void
 
 /-- Execute the selected block once outside the element loops. -/
 def byWidth (w : E) (body : Nat → M Unit) : M Unit := do
   branch (w.eq 4) (body 4) (branch (w.eq 8) (body 8) (body 16))
 
-private def fillRun (w : Nat) := helper s!"vs_fill_{w}" [rw,ro,.i64] .void do
+private def fillRun (w : Nat) := helper s!"vs_fill_{w}" [rw,.ptr .read w,.i64] .void do
   let dst := p 0
   let bytes := p 2
   if (← targetHost) == .darwin then
@@ -70,7 +70,7 @@ private def store := fn "vstorage_store" cellArgs .i32 do
   byWidth w fun size => memcpy dst buf (n size)
   written (p 0) w
 
-private def expectObserved := fn "vstorage_expect_observed" (cellArgs ++ [wo]) .i32 do
+private def expectObserved := fn "vstorage_expect_observed" (cellArgs ++ [.ptr .write 16]) .i32 do
   let v ← typed (p 5).word (p 6) (p 7) true
   let src ← save (v.address (p 3) (p 4))
   let other ← save (.stack 8)
@@ -88,7 +88,19 @@ private def expectObserved := fn "vstorage_expect_observed" (cellArgs ++ [wo]) .
   branch (single v.scalar) (compare 4) (compare 8)
 
 private def expectCell := fn "vstorage_expect" cellArgs .i32 do
-  ret (.call "vstorage_expect_observed" ((List.range 8).map p ++ [.null wo]))
+  ret (.call "vstorage_expect_observed" ((List.range 8).map p ++ [.null (.ptr .write 16)]))
+
+/-- Consecutive columns reduce to one copy. For short padded columns
+select a constant length once so LLVM can inline the whole transfer. -/
+private def columns := helper "vs_columns" [ro,wo,.i64,.i64,.i64,.i64] .void do
+  let transfer := fun len => each (p 2) fun j =>
+    memcpy (.addr (p 1) (j*p 4)) (.addr (p 0) (j*p 3)) len
+  for size in [4,8,16,32,64,128] do
+    whenE ((p 5).eq (n size)) do
+      transfer (n size)
+      done
+  transfer (p 5)
+  done
 
 private def copy := fn "vstorage_copy" [arenaPtr,.i32,.layout,.i32,.layout] .i32 do
   let a ← checkedView (p 0) (p 1) (p 2)
@@ -107,14 +119,13 @@ private def copy := fn "vstorage_copy" [arenaPtr,.i32,.layout,.i32,.layout] .i32
   branch (srcRow.eq 1 &&& dstRow.eq 1) (do
     let consecutive ← save (srcCol.eq a.rows &&& dstCol.eq b.rows)
     let size ← save (.mux consecutive a.bytes (a.rows * w))
-    each (.mux consecutive 1 a.cols) fun j =>
-      memcpy (.addr b.data (j * dstCol * w)) (.addr a.data (j * srcCol * w)) size) do
+    invoke "vs_columns" [a.data,b.data,.mux consecutive 1 a.cols,srcCol * w,dstCol * w,size]) do
     byWidth w fun size =>
       each a.cols fun j => each a.rows fun i =>
         memcpy (.addr b.data ((j * dstCol + i * dstRow) * n size))
           (.addr a.data ((j * srcCol + i * srcRow) * n size)) (n size)
   written (p 0) b.bytes true
 
-def cellFunctions := [fillRun 4,fillRun 8,fillRun 16,fill,store,expectObserved,expectCell,copy]
+def cellFunctions := [fillRun 4,fillRun 8,fillRun 16,fill,store,expectObserved,expectCell,columns,copy]
 
 end Vastitas.Runtime.Storage

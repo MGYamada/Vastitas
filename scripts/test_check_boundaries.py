@@ -118,6 +118,16 @@ class RepositoryBoundaryTests(unittest.TestCase):
         self.assertTrue(any("forbidden import Mathlib" in error
                             for error in check_boundaries(self.root)))
 
+    def test_generated_runtime_stays_independent_of_driver_and_llvm(self):
+        self.write("cli/Runtime.lean", "import cli.Runtime.Emit\n")
+        self.write("cli/Runtime/Emit.lean", "import Std.Data.HashMap\n")
+        self.assertEqual(check_boundaries(self.root), [])
+        for module in ("cli.LLVM", "cli.Driver", "VastitasKernel.Core", "cli.Runtime.Missing", "Mathlib"):
+            self.write("cli/Runtime/Emit.lean", f"import {module}\n")
+            with self.subTest(module=module):
+                self.assertTrue(any(f"runtime generator must not import {module}" in message
+                                    for message in check_boundaries(self.root)))
+
     def test_runtime_cannot_import_compiler_or_external_packages(self):
         self.write("lean-kernel/VastitasKernel/Runtime.lean", "import Lean\nimport VastitasKernel.Core\n")
         self.write("lean-kernel/VastitasKernel/IndexedRuntime.lean", "import VastitasKernel.IndexedCore\n")

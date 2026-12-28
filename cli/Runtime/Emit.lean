@@ -122,6 +122,8 @@ private def callMemory (name : String) (args : List Reg) : M Unit := do
     span dst n .write
     span src n .read
   | "llvm.memset.p0.i64", [dst,_,n,_] => span dst n .write
+  | "memset_pattern4", [dst,_,n] | "memset_pattern8", [dst,_,n]
+  | "memset_pattern16", [dst,_,n] => span dst n .write
   | "snprintf", dst :: n :: _ => span dst n .write
   | "write", [_,src,n] => span src n .read
   | "free", [ptr] =>
@@ -178,7 +180,9 @@ private def lower : E → M Reg
     unless (← get).fields.contains f do
       let decl := s!"{f.name} = internal global [{f.size} x i8] zeroinitializer, align 8\n"
       modify fun s => { s with fields := f :: s.fields, globals := s.globals ++ decl }
-    return ⟨rw, f.name,none⟩
+    -- The append cursor of the byte buffer is checked by vs_buffer_line.
+    let ty := if f == .buffer then rw else .ptr .modify f.size
+    return ⟨ty, f.name,none⟩
   | .bin op a b => do
     let x ← lower a
     let y ← lower b
@@ -189,6 +193,14 @@ private def lower : E → M Reg
     let x ← lower a
     unless x.type == .f32 || x.type == .f64 do throw "expected floating-point operand"
     assign x.type s!"fneg {typed x}"
+  | .splat a => do
+    let x ← lower a
+    let (t, lanes) ← match x.type with
+      | .f32 => pure (Ty.f32x4, 4)
+      | .f64 => pure (Ty.f64x2, 2)
+      | _ => throw "expected floating-point operand"
+    let first ← assign t s!"insertelement {t.llvm} zeroinitializer, {typed x}, i32 0"
+    assign t s!"shufflevector {typed first}, {t.llvm} zeroinitializer, <{lanes} x i32> zeroinitializer"
   | .cast op ty a => do
     let x ← lower a
     let some code := op.op x.type ty | throw s!"invalid {repr op} from {typed x} to {repr ty}"

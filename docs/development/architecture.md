@@ -170,9 +170,10 @@ the C adapter to the numerical backend or OpenBLAS.
   They repeat literals of the kernel's decoder and checker.
 
 `scripts/check_boundaries.py` checks these dependencies: the toolchains, the
-Lake configurations and manifests, and the imports of every Lean source of
-the kernel, of the two runtimes, of the oracle and of the bridge. It also
-checks that a runtime module imports no other module of the compiler. [Independent mathematical bridge](../verification.md#independent-mathematical-bridge)
+Lake configurations and manifests, and the imports of the kernel, the
+runtime generator, the oracle and the bridge. Each generator module can
+import `Init`, `Std` and other modules under `cli.Runtime`. The Lean runtime
+modules in the kernel also stay independent of other compiler modules. [Independent mathematical bridge](../verification.md#independent-mathematical-bridge)
 describes the check of the bridge.
 
 ## Evidence

@@ -173,8 +173,8 @@ projection, buffered output of 2^100 and a primitive call. Output goes to
 a null device after comparing the first two lines.
 
 A pair contains one batch per implementation, with alternating order for 24
-rounds. The batch size doubles until both implementations take at least
-2 ms. The report gives time per call and the same ratio and interval as
+rounds. Calibration runs both implementations at each batch size and
+doubles the size until both take at least 2 ms. The report gives time per call and the same ratio and interval as
 above. Each timing includes the public operation's preflight and bookkeeping.
 Setup of the input arenas is outside the timed region. These samples
 describe the chosen shapes and operands. They give no bound for a different

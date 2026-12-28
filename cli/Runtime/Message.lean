@@ -39,13 +39,31 @@ private def char := helper "vs_char" [text,.i8] .void do
   set64 t 16 (length + 1)
   done
 
+/-- Reserve the digit range once, then write from the end using only
+division by ten. The terminator remains available after every append. -/
 private def decimal := helper "vs_decimal" [text,.i64] .void do
-  let place ← save (.stack 8)
-  put place 10000000000000000000
-  whileE ((place.get 0).gt (p 1) &&& (place.get 0).gt 1) (put place (place.get 0 / 10))
-  whileE ((place.get 0).ne 0) do
-    invoke "vs_char" [p 0,(48 + p 1 / place.get 0 % 10).byte]
-    put place (place.get 0 / 10)
+  let t := p 0
+  let value ← save (.stack 8)
+  let digits ← save (.stack 8)
+  put value (p 1)
+  put digits 1
+  whileE ((value.get 0).ge 10) do
+    put value (value.get 0 / 10)
+    put digits (digits.get 0 + 1)
+  let count ← save (digits.get 0)
+  let length ← save (t.get 16)
+  let cap ← save (t.get 8)
+  whenE (count.ge (cap - length)) do
+    set64 t 16 cap
+    done
+  let stop ← save (length + count)
+  let dst ← save (t.getPtr wo)
+  put value (p 1)
+  each count fun i => do
+    let x ← save (value.get 0)
+    put (.addr dst (stop - 1 - i)) (48 + x % 10).byte
+    put value (x / 10)
+  set64 t 16 stop
   done
 
 private def number (t bits : E) := invoke "vs_decimal" [t,bits]
@@ -119,7 +137,7 @@ private def componentText := helper "vs_component" [text,.i64] .void do
   add t "]"
   done
 
-private def payloadText := helper "vs_payload" [text,.i64,ro] .void do
+private def payloadText := helper "vs_payload" [text,.i64,.ptr .read 16] .void do
   let t := p 0
   let pair := complex (p 1)
   let re ← save ((p 2).get 0)
@@ -150,7 +168,7 @@ private def payloadText := helper "vs_payload" [text,.i64,ro] .void do
     add t ")"
   done
 
-private def message := fn "vstorage_expect_message" [wo,.i64,.i64,.i64,.i8,ro,ro] .i64 do
+private def message := fn "vstorage_expect_message" [wo,.i64,.i64,.i64,.i8,.ptr .read 16,.ptr .read 16] .i64 do
   reject ((p 0).isNull ||| (p 1).eq 0 ||| (p 5).isNull ||| (p 6).isNull ||| (p 4).word.gt 3) 0
   let t ← save (.stack 24 .message)
   put t (p 0)

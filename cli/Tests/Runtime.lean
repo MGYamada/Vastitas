@@ -37,6 +37,26 @@ private def rejected (f : Function) (message : String) : Bool :=
 #guard rejected (fn "bad" [ro] .void do put (p 0) 42; done) "permission"
 #guard rejected (fn "bad" [.ptr .write 7,ro] .void do memcpy (p 0) (p 1) 8; done) "bounds"
 #guard rejected (fn "bad" [.ptr .read 8] .i64 do ret ((p 0).get 1)) "bounds"
+#guard rejected (fn "bad" [] .i64 do ret ((E.stream .used).get 1)) "bounds"
+#guard rejected (fn "bad" [.ptr .read 8] .void do
+  discard <| save (.load .f32x4 (p 0))
+  done) "bounds"
+#guard rejected (fn "bad" [.ptr .write 8,.f64] .void do
+  put (p 0) (.splat (p 1))
+  done) "bounds"
+#guard rejected (fn "bad" [.i64] .void do
+  discard <| save (.splat (p 0))
+  done) "floating-point"
+#guard rejected (fn "bad" [.f32x4] .void done) "invalid ABI types"
+
+-- The diagnostic ABI reads two full words. A short stack buffer must
+-- fail at the call, before it can turn into a dynamically sized argument.
+private def shortPayload : Function := fn "short" [] .i64 do
+  ret (.call "vstorage_expect_message" [.stack 512,512,0,0,n8 1,.stack 8,.stack 16])
+
+#guard match emit .linux (libc ++ Storage.imports .linux) (shortPayload :: Storage.functions) with
+  | .error e => e.contains "expected" && e.startsWith "short:"
+  | .ok _ => false
 #guard rejected (fn "bad" [.ptr .read 8] ro do ret (.load ro (p 0))) "invalid load"
 #guard rejected (fn "bad" [ro] ro do ret ((p 0).getPtr ro)) "no pointer field"
 #guard rejected (fn "bad" [Storage.inputDense] rw do ret (p 0).getPtr) "invalid indirect"

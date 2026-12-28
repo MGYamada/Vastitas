@@ -513,18 +513,31 @@ The memory events describe one path after the program has computed the
 operands and selected the branches. In `cli/Runtime/Safety.lean`,
 `run_safe` proves that every access in a successful trace has the right and
 bounds of a live loan at that step. A read sees only initialized bytes.
-A transfer has equal lengths and disjoint ranges. A store leaves other
+A transfer has equal lengths and disjoint ranges. For a failed trace,
+`run_error` identifies the first failing event and proves safety of the
+preceding events in their execution order. A store leaves other
 allocations unchanged. `store_bytes` gives the content of the written range
 and preserves every byte outside it, including uninitialized gaps.
 `dense_word_bounds` bounds both products of dimensions before scaling and
-the byte end after the division guard. `cell_in_view` proves the bound on the last byte of a
-cell for both orientations of a rectangle over natural numbers. It shares
-the offset and end expressions with the generator.
+the byte end after the division guard. `cell_in_view` proves the bound
+on the last byte of a cell for both orientations of a rectangle over
+natural numbers. It shares the offset and end expressions with the
+generator. `complex_pair_in_view` bounds the 16-byte store of two adjacent
+complex binary32 cells. `complex_tail` places an odd final cell directly
+after the pairs.
+
+For the tagged integer ABI, `Exact.tagMask_iff` proves over 64-bit words
+that testing two low bits together is equivalent to testing each operand.
+`Exact.sum_bound` proves that adding the two untagged natural numbers fits
+one word. It also proves when the result can be tagged again. Larger sums
+use the arbitrary-precision runtime.
 
 The checker uses the same `Claim.check` as the memory model.
 `checkFunction_safe` proves that its recorded byte accesses have the
-requested rights and respect every fixed limit. A dynamic limit leaves a
-preflight obligation. These theorems do not prove that execution of the
+requested rights and respect every fixed limit. For each fixed claim,
+`Claim.Valid.resolve_fixed` proves that the access resolves if the caller
+supplies a live loan with the declared rights and extent at the chosen
+offset. A dynamic limit leaves a preflight obligation. These theorems do not prove that execution of the
 emitted LLVM has the modeled trace. Native tests exercise that boundary.
 
 #### Checks before memory operations
@@ -542,7 +555,18 @@ region. It checks the component alignment and the address of the last byte.
 An identical copy needs no movement. Distinct views of one allocation can
 share a call when their accessed envelopes are disjoint. A transfer checks
 the write counters before changing the destination. Packing writes to the
-destination in the schedule and allocates no hidden buffer.
+destination in the schedule and allocates no hidden buffer. A regrouping
+copies a whole run when both views have the same contiguous axis. The
+cell path follows the destination order.
+
+When the source diagonal is uniform, a complex adjoint uses 128 bits for
+two binary32 cells or one binary64 cell. The first case reads two separate
+cells at the input stride and handles an odd final cell separately. A
+conjugation flips only the imaginary sign bits. The product and division
+remain separate operations in the precision of each component. Tests
+compare the resulting bits with scalar operations on padded and transposed
+views. The memory theorems above concern the byte ranges. They give no
+floating-point error bound.
 
 | LLVM operation | Premise and its check |
 | --- | --- |
@@ -570,8 +594,10 @@ or link leaves the installed output intact.
 The build record holds the implementation identifier, components, pipeline
 and file names under `runtime`. Its value is `null` when the program needs
 no runtime object. `link_inputs.sha256` includes both `runtime.ll` and
-`runtime.o`. The hashes identify the inputs to one build. A proof of program
-bytes does not certify the runtime object or the linked executable.
+`runtime.o`. On Linux the record uses a nonallocated ELF section with
+`SHF_GNU_RETAIN` so the linker keeps it during section garbage collection.
+The hashes identify the inputs to one build. A proof of program bytes
+does not certify the runtime object or the linked executable.
 
 ### The connection generated from Lean
 

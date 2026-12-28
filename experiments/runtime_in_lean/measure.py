@@ -33,7 +33,7 @@ ALONE = """#include "arms.h"
 int main(void) { return !(ordinary_view(64, 0, 2, 4, 2) == 0 && ordinary_view(63, 0, 2, 4, 2) == 4); }
 """
 # These cases repeat a small operation, whose size says nothing.
-PER_CALL = ("view", "nat-add-small", "nat-add-large")
+PER_CALL = ("view", "nat-add-separate", "nat-add-small", "nat-add-large")
 # The caller of the ordinary form gives away the last reference to its operands.
 UNSAFE = "ordinary_unsafe_product"
 
@@ -56,6 +56,26 @@ def calls(module, name):
     """The functions that a compiled function calls, without the intrinsics that emit no code."""
     found = re.findall(r"\bcall\b[^@\n]*@([\w.$]+)\(", function_body(module, name))
     return sorted({callee for callee in found if not callee.startswith(("llvm.lifetime", "llvm.assume", "llvm.experimental"))})
+
+
+def addition_loop(assembly):
+    """One indirect call site on either host, with no candidate-specific calls."""
+    match = re.search(r"^_?add_many:.*?\n(.*?)(?:^\s*\.cfi_endproc|^\s*\.size\s+add_many,)",
+                      assembly, re.M | re.S)
+    if not match:
+        raise ValueError("missing optimized addition loop")
+    body = match[1]
+    calls = re.findall(r"^\s*(?:blr\s+x\d+|callq?\s+\*[^\n]+)", body, re.M)
+    if len(calls) != 1 or "nat_add" in body or "ordinary_borrowed" in body:
+        raise ValueError("the addition loop must have one indirect call and no arm selection")
+    return calls[0].strip()
+
+
+def addition_verdict(summary):
+    """A control is centered at one only if its two-sided interval includes one."""
+    lo, hi = summary["control"]["interval"]
+    return {"control_includes_one": lo <= 1 <= hi,
+            "direct_within_budget": summary["direct"]["interval"][1] <= 1.10}
 
 
 def summarize(row, budgets):
@@ -103,6 +123,8 @@ def build(args, work, environment):
     for name in RUNTIME:
         compile_(ROOT / name, Path(name).stem + ".o", *strict)
     compile_(HERE / "driver.c", "driver.o", *strict)
+    run(args.clang, *sdk, "-std=c11", *strict, *includes, "-S", HERE / "driver.c", "-o", work / "driver.s")
+    indirect = addition_loop((work / "driver.s").read_text())
     compile_(work / "Ordinary.c", "ordinary.o", "-O3")
     compile_(HERE / "driver.c", "driver-counted.o", *strict, "-DCOUNTED")
     compile_(HERE / "counted.c", "counted.o", "-O0", "-finstrument-functions")
@@ -129,7 +151,7 @@ def build(args, work, environment):
         direct_accesses[name] = dict(zip(names, [*map(int, numbers), callees.split(",") if callees else []]))
     module = (work / "ordinary.ll").read_text()
     exported = re.findall(r"@\[export (ordinary_\w+)\]", (HERE / "Ordinary.lean").read_text())
-    return {"direct_accesses": direct_accesses,
+    return {"addition_call": indirect, "direct_accesses": direct_accesses,
             "ordinary_calls": {name: calls(module, name) for name in exported},
             "unsafe_product_releases_before_call": releases_before_call((work / "Ordinary.c").read_text())}
 
@@ -167,8 +189,10 @@ def main():
         del row["sink"]
         if not args.smoke:
             row["summary"] = summarize(row, budgets)
+            if row["case"] == "nat-add-small":
+                row["acceptance"] = addition_verdict(row["summary"])
     record = {
-        "schema": 1, "smoke": args.smoke, "clang": clang,
+        "schema": 2, "smoke": args.smoke, "clang": clang,
         "host": {"key": host_key(), "system": platform.system(), "machine": platform.machine(), "cpu": cpu_name()},
         "sources": {name: digest(HERE / name) for name in SOURCES} | {name: digest(ROOT / name) for name in RUNTIME},
         **inspection, "events": events, "times": times}

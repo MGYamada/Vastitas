@@ -14,6 +14,7 @@ PREPARED(c)
 PREPARED(direct)
 lean_obj_res vastitas_nat_add_v1(b_lean_obj_arg, b_lean_obj_arg);
 lean_obj_res direct_nat_add(b_lean_obj_arg, b_lean_obj_arg);
+lean_obj_res separate_nat_add(b_lean_obj_arg, b_lean_obj_arg);
 
 /* An exported Lean function owns each object that it receives. */
 lean_obj_res ordinary_copy(lean_obj_arg, lean_obj_arg, size_t, size_t, size_t, size_t);

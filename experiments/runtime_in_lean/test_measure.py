@@ -3,10 +3,19 @@ import json
 from pathlib import Path
 import unittest
 
+import checked
 import measure
 import verdict
 
 RECORDS = [Path(__file__).resolve().parent / "results" / f"{host}.json" for host in verdict.HOSTS]
+# The original comparison predates the single, counterbalanced call site.
+# Its records are historical. Do not attribute those samples to today's driver.
+V015_SOURCES = {
+    "Direct.lean": "327fcf074fb627a12dcd2f1c090a82283e0574166ba748dcea8bc8f77df82e00",
+    "arms.h": "50741a79c3372b8738e108e270d89a7fc300e20845f49ec0f2b52ad8cdd8cc7f",
+    "driver.c": "9cd247ea101b9842595a98ffb3338cdd1ae7848c6d6a994a412ee750ebc95185",
+    "measure.py": "6a68a6ad77172a68eba458012bb69dc8db79d6f6233d1824fa5ed033e84e196b",
+}
 STORAGE_HEADER = "d251d912170970322ee6068d408e48c0e15f57607699cb8f60ec7337101ae944"
 MODULE = """
 define i32 @probe(i64 noundef %0) {
@@ -34,6 +43,36 @@ class InspectionTests(unittest.TestCase):
         self.assertTrue(measure.releases_before_call(source % early))
         self.assertFalse(measure.releases_before_call(source % late))
 
+    def test_one_indirect_addition_call_on_both_hosts(self):
+        for instruction in ("blr x22", "callq *%r14"):
+            code = "_add_many:\n\t" + instruction + "\n\t.cfi_endproc\n"
+            self.assertEqual(measure.addition_loop(code), instruction)
+            with self.assertRaisesRegex(ValueError, "one indirect"):
+                measure.addition_loop(code.replace(instruction, "callq direct_nat_add"))
+            with self.assertRaisesRegex(ValueError, "one indirect"):
+                measure.addition_loop(code.replace(instruction, instruction + "\n\t" + instruction))
+
+    def test_small_addition_requires_both_intervals(self):
+        def judge(c, d):
+            return tuple(measure.addition_verdict({"control": {"interval": c}, "direct": {"interval": d}}).values())
+        self.assertEqual(judge((.99, 1.01), (1., 1.10)), (True, True))
+        self.assertEqual(judge((1.01, 1.02), (.98, 1.11)), (False, False))
+
+
+class GeneratedRuntimeTests(unittest.TestCase):
+    def test_all_representations_and_paired_samples_are_required(self):
+        rows = [json.dumps({"case": case, "scalar": tag, "n": n, "calls": 1,
+                            "nanoseconds": [{"c": 1, "runtime": 2}]})
+                for case, tag, n in sorted(checked.cases())]
+        lines = [str(2**100), str(2**100), *rows]
+        self.assertEqual(len(checked.check_rows(lines, smoke=True)), 75)
+        for changed in (lines[:-1], lines + [rows[0]], [str(2**100), "0", *rows],
+                        [*lines[:-1], rows[-1].replace('"runtime"', '"other"')]):
+            with self.assertRaises(ValueError):
+                checked.check_rows(changed, smoke=True)
+        with self.assertRaisesRegex(ValueError, "incomplete runtime pairs"):
+            checked.check_rows(lines, smoke=False)
+
 
 class RecordTests(unittest.TestCase):
     def setUp(self):
@@ -46,7 +85,8 @@ class RecordTests(unittest.TestCase):
             self.assertIn(f"clang version {measure.LLVM_VERSION} ", record["clang"] + " ")
             measured = {name: measure.HERE / name for name in measure.SOURCES}
             measured |= {name: measure.ROOT / name for name in measure.RUNTIME}
-            self.assertEqual(record["sources"], {name: measure.digest(path) for name, path in measured.items()})
+            self.assertEqual(record["sources"], {name: measure.digest(file) for name, file in measured.items()}
+                             | V015_SOURCES)
             # The records name the C files only. This is the header that they included at the measured commit.
             self.assertEqual(measure.digest(measure.ROOT / "lean-kernel/native/storage.h"), STORAGE_HEADER)
             for row in record["times"]:

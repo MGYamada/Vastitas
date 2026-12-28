@@ -1,7 +1,11 @@
 # Two ways to write the runtime in Lean
 
-The [migration plan](../../docs/appendix/lean-migration-plan.md) moves the C
-runtime of the generated programs to Lean. Lean offers two ways to write it:
+The [migration plan](../../docs/appendix/lean-migration-plan.md) uses two
+experiments. The first compared two ways to write the runtime in Lean.
+The second compares the [generated runtime](../../docs/internals/driver.md#the-generated-runtime)
+that the compiler links with the C implementation it replaces.
+
+## Original comparison in v0.1.5
 
 - **Ordinary functions.** [`Ordinary.lean`](Ordinary.lean) updates Lean arrays
   in place. The pinned Lean compiles it to C, since its build has no LLVM
@@ -13,7 +17,7 @@ runtime of the generated programs to Lean. Lean offers two ways to write it:
 
 This experiment runs the same operations in both ways and in plain C
 ([`reference.c`](reference.c)). The plan records the way that it adopts for
-each operation. The compiler contains neither candidate.
+each operation. The compiler has its own instruction definitions and checker.
 
 ## Operations
 
@@ -34,7 +38,7 @@ function.
 Before it counts or times, the driver runs each candidate once and compares
 every element with its definition, also in the gaps between the columns.
 
-## Results
+## Original results
 
 The table gives the time of one call in C and the median ratios to it. One
 Clang 23.1.4 compiles all candidates with `-O3`. Each ratio comes from 24
@@ -77,9 +81,9 @@ has no block to copy. The ordinary view check needs no object. Its median is
 C on Linux and 1.15 times on macOS, and the ordinary one 1.59 times on Linux and
 1.25 times on macOS. The ordinary form misses the budget on both hosts and the
 direct form on Linux. The interval of the direct form on macOS contains 1.10, so
-the record decides nothing for it. The cause is open. Part of the gap can come
-from the driver, which selects the candidate inside the timed loop.
-[#1209](https://github.com/MGYamada/Vastitas/issues/1209) tracks the gap. At
+the record decides nothing for it. The original driver selected the
+candidate inside the timed loop. The [new measurement](#small-natural-numbers)
+separates this cost. At
 2^100 all forms call the Lean runtime and take 1.00 to 1.06 times the time of C.
 
 ## Memory operations and calling conventions
@@ -109,7 +113,7 @@ address, an argument of the wrong type, a call of an undeclared function, a
 value outside its scope and a value with two definitions. These are tests of the
 check, not a proof that the printed LLVM IR has the meaning of the instructions.
 
-## Limits
+## Limits of the original comparison
 
 - The measured elements are binary64. The other three representations have the
   same loops with another width.
@@ -125,11 +129,65 @@ check, not a proof that the printed LLVM IR has the meaning of the instructions.
   records, so a change to one of them needs new records. A change that deletes
   one also replaces its comparison here.
 
+## Small natural numbers
+
+For [#1209](https://github.com/MGYamada/Vastitas/issues/1209), `driver.c`
+selects a function pointer before reading the clock. The four slots are C,
+direct, ordinary and the very same C function a second time. All use one
+out-of-line loop. `measure.py` inspects the optimized assembly for one
+indirect call and rejects a named addition in that loop. It calibrates the
+C batch to at least 5 ms, rotates the starting slot and reverses the order
+every four rounds.
+
+The first small-addition row, `nat-add-separate`, keeps the original
+direct code. On arm64 Clang placed a taken branch on the path through
+the second tag test in that function. The second row, `nat-add-small`,
+uses the generated runtime's single test of the two low bits. It still
+checks for a sum above 2^63 − 1 before tagging it. Both cases also check
+the largest tagged values and a heap operand in each position. The small
+addition budget applies to the second row.
+
+Schema 2 retains all 24 paired rounds. The 95% interval of the median ratio
+uses 5,000 bootstrap resamples with a fixed seed. On each host the second C
+slot must include 1.00 and the upper endpoint for direct must be at most
+1.10. The schema 1 files above preserve the original driver and its results
+by digest.
+
+## Generated object
+
+For [#1208](https://github.com/MGYamada/Vastitas/issues/1208),
+[`checked.py`](checked.py) uses the compiler's runtime definitions,
+host target and `default<O2>` pipeline. It records the complete module and
+object digests. It compiles the former C bodies with Clang at `-O2` and
+renames their entry points so both implementations run in one process.
+The C sources stay in the checkout as controls. The Lake source distribution
+omits them.
+
+[`checked.c`](checked.c) compares the active cells and padding of the
+destination and the arena counters before timing. Each of the four storage
+representations gets allocation and release, store, expect, diagnostic
+formatting, fill, copy, packing, regrouping, diagonal scale and adjoint.
+Bulk cases use sizes 8 and 128. The other cases cover scalar and heap
+arithmetic, comparison, conversion, reference counts, a shared pair and
+projection, buffered output of 2^100 and a primitive call. Output goes to
+a null device after comparing the first two lines.
+
+A pair contains one batch per implementation, with alternating order for 24
+rounds. The batch size doubles until both implementations take at least
+2 ms. The report gives time per call and the same ratio and interval as
+above. Each timing includes the public operation's preflight and bookkeeping.
+Setup of the input arenas is outside the timed region. These samples
+describe the chosen shapes and operands. They give no bound for a different
+shape, host or allocator.
+
 ## Reproduce
 
 ```sh
 python3 experiments/runtime_in_lean/measure.py --clang CLANG \
   --lean-prefix "$(lean --print-prefix)" --openblas-prefix PREFIX --output record.json
+lake build vastitas vastitas-llvm
+python3 experiments/runtime_in_lean/checked.py --clang CLANG \
+  --lean-prefix "$(lean --print-prefix)" --output checked-runtime.json
 python3 -m unittest discover -s experiments/runtime_in_lean -p 'test_*.py'
 ```
 

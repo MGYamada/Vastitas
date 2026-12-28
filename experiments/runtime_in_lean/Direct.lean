@@ -392,23 +392,30 @@ def view : Function :=
 
 /-- The sum of two natural numbers. Both references are borrowed. An odd
 reference holds a number below 2^63 in its upper bits. -/
-def natAdd : Function :=
+def addition (together : Bool) : Function :=
   let object : Parameter := ⟨.address,some .object⟩
   let big (id : Nat) := [.bind id (.call "lean_nat_big_add" [p 0, p 1]), .ret (some (v id))]
-  { name := "direct_nat_add", parameters := [object, object], result := some .address
-    body := [
-      -- One branch for each operand, as in `lean_nat_add`.
+  -- Keep the original two branches as a separately measured control.
+  let test : List Stmt := if together then [
+      .bind 0 (.bits (p 0)), .bind 3 (.bits (p 1)), .bind 1 (.and (v 0) (v 3)),
+      .bind 2 (.and (v 1) (n 1)), .bind 4 (.equal (v 2) (n 0)),
+      .either (v 4) (big 14) []]
+    else [
       .bind 0 (.bits (p 0)), .bind 1 (.and (v 0) (n 1)), .bind 2 (.equal (v 1) (n 0)),
       .either (v 2) (big 14) [],
       .bind 3 (.bits (p 1)), .bind 4 (.and (v 3) (n 1)), .bind 5 (.equal (v 4) (n 0)),
-      .either (v 5) (big 15) [],
+      .either (v 5) (big 15) []]
+  { name := if together then "direct_nat_add" else "separate_nat_add"
+    parameters := [object, object], result := some .address
+    body := test ++ [
       .bind 6 (.shiftRight (v 0) (n 1)), .bind 7 (.shiftRight (v 3) (n 1)), .bind 8 (.add (v 6) (v 7)),
       .bind 9 (.less (n 0x7fffffffffffffff) (v 8)),
       .either (v 9) [.bind 10 (.call "lean_big_usize_to_nat" [v 8]), .ret (some (v 10))] [],
       .bind 11 (.shiftLeft (v 8) (n 1)), .bind 12 (.or (v 11) (n 1)), .bind 13 (.object (v 12)),
       .ret (some (v 13))] }
 
-def functions : List Function := [copy, transpose, multiply, view, natAdd]
+def natAdd := addition true
+def functions : List Function := [copy, transpose, multiply, view, natAdd, addition false]
 
 /-! A change of an address, a right, a type or a call is refused. -/
 

@@ -552,7 +552,9 @@ The `assembly` suite grows flat programs through 256 functions and a
 single function through 256 additions. Run the larger reference test with
 `lake test -- --file verification_modes flat_programs_prove_beyond_the_original_module_capacity --ignored --exact --test-threads 1`.
 It measures 520 and 780 one-line functions and 22 functions of 48 additions
-each, all with a separate `main`. Every worker, including both whole-export
+each. A separate `main` reaches every function through a tree of calls in
+the one-line cases and a chain of calls in the 22-function case.
+Every worker, including both whole-export
 replays, must stay within 120 seconds and 6 GiB on the reference host.
 The test compares the certificate, LLVM and revision hashes between modes.
 These are measured cases. The source size alone cannot predict proof cost.

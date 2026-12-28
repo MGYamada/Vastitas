@@ -1014,26 +1014,40 @@ def scanned_texts_prove_in_segments_up_to_the_scan_budget : IO Unit := do
     expect! stderr.contains s!"scans at most {SCAN_SEGMENT_BYTES} bytes in one segment", stderr
     expect! output.stdout.isEmpty
 
-/-- Flat programs of `functions` one-line functions, whose `main` returns 0. -/
+/-- Keep every function in the entry's static closure. Each internal node
+composes the calls to its children. The call depth grows logarithmically. -/
 def oneLineFunctions (functions : Nat) : String := Id.run do
   let mut source := ""
+  let mut sum := 1
   for i in [0:functions] do
-    source := source ++ s!"fn f{i}(x: Int) -> Int \{ x + {i} }\n"
-  source := source ++ s!"fn main() -> Int \{ f{functions - 1}(1) - {functions} }\n"
+    let left := 2 * i + 1
+    let right := left + 1
+    let body ←
+      if right < functions then
+        pure s!"f{left}(f{right}(x))"
+      else if left < functions then
+        pure s!"f{left}(x)"
+      else do
+        sum := sum + i
+        pure s!"x + {i}"
+    source := source ++ s!"fn f{i}(x: Int) -> Int \{ {body} }\n"
+  source := source ++ s!"fn main() -> Int \{ f0(1) - {sum} }\n"
   return source
 
-/-- Each function has `bindings` consecutive additions. The entry calls
-the last one and subtracts its value. The proof checks all the bodies. -/
+/-- Each function has `bindings` consecutive additions. The entry passes
+the result of each call to the next and subtracts the expected sum. -/
 def letBindings (functions : Nat) (bindings : Nat) : String := Id.run do
   let mut body := ""
-  let mut sum := 1
+  let mut sum := 0
   for i in [0:bindings] do
     body := body ++ s!"let a{i + 1} = a{i} + {i % 10}; "
     sum := sum + i % 10
   let mut source := ""
+  let mut calls := "1"
   for i in [0:functions] do
     source := source ++ s!"fn f{i}(a0: Int) -> Int \{ {body}a{bindings} }\n"
-  source := source ++ s!"fn main() -> Int \{ f{functions - 1}(1) - {sum} }\n"
+    calls := s!"f{i}({calls})"
+  source := source ++ s!"fn main() -> Int \{ {calls} - {1 + functions * sum} }\n"
   return source
 
 def checkFlatCapacity (programs : Array (String × String × Nat)) (officialSeconds : Float)
@@ -1096,10 +1110,9 @@ def flat_programs_prove_beyond_the_original_module_capacity : IO Unit := do
   for functions in #[520, 780] do
     programs :=
         programs.push (s!"functions{functions}.vast", oneLineFunctions functions, functions + 1)
-  -- This shorter source took more memory than 780 one-line functions
-  -- on the reference Mac before the Fast worker change (#1069).
+  -- Also grow the number of nontrivial bodies (#1069).
   let repeated := letBindings 22 48
-  expect! repeated.utf8ByteSize == 20352
+  expect! repeated.utf8ByteSize == 20448
   programs := programs.push ("long22.vast", repeated, 23)
   -- The reference measurements target 120 s even for the replay that has
   -- a longer CLI kill limit (#1073).

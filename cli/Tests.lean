@@ -161,3 +161,13 @@ private def dupEnv : Slot → List Int
   | .output => [0, 0, 1])
 #guard rejects #["contract", "compare", "only-one.spec"]
 end
+
+section
+open Vastitas.VDTS
+#guard acceptedReport "'VDTS.certified' does not depend on any axioms\nVDTS_CORE_OK\n"
+#guard acceptedReport "'VDTS.certified' depends on axioms: [Quot.sound, propext]\nVDTS_CORE_OK\n"
+#guard !acceptedReport "'VDTS.certified' depends on axioms: [sorryAx]\nVDTS_CORE_OK\n"
+#guard !acceptedReport "'VDTS.correct' depends on axioms: [propext]\nVDTS_CORE_OK\n"
+#guard !acceptedReport "'VDTS.certified' depends on axioms: [propext]\n"
+#guard !acceptedReport "'VDTS.certified' depends on axioms: [propext]\nVDTS_CORE_OK\nextra"
+end

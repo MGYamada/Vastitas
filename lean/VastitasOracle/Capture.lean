@@ -1,3 +1,4 @@
+import VastitasOracle.VDTS
 import VastitasOracle.FlowDependencies
 import VastitasOracle.CertificatePublicSource
 import VastitasOracle.ManifestCursor
@@ -13,6 +14,9 @@ Lean process. Its results are proposals, which each generated proof checks. This
 module imports every module that such a proof imports, so its build is that of
 the oracle for the modes. -/
 namespace VastitasOracle.Capture
+
+/-- Shared by the capture worker and the VDTS library checker. -/
+def buildSources : String := oracle_source_digest%
 
 section ManifestTrace
 open VastitasKernel.ManifestMetadata
@@ -347,7 +351,7 @@ private def captureModel (file triple layout kind : String) : IO Unit := do
     | _ => throw (IO.userError "unknown graph kind")
   unless revision.compress == rev.compress do throw (IO.userError "different complete function revision")
   let some text := String.fromUTF8? ⟨bytes.toArray⟩ | throw (IO.userError "invalid LLVM bytes")
-  let fields := [("oracle",toJson oracle_source_digest%), ("kind",toJson kind), ("ir",toJson text), ("entry",entry),
+  let fields := [("oracle",toJson buildSources), ("kind",toJson kind), ("ir",toJson text), ("entry",entry),
     ("value",match value with | some v => toJson (toString v) | none => Json.null),
     ("functions",toJson functions)]
   IO.println (Json.mkObj (fields ++ match extra with

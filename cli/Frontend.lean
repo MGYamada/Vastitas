@@ -26,6 +26,27 @@ private def compile (inputs : Inputs) (program : Wire.Program) : IO Compiled := 
 the package `legacy_flat`. -/
 def flatPackage := "vastitas:compat:flat"
 
+/-- Shared routing and elaboration of an in-memory flat unit without dependencies.
+A proof consumer that only supports ordinary Core must reject a surface entry
+before constructing a request for the wrong checker. -/
+def compileFlatInputs (inputs : Inputs) (allowSurface := true) : IO Compiled := do
+  if inputs.files.any (Surface.needed ·.toSource) then
+    unless allowSurface do
+      Host.fail "E_UNSUPPORTED: VDTS cannot certify a token-based surface program"
+    let files ← inputs.files.mapM fun f => inputs.accept (Surface.read f flatPackage #[])
+    let entry := files[0]!
+    let package : Package := { source := flatPackage, name := "legacy_flat", version := "1.0.0",
+                               edition, modules := #[{ span := {} }] }
+    return ← compile { inputs with files } ⟨Host.lossy entry.path, entry, files, #[package], false⟩
+  let module ← match parse limits (inputs.files.map File.toSource) with
+    | .ok module => pure module
+    | .error errors => Host.fail ("\n".intercalate (errors.toList.map inputs.diagnostic))
+  let entry := inputs.files[0]!
+  let package := { source := flatPackage, name := "legacy_flat", version := "1.0.0", edition,
+                   modules := #[module] }
+  let file := Host.lossy entry.path
+  compile inputs ⟨file, entry, inputs.files, #[package], true⟩
+
 /-- A program without a manifest: the input file and the files of `--lib`. -/
 def compileFlat (paths : Array FilePath) (output : Option FilePath) (deps : Array FilePath := #[]) :
     IO Compiled := do
@@ -45,20 +66,7 @@ def compileFlat (paths : Array FilePath) (output : Option FilePath) (deps : Arra
       Host.fail s!"E_INPUT: source file supplied more than once: {Host.shown path}"
     seen := seen.insert canonical
     inputs ← inputs.add output path canonical
-  if inputs.files.any (Surface.needed ·.toSource) then
-    let files ← inputs.files.mapM fun f => inputs.accept (Surface.read f flatPackage #[])
-    let entry := files[0]!
-    let package : Package := { source := flatPackage, name := "legacy_flat", version := "1.0.0",
-                               edition, modules := #[{ span := {} }] }
-    return ← compile { inputs with files } ⟨Host.lossy entry.path, entry, files, #[package], false⟩
-  let module ← match parse limits (inputs.files.map File.toSource) with
-    | .ok module => pure module
-    | .error errors => Host.fail ("\n".intercalate (errors.toList.map inputs.diagnostic))
-  let entry := inputs.files[0]!
-  let package := { source := flatPackage, name := "legacy_flat", version := "1.0.0", edition,
-                   modules := #[module] }
-  let file := Host.lossy entry.path
-  compile inputs ⟨file, entry, inputs.files, #[package], true⟩
+  compileFlatInputs inputs
 
 /-- The program of a manifest with all its path dependencies. -/
 def compilePackages (manifest : FilePath) (output : Option FilePath) :

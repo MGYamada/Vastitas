@@ -1,5 +1,6 @@
+import cli.Artifact
 import cli.Checker
-import cli.Sha256
+import cli.Verification
 import cli.VDTSTemplate
 
 /-! VDTS proof experiment. Reparse the projection with the ordinary
@@ -9,6 +10,7 @@ namespace Vastitas.VDTS
 open Frontend Frontend.Parser
 
 private structure Goal where
+  name : String
   pre : String
   post : String
   sign : String
@@ -73,52 +75,89 @@ private def goal : Parser Goal := do
   discard (expect "by")
   discard (expect "grind")
   unless (← peek).kind == .eof do throw ⟨"E_PARSE", "only by grind is supported", (← peek).span⟩
-  return ⟨pre, post, sign, n, start, b.span⟩
+  return ⟨name.value, pre, post, sign, n, start, b.span⟩
 
-private def project (inputs : Inputs) (g : Goal) : IO ByteArray := do
+private def project (inputs : Inputs) (g : Goal) : IO Compiled := do
   let file := inputs.files[0]!
   let bytes := file.text.toUTF8
   let raw := bytes.extract 0 g.start ++ " ".toUTF8 ++ bytes.extract g.body.start g.body.stop
   let some text := String.fromUTF8? raw | Host.fail "E_INPUT: invalid projection"
   let entry := { file with text, path := "vdts.vast".toUTF8 }
-  let module ← match Frontend.parse limits #[entry.toSource] with
-    | .ok m => pure m
-    | .error es => Host.fail ("\n".intercalate (es.toList.map inputs.diagnostic))
-  let pkg : Package := { source := flatPackage, name := "legacy_flat", version := "1.0.0",
-                         edition, modules := #[module] }
-  inputs.accept (Wire.request ⟨"vdts.vast", entry, #[entry], #[pkg], true⟩)
+  Frontend.compileFlatInputs { files := #[entry], bytes := raw.size } (allowSurface := false)
 
-private def generate (g : Goal) (request source : ByteArray) : String :=
+private def generate (g : Goal) (request source : ByteArray) (kernelSources : String) : String :=
   let op := if g.sign == "+" then "add" else "sub"
-  let conclusion := g.post.replace "result" s!"(x {g.sign} {g.n})"
-  let pinned := template.replace "@commit@" Host.Toolchain.commit
-  let program := ((((((pinned.replace "@op@" op).replace "@sign@" g.sign).replace "@n@"
-    (toString g.n)).replace "@pre@" g.pre).replace "@post@" g.post).replace "@goal@" conclusion)
-  "-- source SHA256 " ++ Host.Sha256.digest source ++ "\n" ++
-    program.replace "@request@" (reprStr (Host.lossy request))
+  let substitutions := [("@commit@", Host.Toolchain.commit), ("@release@", Host.Toolchain.release),
+    ("@op@", op), ("@sign@", g.sign), ("@n@", toString g.n), ("@name@", reprStr g.name),
+    ("@pre@", g.pre), ("@post@", g.post)]
+  let program := substitutions.foldl (fun (code : String) pair => code.replace pair.1 pair.2) template
+  -- Insert the wire last. Source comments can contain template markers.
+  "-- source SHA256 " ++ Host.Sha256.digest source ++ "\n-- kernel sources " ++ kernelSources ++
+    "\n" ++ program.replace "@request@" (reprStr (Host.lossy request))
 
-def run (path : Host.Path) (replay : Option Host.Path) : IO Unit := do
+def acceptedReport (report : String) : Bool :=
+  match report.trimAsciiEnd.toString.splitOn "\n" with
+  | [axioms, "VDTS_CORE_OK"] => Host.Verification.axiomsFor "VDTS.certified" axioms
+  | _ => false
+
+private def compileLibrary (checker : Host.Checker.Checker) (target : Host.Target) (program : String) :
+    IO (String × Host.Path × ByteArray) := do
+  let answer ← checker.run "llvm-check" #[target.triple, target.layout]
+  let artifact ← Host.Artifact.checked answer.fields target false
+  unless artifact.kind == "library" && artifact.omitted.isEmpty do
+    Host.fail "E_UNSUPPORTED: VDTS needs a library with its function exported"
+  let id := checker.identity
+  let oracle ← Host.Verification.locatedOracle
+    ⟨Host.join id.directory "lean", id.oracleSources, id.kernelFiles, id.kernelSources⟩
+  let proof := (((llvmTemplate.replace "@oracle@" id.oracleSources).replace "@triple@"
+    (reprStr target.triple)).replace "@layout@" (reprStr target.layout)).replace "@ir@"
+      (reprStr (Host.lossy artifact.ir))
+  let modules := oracle.library ++ ":".toUTF8 ++ oracle.kernel
+  return ("import VastitasOracle.Capture\n" ++ program ++ proof, modules, artifact.ir)
+
+def acceptedLLVMReport (report : String) : Bool :=
+  match report.trimAsciiEnd.toString.splitOn "\n" with
+  | [core, "VDTS_CORE_OK", llvm, "VDTS_LLVM_OK"] =>
+    Host.Verification.axiomsFor "VDTS.certified" core &&
+    Host.Verification.axiomsFor "VDTS.llvmCertified" llvm
+  | _ => false
+
+def run (path : Host.Path) (replay : Option Host.Path) (target : Option Host.Target := none)
+    (emitProof := false) : IO Unit := do
   let inputs ← Inputs.add {} none path (← Inputs.canonical path)
   if inputs.bytes > 4096 then Host.fail "E_LIMIT: VDTS input exceeds 4096 bytes"
   let src := inputs.files[0]!.toSource
   let g ← inputs.accept (whole limits src false goal)
-  let request ← project inputs g
-  let program := generate g request src.text.toUTF8
+  let compiled ← project inputs g
+  let id ← Host.Embedded.identity
+  let program := generate g compiled.request src.text.toUTF8 id.kernelSources
   if let some file := replay then
     let saved ← Inputs.add {} none file (← Inputs.canonical file)
     unless saved.files[0]!.text == program do Host.fail "E_REPLAY: proof differs from regenerated proof"
-  let id ← Host.Embedded.identity
+  -- Require the same acceptance envelope as check, including protocol and build identity.
   let root := Host.join id.directory "lean-kernel"
-  let modules := Host.join root ".lake/build/lib/lean"
+  let (executable, kernelRoot) ← Host.Kernel.locate root
+  let checker : Host.Checker.Checker := {
+    executable, root := kernelRoot, identity := id, request := compiled.request,
+    inputs := compiled.inputs, flat := true, observed := compiled.observed }
+  discard (checker.run "check")
+  -- Lean imports from the checkout even when the public executable is overridden.
+  let digest ← (Host.Verification.sourceDigest root id.kernelFiles).toBaseIO
+  unless digest.toOption == some id.kernelSources do
+    Host.fail "E_BACKEND: VDTS kernel sources differ from the compiler build"
+  let (checkedProgram, modules, output) ← match target with
+    | none => pure (program, Host.join root ".lake/build/lib/lean", program.toUTF8)
+    | some t => compileLibrary checker t program
   let env := #["LEAN_PATH=".toUTF8 ++ modules, "LEAN_NUM_THREADS=1".toUTF8]
-  let args := #["lean", "-DwarningAsError=true", "--stdin"].map String.toUTF8
-  let .ok out ← (Host.Process.capture args (.complete 65536) env root program.toUTF8 (some 30000)).toBaseIO
+  let args := #["lean", "-M", toString Host.Verification.memoryMiB, "-DwarningAsError=true", "--stdin"].map String.toUTF8
+  let .ok out ← (Host.Process.capture args (.complete 65536) env root checkedProgram.toUTF8 (some 30000)).toBaseIO
     | Host.fail "E_UNPROVED: Lean unavailable or exceeded resource limit"
   let report := Host.lossy out.stdout
-  let expected := "'VDTS.certified' depends on axioms: [propext, Classical.choice, Quot.sound]"
-  unless out.status == 0 && report.trimAscii.toString == expected ++ "\nVDTS_CORE_OK" do
+  let confirmed := if target.isSome then acceptedLLVMReport report else acceptedReport report
+  unless out.status == 0 && confirmed do
     Host.fail s!"E_UNPROVED: Lean did not confirm the proof\n{report}{Host.lossy out.stderr}"
-  if replay.isNone then Host.Files.writeAll 1 program.toUTF8
-  IO.eprintln "VDTS accepted (Core, by grind)"
+  if replay.isNone then Host.Files.writeAll 1 (if emitProof then checkedProgram.toUTF8 else output)
+  IO.eprintln (if target.isSome then "VDTS accepted (Core and modeled LLVM IR, by grind)"
+    else "VDTS accepted (Core, by grind)")
 
 end Vastitas.VDTS

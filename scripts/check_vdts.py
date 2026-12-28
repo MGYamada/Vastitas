@@ -16,10 +16,10 @@ class VDTS(unittest.TestCase):
         self.path = Path(folder.name) / "input.vdts"
         self.proof = Path(folder.name) / "Proof.lean"
 
-    def invoke(self, source, replay=False, error=None):
+    def invoke(self, source, replay=False, error=None, env=None):
         self.path.write_text(source)
         args = ["replay", self.path, self.proof] if replay else ["prove", self.path]
-        p = run([CLI, "vdts", *args], capture_output=True, text=True, timeout=40)
+        p = run([CLI, "vdts", *args], env=env, capture_output=True, text=True, timeout=40)
         if error:
             self.assertNotEqual(p.returncode, 0, p.stderr)
             self.assertNotIn("VDTS accepted", p.stderr)
@@ -36,9 +36,10 @@ class VDTS(unittest.TestCase):
 
     def test_subtype_and_replay(self):
         proof = self.invoke(STEP).stdout
-        self.assertIn("by grind", proof)
+        self.assertIn("(h : Pre x) : Post x (underlying x)", proof)
+        self.assertIn("grind [underlying]", proof)
         self.assertIn("{r : Int // Post x r}", proof)
-        self.assertIn("eval m 3 env f.body", proof)
+        self.assertIn("eval b.receipt.checked.pureProgram.executable.core.module 3 env b.fn.body", proof)
         self.proof.write_text(proof)
         self.invoke(STEP, replay=True)
         self.invoke(STEP.replace("+ 1", "+ 2"), replay=True, error="E_REPLAY")
@@ -46,16 +47,56 @@ class VDTS(unittest.TestCase):
         self.invoke(STEP, replay=True, error="E_REPLAY")
 
     def test_core_mismatch(self):
-        # Keep the theorem for +1. Change only the closed request to +2.
         proof = self.invoke(STEP).stdout
-        start, request = proof.split("Lean.Json.parse ", 1)
-        request = request.replace("x + 1", "x + 2").replace(
-            r'\"value\":\"1\"', r'\"value\":\"2\"')
-        p = run(["lean", "--stdin"], input=start + "Lean.Json.parse " + request,
-                env=dict(os.environ, LEAN_PATH="lean-kernel/.lake/build/lib/lean"),
-                text=True, capture_output=True, timeout=40)
+        prefix = "def request : String := "
+        start, tail = proof.split(prefix, 1)
+        request, rest = tail.split("\n", 1)
+        for changed, reason in [
+            (request.replace("x + 1", "x + 2").replace(
+                r'\"value\":\"1\"', r'\"value\":\"2\"'), "unsupported checked body"),
+            (request.replace("step", "next"), "unexpected checked declaration"),
+        ]:
+            with self.subTest(reason=reason):
+                self.assertNotEqual(changed, request)
+                p = run(["lean", "--stdin"], input=start + prefix + changed + "\n" + rest,
+                        env=dict(os.environ, LEAN_PATH="lean-kernel/.lake/build/lib/lean"),
+                        text=True, capture_output=True, timeout=40)
+                self.assertNotEqual(p.returncode, 0)
+                self.assertIn(reason, p.stdout)
+
+    def test_caller(self):
+        work = self.path.parent
+        (work / "Step.lean").write_text(self.invoke(STEP).stdout)
+        (work / "Use.lean").write_text(Path("examples/vdts/Use.lean").read_text())
+        (work / "lean-toolchain").write_text(Path("lean-toolchain").read_text())
+        root = Path("lean-kernel/.lake/build/lib/lean").resolve()
+        env = dict(os.environ, LEAN_PATH=os.pathsep.join(map(str, [root, work])))
+        for args in [["-o", "Step.olean", "Step.lean"], ["Use.lean"]]:
+            p = run(["lean", "-DwarningAsError=true", *args], cwd=work, env=env,
+                    text=True, capture_output=True, timeout=40)
+            self.assertEqual(p.returncode, 0, p.stdout + p.stderr)
+        p = run(["lean", "--stdin"], cwd=work, env=env, text=True, capture_output=True,
+                input="import Step\nexample : VDTS.Pre 10 := by unfold VDTS.Pre; decide\n",
+                timeout=40)
         self.assertNotEqual(p.returncode, 0)
-        self.assertIn("unsupported checked body", p.stdout)
+        self.assertIn("decide", p.stdout)
+
+    def test_surface_routing(self):
+        for name in ["match", "macro"]:
+            with self.subTest(name=name):
+                flat = self.path.with_suffix(".vast")
+                flat.write_text(f"fn step({name}: Int) -> Int {{ {name} + 1 }}")
+                p = run([CLI, "check", flat], text=True, capture_output=True, timeout=40)
+                self.assertNotEqual(p.returncode, 0)
+                self.invoke(STEP.replace("x", name), error="E_UNSUPPORTED")
+
+    def test_wrong_kernel_build(self):
+        kernel = self.path.parent / "kernel"
+        kernel.write_text("#!/bin/sh\ncat >/dev/null\n"
+                          "echo '{\"version\":10,\"ok\":true,\"kernel\":"
+                          "{\"lean\":\"4.35.0\",\"sources\":\"different\"}}'\n")
+        kernel.chmod(0o700)
+        self.invoke(STEP, error="incompatible kernel", env=dict(os.environ, VASTITAS_KERNEL=str(kernel)))
 
     def test_unbounded_int(self):
         self.invoke("fn big(y: Int) -> Int ensures { result > y } "

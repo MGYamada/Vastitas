@@ -42,38 +42,93 @@ theorem executes (m : Module) (s : Nat) (x : Int) :
 def Pre (x : Int) : Prop := @pre@
 def Post (x result : Int) : Prop := @post@
 
-theorem correct (x : Int) (h : @pre@) : @goal@ := by grind
+-- The user's only proof obligation. Lean applies Post to the definition.
+theorem correct (x : Int) (h : Pre x) : Post x (underlying x) := by
+  unfold Pre at h
+  unfold Post
+  grind [underlying]
 
 def verified (x : Int) (h : Pre x) : {r : Int // Post x r} :=
   ⟨underlying x, correct x h⟩
 
-theorem consume (m : Module) (s : Nat) (x : Int) (h : Pre x) :
-    (bindArguments [⟨s, intResult⟩] [.integer x] >>= fun env =>
-      eval m 3 env (body s)) = some (.integer (verified x h).val) ∧
-      Post x (verified x h).val :=
-  ⟨executes m s x, (verified x h).property⟩
+-- Keep the wire as data. A caller can obtain all the equalities below
+-- from a successful check without evaluating the checker in the kernel.
+def request : String := @request@
+def owner : VastitasKernel.Namespace.Owner :=
+  ⟨⟨VastitasKernel.flatPackageId, []⟩, @name@⟩
 
-theorem certified (m : Module) (f : Function) (shape : Shape f) (x : Int) (h : Pre x) :
-    (bindArguments f.parameters [.integer x] >>= fun env =>
-      eval m 3 env f.body) = some (.integer (verified x h).val) ∧
-      Post x (verified x h).val := by
-  rw [shape.params, shape.exactBody]
-  exact consume m shape.symbol x h
+structure Binding where
+  wire : Lean.Json
+  parsed : Lean.Json.parse request = .ok wire
+  receipt : VastitasKernel.ResourceSource.Wire.CheckedInput wire false
+  accepted : VastitasKernel.ResourceSource.Wire.check wire false = .ok receipt
+  fn : Function
+  singleton : receipt.checked.pureProgram.executable.core.module.functions = [fn]
+  named : fn.definition = owner
+  index : fn.id = 0
+  shape : Shape fn
+
+def checkRequest : Except String Binding :=
+  match hp : Lean.Json.parse request with
+  | .error _ => .error "invalid request"
+  | .ok j =>
+    match ha : VastitasKernel.ResourceSource.Wire.check j false with
+    | .error _ => .error "kernel rejected request"
+    | .ok c =>
+      match hf : c.checked.pureProgram.executable.core.module.functions with
+      | [f] =>
+        if hn : f.definition = owner ∧ f.id = 0 then
+          match recognize f with
+          | some shape => .ok ⟨j, hp, c, ha, f, hf, hn.1, hn.2, shape⟩
+          | none => .error "unsupported checked body"
+        else .error "unexpected checked declaration"
+      | _ => .error "expected one executable function"
+
+theorem certified (b : Binding) (x : Int) (h : Pre x) :
+    (bindArguments b.fn.parameters [.integer x] >>= fun env =>
+      eval b.receipt.checked.pureProgram.executable.core.module 3 env b.fn.body) =
+      some (.integer (verified x h).val) ∧ Post x (verified x h).val := by
+  rw [b.shape.params, b.shape.exactBody]
+  exact ⟨executes _ b.shape.symbol x, (verified x h).property⟩
 
 #print axioms certified
 end VDTS
 
--- This is generated checker code. The wire request is data, never Lean syntax.
 #eval show IO Unit from do
-  unless Lean.versionString == "4.35.0" && Lean.githash == "@commit@" do throw (IO.userError "Lean version mismatch")
-  let .ok j := Lean.Json.parse @request@ | throw (IO.userError "invalid request")
-  let .ok checked := VastitasKernel.ResourceSource.Wire.check j false
-    | throw (IO.userError "kernel rejected request")
-  let m := checked.checked.pureProgram.executable.core.module
-  let [f] := m.functions | throw (IO.userError "expected one executable function")
-  let some shape := VDTS.recognize f | throw (IO.userError "unsupported checked body")
-  have _proof := VDTS.certified m f shape
-  IO.println "VDTS_CORE_OK"
+  unless Lean.versionString == "@release@" && Lean.githash == "@commit@" do throw (IO.userError "Lean version mismatch")
+  match VDTS.checkRequest with
+  | .error msg => throw (IO.userError msg)
+  | .ok _ => IO.println "VDTS_CORE_OK"
+"###
+
+/-- The target and the candidate bytes are data. The oracle needs neither
+the source predicate syntax nor a second proof of the arithmetic. -/
+def llvmTemplate := r###"
+namespace VDTS
+open VastitasKernel.LLVM
+open VastitasOracle.VDTSTransfer
+
+def ir : String := @ir@
+
+theorem llvmCertified (b : Binding) (target : TargetHeader)
+    (site : Site b.receipt b.fn target ir) (x : Int) (h : Pre x) :
+    Returns ir x (verified x h).val ∧ Post x (verified x h).val :=
+  ⟨transfer site x _ 3 (certified b x h).1, (certified b x h).2⟩
+
+#print axioms llvmCertified
+
+#eval show IO Unit from do
+  unless VastitasOracle.Capture.buildSources == "@oracle@" do
+    throw (IO.userError "VDTS oracle build mismatch")
+  let some t := checkTargetText .triple (@triple@ : String).toUTF8.data.toList
+    | throw (IO.userError "invalid triple")
+  let some l := checkTargetText .dataLayout (@layout@ : String).toUTF8.data.toList
+    | throw (IO.userError "invalid data layout")
+  let .ok b := checkRequest | throw (IO.userError "missing Core receipt")
+  let some _ := checkSite b.accepted b.singleton ⟨t,l⟩ ir
+    | throw (IO.userError "VDTS library or bytes differ")
+  IO.println "VDTS_LLVM_OK"
+end VDTS
 "###
 
 end Vastitas.VDTS

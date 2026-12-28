@@ -41,6 +41,7 @@ inductive Command where
   | version
   | vdtsHelp
   | vdts (path : Path) (replay : Option Path)
+  | vdtsCompile (path : Path) (target : Target) (emitProof : Bool)
   | contractHelp
   | contract (left : Path) (right : Option Path)
   | audit (path : Path)
@@ -75,6 +76,14 @@ def parse (args : Array ByteArray) : Except UsageError Command := do
       if text args[1] == "prove" then return .vdts args[2] none
     if h : args.size = 4 then
       if text args[1] == "replay" then return .vdts args[2] (some args[3])
+    if h : 7 ≤ args.size then
+      if text args[1] == "compile" && text args[3] == "--target-triple" &&
+          text args[5] == "--data-layout" && (args.size == 7 ||
+            (args.size == 8 && text args.back! == "--emit-proof")) then
+        let triple := text args[4]
+        let layout := text args[6]
+        if triple.isEmpty || layout.isEmpty then throw .invalid
+        return .vdtsCompile args[2] ⟨triple,layout⟩ (args.size == 8)
     throw .invalid
   if cmd == "contract" then
     if args.size == 2 && #["--help", "-h"].contains (text args.back!) then
@@ -193,8 +202,10 @@ def main : IO UInt32 := do
     | .ok .help => IO.print (usage version)
     | .ok .version => IO.println s!"vastitas {version} (wire protocol {Vastitas.Frontend.Wire.protocol})"
     | .ok .vdtsHelp =>
-      IO.println "vastitas vdts prove INPUT.vdts > Proof.lean\nvastitas vdts replay INPUT.vdts Proof.lean"
+      IO.println "vastitas vdts prove INPUT.vdts > Proof.lean\nvastitas vdts replay INPUT.vdts Proof.lean\nvastitas vdts compile INPUT.vdts --target-triple TRIPLE --data-layout LAYOUT [--emit-proof]"
     | .ok (.vdts path proof) => return ← act (Vastitas.VDTS.run path proof)
+    | .ok (.vdtsCompile path target emitProof) =>
+      return ← act (Vastitas.VDTS.run path none (some target) emitProof)
     | .ok .contractHelp =>
       IO.println "vastitas contract check SPEC\nvastitas contract compare A B  (does A refine B?)"
     | .ok (.contract a b) => return ← act (Vastitas.Contract.run a b)

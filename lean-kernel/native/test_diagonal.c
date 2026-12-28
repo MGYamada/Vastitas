@@ -177,7 +177,44 @@ static void old_decoding_outputs(uint8_t scalar, unsigned transpose, uint8_t con
     }
     vstorage_delete(arena);
 }
+/* No padding after the last input. A guard cell on each side of the
+ * destination detects a stray vector store, even for a zero length. */
+static void short_complex_columns(uint8_t scalar) {
+    uint8_t factor[8];
+    encode(factor, -3);
+    VDiagonal uniform = {factor, sizeof(factor), 1};
+    uint64_t guard = component_bits(scalar, 17);
+    for (uint64_t n = 0; n <= 5; ++n) for (uint8_t transpose = 0; transpose < 2; ++transpose) {
+        VStorageArena *a = vstorage_new(4096);
+        uint64_t stride = transpose ? 3 : 1;
+        assert(a && vstorage_allocate(a, 0, scalar, n ? (n-1)*stride+1 : 0) == VS_OK);
+        assert(vstorage_allocate(a, 1, scalar, n+2) == VS_OK);
+        VStorageLayout src = transpose ? (VStorageLayout){0,1,n,stride,1}
+                                       : (VStorageLayout){0,n,1,n+1,0};
+        VStorageLayout dst = layout(scalar, n, 1, n+1, 0);
+        VStorageLayout whole = {0,n+2,1,n+2,0};
+        assert(vstorage_fill(a, 1, whole, scalar, guard, guard) == VS_OK);
+        for (uint64_t i = 0; i < n; ++i)
+            assert(vstorage_store(a, 0, src, i, 0, scalar, component_bits(scalar, (double)i),
+                                  component_bits(scalar, -(double)i)) == VS_OK);
+        VStorageStats before = vstorage_stats(a);
+        assert(vdiagonal_scale(a, 0, src, 1, dst, uniform, 1) == VS_OK);
+        VStorageStats after = vstorage_stats(a);
+        assert(after.written_bytes - before.written_bytes == n*vstorage_element_bytes(scalar));
+        assert(after.copied_bytes == before.copied_bytes && after.data_allocations == before.data_allocations);
+        assert(vstorage_expect(a, 1, whole, 0, 0, scalar, guard, guard) == VS_OK);
+        assert(vstorage_expect(a, 1, whole, n+1, 0, scalar, guard, guard) == VS_OK);
+        for (uint64_t i = 0; i < n; ++i) {
+            uint64_t value = component_bits(scalar, -3.0 * (double)i);
+            assert(vstorage_expect(a, 1, dst, i, 0, scalar, value, value) == VS_OK);
+        }
+        vstorage_delete(a);
+    }
+}
+
 int main(void) {
+    short_complex_columns(VS_COMPLEX_F32);
+    short_complex_columns(VS_COMPLEX_F64);
     entries();
     decoding();
     for (uint8_t scalar=0;scalar<4;++scalar) for (unsigned transpose=0;transpose<2;++transpose)

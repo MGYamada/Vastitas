@@ -3,7 +3,7 @@
   "scope": "constructor coverage only; no compiler admission",
   "snapshot": {
     "base_commit": "6c62fdc950a6a8d6d29ea9ecabc8a155e7e9f5e4",
-    "schema_sha256": "868577838a7b0e3dc6c1c77cc3d7fce8505a208ecab0ebf4f84507e588a047ef"
+    "schema_sha256": "bc3b8dcdc4a7c3117845d2044fd80f2c81401cd50bdcdd7ad74ed1744d07f650"
   },
   "schema": {
     "sources": [
@@ -5136,7 +5136,7 @@
           "imports": [
             "cli.Runtime.Arena"
           ],
-          "sha256": "45ae34b78756ecf591612bfb2981fde1d67228e19fe823b7738cade6ac853644"
+          "sha256": "5504367930fe8884c90d798ca63253e389160b772263966fc7343bfdf173eca3"
         },
         {
           "module": "cli.Runtime.Diagonal",
@@ -5145,7 +5145,7 @@
           "imports": [
             "cli.Runtime.Arena"
           ],
-          "sha256": "2a63654b222b6280b9c8d2ed45d35a0ce7682fd4ae20b4405e845694f9bca56a"
+          "sha256": "b2a71a7cb94058a6e9e423fa2b4f9a9091d10e6e5ae86de987253b0d9fe0ed87"
         },
         {
           "module": "cli.Runtime.Emit",
@@ -5154,7 +5154,7 @@
           "imports": [
             "cli.Runtime.IR"
           ],
-          "sha256": "ee4375cb2ea63cb117f3bcc30d6cf176f5358a6f0d56143c00268feba7d8ef92"
+          "sha256": "0b8123894f3125b9768ecae33a10a7632a8beb51c323e46d14aa07b4dfe2cbff"
         },
         {
           "module": "cli.Runtime.Exact",
@@ -5182,7 +5182,7 @@
             "Std.Data.HashMap",
             "cli.Runtime.Memory"
           ],
-          "sha256": "6de63132602d157967ba47f8be38fdc1ae67c833ac5e2f01f437ea02e8c060b9"
+          "sha256": "dc17f6b860a10df2f36de43342b720aacfbb9c23cb6dc805e49c5f6cc933470d"
         },
         {
           "module": "cli.Runtime.Memory",
@@ -5216,7 +5216,7 @@
           "imports": [
             "cli.Runtime.Cells"
           ],
-          "sha256": "172d45a22bd5c0033118ebf20093e65d3e3ac6c6be8d608ac7c3acef3a06ef18"
+          "sha256": "ff75712288cefeb1b92939a4df123ea657c23b2b720576e3514bc249623a9ddf"
         },
         {
           "module": "cli.Runtime.Primitive",

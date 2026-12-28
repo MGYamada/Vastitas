@@ -95,7 +95,7 @@ select a constant length once so LLVM can inline the whole transfer. -/
 private def columns := helper "vs_columns" [ro,wo,.i64,.i64,.i64,.i64] .void do
   let transfer := fun len => each (p 2) fun j =>
     memcpy (.addr (p 1) (j*p 4)) (.addr (p 0) (j*p 3)) len
-  for size in [4,8,16,32,64,128] do
+  for size in [4,8,16,32,64] do
     whenE ((p 5).eq (n size)) do
       transfer (n size)
       done

@@ -567,15 +567,18 @@ share a call when their accessed envelopes are disjoint. A transfer checks
 the write counters before changing the destination. Packing writes to the
 destination in the schedule and allocates no hidden buffer. A regrouping
 copies a whole run when both views have the same contiguous axis. The
-cell path follows the destination order.
+cell path follows the destination order. It specializes runs of one or
+two cells and issues one transfer per cell on this path.
 
-When the source diagonal is uniform, a complex adjoint uses 128 bits for
-two binary32 cells or one binary64 cell. The first case reads two separate
-cells at the input stride and handles an odd final cell separately. A
-conjugation flips only the imaginary sign bits. The product and division
-remain separate operations in the precision of each component. Tests
-compare the resulting bits with scalar operations on padded and transposed
-views. The memory theorems above concern the byte ranges. They give no
+A complex scaling with a uniform weight and an adjoint with a uniform
+source diagonal use 128 bits for two binary32 cells or one binary64 cell.
+The first case reads two separate cells at the input stride and handles
+an odd final cell separately. Conjugation flips the imaginary sign bit
+in each binary32 pair and in the second word of a binary64 pair. The
+adjoint keeps multiplication and division separate in the precision of
+each component. Tests compare the resulting bits with scalar operations
+on padded and transposed views and check guards around short columns.
+The memory theorems above concern the byte ranges. They give no
 floating-point error bound.
 
 | LLVM operation | Premise and its check |

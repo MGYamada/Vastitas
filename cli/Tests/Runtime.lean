@@ -70,6 +70,13 @@ private def rejected (f : Function) (message : String) : Bool :=
   discard <| save (.splat (p 0))
   done) "floating-point"
 #guard rejected (fn "bad" [.f32x4] .void done) "invalid ABI types"
+#guard rejected (fn "bad" [.i64x2] .void done) "invalid ABI types"
+#guard rejected (fn "bad" [ro] .void do
+  discard <| save (.join64 (p 0) 0)
+  done) "expected"
+#guard rejected (fn "bad" [.ptr .read 15] .void do
+  discard <| save (.load .i64x2 (p 0))
+  done) "bounds"
 
 -- The diagnostic ABI reads two full words. A short stack buffer must
 -- fail at the call, before it can turn into a dynamically sized argument.

@@ -204,6 +204,13 @@ private def lower : E → M Reg
     let x ← lower a
     unless x.type == .f32 || x.type == .f64 do throw "expected floating-point operand"
     assign x.type s!"fneg {typed x}"
+  | .join64 lo hi => do
+    let x ← lower lo
+    let y ← lower hi
+    expect .i64 x
+    expect .i64 y
+    let first ← assign .i64x2 s!"insertelement <2 x i64> zeroinitializer, {typed x}, i32 0"
+    assign .i64x2 s!"insertelement {typed first}, {typed y}, i32 1"
   | .splat a => do
     let x ← lower a
     let (t, lanes) ← match x.type with

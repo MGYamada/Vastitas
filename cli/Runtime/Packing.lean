@@ -69,7 +69,7 @@ Only the common contiguous axis can be collapsed. -/
 private def blocks := helper "vs_blocks" [ro,wo,.i64,.i64,.i64,.i64,.i64,.i64,.i64] .void do
   let transfer := fun size => each (p 3) fun z => each (p 2) fun y =>
     memcpy (.addr (p 1) (y*p 6 + z*p 7)) (.addr (p 0) (y*p 4 + z*p 5)) size
-  for size in [4,8,12,16,20,24,28,32,36,40,44,48,52,56,60,64,128] do
+  for size in [4,8,12,16,20,24,28,32,36,40,44,48,52,56,60,64] do
     whenE ((p 8).eq (n size)) do
       transfer (n size)
       done
@@ -105,10 +105,14 @@ private def regroup := fn "vstorage_regroup3" (rankThree ++ [.i64,.i64]) .i32 do
     let rows ← save (d.pick i)
     let cols ← save (d.pick j)
     let depth ← save (d.pick k)
-    byWidth w fun size =>
-      each depth fun z => each cols fun y => each rows fun x =>
-        memcpy (.addr b.data (x*n size + y*toY + z*toZ))
-          (.addr a.data (x*fromX + y*fromY + z*fromZ)) (n size)
+    byWidth w fun size => do
+      let transfer := fun count =>
+        each depth fun z => each cols fun y => each count fun x =>
+          memcpy (.addr b.data (x*n size + y*toY + z*toZ))
+            (.addr a.data (x*fromX + y*fromY + z*fromZ)) (n size)
+      -- For a singleton or a pair LLVM can remove the inner loop.
+      -- Keep one byte transfer per cell even if the reads are strided.
+      branch (rows.eq 1) (transfer 1) (branch (rows.eq 2) (transfer 2) (transfer rows))
   written (p 0) b.bytes true
 
 def packFunctions := [pack,blocks,regroup]

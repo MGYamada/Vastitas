@@ -26,7 +26,7 @@ def Shape.size : Shape → Nat
 /-- A fixed extent bounds a record or local array. Regions obtained from
 an arena have a dynamic extent established by physical preflight. -/
 inductive Ty where
-  | void | bit | i8 | i32 | i64 | i128 | f32 | f64 | f32x4 | f64x2
+  | void | bit | i8 | i32 | i64 | i128 | f32 | f64 | i64x2 | f32x4 | f64x2
   | ptr (right : Right) (extent : Nat) (shape : Shape := .bytes)
   | object | slot
   | layout | diagonal | stats
@@ -58,7 +58,7 @@ def Ty.validABI : Ty → Bool
   | .ptr _ _ .bytes => true
   | .ptr _ _ .layout | .ptr _ _ .diagonal | .ptr _ _ .vaList => false
   | .ptr _ n shape => n == shape.size
-  | .slot | .f32x4 | .f64x2 => false
+  | .slot | .i64x2 | .f32x4 | .f64x2 => false
   | _ => true
 
 /-- Byte offsets lose the allocation tag, as do loans of the payload. -/
@@ -70,7 +70,7 @@ def Ty.size : Ty → Nat
   | .void => 0
   | .bit | .i8 => 1
   | .i32 | .f32 => 4
-  | .i128 | .f32x4 | .f64x2 => 16
+  | .i128 | .i64x2 | .f32x4 | .f64x2 => 16
   | _ => 8
 
 def Ty.scalar : Ty → Bool
@@ -80,6 +80,7 @@ def Ty.scalar : Ty → Bool
 def Ty.llvm : Ty → String
   | .void => "void" | .bit => "i1" | .i8 => "i8" | .i32 => "i32" | .i64 => "i64"
   | .i128 => "i128" | .f32 => "float" | .f64 => "double"
+  | .i64x2 => "<2 x i64>"
   | .f32x4 => "<4 x float>" | .f64x2 => "<2 x double>" | _ => "ptr"
 
 def Ty.result (t : Ty) : String := match t with
@@ -128,6 +129,7 @@ def Bin.result (op : Bin) (t : Ty) : Option Ty :=
   let fp := t == .f32 || t == .f64
   match op with
   | .fmul | .fdiv => if fp || t == .f32x4 || t == .f64x2 then some t else none
+  | .xor => if t.scalar || t == .i64x2 then some t else none
   | .oeq | .ogt | .olt => if fp then some .bit else none
   | .eq | .ne => if t.scalar || t.llvm == "ptr" then some .bit else none
   | .ult | .ule | .slt | .sle => if t.scalar then some .bit else none
@@ -148,7 +150,7 @@ def Convert.op (c : Convert) (a b : Ty) : Option String :=
     guard (width a < width b)
     return if c == .zero then "zext" else "sext"
   | .bits => if [(Ty.i64,Ty.f64),(.f64,.i64),(.i32,.f32),(.f32,.i32),
-                 (.i128,.f32x4),(.i128,.f64x2)].contains (a,b) then
+                 (.i64x2,.f32x4),(.i64x2,.f64x2)].contains (a,b) then
       some "bitcast" else none
   | .address => if a.llvm == "ptr" && b == .i64 then some "ptrtoint" else none
   | .integer => if a == .f64 && b == .i64 then some "fptosi" else none
@@ -179,6 +181,7 @@ inductive E where
   | bin (op : Bin) (x y : E)
   | fneg (x : E)
   | splat (x : E)
+  | join64 (lo hi : E)
   | cast (op : Convert) (ty : Ty) (x : E)
   /-- Encode a scalar Lean object. An integer cannot introduce a region. -/
   | box (word : E)

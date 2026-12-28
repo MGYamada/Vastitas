@@ -424,7 +424,8 @@ The evidence: Implemented, and Tested by executables whose checks fail.
 [Resource checking](../internals/resource-checking.md#runtime-extent-proof-boundary)
 states what is Proved about the conditions on runtime extents, including the
 agreement of the runtime's Lean helpers with the checker on the layout
-conditions. No theorem covers the C code of the runtime.
+conditions. [The generated runtime](../internals/driver.md#the-generated-runtime)
+describes the proofs of the memory model and the tests of native execution.
 
 ## Determinism
 

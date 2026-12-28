@@ -157,8 +157,8 @@ no allocation or alias rights.
 `copy(loan, loan)` requires a live, active, initialized `read_write` loan even
 though it changes no bytes. It preserves the entire checked state, including
 allocation versions and cached dependencies. The exact native lowering emits
-no instruction for this case; generated code does not depend on the C adapter's
-identical-mapping fast path. Write-only, read-only, suspended and returned loans
+no instruction for this case. The runtime also checks for identical mappings
+when a copy does reach it. Write-only, read-only, suspended and returned loans
 remain invalid. This rule is about the same loan identity, not equal dimensions
 or a guessed correspondence between different views.
 
@@ -262,58 +262,51 @@ rectangular footprints while explicitly permuting the coordinate grouping.
 
 ### Native lowering and execution
 
-`Storage.Native.compile` reconstructs every native instruction from the actual
-checked schedule. `Storage.Native.audit` rechecks that original schedule and
-compares the complete lowering, including allocation IDs, layouts, scalar
-payloads and both branch arms. `generate` repeats this audit before returning
-code. Moves, loans, releases and view transposes are resolved at compilation;
-they do not introduce runtime loan objects or per-element reference counts.
-The generated program uses structured `IO` with cleanup on success and failure. This mutable
-execution remains separate from pure indexed Core and its totality proofs.
+`Storage.Native.compile` reconstructs native instructions from a checked
+schedule. `Storage.Native.audit` rechecks the schedule and compares the
+complete lowering, including allocation IDs, layouts, scalar payloads and
+both branch arms. The compiler resolves moves, loans, releases and view
+transposes before execution. They add no loan objects or per-element
+reference counts. The [LLVM entry](../internals/resource-checking.md#all-body-checking-and-generation)
+keeps these effects separate from pure indexed Core.
 
-The complete generated body returns `IO Unit`. Its success path returns the
-cleanup result directly; its error handler runs cleanup once and rethrows the
-body error. A cleanup error takes precedence over that body error, as with the
-previous `finally` envelope. Nested static/runtime-shape arenas close inside out,
-including failure to construct the inner arena. This is a Unit-only codegen
-choice, not an implementation of cleanup for arbitrary result types. The entry
-point sets its exit status inside that body and returns the status after the
-arenas close. The actual
-public source/build and 23 fault-injection executions in
-[`check_resource_cleanup.py`](https://github.com/MGYamada/Vastitas/blob/main/scripts/check_resource_cleanup.py) check all three
-arena envelopes, original error propagation, cleanup-error precedence, single
-close/finalization and zero remaining arena data. The injected runtime is a
-test-only copy; the returned source is unchanged. An entry without an operation
-on an arena has no arena and therefore no envelope: its body is its value flow
-([Resource checking](../internals/resource-checking.md#all-body-checking-and-generation)).
+The entry uses one arena synchronously for static and run-time extents.
+An entry without an arena operation needs none. The entry releases an
+acquired arena exactly once, on success, on a failed operation or on a
+false extent or bounds check.
+Failure skips the remaining operations and returns status 1. The runtime
+preserves earlier completed writes.
 
-`lean-kernel/native/` holds the C runtime of storage. It depends on no BLAS and on
-no part of the compiler. It uses binary64 doubles
-and interleaved pairs of doubles for complex storage. Build-time assertions
-check the 64-bit platform profile. Each synchronous operation validates live
+[`check_resource_cleanup.py`](https://github.com/MGYamada/Vastitas/blob/main/scripts/check_resource_cleanup.py)
+checks and builds five public programs, then runs them with a private copy
+of the generated runtime that observes acquisition, allocation, fill, drop
+and deletion. The 30 observed executions include one pass without injection
+per program and a failure at each call before deletion. They check the call
+order, diagnostics, exit status and zero live data bytes after cleanup.
+Two programs also test a negative extent and a cell outside the view.
+
+The [generated storage runtime](../internals/driver.md#the-generated-runtime)
+uses binary32 or binary64 components, with interleaved pairs for complex
+storage. It needs no BLAS. The headers and tests in `lean-kernel/native/`
+check the two 64-bit host ABIs. Each synchronous operation validates live
 allocation handles, scalar representations, full bounds, alignment, LP64
 narrowing and signed offset arithmetic before element access. Copy also checks
-logical shapes and separation before writing; an identical source/destination
-mapping is a no-op. `restrict` appears only in the copy, rank-three packing
-(`pack3_kernel`) and block-regrouping (`regroup3_blocks`) kernels, each called
-after these checks.
+logical shapes and separation before writing. An identical mapping is a
+no-op. Copy and rank-three transfers check disjoint ranges without assuming
+that distinct parameters refer to separate allocations.
 Empty views form no data pointer, while still validating metadata. No implicit
 packing occurs. A view's transpose swaps axes and does not conjugate values.
 
-Each arena is used synchronously by one caller. A program creates one arena before
-its resource entry runs and deletes it when the entry returns. The entry also
-returns after a failed allocation or assertion, which has printed its error, and
-the program then ends with status 1.
-A live-byte budget makes allocation failure deterministic in regressions. The C
-runtime does **not** independently establish initialization, source ownership or
-loan authority: those obligations come from the exact checked schedule. The C
-runtime, its ABI, the allocator and the native compiler remain trusted
-implementations.
+A live-byte budget makes allocation failure deterministic in regressions.
+The exact checked schedule establishes byte initialization, source ownership
+and loan authority. The [memory proofs](../internals/driver.md#what-the-memory-proofs-cover)
+cover the byte model and the static bounds checked by the generator.
+The native implementation, ABI, allocator and compiler remain trusted.
 
 The [bounded allocation record](https://github.com/MGYamada/Vastitas/blob/main/experiments/allocation_audit/results/2026-11-01-macos/RESULTS.md)
 and the [production allocation record](https://github.com/MGYamada/Vastitas/blob/main/experiments/allocation_audit/results/2026-11-01-macos-production/RESULTS.md)
 measured the Lean programs and the Lean FFI of earlier versions, with their result
-objects and `finally` fallbacks. An LLVM program calls the C runtime directly and
+objects and `finally` fallbacks. An LLVM program calls the generated runtime and
 builds no such object. The records keep their counts and are not relabeled as
 counts of this route. They establish neither zero total allocation, a speedup,
 C parity nor native refinement.
@@ -337,9 +330,10 @@ The shared fixture reports three data allocations, three frees, zero live bytes,
 finish with zero live data bytes. These observations are regression evidence,
 not proofs about native memory or an equivalent-C speed result.
 
-Run `bash scripts/check_storage_native.sh` for strict C compilation with
-AddressSanitizer/UndefinedBehaviorSanitizer, all four real/complex transpose-copy
-combinations, padding preservation, malformed preflight rejection, alias checks,
+Run `bash scripts/check_storage_native.sh` for AddressSanitizer on the generated
+runtime, strict C harnesses with AddressSanitizer and UndefinedBehaviorSanitizer,
+all four transpose-copy combinations, padding preservation, malformed
+preflight rejection, alias checks,
 destination reuse and the LLVM modules of successful and failing fixtures. Both
 no-mathlib CI OS jobs run this gate. `VastitasStorageTest.Emit` is only a test
 harness; it does not expose a public wire version or a user-facing interpreter.

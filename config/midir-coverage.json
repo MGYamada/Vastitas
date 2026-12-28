@@ -3,7 +3,7 @@
   "scope": "constructor coverage only; no compiler admission",
   "snapshot": {
     "base_commit": "6c62fdc950a6a8d6d29ea9ecabc8a155e7e9f5e4",
-    "schema_sha256": "c2bbc676219355e5374d8c72b5e0548e2d71802b8c6f7f92508cafe7d19c7ab0"
+    "schema_sha256": "a79a5b38e40e47e735e7af21c74328bd980e35b1588751205cd469f0c7992567"
   },
   "schema": {
     "sources": [
@@ -5089,7 +5089,7 @@
             "VastitasKernel.IndexedRuntime",
             "VastitasKernel.SpectralRuntime"
           ],
-          "sha256": "29d36419cf1dcb0a428e8cdb2d2ae9d4174ae455766b735e6bfbce8b8ae17962"
+          "sha256": "db5dc21b38acae3f6a8e4775b024871187e405caa7d34158a49a6ae03e58395b"
         },
         {
           "module": "VastitasKernel.SmoothRuntime",

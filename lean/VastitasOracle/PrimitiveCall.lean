@@ -9,8 +9,8 @@ set_option autoImplicit false
 /-! Primitive calls of LLVM programs (#1018). An instruction names an entry of
 the module's table of runtime calls. These theorems connect the entry to the
 binding that the checked module declares, and the modeled result of the call to
-the evaluation of that binding in Core. The Lean compiler, the C adapter
-`llvm/runtime/primitive.c` and the linked Lean runtime stay a premise. -/
+the evaluation of that binding in Core. The Lean compiler, the adapter from
+`cli.Runtime.Primitive` and the linked Lean runtime remain assumptions. -/
 namespace VastitasOracle.ExactFlow
 open VastitasKernel VastitasKernel.LLVM VastitasKernel.Indexed
 open VastitasKernel.Indexed.Core.Semantics

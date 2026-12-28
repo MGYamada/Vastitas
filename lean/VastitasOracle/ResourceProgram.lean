@@ -202,7 +202,7 @@ entry of the module has the calls of the schedule in the same order. Without
 run-time extents they are the calls of that plan. A call on storage with run-time
 extents reads each of them from a value of the entry. An `expect` also has its
 place in the source and those of the calls that lead to it, which change no call.
-The execution of each call in the C runtime is external. -/
+Execution of each native runtime call remains an assumption. -/
 theorem correspondence {header : TargetHeader} (a : LLVM.ExactFlow.Artifact req header) (s : Checked a.linked)
     (resource : a.assembled = .entry s) (bytes : List UInt8) (parsed : LLVM.ExactFlow.parse bytes = some a.model) :
     let checked := (req.checked.execution s.entry s.selected).checked

@@ -181,6 +181,12 @@ omits them.
 destination and the arena counters before timing. Each of the four storage
 representations gets allocation and release, store, expect, diagnostic
 formatting, fill, copy, packing, regrouping, diagonal scale and adjoint.
+The current driver also measures 16 cell transfers in addition to the
+75 cases in the archived runs. [The C control](exchange.c) uses the former
+runtime's address calculation and counters with the same aligned 16-byte
+slot and operation code as the generated entry. Each representation gets a
+transposed load and store in a padded view and a fill at both sizes. The
+driver compares all 16 slot bytes, including the bytes outside the scalar.
 Bulk cases use sizes 8 and 128. The other cases cover scalar and heap
 arithmetic, comparison, conversion, reference counts, a shared pair and
 projection, buffered output of 2^100 and a primitive call. Output goes to

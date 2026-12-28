@@ -86,8 +86,12 @@ class GeneratedRuntimeTests(unittest.TestCase):
                             "nanoseconds": [{"c": 1, "runtime": 2}]})
                 for case, tag, n in sorted(checked.cases())]
         lines = [str(2**100), str(2**100), *rows]
-        self.assertEqual(len(checked.check_rows(lines, smoke=True)), 75)
-        for changed in (lines[:-1], lines + [rows[0]], [str(2**100), "0", *rows],
+        self.assertEqual(len(checked.check_rows(lines, smoke=True)), 91)
+        self.assertEqual(checked.cases() - checked.cases_1208(),
+                         {(name, scalar, n) for scalar in range(4) for name, n in
+                          [("cell-load", 8), ("cell-store", 8), ("cell-fill", 8), ("cell-fill", 128)]})
+        legacy = [line for line in lines if '"cell-' not in line]
+        for changed in (legacy, lines[:-1], lines + [rows[0]], [str(2**100), "0", *rows],
                         [*lines[:-1], rows[-1].replace('"runtime"', '"other"')]):
             with self.assertRaises(ValueError):
                 checked.check_rows(changed, smoke=True)
@@ -165,7 +169,7 @@ class QualificationTests(unittest.TestCase):
                 self.assertIn("| " + " | ".join(cells) + " |", readme)
 
             cases = {(r["case"], r["scalar"], r["n"]) for r in generated["times"]}
-            self.assertEqual(cases, checked.cases())
+            self.assertEqual(cases, checked.cases_1208())
             self.assertEqual(len(generated["times"]), len(cases))
             counts = Counter(r["summary"]["runtime"]["judgement"] for r in generated["times"])
             numbers = [str(counts[key]) for key in ("pass", "inconclusive", "fail")]

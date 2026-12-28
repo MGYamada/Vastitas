@@ -2,6 +2,7 @@ import VastitasKernel.LLVM.ExactFlowProgram
 import VastitasOracle.FiniteEntryEvaluation
 import VastitasOracle.PackageLink
 import VastitasOracle.StageValidation
+import VastitasOracle.StorageLayout
 
 set_option autoImplicit false
 
@@ -17,6 +18,83 @@ open VastitasKernel.Indexed.Core.Semantics
 open PackageLink (Request Linked callIds callSymbol?)
 open Evaluation (observeBlock graphSteps Resolver)
 open StageValidation (Extends)
+
+/-! ## Cell addresses of a static schedule -/
+
+/-- Decoding an address recovers exactly the in-bounds logical cell that
+starts there. In particular the padding and interior bytes of a component
+cannot supply the coordinates of a load. -/
+theorem coordinate_iff {s : Storage.Scalar} {v : Storage.Layout} {capacity byte r c : Nat}
+    (valid : Storage.checkLayout s capacity v = true) :
+    CellReplay.coordinate v s byte = some (r,c) ↔ v.InDomain r c ∧ v.address s r c = byte := by
+  constructor
+  · intro found
+    simp [CellReplay.coordinate, guard] at found
+    split at found
+    · simp only [Option.bind_some] at found
+      split at found
+      · simp only [Option.bind_some, Option.some.injEq, Prod.mk.injEq] at found
+        obtain ⟨rfl,rfl⟩ := found
+        assumption
+      · contradiction
+    · contradiction
+  · rintro ⟨inside, rfl⟩
+    have width : 0 < s.width := by cases s <;> decide
+    have leading := (StorageLayout.checked_layout valid).2.2.2.2.2.1
+    have pos : 0 < v.leading := by omega
+    have row := (StorageLayout.physical_indices inside).1
+    have lt : v.physicalRow r c < v.leading := by omega
+    have offset : v.offset ≤ v.address s r c := by unfold Storage.Layout.address; omega
+    have index : (v.address s r c - v.offset) / s.width =
+        v.physicalRow r c + v.leading * v.physicalColumn r c := by
+      rw [Storage.Layout.address, Nat.add_assoc v.offset,
+        Nat.add_sub_cancel_left, ← Nat.mul_assoc, ← Nat.add_mul,
+        Nat.mul_div_cancel _ width, Nat.mul_comm (v.physicalColumn r c)]
+    have coords : v.logicalCell (v.physicalRow r c) (v.physicalColumn r c) = (r,c) := by
+      cases h : v.transposed <;>
+        simp [Storage.Layout.logicalCell, Storage.Layout.physicalRow, Storage.Layout.physicalColumn, h]
+    have col : (v.physicalRow r c + v.leading * v.physicalColumn r c) / v.leading =
+        v.physicalColumn r c := by
+      rw [Nat.add_comm, Nat.mul_add_div pos, Nat.div_eq_of_lt lt, Nat.add_zero]
+    simp [CellReplay.coordinate, offset, Nat.ne_of_gt pos, index, Nat.add_mul_mod_self_left,
+      Nat.mod_eq_of_lt lt, col, coords, inside, guard]
+
+/-- A fill writes the same scalar to each cell of a checked view. -/
+theorem cell_fill {s : Storage.Scalar} {v : Storage.Layout} {capacity r c : Nat}
+    (valid : Storage.checkLayout s capacity v = true) (inside : v.InDomain r c)
+    (id : Nat) (value : Storage.Literal) (history : List Storage.Native.Instruction) :
+    CellReplay.lookupCell s id (v.address s r c) (.fill id v value :: history) =
+      some (.stored value) := by
+  simp [CellReplay.lookupCell, (coordinate_iff valid).2 ⟨inside, rfl⟩]
+
+/-- A store in a checked view changes the result of a read in that view
+only at the written logical indices. -/
+theorem cell_store {s : Storage.Scalar} {v : Storage.Layout} {capacity r c x y : Nat}
+    (valid : Storage.checkLayout s capacity v = true)
+    (inside : v.InDomain r c) (written : v.InDomain x y)
+    (id : Nat) (value : Storage.Literal) (history : List Storage.Native.Instruction) :
+    CellReplay.lookupCell s id (v.address s r c) (.store id v x y value :: history) =
+      if (r,c) = (x,y) then some (.stored value)
+      else CellReplay.lookupCell s id (v.address s r c) history := by
+  have same : v.address s x y = v.address s r c ↔ (r,c) = (x,y) := by
+    constructor
+    · intro h
+      have read := (coordinate_iff valid).2 ⟨inside, rfl⟩
+      have write := (coordinate_iff valid).2 ⟨written, h⟩
+      exact Option.some.inj (read.symm.trans write)
+    · intro h
+      obtain ⟨rfl, rfl⟩ := Prod.mk.inj h
+      rfl
+  simp [CellReplay.lookupCell, same]
+
+/-- A copy reads the source at the same logical indices at the time of
+the copy. The layouts can have different offsets, strides or transposes. -/
+theorem cell_copy {s : Storage.Scalar} {dst : Storage.Layout} {capacity r c : Nat}
+    (valid : Storage.checkLayout s capacity dst = true) (inside : dst.InDomain r c)
+    (src : Storage.Layout) (a b : Nat) (history : List Storage.Native.Instruction) :
+    CellReplay.lookupCell s b (dst.address s r c) (.copy a src b dst :: history) =
+      CellReplay.lookupCell s a (src.address s r c) history := by
+  simp [CellReplay.lookupCell, (coordinate_iff valid).2 ⟨inside, rfl⟩]
 
 /-! ## The run of a schedule -/
 

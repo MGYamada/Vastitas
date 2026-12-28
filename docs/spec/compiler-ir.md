@@ -16,7 +16,7 @@ This specification is the source of the adopted finite compiler-IR v1 contract. 
 | [One phase-indexed typed MidIR](#compiler-ir.midir) | Tested, Tested, Tested, Proved (oracle) |
 | [Closed opcodes have independent meanings](#compiler-ir.registry) | Tested, Proved (oracle), Tested, Proved (oracle), Proved (oracle), Proved (oracle), Proved (oracle) |
 | [Semantics are independent of validators](#compiler-ir.semantics) | Planned |
-| [Storage safety comes from checked refinement](#compiler-ir.storage) | Planned, Proved (oracle), Proved (oracle), Proved (oracle), Proved (oracle), Tested, Proved (oracle), Tested, Tested, Tested, Proved (oracle), Proved (oracle), Proved (oracle), Tested |
+| [Storage safety comes from checked refinement](#compiler-ir.storage) | Planned, Proved (oracle), Proved (oracle), Proved (oracle), Proved (oracle), Proved (oracle), Tested, Proved (oracle), Tested, Tested, Tested, Proved (oracle), Proved (oracle), Proved (oracle), Tested |
 | [One foreign Lean runtime preserves exact arithmetic](#compiler-ir.runtime) | Planned |
 | [Each representation has its own values and buffers](#compiler-ir.float-carrier) | Planned, Tested, Tested, Tested, Proved (oracle), Proved (oracle) |
 | [Realization binds mathematical and numerical identities](#compiler-ir.realization) | Planned, Tested, Proved (oracle), Proved (oracle), Proved (oracle), Proved (bridge), Proved (oracle), Planned, Tested, Proved (oracle), Tested, Tested, Proved (oracle) |
@@ -776,6 +776,12 @@ Claims:
   - Premises:
     - The modeled entry acquired its arena. Each external storage call supplies its status and successor state.
   - Note: For every foreign response, execution follows a prefix of the calls of the source run. The first failed call prevents later effects, releases the arena and returns 1. The normal exit also releases the arena. A program without a storage call on any path creates no arena.
+- `cell-addresses`: [Proved (oracle)](../specifications.md#proved-oracle)
+  - Evidence:
+    - [`VastitasOracle.StorageEntry`](https://github.com/MGYamada/Vastitas/blob/main/lean/VastitasOracle/StorageEntry.lean): `VastitasOracle.StorageEntry.coordinate_iff`, `VastitasOracle.StorageEntry.cell_fill`, `VastitasOracle.StorageEntry.cell_store`, `VastitasOracle.StorageEntry.cell_copy`
+  - Premises:
+    - The queried layout passes checkLayout. Each queried or written index is in its logical domain. For the copy equation these are checks of the destination.
+  - Note: Address decoding succeeds exactly at a cell start and recovers its logical row and column, including after a transpose. A fill supplies every cell of a view. A store changes only the addressed cell in that view. A copy resolves a read in its destination by looking up the same logical indices in the source before the copy. These equations concern the checked replay log.
 - `cell-transfers`: [Proved (oracle)](../specifications.md#proved-oracle)
   - Evidence:
     - [`VastitasOracle.ResourceProgram`](https://github.com/MGYamada/Vastitas/blob/main/lean/VastitasOracle/ResourceProgram.lean): `VastitasOracle.ResourceProgram.exchange_operands`, `VastitasOracle.ResourceProgram.cell_run`, `VastitasOracle.ResourceProgram.cell_process`
@@ -790,6 +796,8 @@ Claims:
     - `loaded_values_preserve_each_bit_across_a_copy_and_a_reborrow` in [`tests/scalar_float.lean`](https://github.com/MGYamada/Vastitas/blob/main/tests/scalar_float.lean)
     - `a_cell_uses_the_selected_write_and_survives_release` in [`tests/scalar_float.lean`](https://github.com/MGYamada/Vastitas/blob/main/tests/scalar_float.lean)
     - `cell_exchanges_need_the_exact_loan_range_and_representation` in [`tests/scalar_float.lean`](https://github.com/MGYamada/Vastitas/blob/main/tests/scalar_float.lean)
+    - `transfer_replay_depends_on_the_schedule_and_stops_at_its_limit` in [`tests/scalar_float.lean`](https://github.com/MGYamada/Vastitas/blob/main/tests/scalar_float.lean)
+    - `scalar_positions_report_other_types_at_the_type` in [`tests/resource_value_source.lean`](https://github.com/MGYamada/Vastitas/blob/main/tests/resource_value_source.lean)
     - `physical_source_pins_each_coordinate_and_payload_expression` in [`tests/scalar_float.lean`](https://github.com/MGYamada/Vastitas/blob/main/tests/scalar_float.lean)
     - [`VastitasPublicTest.LLVM.StorageRegression`](https://github.com/MGYamada/Vastitas/blob/main/lean-kernel/VastitasPublicTest/LLVM/StorageRegression.lean), built by [`scripts/check_kernel_regressions.sh`](https://github.com/MGYamada/Vastitas/blob/main/scripts/check_kernel_regressions.sh)
   - Assumes: [Source parsing](assumptions.md#assumption.rust-frontend), [Lean-to-C toolchain and C compiler](assumptions.md#assumption.lean-to-c)
@@ -916,11 +924,12 @@ Claims:
   - Evidence:
     - `complex_components_keep_width_sign_and_operation_order` in [`tests/scalar_float.lean`](https://github.com/MGYamada/Vastitas/blob/main/tests/scalar_float.lean)
     - `the_module_holds_only_the_admitted_floating_instructions` in [`tests/scalar_float.lean`](https://github.com/MGYamada/Vastitas/blob/main/tests/scalar_float.lean)
+    - `complex_products_and_quotients_follow_the_host_at_each_step` in [`tests/scalar_float.lean`](https://github.com/MGYamada/Vastitas/blob/main/tests/scalar_float.lean)
     - `explicit_conversions_and_complex_registers_in_result_callbacks` in [`tests/stdio.lean`](https://github.com/MGYamada/Vastitas/blob/main/tests/stdio.lean)
     - `complex_has_distinct_module_and_call_uses` in [`tests/packages.lean`](https://github.com/MGYamada/Vastitas/blob/main/tests/packages.lean)
     - `a_cell_uses_the_selected_write_and_survives_release` in [`tests/scalar_float.lean`](https://github.com/MGYamada/Vastitas/blob/main/tests/scalar_float.lean)
   - Assumes: [Source parsing](assumptions.md#assumption.rust-frontend), [Scalar floating-point instructions](assumptions.md#assumption.scalar-float-instructions)
-  - Note: Pure functions and stream callbacks construct, project and compute with F32&lt;CC&gt; and F64&lt;CC&gt;. Products and quotients use ordered real steps. The examples check signed zero, equality, division by zero, a mutable value, result propagation and a transfer to storage. This evidence establishes no error bound relative to CC.
+  - Note: Pure functions and stream callbacks construct, project and compute with F32&lt;CC&gt; and F64&lt;CC&gt;. The native tests compare products and scaled quotients on 48 input pairs at each width in both paths. They compare all component bits to real operations of the host in the specified order, except that arithmetic NaNs need only be NaNs. The examples also check equality, division by zero, a mutable value, result propagation and a transfer to storage. This evidence establishes no error bound relative to CC.
 - `reference-laws`: [Proved (oracle)](../specifications.md#proved-oracle)
   - Evidence:
     - [`VastitasOracle.SafeFloat`](https://github.com/MGYamada/Vastitas/blob/main/lean/VastitasOracle/SafeFloat.lean): `VastitasOracle.SafeFloat.flags_left_unit`, `VastitasOracle.SafeFloat.flags_right_unit`, `VastitasOracle.SafeFloat.flags_assoc`, `VastitasOracle.SafeFloat.raw_left_unit`, `VastitasOracle.SafeFloat.raw_right_unit`, `VastitasOracle.SafeFloat.raw_assoc`, `VastitasOracle.SafeFloat.safe_left_unit`, `VastitasOracle.SafeFloat.safe_right_unit`, `VastitasOracle.SafeFloat.safe_assoc`, `VastitasOracle.SafeFloat.lift_pure`, `VastitasOracle.SafeFloat.lift_bind`, `VastitasOracle.SafeFloat.raw_projection`, `VastitasOracle.SafeFloat.safe_projection`, `VastitasOracle.SafeFloat.raw_congr`, `VastitasOracle.SafeFloat.safe_congr`, `VastitasOracle.SafeFloat.zero_patterns`, `VastitasOracle.SafeFloat.guard_fail`, `VastitasOracle.SafeFloat.guard_pass`, `VastitasOracle.SafeFloat.recover_checked_real_div`, `VastitasOracle.SafeFloat.first_error`, `VastitasOracle.SafeFloat.divide_order`
@@ -1777,6 +1786,8 @@ Claims:
     - `library_programs_prove_their_modules_in_both_modes` in [`tests/verification_modes.lean`](https://github.com/MGYamada/Vastitas/blob/main/tests/verification_modes.lean)
     - `longer_libraries_prove_within_the_worker_limits` in [`tests/verification_modes.lean`](https://github.com/MGYamada/Vastitas/blob/main/tests/verification_modes.lean)
     - `storage_programs_prove_their_modules_in_both_modes` in [`tests/verification_modes.lean`](https://github.com/MGYamada/Vastitas/blob/main/tests/verification_modes.lean)
+    - `storage_replays_transferred_scalars_in_both_modes` in [`tests/verification_modes.lean`](https://github.com/MGYamada/Vastitas/blob/main/tests/verification_modes.lean)
+    - `both_modes_replay_an_entry_without_its_uncalled_loop` in [`tests/verification_modes.lean`](https://github.com/MGYamada/Vastitas/blob/main/tests/verification_modes.lean)
     - `numerical_identity_programs_prove_their_modules_in_both_modes` in [`tests/verification_modes.lean`](https://github.com/MGYamada/Vastitas/blob/main/tests/verification_modes.lean)
     - `source_requests_prove_up_to_the_scan_budget` in [`tests/verification_modes.lean`](https://github.com/MGYamada/Vastitas/blob/main/tests/verification_modes.lean)
     - `an_unbuilt_oracle_is_rejected_before_any_proof_worker` in [`tests/verification_modes.lean`](https://github.com/MGYamada/Vastitas/blob/main/tests/verification_modes.lean)

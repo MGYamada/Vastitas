@@ -688,6 +688,8 @@ jobs:
           lake build vastitas-check
       - name: Prove the storage programs of the resources and tensor rows in both modes
         run: lake test -- --file verification_modes storage_programs_prove_their_modules_in_both_modes --ignored --exact
+      - name: Replay a complex cell and both of its components in both modes
+        run: lake test -- --file verification_modes storage_replays_transferred_scalars_in_both_modes --ignored --exact
       - name: Reject forged storage subjects in the kernel
         if: ${{ !cancelled() && steps.build_tools.outcome == 'success' }}
         run: python3 experiments/compiler_validation/boxed_certificate/regression.py --suite storage --memory 6144 2>&1 | tee "$RUNNER_TEMP/proof-storage.log"

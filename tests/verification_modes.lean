@@ -310,7 +310,7 @@ fn main() -> Int {
 /-- A pair of binary32 words goes through a storage cell, survives release
 and is projected into arithmetic. Both workers must check the same bytes. -/
 @[test ignore "needs the pinned Lean toolchain and the built proof oracle" limit 1800]
-def both_modes_replay_transferred_scalars : IO Unit := do
+def storage_replays_transferred_scalars_in_both_modes : IO Unit := do
   let s ← Scratch.empty "verification cells"
   s.copySources ((← root) / "monad") "monad" #[]
   s.copyStdlib #["src/category"] #[]

@@ -450,6 +450,15 @@ sources. It does not allocate the represented buffer. In the LLVM model
 the transferred components are checked at the write and supplied at the
 read, indexed by their unique slots.
 
+For a layout that passes `checkLayout`,
+`VastitasOracle.StorageEntry.coordinate_iff` proves that a byte address
+decodes to a given logical cell exactly when the indices are in bounds
+and that cell starts at the address. This excludes padding and the bytes
+inside an element. The equations `cell_fill`, `cell_store` and `cell_copy`
+give the value of a read in the replay log. In particular, a copy follows
+the source at the same logical indices before the copy, even when the
+views have different leading dimensions or transposes.
+
 `VastitasOracle.ResourceProgram.cell_run` relates the source, the two
 MidIR stages and the calls for a checked run. `cell_process` gives the
 outcome of the ordered calls through the first host failure, including

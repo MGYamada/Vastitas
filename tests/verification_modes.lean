@@ -1014,9 +1014,9 @@ def scanned_texts_prove_in_segments_up_to_the_scan_budget : IO Unit := do
     expect! stderr.contains s!"scans at most {SCAN_SEGMENT_BYTES} bytes in one segment", stderr
     expect! output.stdout.isEmpty
 
-/-- Keep every function in the entry's static closure. Each internal node
-composes the calls to its children. The call depth grows logarithmically. -/
-def oneLineFunctions (functions : Nat) : String := Id.run do
+/-- A tree of consecutive functions. Internal nodes compose calls to both
+children. Return the expected result of passing 1 to the root. -/
+private def callTree (first functions : Nat) : String × Nat := Id.run do
   let mut source := ""
   let mut sum := 1
   for i in [0:functions] do
@@ -1024,15 +1024,28 @@ def oneLineFunctions (functions : Nat) : String := Id.run do
     let right := left + 1
     let body ←
       if right < functions then
-        pure s!"f{left}(f{right}(x))"
+        pure s!"f{first + left}(f{first + right}(x))"
       else if left < functions then
-        pure s!"f{left}(x)"
+        pure s!"f{first + left}(x)"
       else do
-        sum := sum + i
-        pure s!"x + {i}"
-    source := source ++ s!"fn f{i}(x: Int) -> Int \{ {body} }\n"
-  source := source ++ s!"fn main() -> Int \{ f0(1) - {sum} }\n"
-  return source
+        sum := sum + first + i
+        pure s!"x + {first + i}"
+    source := source ++ s!"fn f{first + i}(x: Int) -> Int \{ {body} }\n"
+  return (source, sum)
+
+/-- The run visits every node in this tree. -/
+def oneLineFunctions (functions : Nat) : String :=
+  let (source, sum) := callTree 0 functions
+  source ++ s!"fn main() -> Int \{ f0(1) - {sum} }\n"
+
+/-- Increase the size of the module separately from the length of one
+execution. Both trees must be in the module. A wrong sum selects the
+second tree, whose result is strictly positive. -/
+private def twoTrees (functions : Nat) : String :=
+  let half := functions / 2
+  let (left, sum) := callTree 0 half
+  let (right, _) := callTree half (functions - half)
+  left ++ right ++ s!"fn main() -> Int \{ if f0(1) == {sum} \{ 0 } else \{ f{half}(1) } }\n"
 
 /-- Each function has `bindings` consecutive additions. The entry passes
 the result of each call to the next and subtracts the expected sum. -/
@@ -1106,14 +1119,16 @@ def flat_programs_prove_within_the_worker_limits_as_code_grows : IO Unit := do
 sizes. The whole sealed export must fit the same time and space budget. -/
 @[test ignore "needs the pinned proof tools and a reference capacity run" limit 5400]
 def flat_programs_prove_beyond_the_original_module_capacity : IO Unit := do
-  let mut programs := #[]
-  for functions in #[520, 780] do
-    programs :=
-        programs.push (s!"functions{functions}.vast", oneLineFunctions functions, functions + 1)
-  -- Also grow the number of nontrivial bodies (#1069).
+  let straight := oneLineFunctions 520
+  let branched := twoTrees 780
   let repeated := letBindings 22 48
+  expect! straight.utf8ByteSize == 19572
+  expect! branched.utf8ByteSize == 29472
   expect! repeated.utf8ByteSize == 20448
-  programs := programs.push ("long22.vast", repeated, 23)
+  let programs := #[
+    ("functions520.vast", straight, 521),
+    ("functions780.vast", branched, 781),
+    ("long22.vast", repeated, 23)]
   -- The reference measurements target 120 s even for the replay that has
   -- a longer CLI kill limit (#1073).
   checkFlatCapacity programs 120.0

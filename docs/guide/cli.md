@@ -382,13 +382,15 @@ Rules:
   still replays the whole sealed export in a single process
   ([#1061](https://github.com/MGYamada/Vastitas/issues/1061)).
 - The [capacity tests](../development/validation.md) cover flat programs
-  with 520 and 780 one-line functions (19,572 and 29,452 source bytes),
+  with 520 and 780 one-line functions (19,572 and 29,472 source bytes),
   22 functions with 48 consecutive additions each (20,448 bytes), and one
   function with 256 additions. A separate `main` calls all the functions
-  directly or transitively so the proof covers the whole module. The reference
-  target on a 24 GiB Apple silicon Mac is 120 seconds and 6 GiB per worker
-  in both modes. These measurements depend on program shape. A different
-  mix of expressions and calls can reach a limit sooner
+  directly or transitively so the proof covers the whole module. The
+  780-function case runs 390 calls on success. The other 390 belong to
+  the error path. The reference target on a 24 GiB Apple silicon Mac is
+  120 seconds and 6 GiB per worker in both modes. These measurements depend
+  on program shape. A different mix of expressions and calls can reach a
+  limit sooner
   ([#1068](https://github.com/MGYamada/Vastitas/issues/1068),
   [#1069](https://github.com/MGYamada/Vastitas/issues/1069)).
 - A failure in either mode is an error (`E_VERIFY`). The command never retries

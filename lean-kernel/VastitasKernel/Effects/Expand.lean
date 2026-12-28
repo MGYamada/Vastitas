@@ -47,7 +47,7 @@ private def target (idx : Index) (name : Tok) : M Tok := do
 
 private def special (op : String) : Bool :=
   ["if", "&&", "||", "==", "!=", "<=", ">=", "<", ">", "+", "-", "*", "/", "negate", "!", "?",
-   "&", "&mut", "@vec", "@show"].contains op || op.startsWith "."
+   "&", "&mut", "@vec", "@show", "@float", "@set", "@range", "@rangeClosed", "@break", "@continue"].contains op || op.startsWith "."
 
 private def invocation (idx : Index) (name : Tok) (raw : Tokens) : M Expr := do
   charge raw.size name.span
@@ -150,6 +150,8 @@ private def resolve (idx : Index) : Nat → Expr → M Expr
         return (p, ← resolve idx fuel rhs)
       return .cases site value arms
     | .call t args ty =>
+      if t.text == "@float" then idx.nativeProfile t
+      if t.text == "@range" || t.text == "@rangeClosed" then localName idx args[0]!.head
       let callee ← if special t.text then pure t else target idx t
       let mut values := #[]
       for arg in args, i in [:args.size] do

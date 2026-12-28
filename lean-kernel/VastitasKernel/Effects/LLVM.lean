@@ -1,9 +1,9 @@
 import VastitasKernel.Effects.Elaborate
-import VastitasKernel.LLVM.Syntax
+import VastitasKernel.LLVM.ExactFlowPrint
 
 set_option autoImplicit false
 
-/-! Straight-line and branching LLVM for the checked effect language.
+/-! Straight-line, branching and bounded range LLVM for the checked effect language.
 All user text resides in length-delimited globals, printed bytewise.
 Names of functions, labels and registers come from numeric identities. -/
 namespace VastitasKernel.Effects.Native
@@ -66,6 +66,9 @@ inductive Line where
   | beginFn (name : Symbol) (args : Array Nat)
   | close
   | call (dest : Nat) (kind : Kind) (fn : Symbol) (args : Args)
+  | castBits (dest : Nat) (format : BinaryFloat.Format) (toFloat : Bool) (arg : Ref)
+  | floating (dest : Nat) (format : BinaryFloat.Format) (op : MidIR.RealOp) (args : Array Ref)
+  | compare (dest : Nat) (format : BinaryFloat.Format) (op : MidIR.Comparison) (a b : Ref)
   | label (id : Nat)
   | jump (id : Nat)
   | test (id : Nat) (operand : Ref) (tag : Nat)
@@ -98,6 +101,18 @@ def Line.render : Line → String
     let target := if kind == .void then "" else s!"%r{dest} = "
     let params := comma (args.map (fun (k, v) => k.text ++ " " ++ v.text))
     s!"  {target}call {kind.text} {fn.text}({params})"
+  | .castBits i f toFloat v =>
+    let fp := LLVM.ExactFlow.realType f
+    let raw := "i" ++ toString f.width
+    let (src,dst) := if toFloat then (raw,fp) else (fp,raw)
+    s!"  %r{i} = bitcast {src} {v.text} to {dst}"
+  | .floating i f op args =>
+    let lines := LLVM.ExactFlow.realLines f [s!"  %r{i} = "] 0 i
+      (fun n => [args[n]!.text]) op (List.range args.size)
+    String.intercalate "\n" (lines.map String.join)
+  | .compare i f op a b =>
+    s!"  %pred{i} = fcmp {LLVM.ExactFlow.realPredicate op} {LLVM.ExactFlow.realType f} {a.text}, {b.text}\n" ++
+    s!"  %r{i} = zext i1 %pred{i} to i32"
   | .label i => s!"b{i}:"
   | .jump i => s!"  br label %b{i}"
   | .test i v tag => s!"  %r{i} = icmp eq i32 {v.text}, {tag}"
@@ -154,7 +169,7 @@ def label (i : Nat) : M Unit := do
   emit (.label i)
   modify fun s => {s with current := i}
 
-def call (kind : Kind) (fn : Symbol) (args : Args) : M Ref := do
+def call (kind : Kind) (fn : Symbol) (args : Args) (output : Option Nat := none) : M Ref := do
   if let .host name := fn then
     let sig := Signature.mk kind (args.map (·.1))
     if let some known := (← get).externals[name]? then
@@ -162,7 +177,7 @@ def call (kind : Kind) (fn : Symbol) (args : Args) : M Ref := do
     else
       modify fun s => {s with externals := s.externals.insert name sig}
       emit (.decl fn sig) true
-  let dest ← fresh
+  let dest ← match output with | none => fresh | some n => pure n
   emit (.call dest kind fn args)
   return .reg dest
 
@@ -201,12 +216,48 @@ private def textSymbol : TextOp → String
 private def numberSymbol (natural : Bool) (name : String) : String :=
   (if natural then "nat_" else "int_") ++ name
 
+private def bitsKind (f : BinaryFloat.Format) : Kind := if f == .binary32 then .i32 else .i64
+
+private def unpack (f : BinaryFloat.Format) (v : Ref) : M Ref :=
+  call (bitsKind f) (.host ("io_bits" ++ toString f.width)) #[ptr v]
+
+private def pack (f : BinaryFloat.Format) (v : Ref) : M Ref :=
+  host ("io_f" ++ toString f.width) #[(bitsKind f,v)]
+
+private def realOp (f : BinaryFloat.Format) (args : Array Ref) (op : Option Arithmetic) : M Ref := do
+  let raw ← args.mapM fun v => do
+    let bits ← unpack f v
+    let x ← fresh
+    emit (.castBits x f true bits)
+    return Ref.reg x
+  let dst ← fresh
+  let ar : Sum MidIR.RealOp MidIR.Comparison := match op with
+    | none => .inl .neg
+    | some .add => .inl (.binary .add) | some .sub => .inl (.binary .sub)
+    | some .mul => .inl (.binary .mul) | some .div => .inl (.binary .div)
+    | some .eq => .inr .eq | some .ne => .inr .ne
+    | some .lt => .inr .lt | some .le => .inr .le
+    | some .gt => .inr .gt | some .ge => .inr .ge
+  match ar with
+  | .inr k =>
+    emit (.compare dst f k raw[0]! raw[1]!)
+    host "io_scalar" #[(.i32,.reg dst)]
+  | .inl arith =>
+    emit (.floating dst f arith raw)
+    let bits ← fresh
+    emit (.castBits bits f false (.reg dst))
+    pack f (.reg bits)
+
 private def operation (op : Operation) (args : Array Ref) : M Ref := do
   let parameters := args.map ptr
   match op with
   | .scalar tag => host "io_scalar" #[word tag]
   | .integer nat digits => host (numberSymbol nat "decimal") #[ptr (← constant digits)]
   | .string s => host "io_text" #[ptr (← constant s), size s.utf8ByteSize, size s.length]
+  | .real f bits => pack f (.num bits)
+  | .realNeg f => realOp f args none
+  | .floating f code => realOp f args (some code)
+  | .setCell => host "io_set" parameters
   | .numeric nat code =>
     let sym := numberSymbol nat (suffix code)
     if code.comparison then
@@ -257,9 +308,15 @@ private def operation (op : Operation) (args : Array Ref) : M Ref := do
         effect "io_field" #[ptr v, word tag, word (if binary then 1 else 0), word width]
     host "io_end"
 
+private structure Loop where
+  advance : Nat
+  exit : Nat
+  depth : Nat
+
 private structure Frame where
   locals : Std.HashMap Nat Ref := {}
   owned : List Ref := []
+  target : Option Loop := none
 
 private def Frame.hold (f : Frame) (v : Ref) : Frame :=
   {f with owned := v :: f.owned}
@@ -313,6 +370,48 @@ private def lower : Nat → Frame → Term → M Ref
       let result ← lower fuel frame tail
       for v in saved.reverse do dropRef v
       return result
+    | .leave again =>
+      let some loop := f.target | throw (problem "E_LOOP" "missing loop destination")
+      for ref in f.owned.take (f.owned.length - loop.depth) do dropRef ref
+      emit (.jump (if again then loop.advance else loop.exit))
+      -- Dead continuation for the expression result, including case joins.
+      label (← fresh)
+      host "io_scalar" #[word 0]
+    | .range slot natural inclusive lo hi body =>
+      let start ← lower fuel f lo
+      let stop ← lower fuel (f.hold start) hi
+      let one ← operation (.integer natural "1") #[]
+      let entry := (← get).current
+      let header ← fresh
+      let inside ← fresh
+      let advance ← fresh
+      let exit ← fresh
+      let index ← fresh
+      let next ← fresh
+      emit (.jump header)
+      label header
+      emit (.phi index #[(start,entry),(.reg next,advance)])
+      let cond ← call .i32 (.host (numberSymbol natural (if inclusive then "le" else "lt")))
+        #[ptr (.reg index),ptr stop]
+      let flag ← fresh
+      emit (.test flag cond 1)
+      emit (.branch flag inside exit)
+      label inside
+      -- The header owns one counter, including on a break or an early ?.
+      let nested := (((f.hold stop).hold one).hold (.reg index)).bind slot (.reg index)
+      let target := some (Loop.mk advance exit nested.owned.length)
+      let result ← lower fuel {nested with target} body
+      dropRef result
+      emit (.jump advance)
+      label advance
+      discard (call .ptr (.host (numberSymbol natural "add")) #[ptr (.reg index),ptr one] next)
+      dropRef (.reg index)
+      emit (.jump header)
+      label exit
+      dropRef (.reg index)
+      dropRef one
+      dropRef stop
+      host "io_scalar" #[word 0]
     | .propagate item =>
       let result ← lower fuel f item
       let ok ← fresh

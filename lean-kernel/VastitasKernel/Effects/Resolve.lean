@@ -159,6 +159,11 @@ private def lookup (idx : Index) (t : Tok) (allowDefault : Bool) : Check (Option
     scope := next
   throw (unknown t)
 
+def nativeProfile (idx : Index) (site : Tok) : Check Unit := do
+  let fail := problem "E_TYPE" "float NativeFast requires the public monad::float::native_fast profile" site.span
+  let some (_, .module scope) ← idx.lookup {site with text := "float"} false | throw fail
+  unless idx.project.profiles.contains scope && idx.project.publicModules[scope]? == some true do throw fail
+
 def resolve (idx : Index) (t : Tok) : Check Target := do
   -- Only a macro defined in the public stream module can lower its private
   -- helpers. Splices and ordinary identifiers keep their own origin.

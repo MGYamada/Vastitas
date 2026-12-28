@@ -1,4 +1,5 @@
 import VastitasKernel.SourceText
+import VastitasKernel.FloatLiteral
 import VastitasKernel.Keywords
 
 set_option autoImplicit false
@@ -57,10 +58,13 @@ def binding (s : String) : Bool :=
 
 def Tok.number (t : Tok) : Bool := !t.text.isEmpty && t.text.all Char.isDigit
 
+def Tok.floating (t : Tok) : Bool :=
+  (t.text.front.isDigit || (t.text.front == '.' && t.text.length > 1 && (t.text.drop 1).front.isDigit)) && !t.number
+
 def Tok.string (t : Tok) : Bool := t.decoded.isSome || t.text.startsWith "\""
 
 def Tok.literal (t : Tok) : Bool :=
-  t.string || t.number || t.text == "true" || t.text == "false"
+  t.string || t.number || t.floating || t.text == "true" || t.text == "false"
 
 def Tok.readString (t : Tok) : Check String := do
   if let some s := t.decoded then return s
@@ -266,6 +270,7 @@ def Stream.ofName : String → Option Stream
 
 inductive Ty where
   | int | nat | bool | unit | i64 | string | token | mutString | ioError | utf8Error
+  | real (format : BinaryFloat.Format)
   | stream (kind : Stream)
   | pair (element : Ty)
   | vec (element : Ty)
@@ -282,6 +287,7 @@ def display : Ty → String
   | .bool => "Bool"
   | .unit => "Unit"
   | .i64 => "I64"
+  | .real f => f.label ++ "<RR>"
   | .string => "String"
   | .token => "&String"
   | .mutString => "&mut String"
@@ -348,6 +354,9 @@ def parse : Nat → Tokens → Check Ty
       | "String" => return .mutString
       | _ => throw invalid
     unless ts.size ≥ 4 && ts.val 1 == "<" && ts.val (ts.size-1) == ">" do throw invalid
+    if ts.size == 4 && ts.val 2 == "RR" then
+      if ts.val 0 == "F32" then return .real .binary32
+      if ts.val 0 == "F64" then return .real .binary64
     let args ← (ts.slice 2 (ts.size-1)).comma true
     if args.any (·.isEmpty) then throw invalid
     let types ← args.mapM (parse fuel)

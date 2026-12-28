@@ -280,6 +280,56 @@ fn main() -> StdIO<Int> { pass(pure(9)) }"#
   let user ← s.write "main.vast" "macro println($x: expr) -> expr { quote { $x } }\nfn main() -> Int { println!(42) }"
   run (← compile s #[user.toString]) .empty (exits 42)
 
+@[test] def native_float_statements_with_explicit_streams : IO Unit := do
+  let s ← Scratch.empty "io scalar loop"
+  let program := application r#"
+    let mut y: F64<RR> = 1.0;
+    let mut steps = 0;
+    for i in 0..60 {
+        float NativeFast {
+            y = y * 0.5;
+            if y < 1e-3 { println!("{i}"); break; }
+        }
+        steps = steps + 1;
+        continue;
+    }
+    float NativeFast { y = y * 0.5; }
+    let small = float NativeFast { y < 0.0005 };
+    let z: F32<RR> = -0.0;
+    let same = show!(y);
+    println!("{small} {same} {z} {}", float NativeFast { 1.0 / z });
+    Ok(steps)"# "use monad::float;"
+  run (← build s program) .empty {
+    status := 9
+    stdout := "9\ntrue 0x3f40000000000000 0x80000000 0x80000000\n"
+    stderr := "y = 0x3f40000000000000\n" }
+  let early := application r#"
+    let mut sum = 0;
+    for i in 1..=2 {
+        for j in 0..3 {
+            let x = read::<Int>(input)?;
+            if j == 0 { continue; }
+            if x == 0 { break; }
+            sum = sum + x;
+        }
+    }
+    Ok(sum)"#
+  let exe ← build s early
+  run exe "10 2 0 10 3 4".toUTF8 (exits 9)
+  run exe "10 2".toUTF8 (exits 1)
+  for (body, code) in #[
+      ("let x = float NativeFast { 1.0 }; let y = x + x; Ok(0)", "E_OPERATOR"),
+      ("let a: F32<RR> = 1.0; let b: F64<RR> = 2.0; let y = float NativeFast { a + b }; Ok(0)", "E_TYPE"),
+      ("let x = 0; x = 1; Ok(0)", "E_MUTABILITY"),
+      ("let mut x = 0; read_token_into(input, &mut x)?; Ok(0)", "E_BORROW"),
+      ("for i in 0..2 { let p = pure(1); break; } Ok(0)", "E_UNUSED"),
+      ("let a = read_token(input)?; for i in 0..2 { println!(\"{a}\"); let _ = read_token(input)?; } Ok(0)", "E_BORROW"),
+      ("break; Ok(0)", "E_LOOP")] do
+    let file ← s.write "bad.vast" (application body "use monad::float;")
+    discard <| expectCode (← ((← cli).args (#["check", file.toString] ++ (← dependency))).output) code
+  let fake ← s.write "fake.vast" (program.replace "use monad::float;" "use monad::io as float;")
+  discard <| expectCode (← ((← cli).args (#["check", fake.toString] ++ (← dependency))).output) "E_TYPE"
+
 @[test] def formatting_evaluates_explicit_values_once_and_in_source_order : IO Unit := do
   let s ← Scratch.empty "format order"
   let exe ← build s (application r#"

@@ -10,6 +10,11 @@ private def digits (raw : String) : String :=
 
 def atom (t : Tok) (expected : Option Ty) : M Value := do
   if t.string then return emit .string (.string (← t.readString))
+  if t.floating then
+    let f := match expected with | some (.real fmt) => fmt | _ => BinaryFloat.Format.binary64
+    match FloatLiteral.round f t.text with
+    | .ok bits => return emit (.real f) (.real f bits)
+    | .error message => throw (problem "E_LITERAL" message t.span)
   if t.number then
     let s := digits t.text
     requireAt (s.length ≤ 1000000) t.span "integer spelling exceeds the compilation limit" "E_LIMIT"
@@ -48,13 +53,23 @@ private def construct (infer : Infer) (t : Tok) (args : Array Expr) (expected : 
     else .result ((expected.bind Ty.element?).getD .unit) v.ty
   return { v with ty, term := .op (.box (if ok then 0 else 1)) #[v.term] }
 
-private def numeric (infer : Infer) (t : Tok) (op : Arithmetic) (args : Array Expr)
+private def profile (ctx : Context) (site : Span) : M Unit :=
+  requireAt ctx.native site "write `float NativeFast { … }` around the expression" "E_OPERATOR"
+
+private def numeric (ctx : Context) (infer : Infer) (t : Tok) (op : Arithmetic) (args : Array Expr)
     (expected : Option Ty) : M Value := do
   arity args 2 t
   let hint := if op.comparison then none else expected
-  let a ← infer args[0]! hint
-  let b ← infer args[1]! (if a.ty.text then none else some a.ty)
+  let (a, b) ← if hint.isNone && args[0]!.head.floating && !args[1]!.head.floating then do
+    let b ← infer args[1]! none
+    pure (← infer args[0]! b.ty, b)
+  else do
+    let a ← infer args[0]! hint
+    pure (a, ← infer args[1]! (if a.ty.text then none else some a.ty))
   valid a t.span
+  if let .real f := a.ty then
+    profile ctx t.span
+    return emit (if op.comparison then .bool else a.ty) (.floating f op) #[a.term,b.term]
   if (op == .eq || op == .ne) && ((a.ty.text && b.ty.text) || a.ty == .bool) then
     let eq := emit .bool (if a.ty == .bool then .equalBool else .equalText) #[a.term, b.term]
     return if op == .eq then eq else emit .bool .not #[eq.term]
@@ -116,8 +131,8 @@ private def textOp (infer : Infer) (t : Tok) (args : Array Expr) : M Value := do
              term := .op (.text .slice) #[source.term, start, stop] }
   | _ => throw (problem "E_NAME" "unknown text operation" t.span)
 
-def operation (infer : Infer) (t : Tok) (args : Array Expr) (expected : Option Ty) : M Value := do
-  if let some op := Arithmetic.ofName t.text then return ← numeric infer t op args expected
+def operation (ctx : Context) (infer : Infer) (t : Tok) (args : Array Expr) (expected : Option Ty) : M Value := do
+  if let some op := Arithmetic.ofName t.text then return ← numeric ctx infer t op args expected
   if t.text.startsWith "IOError::" || ["Ok", "Err", "Some"].contains t.text then
     return ← construct infer t args expected
   match t.text with
@@ -134,7 +149,18 @@ def operation (infer : Infer) (t : Tok) (args : Array Expr) (expected : Option T
       requireAt (s.length < 19 || (s.length == 19 && s ≤ "9223372036854775808"))
         t.span "I64 literal out of range" "E_TYPE"
       return emit .i64 .negate #[.op (.integer false s) #[]]
-    return emit .int .negate #[(← infer args[0]! (some .int)).term]
+    let v ← infer args[0]! expected
+    if let .real f := v.ty then
+      unless args[0]!.head.floating do profile ctx t.span
+      return emit v.ty (.realNeg f) #[v.term]
+    expect v.ty (some .int) t.span
+    return emit .int .negate #[v.term]
+  | "@set" =>
+    let l ← find args[0]!.head
+    requireAt (l.mutable && l.ty != .string) t.span "assignment requires a mutable scalar" "E_MUTABILITY"
+    requireAt (!(← get).reserved.contains (.cell l.slot)) t.span "variable is already borrowed" "E_BORROW"
+    let v ← infer args[1]! l.ty
+    return emit .unit .setCell #[.localVar l.slot, v.term]
   | "int" =>
     arity args 1 t
     let a ← infer args[0]! none

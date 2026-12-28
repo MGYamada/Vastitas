@@ -99,7 +99,42 @@ private def application (ctx : Context) (infer : Infer) (t : Tok) (args : Array 
     propagation ctx (← infer args[0]! hint) t.span
   | _ =>
     if let some v ← io ctx infer t args types expected then return v
-    operation infer t args expected
+    operation ctx infer t args expected
+
+/-- A range may take no iterations, or repeat. Both edges must retain the
+same linear values. A previously borrowed token cannot be used on the
+next iteration after its owner has been changed. -/
+private def loopEdge (base : State) (site : Span) : M Unit := do
+  let current ← get
+  discard (join base current site)
+  for l in base.locals do
+    if let some held := l.loan then
+      if !l.spent && base.versions.getD held.origin 0 != current.versions.getD held.origin 0 then
+        throw (problem "E_BORROW" "a loop cannot invalidate an outer loan" site)
+
+private def leave (ctx : Context) (t : Tok) : M Value := do
+  let some base := ctx.loopEntry | throw (problem "E_LOOP" "loop transfer outside a loop" t.span)
+  if let some ty := (← get).pending then dropAllowed ty t.span
+  loopEdge base t.span
+  let locals := (← get).locals
+  charge (locals.size - base.locals.size) t.span
+  for i in [base.locals.size:locals.size] do
+    let l := locals[i]!
+    unless l.spent do dropAllowed l.ty l.name.span
+  return value .unit (.leave (t.text == "@continue"))
+
+private def range (go : Infer) (body : State → Infer) (t : Tok) (args : Array Expr) : M Value := do
+  let name := args[0]!.head
+  let low ← go args[1]! none
+  requireAt (low.ty == .int || low.ty == .nat) t.span "a range needs Int or Nat bounds" "E_TYPE"
+  let high ← go args[2]! low.ty
+  let base ← get
+  let slot ← fresh name.span
+  if name.text != "_" then add {name, slot, ty := low.ty}
+  let v ← body base args[3]! (some .unit)
+  finishScope base.locals.size v t.span
+  loopEdge base t.span
+  return value .unit (.range slot (low.ty == .nat) (t.text == "@rangeClosed") low.term high.term v.term)
 
 def infer (ctx : Context) : Nat → Infer
   | 0, expr, _ => throw (problem "E_LIMIT" "type checking depth exceeded" expr.head.span)
@@ -108,7 +143,12 @@ def infer (ctx : Context) : Nat → Infer
     charge 1 expr.head.span
     let v ← match expr with
       | .atom t => atom t expected
-      | .call t args types => application ctx go t args types expected
+      | .call t args types =>
+        match t.text with
+        | "@float" => infer {ctx with native := true} fuel args[0]! expected
+        | "@range" | "@rangeClosed" => range go (fun base => infer {ctx with loopEntry := some base} fuel) t args
+        | "@break" | "@continue" => leave ctx t
+        | _ => application ctx go t args types expected
       | .line t pieces args => output ctx go t pieces args
       | .callback t .. => throw (problem "E_FUNCTION" "unresolved callback" t.span)
       | .invoke t _ => throw (problem "E_MACRO" "unexpanded invocation" t.span)
@@ -145,7 +185,7 @@ def elaborate (program : Program) (requireMain : Bool) : Check Module := do
   let mut prior := Array.replicate program.bodies.size none
   let mut cost := 0
   for i in program.order do
-    let ctx : Context := ⟨program.bodies[i]!.decl, program, prior⟩
+    let ctx : Context := {decl := program.bodies[i]!.decl, program, prior}
     let (proc, _) ← (procedure ctx).run {}
     cost := cost + proc.cost
     requireAt (cost ≤ Limits.elaborationWork) proc.span "program checking work exceeded" "E_LIMIT"

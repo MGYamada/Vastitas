@@ -70,6 +70,10 @@ private def numeric (ctx : Context) (infer : Infer) (t : Tok) (op : Arithmetic) 
   if let .real f := a.ty then
     profile ctx t.span
     return emit (if op.comparison then .bool else a.ty) (.floating f op) #[a.term,b.term]
+  if let .complex f := a.ty then
+    profile ctx t.span
+    requireAt (!op.comparison || op == .eq || op == .ne) t.span "complex values have no order" "E_OPERATOR"
+    return emit (if op.comparison then .bool else a.ty) (.complexOp f op) #[a.term,b.term]
   if (op == .eq || op == .ne) && ((a.ty.text && b.ty.text) || a.ty == .bool) then
     let eq := emit .bool (if a.ty == .bool then .equalBool else .equalText) #[a.term, b.term]
     return if op == .eq then eq else emit .bool .not #[eq.term]
@@ -153,6 +157,9 @@ def operation (ctx : Context) (infer : Infer) (t : Tok) (args : Array Expr) (exp
     if let .real f := v.ty then
       unless args[0]!.head.floating do profile ctx t.span
       return emit v.ty (.realNeg f) #[v.term]
+    if let .complex f := v.ty then
+      profile ctx t.span
+      return emit v.ty (.complexNeg f) #[v.term]
     expect v.ty (some .int) t.span
     return emit .int .negate #[v.term]
   | "@set" =>
@@ -161,6 +168,34 @@ def operation (ctx : Context) (infer : Infer) (t : Tok) (args : Array Expr) (exp
     requireAt (!(← get).reserved.contains (.cell l.slot)) t.span "variable is already borrowed" "E_BORROW"
     let v ← infer args[1]! l.ty
     return emit .unit .setCell #[.localVar l.slot, v.term]
+  | "f32_of_int" | "f64_of_int" =>
+    arity args 1 t
+    profile ctx t.span
+    let f := if t.text == "f32_of_int" then BinaryFloat.Format.binary32 else .binary64
+    return emit (.real f) (.ofInt f) #[(← infer args[0]! (some .int)).term]
+  | "floor_int" =>
+    arity args 1 t
+    profile ctx t.span
+    let x ← infer args[0]! none
+    let .real f := x.ty | throw (problem "E_TYPE" "floor_int needs a represented real" t.span)
+    return emit .int (.floor f) #[x.term]
+  | "complex" =>
+    arity args 2 t
+    let hint := match expected with | some (.complex f) => some (Ty.real f) | _ => none
+    let (re,im) ← if hint.isNone && args[0]!.head.floating && !args[1]!.head.floating then do
+      let im ← infer args[1]! none
+      pure (← infer args[0]! im.ty, im)
+    else do
+      let re ← infer args[0]! hint
+      pure (re, ← infer args[1]! re.ty)
+    let .real f := re.ty | throw (problem "E_TYPE" "complex needs two reals of one width" t.span)
+    return emit (.complex f) (.complex f) #[re.term, im.term]
+  | "real_part" | "imag_part" =>
+    arity args 1 t
+    let hint := match expected with | some (.real f) => some (Ty.complex f) | _ => none
+    let z ← infer args[0]! hint
+    let .complex f := z.ty | throw (problem "E_TYPE" "expected a complex scalar" t.span)
+    return emit (.real f) (.component f (t.text == "imag_part")) #[z.term]
   | "int" =>
     arity args 1 t
     let a ← infer args[0]! none

@@ -137,6 +137,7 @@ def UnaryTyping (op : UnaryOp) (argument result : DataType) : Prop :=
   match op with
   | .neg => (argument = .pure .int ∨ argument.represented = true) ∧ result = argument
   | .not => argument = .pure .bool ∧ result = .pure .bool
+  | .scalar f op => argument = scalarOperand f op ∧ result = scalarResult f op
 
 instance (op : UnaryOp) (argument result : DataType) : Decidable (UnaryTyping op argument result) := by
   cases op <;> unfold UnaryTyping <;> infer_instance
@@ -156,6 +157,7 @@ def BinaryTyping (op : BinaryOp) (left right result : DataType) : Prop :=
   | .lt | .le | .gt | .ge => left = right ∧
       (left = .pure .nat ∨ left = .pure .int ∨ left.represented = true) ∧ result = .pure .bool
   | .and | .or => left = right ∧ left = .pure .bool ∧ result = .pure .bool
+  | .complex f => left = .pure (.real f) ∧ right = .pure (.real f) ∧ result = .pure (.complex f)
 
 instance (op : BinaryOp) (left right result : DataType) : Decidable (BinaryTyping op left right result) := by
   cases op <;> unfold BinaryTyping <;> infer_instance

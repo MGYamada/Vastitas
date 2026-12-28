@@ -81,6 +81,7 @@ def pureTypeTokens : Indexed.Core.PureType → List ExactLexeme
   | .pair element =>
     [.ident "Pair", .punctuation '<', .ident (match element with | .nat => "Nat" | .int => "Int"), .punctuation '>']
   | .real format => [.ident format.label, .punctuation '<', .ident "RR", .punctuation '>']
+  | .complex format => [.ident format.label, .punctuation '<', .ident "CC", .punctuation '>']
 
 def tokens (fields : List ExactLexeme) : Parser Unit := do
   for field in fields do

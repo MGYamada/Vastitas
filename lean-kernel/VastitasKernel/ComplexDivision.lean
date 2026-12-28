@@ -51,31 +51,47 @@ def record (r : Local α) : StateM Nat α := do
   modify (fun flags => Nat.lor flags r.flags)
   return r.value
 
+/-- The six real operations of the product in the oracle's order. -/
+def productM {m : Type → Type} [Monad m] {α : Type} (add sub mul : α → α → m α)
+    (x y : Complex α) : m (Complex α) := do
+  let rr ← mul x.real y.real
+  let ii ← mul x.imag y.imag
+  let ri ← mul x.real y.imag
+  let ir ← mul x.imag y.real
+  return ⟨← sub rr ii, ← add ri ir⟩
+
 /-- All 20 scalar occurrences in #855, in their normative evaluation order.
 Every operation result is recorded *before* evaluating the next occurrence.
 No scalar widening, FMA, reassociation, or extreme-value fallback exists. -/
-def graph (ops : ScalarOps α) (x y : Complex α) : StateM Nat (Complex α) := do
-  let absC ← record (ops.abs y.real)
-  let absD ← record (ops.abs y.imag)
-  let scale ← record (ops.add absC absD)
-  let t ← record (rdiv ops ops.one scale)
-  let scaledA ← record (ops.mul x.real t)
-  let scaledB ← record (ops.mul x.imag t)
-  let scaledC ← record (ops.mul y.real t)
-  let scaledD ← record (ops.mul y.imag t)
-  let squaredC ← record (ops.mul scaledC scaledC)
-  let squaredD ← record (ops.mul scaledD scaledD)
-  let v ← record (ops.add squaredC squaredD)
-  let invV ← record (rdiv ops ops.one v)
-  let ac ← record (ops.mul scaledA scaledC)
-  let bd ← record (ops.mul scaledB scaledD)
-  let realSum ← record (ops.add ac bd)
-  let real ← record (ops.mul realSum invV)
-  let bc ← record (ops.mul scaledB scaledC)
-  let ad ← record (ops.mul scaledA scaledD)
-  let imagDifference ← record (ops.sub bc ad)
-  let imag ← record (ops.mul imagDifference invV)
+def graphM {m : Type → Type} [Monad m] {α : Type} (one : α) (abs : α → m α)
+    (add sub mul div : α → α → m α) (x y : Complex α) : m (Complex α) := do
+  let absC ← abs y.real
+  let absD ← abs y.imag
+  let scale ← add absC absD
+  let t ← div one scale
+  let scaledA ← mul x.real t
+  let scaledB ← mul x.imag t
+  let scaledC ← mul y.real t
+  let scaledD ← mul y.imag t
+  let squaredC ← mul scaledC scaledC
+  let squaredD ← mul scaledD scaledD
+  let v ← add squaredC squaredD
+  let invV ← div one v
+  let ac ← mul scaledA scaledC
+  let bd ← mul scaledB scaledD
+  let realSum ← add ac bd
+  let real ← mul realSum invV
+  let bc ← mul scaledB scaledC
+  let ad ← mul scaledA scaledD
+  let imagDifference ← sub bc ad
+  let imag ← mul imagDifference invV
   return ⟨real, imag⟩
+
+/-- Use the same ordered program for reference flags and scalar lowering. -/
+def graph (ops : ScalarOps α) (x y : Complex α) : StateM Nat (Complex α) :=
+  graphM ops.one (fun a => record (ops.abs a))
+    (fun a b => record (ops.add a b)) (fun a b => record (ops.sub a b))
+    (fun a b => record (ops.mul a b)) (fun a b => record (rdiv ops a b)) x y
 
 /-- Exact graph evaluation and sticky flags from an initially empty state. -/
 def divide (ops : ScalarOps α) (x y : Complex α) : Local (Complex α) :=

@@ -307,6 +307,7 @@ private def rejectsEdits (term : Json → Gen String) (model : String) (edits : 
 #guard [("Int", ".int"), ("Nat", ".nat"), ("Bool", ".bool"), ("Unit", ".unit"),
   ("Pair<Int>", "(.pair .int)"), ("Pair<Nat>", "(.pair .nat)"),
   ("F32<RR>", "(.real .binary32)"), ("F64<RR>", "(.real .binary64)"), ("Finite", ".finite"),
+  ("F32<CC>", "(.complex .binary32)"), ("F64<CC>", "(.complex .binary64)"),
   ("Status", ".status")].all fun (name,term) =>
     spells valueKind s!"\"{name}\"" term
 #guard [("int_add", "(.int .add)"), ("int_sub", "(.int .sub)"), ("int_mul", "(.int .mul)"),
@@ -332,6 +333,11 @@ private def rejectsEdits (term : Json → Gen String) (model : String) (edits : 
   spells flowOp s!"[\"real_op\", \"f{width}_neg\", [3]]" s!".realOp .binary{width} .neg [3]" &&
   ["add", "sub", "mul", "div"].all fun op =>
     spells flowOp s!"[\"real_op\", \"f{width}_{op}\", [4, 2]]" s!".realOp .binary{width} (.binary .{op}) [4, 2]"
+#guard ["32", "64"].all fun width =>
+  spells flowOp s!"[\"real_op\", \"f{width}_complex\", [0, 1]]" s!".realOp .binary{width} .complex [0, 1]" &&
+  [("of_int", ".ofInt"), ("floor_int", ".floor"), ("abs", ".abs"),
+   ("real_part", "(.component false)"), ("imag_part", "(.component true)")].all fun (name,op) =>
+    spells flowOp s!"[\"real_op\", \"f{width}_{name}\", [0]]" s!".realOp .binary{width} (.scalar {op}) [0]"
 #guard ["eq", "ne", "lt", "le", "gt", "ge"].all fun op => ["32", "64"].all fun width =>
   spells flowOp s!"[\"real_compare\", \"F{width}<RR>\", \"exact.{op}.v1\", 1, 2]"
     s!".realCompare .binary{width} .{op} 1 2"

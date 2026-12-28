@@ -13,11 +13,11 @@ abbrev SignatureSyntax := Surface.TypeExpr Source.DataType
 abbrev Signature := Surface.TypeExpr Core.DataType
 
 def callableSourceData : Source.DataType → Bool
-  | .pure .nat | .pure .int | .pure .bool | .pure .unit | .pure (.real _) | .finiteHom .. => true
+  | .pure .nat | .pure .int | .pure .bool | .pure .unit | .pure (.real _) | .pure (.complex _) | .finiteHom .. => true
   | _ => false
 
 def callableCoreData : Core.DataType → Bool
-  | .pure .nat | .pure .int | .pure .bool | .pure .unit | .pure (.real _) | .finite (.hom ..) => true
+  | .pure .nat | .pure .int | .pure .bool | .pure .unit | .pure (.real _) | .pure (.complex _) | .finite (.hom ..) => true
   | _ => false
 
 inductive FnType where

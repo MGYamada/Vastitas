@@ -124,7 +124,7 @@ def introduce (name : Tok) (v : Value) (mutable := false) : M (Option Nat × Ter
     dropAllowed v.ty name.span
     requireAt (!mutable) name.span "a wildcard cannot be mutable"
     return (none, v.term)
-  requireAt (!mutable || v.ty == .string || v.ty.integer || v.ty == .bool || (v.ty matches .real _))
+  requireAt (!mutable || v.ty == .string || v.ty.integer || v.ty == .bool || (v.ty matches .real _ | .complex _))
     name.span "only scalar variables and String destinations can be mutable" "E_TYPE"
   let slot ← fresh name.span
   add { name, slot, ty := v.ty, mutable, loan := v.loan, effects := v.effects }

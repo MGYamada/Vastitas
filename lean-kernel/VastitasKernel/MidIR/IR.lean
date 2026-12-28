@@ -38,6 +38,7 @@ inductive Ty where
   | pair (element : PairElem)
   /-- `F32<RR>` or `F64<RR>`. -/
   | real (format : BinaryFloat.Format)
+  | complex (format : BinaryFloat.Format)
   | finite (carrier : FiniteSort)
   /-- A value of an indexed family, such as a smooth map or a covector, with
   its family and nominal object indices. Equal dimensions never make two
@@ -54,7 +55,7 @@ inductive Ty where
 
 /-- The module checks that a package type names a declared case. -/
 def Ty.valid (env : Environment) : Ty → Bool
-  | .unit | .bool | .nat | .int | .pair _ | .real _ => true
+  | .unit | .bool | .nat | .int | .pair _ | .real _ | .complex _ => true
   | .finite c => (FiniteSort.tags env c).isSome
   | .indexed application => validApplication env application
   | .object type none => decide (type.Valid env)
@@ -69,6 +70,7 @@ def Ty.ofCore : Core.DataType → Option Ty
   | .pure .int => some .int
   | .pure (.pair e) => some (.pair e)
   | .pure (.real f) => some (.real f)
+  | .pure (.complex f) => some (.complex f)
   | .finite c => some (.finite c)
   | .indexed application => some (.indexed application)
   | .object type => some (.object type none)
@@ -181,18 +183,33 @@ def ExactOp.name : ExactOp → String
   | .project .nat true => "nat_pair_first" | .project .nat false => "nat_pair_second"
   | .project .int true => "int_pair_first" | .project .int false => "int_pair_second"
 
-/-- An operation on represented real scalars of one width. It has a sequence
-of floating-point instructions and no call of the runtime. -/
+/-- One scalar step. Only explicit conversions to and from the unbounded
+integer representation need the runtime. Complex arithmetic consists of
+ordinary real steps between unpacking and packing. -/
 inductive RealOp where
   | neg
   | binary (op : Arithmetic)
+  | scalar (op : ScalarMap)
+  | complex
   deriving DecidableEq, Repr
 
-def RealOp.arity : RealOp → Nat | .neg => 1 | .binary _ => 2
+def RealOp.arity : RealOp → Nat | .neg | .scalar _ => 1 | .binary _ | .complex => 2
+
+def RealOp.operands (f : BinaryFloat.Format) : RealOp → List Ty
+  | .scalar .ofInt => [.int]
+  | .scalar (.component _) => [.complex f]
+  | op => List.replicate op.arity (.real f)
+
+def RealOp.result (f : BinaryFloat.Format) : RealOp → Ty
+  | .scalar .floor => .int
+  | .complex => .complex f
+  | _ => .real f
 
 def RealOp.name (f : BinaryFloat.Format) (op : RealOp) : String :=
   (match f with | .binary32 => "f32_" | .binary64 => "f64_") ++
-    match op with | .neg => "neg" | .binary op => op.name
+    match op with
+    | .neg => "neg" | .binary op => op.name
+    | .scalar k => k.name | .complex => "complex"
 
 inductive Comparison where
   | eq | ne | lt | le | gt | ge
@@ -369,7 +386,7 @@ def operands : Opcode p → List Ty
   | .boolNot => [.bool]
   | .compare _ t => [t, t]
   | .exactOp op => op.operands
-  | .realOp f op => List.replicate op.arity (.real f)
+  | .realOp f op => op.operands f
   | .call t | .pullback _ t => t.params
   | .primitive _ operands _ => operands
   | .view source before _ _ => [.object source before]
@@ -388,7 +405,8 @@ def result : Opcode p → Ty
   | .natural _ => .nat
   | .exactOp op => op.result
   | .integer _ => .int
-  | .real f _ | .realOp f _ => .real f
+  | .real f _ => .real f
+  | .realOp f op => op.result f
   | .call t | .pullback _ t => t.result
   | .storage .. | .shaped _ => .unit
   | .primitive _ _ result => result

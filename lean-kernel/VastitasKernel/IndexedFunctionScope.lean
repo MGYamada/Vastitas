@@ -187,6 +187,7 @@ def Program.lambdaScopes (program : Program) : List (Namespace.Scope × LambdaSc
 
 def available (index : Namespace.Indexed) (scope : Namespace.Scope) (path : Source.Path) : Bool :=
   if [["int"], ["pair"], ["pair_first"], ["pair_second"],
+      ["f32_of_int"], ["f64_of_int"], ["floor_int"], ["complex"], ["real_part"], ["imag_part"],
       ["Affine"], ["Base"], ["origin"], ["id"], ["dim"], ["compose"], ["apply"],
       ["QQ"], ["CInfReal"]].contains path.path then true
   else if (Namespace.resolve index scope path.path path.span).isOk then true

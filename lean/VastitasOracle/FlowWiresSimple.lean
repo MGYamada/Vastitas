@@ -18,7 +18,7 @@ theorem neqUnit {rhs p : String} (start : rhs.startsWith p)
   have h := FlowData.apart start _ ok
   exact beq_eq_false_iff_ne.mpr (fun e => by simp [e] at h)
 
-theorem noStatus {rhs : String} (h : ';' ∉ rhs.toList) : rhs.splitOn " ; status " = [rhs] :=
+theorem noStatus {rhs : String} (h : ';' ∉ rhs.toList) : rhs.splitOn " ; " = [rhs] :=
   FlowSplit.splitOn_single _ _ (by decide) (fun bad => h (bad.subset (by decide)))
 
 theorem strip_end (p s : String) : strip (p ++ s) p "" = some s := by
@@ -84,13 +84,22 @@ theorem simple_status (i : Nat) (x : Int) :
   have eq := FlowData.decimal_safe (c := '=') (by decide) (exitStatus x).toNat
   have right := FlowData.int_safe (c := '=') (by decide) (by decide) x
   simp at semi eq right
-  have spl := FlowData.split_second left " ; status " (toString x) ' ' ';' " status ".toList
-    rfl (by decide) (by simp [left,semi]) (FlowData.int_safe (by decide) (by decide) _)
+  have spl := FlowData.split_second left " ; " ("status" ++ " " ++ toString x) ' ' ';' [' ']
+    rfl (by decide) (by simp [left,semi]) (by
+      rw [String.toList_append]
+      exact fun h => (List.mem_append.mp h).elim (by decide) (FlowData.int_safe (by decide) (by decide) _))
+  have words := FlowSplit.splitOn_simple "status" " " (toString x) ' ' [] rfl
+    (by decide) (FlowData.int_safe (by decide) (by decide) _)
+  have join : left ++ " ; status " ++ toString x = left ++ " ; " ++ ("status" ++ " " ++ toString x) := by
+    change left ++ (" ; " ++ ("status" ++ " ")) ++ toString x = _
+    simp only [String.append_assoc]
+  rw [← join] at spl
   unfold left at spl start
   refine ⟨by simp [eq,right],ordinary_of start (by decide),?_⟩
   intros
   have back : (toString x).toInt? = some x := Int.toInt?_repr x
-  simp only [readOp,neqUnit start (by decide),Bool.false_eq_true,↓reduceIte,spl,back,bind,Option.bind_some,pure]
+  simp only [readOp,neqUnit start (by decide),Bool.false_eq_true,↓reduceIte,spl,readAnnotation,
+    words,beq_self_eq_true,back,bind,Option.bind_some,pure]
 
 theorem simple_view (i a : Nat) (ha : a < 100000) :
     Simple i (.view a) ("bitcast ptr " ++ (reg i a).text ++ " to ptr") := by

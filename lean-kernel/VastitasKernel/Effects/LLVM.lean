@@ -1,5 +1,6 @@
 import VastitasKernel.Effects.Elaborate
 import VastitasKernel.LLVM.ExactFlowPrint
+import VastitasKernel.ComplexDivision
 
 set_option autoImplicit false
 
@@ -9,7 +10,7 @@ Names of functions, labels and registers come from numeric identities. -/
 namespace VastitasKernel.Effects.Native
 
 inductive Kind where
-  | void | ptr | i32 | i64
+  | void | ptr | i32 | i64 | real (format : BinaryFloat.Format)
   deriving BEq, Inhabited
 
 def Kind.text : Kind → String
@@ -17,6 +18,7 @@ def Kind.text : Kind → String
   | .ptr => "ptr"
   | .i32 => "i32"
   | .i64 => "i64"
+  | .real f => LLVM.ExactFlow.realType f
 
 inductive Symbol where
   | entry
@@ -68,6 +70,7 @@ inductive Line where
   | call (dest : Nat) (kind : Kind) (fn : Symbol) (args : Args)
   | castBits (dest : Nat) (format : BinaryFloat.Format) (toFloat : Bool) (arg : Ref)
   | floating (dest : Nat) (format : BinaryFloat.Format) (op : MidIR.RealOp) (args : Array Ref)
+  | combine (dest : Nat) (both : Bool) (a b : Ref)
   | compare (dest : Nat) (format : BinaryFloat.Format) (op : MidIR.Comparison) (a b : Ref)
   | label (id : Nat)
   | jump (id : Nat)
@@ -110,6 +113,9 @@ def Line.render : Line → String
     let lines := LLVM.ExactFlow.realLines f [s!"  %r{i} = "] 0 i
       (fun n => [args[n]!.text]) op (List.range args.size)
     String.intercalate "\n" (lines.map String.join)
+  | .combine i both a b =>
+    let op := if both then "and" else "or"
+    s!"  %r{i} = {op} i32 {a.text}, {b.text}"
   | .compare i f op a b =>
     s!"  %pred{i} = fcmp {LLVM.ExactFlow.realPredicate op} {LLVM.ExactFlow.realType f} {a.text}, {b.text}\n" ++
     s!"  %r{i} = zext i1 %pred{i} to i32"
@@ -224,12 +230,59 @@ private def unpack (f : BinaryFloat.Format) (v : Ref) : M Ref :=
 private def pack (f : BinaryFloat.Format) (v : Ref) : M Ref :=
   host ("io_f" ++ toString f.width) #[(bitsKind f,v)]
 
+private def castBits (f : BinaryFloat.Format) (toFloat : Bool) (v : Ref) : M Ref := do
+  let i ← fresh
+  emit (.castBits i f toFloat v)
+  return .reg i
+
+private def fpOp (f : BinaryFloat.Format) (op : MidIR.RealOp) (args : Array Ref) : M Ref := do
+  let i ← fresh
+  emit (.floating i f op args)
+  return .reg i
+
+private def part (f : BinaryFloat.Format) (z : Ref) (im : Bool) : M Ref :=
+  call (bitsKind f) (.host ("io_part" ++ toString f.width)) #[ptr z, word im.toNat]
+
+private def joinParts (f : BinaryFloat.Format) (a b : Ref) : M Ref :=
+  host ("io_z" ++ toString f.width) #[(bitsKind f,a), (bitsKind f,b)]
+
+private abbrev Parts := ComplexDivision.Complex Ref
+
+private def parts (f : BinaryFloat.Format) (z : Ref) : M Parts := do
+  return ⟨← castBits f true (← part f z false), ← castBits f true (← part f z true)⟩
+
+private def joinComplex (f : BinaryFloat.Format) (z : Parts) : M Ref := do
+  joinParts f (← castBits f false z.real) (← castBits f false z.imag)
+
+/-- Intermediate real values stay in registers. Only the returned pair of
+bit patterns is boxed for the StdIO function ABI. -/
+private def complexOp (f : BinaryFloat.Format) (op : Arithmetic) (a b : Ref) : M Ref := do
+  let x ← parts f a
+  let y ← parts f b
+  let step := fun (k : MidIR.Arithmetic) (r s : Ref) => fpOp f (.binary k) #[r,s]
+  if op == .eq || op == .ne then
+    let k := if op == .eq then MidIR.Comparison.eq else .ne
+    let re ← fresh
+    let im ← fresh
+    let i ← fresh
+    emit (.compare re f k x.real y.real)
+    emit (.compare im f k x.imag y.imag)
+    emit (.combine i (op == .eq) (.reg re) (.reg im))
+    return ← host "io_scalar" #[(.i32,.reg i)]
+  let z ← match op with
+    | .add | .sub => do
+      let k := if op == .add then MidIR.Arithmetic.add else .sub
+      pure (ComplexDivision.Complex.mk (← step k x.real y.real) (← step k x.imag y.imag))
+    | .mul => ComplexDivision.productM (step .add) (step .sub) (step .mul) x y
+    | .div => do
+      let one ← castBits f true (.num (BinaryFloat.one f).bits.toNat)
+      ComplexDivision.graphM one (fun r => fpOp f (.scalar .abs) #[r])
+        (step .add) (step .sub) (step .mul) (step .div) x y
+    | _ => throw (problem "E_INTERNAL" "unexpected complex comparison")
+  joinComplex f z
+
 private def realOp (f : BinaryFloat.Format) (args : Array Ref) (op : Option Arithmetic) : M Ref := do
-  let raw ← args.mapM fun v => do
-    let bits ← unpack f v
-    let x ← fresh
-    emit (.castBits x f true bits)
-    return Ref.reg x
+  let raw ← args.mapM fun v => do castBits f true (← unpack f v)
   let dst ← fresh
   let ar : Sum MidIR.RealOp MidIR.Comparison := match op with
     | none => .inl .neg
@@ -244,9 +297,7 @@ private def realOp (f : BinaryFloat.Format) (args : Array Ref) (op : Option Arit
     host "io_scalar" #[(.i32,.reg dst)]
   | .inl arith =>
     emit (.floating dst f arith raw)
-    let bits ← fresh
-    emit (.castBits bits f false (.reg dst))
-    pack f (.reg bits)
+    pack f (← castBits f false (.reg dst))
 
 private def operation (op : Operation) (args : Array Ref) : M Ref := do
   let parameters := args.map ptr
@@ -255,6 +306,18 @@ private def operation (op : Operation) (args : Array Ref) : M Ref := do
   | .integer nat digits => host (numberSymbol nat "decimal") #[ptr (← constant digits)]
   | .string s => host "io_text" #[ptr (← constant s), size s.utf8ByteSize, size s.length]
   | .real f bits => pack f (.num bits)
+  | .ofInt f =>
+    let x ← call (.real f) (.host ("f" ++ toString f.width ++ "_of_int")) parameters
+    pack f (← castBits f false x)
+  | .floor f =>
+    let x ← castBits f true (← unpack f args[0]!)
+    host ("floor_f" ++ toString f.width) #[(.real f,x)]
+  | .complex f => joinParts f (← unpack f args[0]!) (← unpack f args[1]!)
+  | .component f im => pack f (← part f args[0]! im)
+  | .complexNeg f =>
+    let x ← parts f args[0]!
+    joinComplex f ⟨← fpOp f .neg #[x.real], ← fpOp f .neg #[x.imag]⟩
+  | .complexOp f op => complexOp f op args[0]! args[1]!
   | .realNeg f => realOp f args none
   | .floating f code => realOp f args (some code)
   | .setCell => host "io_set" parameters

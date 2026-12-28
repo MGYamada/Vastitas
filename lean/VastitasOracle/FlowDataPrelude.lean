@@ -250,11 +250,28 @@ theorem prelude_lines (c : Code) (v : c.valid = true) (ho : c.outputs.size ≤ 4
   dsimp only
   refine Runs.append ?_ (storage_lines _ ho hd live)
   refine Runs.append ?_ (primitive_lines _ ho hp ok)
+  have agg : Runs (if c.usesComplex then complexLines else [])
+      c.outputs #[] #[] #[] c.outputs #[] #[] #[] := by
+    split
+    · have head : ∀ l ∈ complexLines, (Line.text l).startsWith "%z" := by
+        simp only [complexLines,List.mem_cons,List.not_mem_nil,or_false]
+        rintro l (rfl|rfl) <;> rw [String.startsWith_string_iff] <;> decide
+      constructor
+      all_goals
+        apply steps_skip
+        intro x hx
+        obtain ⟨line,hx',rfl⟩ := List.mem_map.mp hx
+      · exact output_idle (head line hx') (by decide) ho
+      · exact primitive_idle (head line hx') (by decide) _
+      · exact table_idle (head line hx') (by decide) _ _
+      · exact diagonal_idle (head line hx') (by decide) _
+    · exact Runs.nil
+  refine Runs.append ?_ agg
   simp only [List.append_assoc]
   refine (output_lines c ho hi).append (declared ho ?_)
   intro x hx
   simp only [List.mem_append,List.mem_map] at hx
-  rcases hx with hx | hx | hx | hx | hx | ⟨_,_,rfl⟩
+  rcases hx with hx | hx | hx | hx | hx | hx | ⟨_,_,rfl⟩
   · split at hx
     · obtain rfl := List.mem_singleton.mp hx
       exact declares _ _ (by rw [String.startsWith_string_iff]; decide)
@@ -276,6 +293,10 @@ theorem prelude_lines (c : Code) (v : c.valid = true) (ho : c.outputs.size ≤ 4
   · split at hx
     · obtain rfl := List.mem_singleton.mp hx
       exact declares _ _ (by rw [String.startsWith_string_iff]; decide)
+    · contradiction
+  · split at hx
+    · simp only [conversionLines,List.mem_cons,List.not_mem_nil,or_false] at hx
+      rcases hx with rfl | rfl | rfl | rfl <;> exact declares _ _ (by rw [String.startsWith_string_iff]; decide)
     · contradiction
   · apply text_prefix
 

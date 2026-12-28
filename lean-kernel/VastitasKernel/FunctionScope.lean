@@ -7,7 +7,8 @@ validation read (`headers`). -/
 namespace VastitasKernel.Surface
 
 def builtinNames : List String :=
-  ["Affine", "Base", "origin", "id", "compose", "apply", "dim", "int", "pair", "pair_first", "pair_second", "QQ", "CInfReal"]
+  ["Affine", "Base", "origin", "id", "compose", "apply", "dim", "int", "pair", "pair_first", "pair_second",
+   "f32_of_int", "f64_of_int", "floor_int", "complex", "real_part", "imag_part", "QQ", "CInfReal"]
 
 -- Body-less headers are used only to reuse declaration and finite-family
 -- validation. The actual bodies are checked separately, never these placeholders.

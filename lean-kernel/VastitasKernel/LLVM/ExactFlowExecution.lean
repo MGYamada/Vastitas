@@ -15,7 +15,7 @@ def bounded : Value → Bool
   | .natural n => n.log2 < maxBits | .integer n => n.natAbs.log2 < maxBits
   | .pairNat a b => a.log2 < maxBits && b.log2 < maxBits
   | .pairInt a b => a.natAbs.log2 < maxBits && b.natAbs.log2 < maxBits
-  | .boolean _ | .unit | .real .. => true
+  | .boolean _ | .unit | .real .. | .complex .. => true
   -- The work of the call that made the value bounds its size.
   | .object _ | .indexed _ | .package .. => true
   | _ => false

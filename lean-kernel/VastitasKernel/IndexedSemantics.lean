@@ -101,6 +101,8 @@ def ValueHasType (env : Declarations) (world : World) : Value → DataType → P
   | .boolean _, .pure .bool | .unit, .pure .unit => True
   | .pairNat _ _, .pure (.pair .nat) | .pairInt _ _, .pure (.pair .int) => True
   | .real actual bits, .pure (.real expected) => actual = expected ∧ bits < 2 ^ actual.width
+  | .complex actual re im, .pure (.complex expected) =>
+    actual = expected ∧ re < 2 ^ actual.width ∧ im < 2 ^ actual.width
   | .object object, .object type => ObjectHasType env.indexed object type
   | .indexed value, .indexed application => IndexedHasType env.indexed world value application
   | .package witness fields, .package application => PackageHasType env witness fields application
@@ -170,12 +172,30 @@ def evalRealBinary (operator : BinaryOp) (format : BinaryFloat.Format) (left rig
   | .le => some (.boolean (BinaryFloat.leIEEE a b))
   | .gt => some (.boolean (BinaryFloat.ltIEEE b a))
   | .ge => some (.boolean (BinaryFloat.leIEEE b a))
+  | .complex f => if f == format then some (.complex f a.bits.toNat b.bits.toNat) else none
   | .and | .or => none
+
+/-- Exact floor of a finite encoded rational, unbounded in both directions.
+Both infinities and all NaNs map to zero. -/
+def floorInt (f : BinaryFloat.Format) (bits : Nat) : Int :=
+  match BinaryFloat.denote? (BinaryFloat.fromBits f bits) with
+  | none => 0
+  | some q => q.num / Int.ofNat q.den
+
+def evalScalar (f : BinaryFloat.Format) : ScalarMap → Value → Option Value
+  | .ofInt, .integer n => some (realValue (BinaryFloat.roundRNE f (n : Rat)))
+  | .floor, .real g bits => if f == g then some (.integer (floorInt f bits)) else none
+  | .abs, .real g bits =>
+    if f == g then some (.real f (BinaryFloat.absolute (BinaryFloat.fromBits f bits)).bits.toNat) else none
+  | .component imag, .complex g re im =>
+    if f == g then some (.real f (if imag then im else re)) else none
+  | _, _ => none
 
 def evalUnary : UnaryOp → Value → Option Value
   | .neg, .integer value => some (.integer (-value))
   | .neg, .real format bits => some (realValue (BinaryFloat.neg (BinaryFloat.fromBits format bits)))
   | .not, .boolean value => some (.boolean (!value))
+  | .scalar f op, v => evalScalar f op v
   | _, _ => none
 
 def evalNatBinary (operator : BinaryOp) (left right : Nat) : Option Value :=

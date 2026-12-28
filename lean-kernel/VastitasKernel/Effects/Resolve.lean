@@ -132,6 +132,7 @@ private def lookup (idx : Index) (t : Tok) (allowDefault : Bool) : Check (Option
       else if let some builtin := idx.standard scope name then pure (true, builtin)
       else if allowDefault && parts.size == 1 && name == t.text then do
         if ["pure", "bind", "int", "pair", "pair_first", "pair_second", "Ok", "Err", "Some", "None",
+            "f32_of_int", "f64_of_int", "floor_int", "complex", "real_part", "imag_part",
             "get", "len"].contains name then pure (true, Target.builtin name)
         else
           let some dep := idx.project.dependencies[(t.scope.owner, "monad")]?

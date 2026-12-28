@@ -2,8 +2,8 @@
   "schema_version": 3,
   "scope": "constructor coverage only; no compiler admission",
   "snapshot": {
-    "base_commit": "6c62fdc950a6a8d6d29ea9ecabc8a155e7e9f5e4",
-    "schema_sha256": "bc3b8dcdc4a7c3117845d2044fd80f2c81401cd50bdcdd7ad74ed1744d07f650"
+    "base_commit": "9e7e70a0aaac44e280b5cda95d44d1a053be6e44",
+    "schema_sha256": "0a00853b1a98080e150c51341e54ff8b408c1c9c0da0a16c073a33495ea58218"
   },
   "schema": {
     "sources": [
@@ -148,6 +148,10 @@
           {
             "id": "VastitasKernel.BinaryOp.or",
             "signature": "or"
+          },
+          {
+            "id": "VastitasKernel.BinaryOp.complex",
+            "signature": "complex ( format : BinaryFloat . Format )"
           }
         ]
       },
@@ -488,6 +492,10 @@
           {
             "id": "VastitasKernel.Indexed.Core.PureType.real",
             "signature": "real ( format : BinaryFloat . Format )"
+          },
+          {
+            "id": "VastitasKernel.Indexed.Core.PureType.complex",
+            "signature": "complex ( format : BinaryFloat . Format )"
           }
         ]
       },
@@ -1559,6 +1567,14 @@
           {
             "id": "VastitasKernel.MidIR.RealOp.binary",
             "signature": "binary ( op : Arithmetic )"
+          },
+          {
+            "id": "VastitasKernel.MidIR.RealOp.scalar",
+            "signature": "scalar ( op : ScalarMap )"
+          },
+          {
+            "id": "VastitasKernel.MidIR.RealOp.complex",
+            "signature": "complex"
           }
         ]
       },
@@ -1853,6 +1869,10 @@
           {
             "id": "VastitasKernel.MidIR.Ty.real",
             "signature": "real ( format : BinaryFloat . Format )"
+          },
+          {
+            "id": "VastitasKernel.MidIR.Ty.complex",
+            "signature": "complex ( format : BinaryFloat . Format )"
           },
           {
             "id": "VastitasKernel.MidIR.Ty.finite",
@@ -2572,6 +2592,30 @@
         "kind": "structure",
         "header": "structure ResultType",
         "fields": "ty : Ty objectRef : Option ObjectRef : = none"
+      },
+      {
+        "id": "VastitasKernel.ScalarMap",
+        "source": "lean-kernel/VastitasKernel/Core.lean",
+        "kind": "inductive",
+        "header": "inductive ScalarMap",
+        "constructors": [
+          {
+            "id": "VastitasKernel.ScalarMap.ofInt",
+            "signature": "ofInt"
+          },
+          {
+            "id": "VastitasKernel.ScalarMap.floor",
+            "signature": "floor"
+          },
+          {
+            "id": "VastitasKernel.ScalarMap.abs",
+            "signature": "abs"
+          },
+          {
+            "id": "VastitasKernel.ScalarMap.component",
+            "signature": "component ( imaginary : Bool )"
+          }
+        ]
       },
       {
         "id": "VastitasKernel.Span",
@@ -4972,6 +5016,10 @@
           {
             "id": "VastitasKernel.UnaryOp.not",
             "signature": "not"
+          },
+          {
+            "id": "VastitasKernel.UnaryOp.scalar",
+            "signature": "scalar ( format : BinaryFloat . Format ) ( op : ScalarMap )"
           }
         ]
       }
@@ -5114,11 +5162,12 @@
           "package": "GENERATOR",
           "source": "cli/Runtime.lean",
           "imports": [
+            "cli.Runtime.Conversion",
             "cli.Runtime.Output",
             "cli.Runtime.Primitive",
             "cli.Runtime.Storage"
           ],
-          "sha256": "621c9eacef7694755c2eabe261e7126b3216780146a8c469d909fdb109339f58"
+          "sha256": "6ed6f2a9e527a27e7a9598075d307ee8a948af0a8ed9527e63f691ad98281aea"
         },
         {
           "module": "cli.Runtime.Arena",
@@ -5137,6 +5186,15 @@
             "cli.Runtime.Arena"
           ],
           "sha256": "5504367930fe8884c90d798ca63253e389160b772263966fc7343bfdf173eca3"
+        },
+        {
+          "module": "cli.Runtime.Conversion",
+          "package": "GENERATOR",
+          "source": "cli/Runtime/Conversion.lean",
+          "imports": [
+            "cli.Runtime.Exact"
+          ],
+          "sha256": "34a8bb102c32ca7e4c5d96cf4680536ea53ab1a500d6bd3e6a760fbd075e8a3f"
         },
         {
           "module": "cli.Runtime.Diagonal",
@@ -5163,7 +5221,7 @@
           "imports": [
             "cli.Runtime.Emit"
           ],
-          "sha256": "08147ec11556f5ea1662bd36aca013cf71a87f8f0acc0cfa843a4f7cd8fb6038"
+          "sha256": "d8343ed1041afd1d94c8c4f68565cd7628e336c055d4a9b96bc28639c7e4b6d9"
         },
         {
           "module": "cli.Runtime.Header",
@@ -5172,7 +5230,7 @@
           "imports": [
             "cli.Runtime"
           ],
-          "sha256": "c4021913302164bcde99f418ae14fe61fd742116b285e83dd80c4ae0f0cfe193"
+          "sha256": "ccb61cf59d072d5b96413246d6ea93a233c30b66f3d4bdba707a7470747c371e"
         },
         {
           "module": "cli.Runtime.IR",
@@ -5207,7 +5265,7 @@
           "imports": [
             "cli.Runtime.Exact"
           ],
-          "sha256": "318891b9cde106bb979ec0b890d2899e94d5c033b7bfc570b584ee4aa797d7eb"
+          "sha256": "9900b4d414658965e2b9a87b78f1a5f45d3f6b1a2d2d74303bf7ea25d614480b"
         },
         {
           "module": "cli.Runtime.Packing",
@@ -5258,7 +5316,7 @@
         },
         {
           "source": "lean-kernel/native/runtime_abi.h",
-          "sha256": "6218067fe4183d26f3ca22d53f3f099a9833dadffe3fc49efeab5b6dfe2ca92b"
+          "sha256": "6a3d598e6bb0075c58aeebd17cb99751234e678af3fd8706372bd7d133e83d36"
         },
         {
           "source": "lean-kernel/native/storage.h",
@@ -5294,7 +5352,7 @@
         },
         {
           "source": "llvm/runtime/stdio.c",
-          "sha256": "17890b98a2d5713e2780a0c8576b73e42aba50761e686cd6aee06115cd9d4514"
+          "sha256": "7ed094c67666ff12dc076255aadb74b71531638475674ad663094adf538b9a2a"
         },
         {
           "source": "llvm/runtime/storage_abi.h",
@@ -5386,6 +5444,23 @@
         "llvm/fixtures/LiteralComparison.vast"
       ],
       "reason": "For admitted operand types, the selected opcode preserves the ordered operands, result type and Core denotation in both phases."
+    },
+    {
+      "origin": "VastitasKernel.BinaryOp.complex",
+      "disposition": "admitted",
+      "owner": "#751",
+      "opcode": [
+        "midir.f32_complex.v1",
+        "midir.f64_complex.v1"
+      ],
+      "evidence": [
+        "VastitasOracle.MidIR.binary_operator_coverage"
+      ],
+      "carrier": null,
+      "fixtures": [
+        "package.float"
+      ],
+      "reason": "Join two reals of one width as a complex scalar. Each component keeps its bits."
     },
     {
       "origin": "VastitasKernel.BinaryOp.div",
@@ -5956,6 +6031,18 @@
       "reason": "A pure type: the ascription lowers it to the MidIR scalar or pair type of the same name."
     },
     {
+      "origin": "VastitasKernel.Indexed.Core.PureType.complex",
+      "disposition": "carried",
+      "owner": "#751",
+      "opcode": null,
+      "evidence": [
+        "VastitasOracle.MidIRRegistry.pure_type_carried"
+      ],
+      "carrier": "VastitasKernel.Indexed.Core.DataType.pure",
+      "fixtures": [],
+      "reason": "A pure type with two components of one width. The target and width survive ascription."
+    },
+    {
       "origin": "VastitasKernel.Indexed.Core.PureType.int",
       "disposition": "carried",
       "owner": "#751",
@@ -6061,7 +6148,9 @@
         "midir.f64_add.v1",
         "midir.f64_sub.v1",
         "midir.f64_mul.v1",
-        "midir.f64_div.v1"
+        "midir.f64_div.v1",
+        "midir.f32_complex.v1",
+        "midir.f64_complex.v1"
       ],
       "evidence": [
         "VastitasOracle.MidIR.binary_constructor_coverage"
@@ -6332,7 +6421,17 @@
         "midir.int_neg.v1",
         "midir.int.const.v1",
         "midir.f32_neg.v1",
-        "midir.f64_neg.v1"
+        "midir.f64_neg.v1",
+        "midir.f32_of_int.v1",
+        "midir.f32_floor_int.v1",
+        "midir.f32_abs.v1",
+        "midir.f32_real_part.v1",
+        "midir.f32_imag_part.v1",
+        "midir.f64_of_int.v1",
+        "midir.f64_floor_int.v1",
+        "midir.f64_abs.v1",
+        "midir.f64_real_part.v1",
+        "midir.f64_imag_part.v1"
       ],
       "evidence": [
         "VastitasOracle.MidIR.unary_constructor_coverage"
@@ -6343,7 +6442,7 @@
         "llvm/fixtures/StructuredLookup.vast",
         "package.float"
       ],
-      "reason": "Boolean negation evaluates its operand once. Integer negation folds an exact signed literal or uses the returned operand reference. Negation of a represented scalar is one operation of its format. Both phases match Core evaluation and reject wrong types and arities."
+      "reason": "Evaluate one operand. Exact signed literals fold. Other negations preserve type. Conversions and component projections preserve the typed signature and Core denotation."
     },
     {
       "origin": "VastitasKernel.Indexed.Core.Term.unit",
@@ -8303,7 +8402,31 @@
       "reason": "A constructor of the closed MidIR registry; the cited theorem closes its declaration."
     },
     {
+      "origin": "VastitasKernel.MidIR.RealOp.complex",
+      "disposition": "registry",
+      "owner": "#751",
+      "opcode": null,
+      "evidence": [
+        "VastitasKernel.MidIR.Registry.realOps_complete"
+      ],
+      "carrier": null,
+      "fixtures": [],
+      "reason": "A constructor of the closed MidIR registry; the cited theorem closes its declaration."
+    },
+    {
       "origin": "VastitasKernel.MidIR.RealOp.neg",
+      "disposition": "registry",
+      "owner": "#751",
+      "opcode": null,
+      "evidence": [
+        "VastitasKernel.MidIR.Registry.realOps_complete"
+      ],
+      "carrier": null,
+      "fixtures": [],
+      "reason": "A constructor of the closed MidIR registry; the cited theorem closes its declaration."
+    },
+    {
+      "origin": "VastitasKernel.MidIR.RealOp.scalar",
       "disposition": "registry",
       "owner": "#751",
       "opcode": null,
@@ -8810,6 +8933,18 @@
       "origin": "VastitasKernel.MidIR.Ty.bool",
       "disposition": "registry",
       "owner": "#750",
+      "opcode": null,
+      "evidence": [
+        "VastitasKernel.MidIR.Registry.Opcode.entry_signature"
+      ],
+      "carrier": null,
+      "fixtures": [],
+      "reason": "A constructor of the closed MidIR registry; the cited theorem closes its declaration."
+    },
+    {
+      "origin": "VastitasKernel.MidIR.Ty.complex",
+      "disposition": "registry",
+      "owner": "#751",
       "opcode": null,
       "evidence": [
         "VastitasKernel.MidIR.Registry.Opcode.entry_signature"
@@ -10333,6 +10468,54 @@
         "package.storage.resource-values"
       ],
       "reason": "It occurs in the constructor census of an accepted storage fixture. Every storage program that the LLVM preview accepts has the checked statements of its entry as its optimization-phase effects."
+    },
+    {
+      "origin": "VastitasKernel.ScalarMap.abs",
+      "disposition": "carried",
+      "owner": "#751",
+      "opcode": null,
+      "evidence": [
+        "VastitasOracle.MidIR.unary_constructor_coverage"
+      ],
+      "carrier": "VastitasKernel.UnaryOp.scalar",
+      "fixtures": [],
+      "reason": "The typed operand selects a conversion, magnitude or component. The signature specifies the input and output independently."
+    },
+    {
+      "origin": "VastitasKernel.ScalarMap.component",
+      "disposition": "carried",
+      "owner": "#751",
+      "opcode": null,
+      "evidence": [
+        "VastitasOracle.MidIR.unary_constructor_coverage"
+      ],
+      "carrier": "VastitasKernel.UnaryOp.scalar",
+      "fixtures": [],
+      "reason": "The typed operand selects a conversion, magnitude or component. The signature specifies the input and output independently."
+    },
+    {
+      "origin": "VastitasKernel.ScalarMap.floor",
+      "disposition": "carried",
+      "owner": "#751",
+      "opcode": null,
+      "evidence": [
+        "VastitasOracle.MidIR.unary_constructor_coverage"
+      ],
+      "carrier": "VastitasKernel.UnaryOp.scalar",
+      "fixtures": [],
+      "reason": "The typed operand selects a conversion, magnitude or component. The signature specifies the input and output independently."
+    },
+    {
+      "origin": "VastitasKernel.ScalarMap.ofInt",
+      "disposition": "carried",
+      "owner": "#751",
+      "opcode": null,
+      "evidence": [
+        "VastitasOracle.MidIR.unary_constructor_coverage"
+      ],
+      "carrier": "VastitasKernel.UnaryOp.scalar",
+      "fixtures": [],
+      "reason": "The typed operand selects a conversion, magnitude or component. The signature specifies the input and output independently."
     },
     {
       "origin": "VastitasKernel.Storage.Access.read",
@@ -14084,6 +14267,18 @@
       "carrier": "VastitasKernel.Indexed.Core.Term.unary",
       "fixtures": [],
       "reason": "The operator of a unary term; it selects bool.not.v1 or int_neg.v1, or folds a signed literal."
+    },
+    {
+      "origin": "VastitasKernel.UnaryOp.scalar",
+      "disposition": "carried",
+      "owner": "#751",
+      "opcode": null,
+      "evidence": [
+        "VastitasOracle.MidIR.unary_constructor_coverage"
+      ],
+      "carrier": "VastitasKernel.Indexed.Core.Term.unary",
+      "fixtures": [],
+      "reason": "The typed operand selects a conversion, magnitude or component. The signature specifies the input and output independently."
     }
   ]
 }

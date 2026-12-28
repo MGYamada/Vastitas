@@ -157,6 +157,7 @@ private def dataType : Source.DataType → Parser Unit
   | .pure (.pair elem) => do
     spell ["Pair", "<", (match elem with | .nat => "Nat" | .int => "Int"), ">"]
   | .pure (.real format) => spell [format.label, "<", "RR", ">"]
+  | .pure (.complex format) => spell [format.label, "<", "CC", ">"]
   | .legacy (.named name) => identifier name
   | .legacy (.point a b) => twoArgs "Point" (rawIndex a) (rawIndex b)
   | .legacy (.morphism a b) => twoArgs "Morphism" (rawIndex a) (rawIndex b)

@@ -100,7 +100,7 @@ theorem first_split (fn : Nat) (f : Func) (hs : Single (heading fn f)) :
   apply rendered _ _ hs
   cases f.result with
   | pair k => cases k <;> decide
-  | real fmt => cases fmt <;> decide
+  | real fmt | complex fmt => cases fmt <;> decide
   | _ => decide
 
 theorem part_split (c : Code) (fn : Nat) (f : Func) (v : Item)

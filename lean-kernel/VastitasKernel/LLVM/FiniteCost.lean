@@ -95,12 +95,12 @@ private def localWork (exact : Bool) (s : Sizes) : Indexed.Core.Term → Work
   | .finiteTag t _ => atom 1 (sortWork s t)
   | .finiteLookup site args => atom (1 + args.length) (lookupWork s site)
   | .unary .neg (.integer _) _ => atom 2
-  | .unary .neg arg _ => if exact then atom 1 + localWork exact s arg else atom outside
+  | .unary .neg arg _ | .unary (.scalar ..) arg _ => if exact then atom 1 + localWork exact s arg else atom outside
   | .unary .not arg _ => atom 1 + localWork exact s arg
   | .binary op a b _ =>
     match op with
     | .eq | .ne | .and | .or => atom 1 + localWork exact s a + localWork exact s b
-    | .add | .sub | .mul | .div | .lt | .le | .gt | .ge =>
+    | .add | .sub | .mul | .div | .lt | .le | .gt | .ge | .complex _ =>
       if exact then atom 1 + localWork exact s a + localWork exact s b else atom outside
   | .call _ args substitution _ => if substitution.isEmpty || exact then
       args.foldl (fun w t => w + localWork exact s t) (atom 1 s.symbols) else atom outside

@@ -16,19 +16,28 @@ def unaryTags : List String :=
   [(unaryCode .optimization .not (.pure .bool)).tag, (unaryCode .optimization .neg (.pure .int)).tag,
     (Opcode.integer (p := .optimization) 0).tag,
     (unaryCode .optimization .neg (.pure (.real .binary32))).tag,
-    (unaryCode .optimization .neg (.pure (.real .binary64))).tag]
+    (unaryCode .optimization .neg (.pure (.real .binary64))).tag] ++
+    [BinaryFloat.Format.binary32,.binary64].flatMap fun f =>
+      [ScalarMap.ofInt,.floor,.abs,.component false,.component true].map fun k =>
+        (unaryCode .optimization (.scalar f k) (Core.scalarOperand f k)).tag
 
 /-- The operand type of an accepted application selects the instruction. -/
 private theorem unary_shapes {op : UnaryOp} {l out : Core.DataType} (typed : Core.Typing.UnaryTyping op l out) :
-    out = l ∧ ((op = .not ∧ l = .pure .bool) ∨ (op = .neg ∧ l = .pure .int) ∨
-      ∃ f, op = .neg ∧ l = .pure (.real f)) := by
+    (∃ f k, op = .scalar f k ∧ l = Core.scalarOperand f k ∧ out = Core.scalarResult f k) ∨
+    (out = l ∧ ((op = .not ∧ l = .pure .bool) ∨ (op = .neg ∧ l = .pure .int) ∨
+      ∃ f, op = .neg ∧ l = .pure (.real f))) := by
   cases op
-  case not => obtain ⟨rfl, rfl⟩ := typed; exact ⟨rfl, .inl ⟨rfl, rfl⟩⟩
+  case scalar f k => exact .inl ⟨f,k,rfl,typed⟩
+  case not => obtain ⟨rfl, rfl⟩ := typed; exact .inr ⟨rfl, .inl ⟨rfl, rfl⟩⟩
   case neg =>
     obtain ⟨rfl | h, rfl⟩ := typed
-    · exact ⟨rfl, .inr (.inl ⟨rfl, rfl⟩)⟩
+    · exact .inr ⟨rfl, .inr (.inl ⟨rfl, rfl⟩)⟩
     · obtain ⟨f, rfl⟩ := represented_format h
-      exact ⟨rfl, .inr (.inr ⟨f, rfl, rfl⟩)⟩
+      exact .inr ⟨rfl, .inr (.inr ⟨f, rfl, rfl⟩)⟩
+
+theorem scalar_from_core (env : Environment) (phase : Phase) (f : BinaryFloat.Format)
+    (k : ScalarMap) (v : Value) (r : Resolver) :
+    denote env (.realOp (p := phase) f (.scalar k)) [v] r = evalUnary (.scalar f k) v := rfl
 
 theorem unary_constructor_coverage (m : Core.Module) (op : UnaryOp) (arg : Core.Term)
     (ann : Core.Result) (vs : Values) (fuel : Nat) (resolve : Resolver) (world : World) :
@@ -38,8 +47,8 @@ theorem unary_constructor_coverage (m : Core.Module) (op : UnaryOp) (arg : Core.
       (unaryCode .optimization op arg.result.type).execute m.declarations.indexed =
         some (unaryCode .execution op arg.result.type) ∧
       ∀ phase, let code := unaryCode phase op arg.result.type
-        code.valid m.declarations.indexed = true ∧ code.operands = [code.result] ∧
-        Ty.ofCore arg.result.type = some code.result ∧ Ty.ofCore ann.type = some code.result ∧
+        code.valid m.declarations.indexed = true ∧ code.operands.length = 1 ∧
+        (Ty.ofCore arg.result.type).map (fun t => [t]) = some code.operands ∧ Ty.ofCore ann.type = some code.result ∧
         (∀ v, ValueHasType m.declarations world v arg.result.type →
           denote m.declarations.indexed code [v] resolve = evalUnary op v ∧
           (eval m fuel vs arg = some v →
@@ -53,12 +62,24 @@ theorem unary_constructor_coverage (m : Core.Module) (op : UnaryOp) (arg : Core.
           eval m (fuel+2) vs (.unary op arg ann)) := by
   refine ⟨lowers_unary .., ?_, ?_⟩
   · intro typed
-    obtain ⟨same, shape⟩ := unary_shapes typed
     have observed : ∀ {code : Option Value} {v : Value}, code = evalUnary op v →
         code = evalUnary op v ∧ (eval m fuel vs arg = some v → code = eval m (fuel+1) vs (.unary op arg ann)) := by
       intro code v equal
       refine ⟨equal, fun evaluated => ?_⟩
       rw [eval, evaluated, equal]; rfl
+    rcases unary_shapes typed with ⟨f,k,rfl,input,output⟩ | ⟨same,shape⟩
+    · rw [input,output]
+      refine ⟨?_, rfl, fun phase => ⟨rfl, ?_, ?_, ?_, fun v _ => observed (scalar_from_core ..), ?_⟩⟩
+      · cases f <;> cases k with
+        | component im => cases im <;> decide
+        | _ => decide
+      · cases k <;> rfl
+      · cases k <;> rfl
+      · cases k <;> rfl
+      · rintro (_ | ⟨v, _ | ⟨w, rest⟩⟩) wrong
+        · rfl
+        · cases wrong rfl
+        · rfl
     rw [same]
     rcases shape with ⟨rfl, input⟩ | ⟨rfl, input⟩ | ⟨f, rfl, input⟩ <;> simp only [input]
     case inr.inr =>
@@ -83,23 +104,23 @@ theorem unary_constructor_coverage (m : Core.Module) (op : UnaryOp) (arg : Core.
     cases lit <;> rfl
 
 /-- The admitted method's owner, specialization and Core call select the same
-Boolean or integer result at every call depth in both linked MidIR modules. -/
+typed result at every call depth in both linked MidIR modules. -/
 theorem linked_unary_method {json main} {req : PackageLink.Request json main}
     (a : PackageLink.Artifact req) {i id : Nat} {f : MidIR.Function .optimization}
     (original : a.originals[i]? = some id) (present : a.opt.functions[i]? = some f)
     (owner : Namespace.Owner) (symbol : Nat) (span : Span) (op : UnaryOp)
     (shape : let ann : Core.Result := unaryParameter op
-      let expression := Core.Term.unary op (.variable symbol ann) ann
+      let expression := Core.Term.unary op (.variable symbol ann) (unaryResult op)
       (PackageLink.core req).functions.toArray[id]? = some
-        ⟨id, owner, [⟨symbol, ann⟩], ann.type, .scope expression, span⟩) :
+        ⟨id, owner, [⟨symbol, ann⟩], (unaryResult op).type, .scope expression, span⟩) :
     let revision := ResourceSource.FunctionRevision.artifact (ResourceSource.Wire.revisionInput json) req.checked
     a.opt.revision = revision ∧ a.exe.revision = revision ∧
     ∃ key, (PackageLink.passes req).executable.lowered.origins[id]? = some key ∧
-      f.target = ⟨⟨owner⟩, i, key, [unaryType op], unaryType op⟩ ∧
+      f.target = ⟨⟨owner⟩, i, key, [unaryType op], unaryOutput op⟩ ∧
       ∀ (v : Value) (world : World) (fuel depth : Nat) (values : Values) (actual : Nat),
         ValueHasType (PackageLink.core req).declarations world v (unaryParameter op).type → values actual = some v →
         let ann : Core.Result := unaryParameter op
-        eval (PackageLink.core req) (fuel+4) values (.call id [.variable actual ann] [] ann) = evalUnary op v ∧
+        eval (PackageLink.core req) (fuel+4) values (.call id [.variable actual ann] [] (unaryResult op)) = evalUnary op v ∧
         Evaluation.invoke a.opt (depth+1) f.target [v] = evalUnary op v ∧
         Evaluation.invoke a.exe (depth+1) f.target [v] = evalUnary op v := by
   dsimp only at shape
@@ -117,15 +138,19 @@ theorem linked_unary_method {json main} {req : PackageLink.Request json main}
   intro v world fuel depth values actual typed supplied
   have member := List.mem_of_getElem? (by simpa only [List.getElem?_toArray] using shape)
   have found := IndexedProgramSafety.function_lookup (PackageLink.passes req).compiled.core.typed.uniqueFunctions member
-  let fn : MidIR.Function .optimization := ⟨⟨owner⟩, i, key, #[unaryType op], unaryType op,
+  let fn : MidIR.Function .optimization := ⟨⟨owner⟩, i, key, #[unaryType op], unaryOutput op,
     #[⟨#[unaryType op], #[⟨unaryCode .optimization op (unaryParameter op).type,[⟨0,0⟩]⟩], .ret ⟨0⟩ ⟨0,1⟩⟩]⟩
   have atLocal : a.opt.functions[fn.target.symbol]? = some fn := present
   have mid : invoke a.opt (depth+1) fn.target [v] = evalUnary op v := by
     rw [invoke, atLocal]
     have observed := runWith_single_operand (resolver a.opt depth) a.opt.env fn
-      (unaryCode .optimization op (unaryParameter op).type) (unaryType op) v (by cases op <;> rfl)
-    cases op <;> cases v <;> try exact False.elim typed
-    all_goals simpa [fn, guard, denote, unaryCode, unaryParameter, unaryType, evalUnary, Evaluation.exactValue] using observed
+      (unaryCode .optimization op (unaryParameter op).type) (unaryType op) v rfl
+    cases op
+    case scalar f k =>
+      cases k <;> cases f <;> simpa [fn,guard,denote,unaryCode,unaryParameter,unaryType,unaryOutput,
+        evalUnary,Evaluation.realResult,Core.scalarOperand,RealOp.result] using observed
+    all_goals cases v <;> try exact False.elim typed
+    all_goals simpa [fn, guard, denote, unaryCode, unaryParameter, unaryType, unaryOutput, evalUnary, Evaluation.exactValue] using observed
   refine ⟨?_, ?_, ?_⟩
   · have look (n : Nat) (vs : Values) (s : Nat) (r : Core.Result) :
         eval (PackageLink.core req) (n+1) vs (.variable s r) = vs s := by rw [eval]

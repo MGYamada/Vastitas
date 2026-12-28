@@ -370,7 +370,7 @@ ScalarType -> `Nat` | `Int` | `Bool` | `Unit`
 [Represented scalar types](../language/types.md#represented-scalar-types):
 
 ```text
-RepresentedType -> ( `F32` | `F64` ) `<` `RR` `>`
+RepresentedType -> ( `F32` | `F64` ) `<` ( `RR` | `CC` ) `>`
 ```
 
 [Pair types](../language/types.md#pair-types):

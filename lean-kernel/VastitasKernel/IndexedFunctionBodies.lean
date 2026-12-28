@@ -2,6 +2,7 @@ import VastitasKernel.FiniteFunctionCall
 import VastitasKernel.IndexedLoopRanks
 import VastitasKernel.IndexedObservation
 import VastitasKernel.FloatLiteral
+import VastitasKernel.IndexedComplex
 
 namespace VastitasKernel.Indexed.FunctionSource.Compiler
 
@@ -311,6 +312,7 @@ private def probeResult (input : Input) (type : Signature) (span : Span) : M Val
   | .function .. => return ⟨.unit, some (← probe type), none⟩
   | .data (.pure .nat) => return ⟨.natural 0, none, none⟩
   | .data (.pure .int) => return ⟨.integer 0, none, none⟩
+  | .data (.pure (.complex f)) => return ⟨Complex.pack f (.real f 0) (.real f 0), none, none⟩
   | .data (.pure (.real format)) => return ⟨.real format 0, none, none⟩
   | .data (.pure .bool) => return ⟨.boolean false, none, none⟩
   | .data (.pure .unit) => return ⟨.unit, none, none⟩
@@ -367,6 +369,41 @@ private def enterNative (input : Input) (scope : Namespace.Scope) (ctx : Context
     error callee.span "E_TYPE" "`float::native_fast` is not the profile of a `float` block"
   return { input with native := true }
 
+/-- Packing and projection preserve bits. Only explicit rounded conversions
+need the arithmetic profile. No operand acquires the type of a different
+representation or of an integer by conversion. -/
+private def scalarCall (input : Input) (name : String) (args : List Expr) (span : Span)
+    (expected : Option Core.DataType) (visit : Expr → Option Core.DataType → M Value) : M Value := do
+  if name == "complex" then
+    let [a,b] := args | error span "E_ARITY" "complex expects real and imaginary components"
+    let hint := match expected with
+      | some (.pure (.complex f)) => some (Core.DataType.pure (.real f))
+      | _ => none
+    let (re, im) ← if hint.isNone && floatLike a && !floatLike b then do
+      let im ← data (← visit b none) span
+      pure (← data (← visit a (some im.result.type)) span, im)
+    else do
+      let re ← data (← visit a hint) span
+      pure (re, ← data (← visit b (some re.result.type)) span)
+    let .pure (.real f) := re.result.type | error span "E_TYPE" "complex needs two reals of one width"
+    return ⟨Complex.pack f re im, none, none⟩
+  let [arg] := args | error span "E_ARITY" s!"{name} expects one argument"
+  if name == "real_part" || name == "imag_part" then
+    let hint := match expected with
+      | some (.pure (.real f)) => some (Core.DataType.pure (.complex f))
+      | _ => none
+    let z ← data (← visit arg hint) span
+    let .pure (.complex f) := z.result.type | error span "E_TYPE" s!"{name} needs a complex scalar"
+    return ⟨Complex.project f (name == "imag_part") z, none, none⟩
+  unless input.native do error span "E_OPERATOR" representedHelp
+  if name == "floor_int" then
+    let x ← data (← visit arg none) span
+    let .pure (.real f) := x.result.type | error span "E_TYPE" "floor_int needs a represented real"
+    return ⟨.unary (.scalar f .floor) x ⟨.pure .int, none⟩, none, none⟩
+  let x ← data (← visit arg (some (.pure .int))) span
+  let f := if name == "f32_of_int" then BinaryFloat.Format.binary32 else .binary64
+  return ⟨.unary (.scalar f .ofInt) x ⟨.pure (.real f), none⟩, none, none⟩
+
 /-- Exact scalar methods are closed, pure and keyed by the operands. The
 shared elaborator is used by the glyph, its qualified name and import aliases.
 Only division embeds a Nat operand when a pair has mixed integer types. -/
@@ -374,12 +411,15 @@ private def exactOperator (input : Input) (lookup : OperatorLookup) (op : String
     (expected : Option Core.DataType) (visit : Expr → Option Core.DataType → M Value) (glyph := false) :
     M Value := do
   let native := input.native && glyph
-  let expected := expected.filter fun type => Source.Bodies.integerType type || type.represented
+  let expected := expected.filter fun type => Source.Bodies.integerType type || type.scalar
   if op == "neg" then
     let [arg] := args | error span "E_ARITY" "std::operator::neg expects one argument"
     let real := native && (floatLike arg || !(← literalLike lookup arg))
-    let hint := if real then expected.filter (·.represented) else some (.pure .int)
+    let hint := if real then expected.filter (·.scalar) else some (.pure .int)
     let v ← data (← fun state => explained (outsideBlock native) (visit arg hint state)) span
+    if let .pure (.complex f) := v.result.type then
+      unless native do error span "E_OPERATOR" representedHelp
+      return ← Complex.neg f v
     if v.result.type.represented then return ⟨.unary .neg v ⟨v.result.type, none⟩, none, none⟩
     let v ← body (Source.Bodies.expect input.body (some (.pure .int)) v span)
     return ⟨.unary .neg v ⟨.pure .int, none⟩, none, none⟩
@@ -389,10 +429,10 @@ private def exactOperator (input : Input) (lookup : OperatorLookup) (op : String
     | _ => error span "E_OPERATOR" "unknown exact operator family"
   -- Key a division on independently elaborated operands, without using the
   -- caller's return type to choose Nat division versus Int.ediv.
-  let hint := if operator == .div then expected.filter (·.represented) else expected
+  let hint := if operator == .div then expected.filter (·.scalar) else expected
   let (l, r) ← if operator == .div && !(hint.isNone && floatLike a && !floatLike b) then do
     let l ← data (← visit a hint) span
-    let r ← data (← visit b (some l.result.type |>.filter (·.represented))) span
+    let r ← data (← visit b (some l.result.type |>.filter (·.scalar))) span
     pure (l, r)
   else if ← inferFromRight lookup a b hint then do
     let r ← data (← visit b none) span
@@ -402,9 +442,10 @@ private def exactOperator (input : Input) (lookup : OperatorLookup) (op : String
     let l ← data (← visit a hint) span
     let r ← data (← fun state => explained (mixedOperands a l.result.type) (visit b (some l.result.type) state)) span
     pure (l, r)
-  if (l.result.type.represented || r.result.type.represented) && !native then
+  if (l.result.type.scalar || r.result.type.scalar) && !native then
     error span "E_OPERATOR" (if glyph then representedHelp else
       s!"`std::operator::{op}` is an operator of `Nat` and `Int`; on `F32<RR>` and `F64<RR>` write the operator itself inside `float NativeFast \{ … }`")
+  if let .pure (.complex f) := l.result.type then return ← Complex.binary f operator l r span
   let output := if operator == .div && r.result.type == .pure .int then .pure .int else l.result.type
   unless Core.Typing.BinaryTyping operator l.result.type r.result.type output do
     error span "E_OPERATOR" (Core.Typing.operandMessage operator l.result.type r.result.type)
@@ -659,8 +700,10 @@ mutual
             let left ← data (← expression fuel input scope ctx left hint) span
             let right ← data (← expression fuel input scope ctx right (some left.result.type)) span
             pure (left, right)
-          if (left.result.type.represented || right.result.type.represented) && !input.native then
+          if (left.result.type.scalar || right.result.type.scalar) && !input.native then
             error span "E_OPERATOR" representedHelp
+          if let .pure (.complex f) := left.result.type then
+            return ← expect input expected (← Complex.binary f operator left right span) span
           let output := Core.DataType.pure .bool
           unless Core.Typing.BinaryTyping operator left.result.type right.result.type output do
             error span "E_OPERATOR" (Core.Typing.operandMessage operator left.result.type right.result.type)
@@ -728,6 +771,9 @@ mutual
   def call : Nat → Input → Namespace.Scope → Context → Source.Path → List Expr → Span → Option Core.DataType → M Value
     | 0, _, _, _, _, _, span, _ => checkingBudgetExceeded span
     | fuel + 1, input, scope, ctx, path, arguments, span, expected => do
+      if let [name] := path.path then
+        if ["f32_of_int", "f64_of_int", "floor_int", "complex", "real_part", "imag_part"].contains name then
+          return ← scalarCall input name arguments span expected (expression fuel input scope ctx)
       if path.path == ["int"] then
         let [argument] := arguments | error span "E_ARITY" s!"int expects 1 argument, found {arguments.length}"
         return ⟨.natToInt (← data (← expression fuel input scope ctx argument (some (.pure .nat))) span), none, none⟩
@@ -970,7 +1016,7 @@ mutual
       let changing (name : String) (type : Core.DataType) : M Unit := do
         unless mutableType type do
           let label ← body (Source.Bodies.typeLabel input.body type)
-          error span "E_TYPE" s!"a mutable variable holds a Bool, Nat, Int, F32<RR>, F64<RR>, Pair<Nat> or Pair<Int>; '{name}' has the type {label}"
+          error span "E_TYPE" s!"a mutable variable holds a Bool, Nat, Int, F32<RR>, F64<RR>, F32<CC>, F64<CC>, Pair<Nat> or Pair<Int>; '{name}' has the type {label}"
       match stmt with
       | .letE name type (.loopE inner place) _ | .mutE name type (.loopE inner place) _ => do
           let hint ← match ← declared name type with

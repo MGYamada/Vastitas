@@ -31,6 +31,7 @@ namespace Observation
 
 /-- Streams display exact data and the unsigned bits of represented reals. -/
 def displayable : DataType → Bool
+  | .pure (.complex _) => false
   | .pure _ => true
   | _ => false
 

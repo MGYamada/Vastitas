@@ -38,6 +38,12 @@ inductive Operation where
   | string (value : String)
   | real (format : BinaryFloat.Format) (bits : Nat)
   | realNeg (format : BinaryFloat.Format)
+  | ofInt (format : BinaryFloat.Format)
+  | floor (format : BinaryFloat.Format)
+  | complex (format : BinaryFloat.Format)
+  | component (format : BinaryFloat.Format) (imaginary : Bool)
+  | complexNeg (format : BinaryFloat.Format)
+  | complexOp (format : BinaryFloat.Format) (op : Arithmetic)
   | floating (format : BinaryFloat.Format) (op : Arithmetic)
   | setCell
   | numeric (natural : Bool) (op : Arithmetic)

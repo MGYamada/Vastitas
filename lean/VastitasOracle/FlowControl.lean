@@ -142,7 +142,7 @@ theorem read_arg (k : Kind) (i s : Nat) (hs : s < 100000) :
   have split := FlowSplit.splitOn_simple k.abi " " (reg i s).text ' ' [] rfl (by
     generalize k.abi = a at *
     simp only [registerTypes,List.mem_cons,List.not_mem_nil,or_false] at mem
-    rcases mem with rfl | rfl | rfl | rfl <;> decide) (by
+    rcases mem with rfl | rfl | rfl | rfl | rfl | rfl <;> decide) (by
     have d := decimal_safe (c := ' ') rfl
     simp at d
     simp [Line.text,reg,d])

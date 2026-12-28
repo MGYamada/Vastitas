@@ -21,6 +21,7 @@ inductive Kind where
   | pair (element : PairElem)
   /-- A represented real scalar in a register. -/
   | real (format : BinaryFloat.Format)
+  | complex (format : BinaryFloat.Format)
   /-- A value of the runtime of the indexed primitives. Its Core type stays in
   the checked MidIR module. -/
   | indexed
@@ -34,6 +35,7 @@ inductive Kind where
 
 def Kind.name : Kind → String
   | .nat => "Nat" | .int => "Int" | .bool => "Bool" | .unit => "Unit" | .pair e => s!"Pair<{e.label}>"
+  | .complex f => f.label ++ "<CC>"
   | .real f => f.label ++ "<RR>" | .indexed => "Indexed" | .finite => "Finite"
   | .status => "Status"
 def Kind.read : String → Option Kind
@@ -44,7 +46,9 @@ def Kind.ofTy : MidIR.Ty → Option Kind
 
 /-- C uint32_t represents a Boolean without target-specific byte extension attributes. -/
 def Kind.abi : Kind → String
-  | .bool | .unit | .finite | .status => "i32" | .real .binary32 => "float" | .real .binary64 => "double" | _ => "ptr"
+  | .bool | .unit | .finite | .status => "i32" | .real .binary32 => "float" | .real .binary64 => "double"
+  | .complex .binary32 => "%z32" | .complex .binary64 => "%z64"
+  | _ => "ptr"
 
 def slot (i : Nat) := s!"%v{i}"
 def symbol (name : String) := "@vastitas_" ++ name ++ "_v1"

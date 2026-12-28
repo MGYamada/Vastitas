@@ -175,6 +175,10 @@ private partial def ty (t : Ty) : Write := do
     tag "representation"
     field "format" (string format)
     field "target" (string "RR")
+  | .complex format =>
+    tag "representation"
+    field "format" (string format)
+    field "target" (string "CC")
   | .function params result =>
     tag "function"
     field "params" (array params ty)

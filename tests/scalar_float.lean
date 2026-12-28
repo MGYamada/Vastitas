@@ -217,9 +217,16 @@ intrinsic or attribute on them. -/
       expect! words[2]? matches some "float" | some "double", line
       seen := seen.insert name
     | "bitcast" | "select" | "phi" | "ret" | "define" => pure ()
-    | "call" => expect! operation.contains " @vq_f", line
+    | "type" => expect! line == "%z32 = type { float, float }" || line == "%z64 = type { double, double }", line
+    | "insertvalue" => expect! next == "%z32" || next == "%z64", line
+    | "declare" | "call" =>
+      expect! (name == "call" && operation.contains " @vq_f") ||
+        #["f32_of_int","f64_of_int","floor_f32","floor_f64"].any (fun fn => operation.contains s!" @vastitas_{fn}_v1("), line
     | _ => throw <| IO.userError line
   expect! seen.size == 5, s!"{repr seen}"
+  for opcode in #["insertvalue %z32", "extractvalue %z64", "scalar.f32_abs", "scalar.f64_complex",
+      "call ptr @vastitas_floor_f32_v1", "call double @vastitas_f64_of_int_v1"] do
+    expect! text.contains opcode, opcode
   for word in #[
     "fast",
     "contract",
@@ -284,6 +291,51 @@ fn main() -> StdIO<Int> {
       s!"use monad::float; fn main() -> Int \{ let mut y = 1.0; {body} }"
     discard <| expectCode (← s.checkManifest MANIFEST) code
 
+@[test] def explicit_conversions_round_once_and_floor_without_a_word_cutoff : IO Unit := do
+  let huge := toString (2^1024 : Nat)
+  let s ← project <| "use monad::float;
+fn down(x: F64<RR>) -> Int { float NativeFast { floor_int(x) } }
+fn up(n: Int) -> F64<RR> { float NativeFast { f64_of_int(n) } }
+fn main() -> Int {
+  float NativeFast {
+    let infinity = up(" ++ huge ++ ");
+    let nan = infinity - infinity;
+    let beyond = -1267650600228229401496703205376;
+    let zeroes = down(infinity) == 0 && down(-infinity) == 0 && down(nan) == 0 && down(-0.0) == 0;
+    let ties = down(up(9007199254740993)) == 9007199254740992 && down(up(-9007199254740995)) == -9007199254740996;
+    let narrow = floor_int(f32_of_int(16777217)) == 16777216 && floor_int(f32_of_int(-16777219)) == -16777220;
+    if ties && narrow && zeroes && down(up(beyond)) == beyond && down(-1e-300) == -1 && down(-5.5) == -6 { 42 } else { 1 }
+  }
+}"
+  success (← s.checkManifest MANIFEST)
+  expect! (← s.buildAndRun MANIFEST) == exits 42
+
+@[test] def complex_components_keep_width_sign_and_operation_order : IO Unit := do
+  for width in #["32","64"] do
+    let s ← project <| ("use monad::float;
+fn product(a: Z, b: Z) -> Z { float NativeFast { a * b } }
+fn quotient(a: Z, b: Z) -> Z { float NativeFast { a / b } }
+fn main() -> StdIO<Int> {
+  StdIO::from_fn(fn(out: &mut StdOut) -> Int !{io.stdout(out)} {
+    let a: Z = complex(3.0, 4.0);
+    let b: Z = complex(0.0, 2.0);
+    let zero: Z = complex(0.0, -0.0);
+    out.write_line_or_exit(imag_part(zero));
+    float NativeFast {
+      let q = quotient(a, b);
+      let p = product(a, b);
+      let mut z = -a;
+      for i in 0..2 { z = z + a; }
+      let divisor = quotient(a, zero);
+      let good = real_part(q) == 2.0 && imag_part(q) == -1.5 && real_part(p) == -8.0 && imag_part(p) == 6.0;
+      if good && z == a && p != q && (p - p) == zero && divisor == zero { 42 } else { 1 }
+    }
+  })
+}").replace "Z" ("F" ++ width ++ "<CC>")
+    success (← s.checkManifest MANIFEST)
+    let bits := if width == "32" then "0x80000000" else "0x8000000000000000"
+    expect! (← s.buildAndRun MANIFEST) == {exits 42 with stdout := bits ++ "\n"}
+
 @[test] def operators_need_the_block_and_operands_of_one_type : IO Unit := do
   let outside := "write `float NativeFast { … }` around the expression"
   let flat ← reject "fn f(x: F64<RR>) -> Int { 0 }" "E_UNSUPPORTED" "float.vast"
@@ -319,7 +371,14 @@ fn main() -> StdIO<Int> {
         ("fn f() -> F32<RR> { 1e39 }", "E_LITERAL", "too large for F32<RR>"),
         ("fn f() -> F64<RR> { 1.5f64 }", "E_LITERAL", "without a type suffix"),
         ("fn f() -> F64<RR> { .5 }", "E_LITERAL", "write `0.5`"),
-        ("fn f(a: F64<CC>) -> Int { 0 }", "E_UNSUPPORTED", "only in a resource buffer"),
+        ("fn f(a: F64<CC>) -> Bool { float NativeFast { a < a } }", "E_OPERATOR", "complex operands"),
+        ("fn f(a: F32<CC>) -> F64<RR> { real_part(a) }", "E_TYPE", "F32<CC>"),
+        ("fn f(a: F32<RR>) -> F32<CC> { a }", "E_TYPE", "F32<CC>"),
+        ("fn f(a: F64<RR>) -> F64<CC> { complex(a, 1) }", "E_TYPE", "F64<RR>"),
+        ("fn f(a: F64<CC>) -> F64<CC> { a + a }", "E_OPERATOR", outside),
+        ("fn f(a: Int) -> F64<RR> { f64_of_int(a) }", "E_OPERATOR", outside),
+        ("fn f(a: Nat) -> F64<RR> { float NativeFast { f64_of_int(a) } }", "E_TYPE", "Int"),
+        ("fn f(a: F64<CC>) -> Int { float NativeFast { floor_int(a) } }", "E_TYPE", "represented real"),
         ("fn f(a: F64<QQ>) -> Int { 0 }", "E_TYPE", "must be RR or CC"),
         ("fn f(a: F64<RR>) -> F64<RR> { float Strict { a } }",
          "E_UNSUPPORTED",
@@ -387,7 +446,11 @@ def addMarker (value : Place) (marker : Json) : IO Bool := do
     (json% {"kind": "float"}, json% {"kind": "integer", "value": "15"}, "E_TYPE"),
     (json% {"kind": "binary", "op": "+"}, json% {"op": "-"}, "E_FUNCTION_SOURCE"),
     (json% {"kind": "representation"}, json% {"format": "F16"}, "E_PROTOCOL"),
-    (json% {"kind": "representation"}, json% {"target": "CC"}, "E_PROTOCOL"),
+    (json% {"kind": "representation"}, json% {"target": "CC"}, "E_TYPE"),
+    (json% {"name": "operand"},
+     json% {"ty": {"kind": "representation", "format": "F64", "target": "CC"}},
+     "E_FUNCTION_SOURCE"),
+    (json% {"kind": "representation"}, json% {"target": "QQ"}, "E_PROTOCOL"),
     (json% {"name": "operand"},
      json% {"ty": {"kind": "representation", "format": "F32", "target": "RR"}},
      "E_FUNCTION_SOURCE")] do

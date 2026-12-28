@@ -280,6 +280,27 @@ fn main() -> StdIO<Int> { pass(pure(9)) }"#
   let user ← s.write "main.vast" "macro println($x: expr) -> expr { quote { $x } }\nfn main() -> Int { println!(42) }"
   run (← compile s #[user.toString]) .empty (exits 42)
 
+@[test] def explicit_conversions_and_complex_registers_in_result_callbacks : IO Unit := do
+  let s ← Scratch.empty "converted"
+  let program := application r#"
+    let n = read::<Int>(input)?;
+    float NativeFast {
+        let x = show!(f64_of_int(n));
+        let small = f32_of_int(16777217);
+        let mut a: F32<CC> = complex(3.0, 4.0);
+        let b: F32<CC> = complex(0.0, 2.0);
+        let product = a * b;
+        a = a / b;
+        let projected = floor_int(imag_part(a));
+        let ok = -(-a) == a && product != a && real_part(product) == -8.0;
+        println!("{x} {small} {projected} {ok} {}", real_part(a));
+    }
+    Ok(42)"# "use monad::float;"
+  run (← build s program) "9007199254740993\n".toUTF8 {
+    status := 42
+    stdout := "0x4340000000000000 0x4b800000 -2 true 0x40000000\n"
+    stderr := "f64_of_int(n) = 0x4340000000000000\n" }
+
 @[test] def native_float_statements_with_explicit_streams : IO Unit := do
   let s ← Scratch.empty "io scalar loop"
   let program := application r#"

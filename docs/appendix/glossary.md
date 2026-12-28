@@ -1839,8 +1839,8 @@ have. See [Implementations](../indexed-source.md#implementations) and
 
 ## Represented scalar
 
-One binary32 or binary64 floating-point number as a value of a function. Its
-type is `F32<RR>` or `F64<RR>`, and its operators belong to a `float` block. A
+One binary32 or binary64 floating-point number for `RR` or two of the
+same width for `CC`. Its operators belong to a `float` block. A
 [cell](#cell) holds a number of the same format in storage. See
 [Represented scalar types](../language/types.md#represented-scalar-types) and the
 [guide](../guide/values-and-functions.md#floating-point-numbers).

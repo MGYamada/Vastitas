@@ -49,6 +49,8 @@ private def kindTerm : String → Option String
   | "Pair<Nat>" => some "(.pair .nat)"
   | "F32<RR>" => some "(.real .binary32)"
   | "F64<RR>" => some "(.real .binary64)"
+  | "F32<CC>" => some "(.complex .binary32)"
+  | "F64<CC>" => some "(.complex .binary64)"
   | _ => none
 
 /-- The format of a represented scalar and the exponent of two that bounds its bits. -/
@@ -58,6 +60,18 @@ private def format : Json → Gen (String × Nat)
   | _ => throw "unknown floating-point format"
 
 private def realOperator : String → Option String
+  | "f32_of_int" => some ".binary32 (.scalar .ofInt)"
+  | "f32_floor_int" => some ".binary32 (.scalar .floor)"
+  | "f32_abs" => some ".binary32 (.scalar .abs)"
+  | "f32_real_part" => some ".binary32 (.scalar (.component false))"
+  | "f32_imag_part" => some ".binary32 (.scalar (.component true))"
+  | "f32_complex" => some ".binary32 .complex"
+  | "f64_of_int" => some ".binary64 (.scalar .ofInt)"
+  | "f64_floor_int" => some ".binary64 (.scalar .floor)"
+  | "f64_abs" => some ".binary64 (.scalar .abs)"
+  | "f64_real_part" => some ".binary64 (.scalar (.component false))"
+  | "f64_imag_part" => some ".binary64 (.scalar (.component true))"
+  | "f64_complex" => some ".binary64 .complex"
   | "f32_neg" => some ".binary32 .neg"
   | "f32_add" => some ".binary32 (.binary .add)"
   | "f32_sub" => some ".binary32 (.binary .sub)"

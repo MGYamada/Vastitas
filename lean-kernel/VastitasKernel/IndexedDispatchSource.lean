@@ -16,6 +16,7 @@ def pureType (type : Core.PureType) : RawType :=
   | .pair .nat => .pair "Nat"
   | .pair .int => .pair "Int"
   | .real format => .named (format.label ++ "<RR>")
+  | .complex format => .named (format.label ++ "<CC>")
 
 structure Method where
   target : Source.Path

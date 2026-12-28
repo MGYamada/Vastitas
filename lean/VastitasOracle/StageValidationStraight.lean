@@ -223,6 +223,17 @@ theorem binary_sound (env : Environment) {op : BinaryOp} {lt rt : Core.DataType}
     {code : Opcode .optimization} (hc : binaryCode op lt rt = some code) {call : Evaluation.Resolver}
     {a b v : Value} (h : Evaluation.denote env code [a, b] call = some v) : evalBinary op a b = some v := by
   cases op <;> simp only [binaryCode, Option.map_eq_some_iff] at hc
+  case complex f =>
+    cases hc
+    simp only [Evaluation.denote, Evaluation.realResult] at h
+    cases a <;> cases b <;> simp only [reduceCtorEq, guard] at h
+    split at h
+    next equal =>
+      simp only [Bool.and_eq_true, beq_iff_eq] at equal
+      obtain ⟨rfl, rfl⟩ := equal
+      simp only [evalBinary, beq_self_eq_true, ↓reduceIte, evalRealBinary]
+      exact h
+    next => cases h
   case and =>
     cases hc; cases a <;> cases b <;> simp [Evaluation.denote] at h; simp [evalBinary, ← h]
   case or =>
@@ -531,6 +542,7 @@ theorem walk_sound (env : Environment) (call : Evaluation.Resolver) (m : Core.Mo
       rw [← MidIR.lookup_from_core _ site values symbols xs (agree.reads places reads), ← tables, ← value]
       change MidIR.lookupValue env site xs = Evaluation.lookupValue env site xs
       rw [MidIR.lookupValue, Evaluation.lookupValue, MidIR.checked_lookupKey]
+  | .unary (.scalar ..) .., _, _, _, _, h, _ | .real .., _, _, _, _, h, _ | .region .., _, _, _, _, h, _
   | .unit, _, _, _, _, h, _ | .primitive .., _, _, _, _, h, _ | .call _ _ (_ :: _) _, _, _, _, _, h, _
   | .branch .., _, _, _, _, h, _ | .pack .., _, _, _, _, h, _ | .unpack .., _, _, _, _, h, _ => by
       simp [StraightLine.walk] at h

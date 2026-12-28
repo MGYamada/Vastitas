@@ -124,6 +124,7 @@ deriving instance ToJson, FromJson for VastitasKernel.Indexed.FiniteSort
 deriving instance ToJson, FromJson for VastitasKernel.MidIR.Ty
 deriving instance ToJson, FromJson for VastitasKernel.MidIR.Arithmetic
 deriving instance ToJson, FromJson for VastitasKernel.MidIR.ExactOp
+deriving instance ToJson, FromJson for VastitasKernel.ScalarMap
 deriving instance ToJson, FromJson for VastitasKernel.MidIR.RealOp
 deriving instance ToJson, FromJson for VastitasKernel.Storage.Loan
 deriving instance ToJson, FromJson for VastitasKernel.Storage.Numerical.VectorOrigin

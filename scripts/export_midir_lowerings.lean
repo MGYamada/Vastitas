@@ -172,6 +172,7 @@ private def phaseName : Phase → String
 private def tyName : Ty → String
   | .unit => "Unit" | .bool => "Bool" | .nat => "Nat" | .int => "Int"
   | .pair .nat => "Pair<Nat>" | .pair .int => "Pair<Int>" | .real f => f.label ++ "<RR>" | .finite _ => "finite" | .indexed _ => "indexed"
+  | .complex f => f.label ++ "<CC>"
   | .object .. => "object" | .package _ => "package"
 
 /-- One registry entry with the checked theorems that the oracle names for it. -/
@@ -218,6 +219,10 @@ def main : IO Unit := do
     match VastitasOracle.MidIR.binaryOperatorTags op with
     | [tag] => row (origin, tag) proof
     | tags => alternatives origin tags proof
+  let complexRow := alternatives ``VastitasKernel.BinaryOp.complex
+    ([VastitasKernel.BinaryFloat.Format.binary32, .binary64].flatMap fun f =>
+      VastitasOracle.MidIR.binaryOperatorTags (.complex f))
+    ``VastitasOracle.MidIR.binary_operator_coverage
   let structureRows := [
     structural ``Core.Term.branch ``VastitasOracle.MidIR.branch_constructor_coverage,
     structural ``Core.Term.region ``VastitasOracle.MidIR.region_constructor_coverage,
@@ -229,7 +234,7 @@ def main : IO Unit := do
     structural ``Core.Term.variable ``VastitasOracle.MidIR.variable_constructor_coverage,
     structural ``Core.Term.scope ``VastitasOracle.MidIR.scope_constructor_coverage,
     structural ``Core.Term.letE ``VastitasOracle.MidIR.let_constructor_coverage]
-  let lowerings := literals ++ [finite, lookup, call, ascription, primitive, conversion] ++ alternativesRows ++ packageRows ++ binaryRows ++ structureRows ++ storageRows
+  let lowerings := literals ++ [finite, lookup, call, ascription, primitive, conversion] ++ alternativesRows ++ packageRows ++ binaryRows ++ [complexRow] ++ structureRows ++ storageRows
   -- `evidence_tags` proves that the evidence list follows the registry order.
   let registry := (Registry.all.zip VastitasOracle.MidIRRegistry.evidence).map fun (e, _, names) => entryJson e names
   IO.println (Json.mkObj [("lowerings", toJson lowerings), ("registry", toJson registry),

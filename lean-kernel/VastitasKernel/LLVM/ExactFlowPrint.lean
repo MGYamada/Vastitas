@@ -37,7 +37,7 @@ def cmpReg (block slot : Nat) : Line := ["%cmp", toString block, "_", toString s
 def kindTag : Kind → Nat
   | .int => 0 | .nat => 1 | .bool => 2 | .unit => 3 | .pair .int => 4 | .pair .nat => 5 | .indexed => 6
   -- Real output has its own typed ABI. No variadic call takes these kinds.
-  | .real _ => 7 | .finite => 8 | .status => 9
+  | .real _ => 7 | .finite => 8 | .status => 9 | .complex _ => 10
 
 def primitiveSymbol (result : Kind) : Line :=
   ["@vastitas_primitive_", (primitiveResults.lookup result).getD "", "_v1"]
@@ -52,10 +52,44 @@ only `une` holds. -/
 def realPredicate : Comparison → String
   | .eq => "oeq" | .ne => "une" | .lt => "olt" | .le => "ole" | .gt => "ogt" | .ge => "oge"
 
+def complexType (f : BinaryFloat.Format) : String := (Kind.complex f).abi
+
+/-- A scalar instruction group has a short tag on the defining instruction.
+The reader recovers its input slots, then reprints and compares every byte,
+including every temporary register and the runtime signature. -/
+def scalarLine (assign rhs : Line) (f : BinaryFloat.Format) (op : RealOp) (slots : String) : Line :=
+  assign ++ rhs ++ [" ; scalar.", op.name f, " ", slots]
+
+def scalarRhs (f : BinaryFloat.Format) (b dst : Nat) (r : Line) : ScalarMap → Line
+  | .ofInt => ["call ", realType f, " @vastitas_f", toString f.width, "_of_int_v1(ptr "] ++ r ++ [")"]
+  | .floor => ["call ptr @vastitas_floor_f", toString f.width, "_v1(", realType f, " "] ++ r ++ [")"]
+  | .abs => ["bitcast i", toString f.width, " %intabs", toString b, "_", toString dst, " to ", realType f]
+  | .component im => ["extractvalue ", complexType f, " "] ++ r ++ [", ", if im then "1" else "0"]
+
+def scalarTemps (f : BinaryFloat.Format) (b dst : Nat) (r : Line) : ScalarMap → List Line
+  | .abs =>
+    let place := [toString b, "_", toString dst]
+    ["  %integer" :: place ++ [" = bitcast ", realType f, " "] ++ r ++ [" to i", toString f.width],
+     "  %intabs" :: place ++ [" = and i", toString f.width, " %integer"] ++ place ++
+       [", ", toString (BinaryFloat.signBit f - 1)]]
+  | _ => []
+
+def insertReal (f : BinaryFloat.Format) (b dst : Nat) (r : Line) : Line :=
+  ["  %insert", toString b, "_", toString dst, " = insertvalue ", complexType f, " poison, ",
+   realType f, " "] ++ r ++ [", 0"]
+
+def insertImag (f : BinaryFloat.Format) (b dst : Nat) (r : Line) : Line :=
+  ["insertvalue ", complexType f, " %insert", toString b, "_", toString dst, ", ",
+   realType f, " "] ++ r ++ [", 1"]
+
 /-- The instructions of an operation carry no fast-math flag. A division tests
 its divisor and selects the product when the divisor is a zero. -/
 def realLines (f : BinaryFloat.Format) (assign : Line) (b dst : Nat) (reg : Nat → Line) :
     RealOp → List Nat → List Line
+  | .scalar k, [a] =>
+    scalarTemps f b dst (reg a) k ++ [scalarLine assign (scalarRhs f b dst (reg a) k) f (.scalar k) (toString a)]
+  | .complex, [a,c] =>
+    [insertReal f b dst (reg a), scalarLine assign (insertImag f b dst (reg c)) f .complex (toString a ++ "," ++ toString c)]
   | .neg, [a] => [assign ++ ["fsub ", realType f, " -0.0, "] ++ reg a]
   | .binary .div, [a,c] =>
     let place := [toString b, "_", toString dst]
@@ -446,7 +480,24 @@ def Code.storageLines (c : Code) : List Line :=
 /-- Each stream method observes the first parameter of its continuation. -/
 def Code.outputsReal (c : Code) (format : BinaryFloat.Format) : Bool := Id.run do
   let some entry := c.entry.bind (c.functions[·]?) | return false
-  return c.outputs.any fun (i,_) => (entry.blocks[i]?).any fun b => b.params.head? == some (.real format)
+  return c.outputs.toList.any fun (i,_) => (entry.blocks[i]?).any fun b => b.params.head? == some (.real format)
+
+/-- Named aggregates keep an operand type a single token, even in a
+comma-separated call. A call result also appears in its callee signature. -/
+def Code.usesComplex (c : Code) : Bool :=
+  c.functions.toList.any fun f => (f.result matches .complex _) || f.blocks.toList.any fun b =>
+    b.params.any (· matches .complex _) || b.ops.any (· matches .realOp _ .complex _)
+
+def complexLines : List Line :=
+  [["%z32 = type { float, float }"], ["%z64 = type { double, double }"]]
+
+def Code.converts (c : Code) : Bool :=
+  c.functions.toList.any fun f => f.blocks.toList.any fun b =>
+    b.ops.any (· matches .realOp _ (.scalar .ofInt) _ | .realOp _ (.scalar .floor) _)
+
+def conversionLines : List Line :=
+  [["declare float @vastitas_f32_of_int_v1(ptr)"], ["declare double @vastitas_f64_of_int_v1(ptr)"],
+   ["declare ptr @vastitas_floor_f32_v1(float)"], ["declare ptr @vastitas_floor_f64_v1(double)"]]
 
 /-- The lines before the tables and the functions. -/
 def Code.preludeLines (c : Code) : List Line :=
@@ -462,8 +513,10 @@ def Code.preludeLines (c : Code) : List Line :=
     [["declare void @vastitas_retain_v1(ptr)"], ["declare void @vastitas_release_v1(ptr)"]] else []
   let single := if c.outputsReal .binary32 then [["declare void @vastitas_print_f32_v1(ptr, i64, float)"]] else []
   let double := if c.outputsReal .binary64 then [["declare void @vastitas_print_f64_v1(ptr, i64, double)"]] else []
-  outputs ++ start ++ status ++ counts ++ single ++ double ++
-    (ops.eraseDupsBy sameDeclaration).map declaration ++ primitiveLines c ++
+  let conversions := if c.converts then conversionLines else []
+  outputs ++ start ++ status ++ counts ++ single ++ double ++ conversions ++
+    (ops.eraseDupsBy sameDeclaration).map declaration ++ (if c.usesComplex then complexLines else []) ++
+    primitiveLines c ++
     c.storageLines
 
 /-- The process entry of a program. An entry with storage calls runs in one

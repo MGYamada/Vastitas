@@ -118,12 +118,18 @@ def formats : List BinaryFloat.Format := [.binary32, .binary64]
 
 /-- Every operation on represented real scalars, for each width in order. -/
 def realOps : List (BinaryFloat.Format × RealOp) :=
-  formats.flatMap fun f => [RealOp.neg, .binary .add, .binary .sub, .binary .mul, .binary .div].map (f, ·)
+  formats.flatMap fun f =>
+    [RealOp.neg, .binary .add, .binary .sub, .binary .mul, .binary .div, .scalar .ofInt,
+     .scalar .floor, .scalar .abs, .complex, .scalar (.component false), .scalar (.component true)].map (f, ·)
 
 theorem realOps_complete (f : BinaryFloat.Format) (op : RealOp) : (f, op) ∈ realOps := by
   cases f <;> cases op with
-  | neg => decide
+  | neg | complex => decide
   | binary a => cases a <;> decide
+  | scalar k =>
+    cases k with
+    | component im => cases im <;> decide
+    | _ => decide
 
 def comparisons : List Comparison := [.eq, .ne, .lt, .le, .gt, .ge]
 
@@ -163,7 +169,7 @@ def opcodes : List Entry :=
    both "package.field.v1" .indexed .nominal] ++
   [both "f32.const.v1" .pure (.fixed [] (.real .binary32)),
    both "f64.const.v1" .pure (.fixed [] (.real .binary64))] ++
-  realOps.map (fun (f, op) => both (op.name f ++ ".v1") .pure (.fixed (List.replicate op.arity (.real f)) (.real f)))
+  realOps.map (fun (f, op) => both (op.name f ++ ".v1") .pure (.fixed (op.operands f) (op.result f)))
 
 /-- The entry of each opcode. Its tag is the opcode's tag. -/
 def _root_.VastitasKernel.MidIR.Opcode.entry {p : Phase} : Opcode p → Entry
@@ -174,7 +180,7 @@ def _root_.VastitasKernel.MidIR.Opcode.entry {p : Phase} : Opcode p → Entry
   | .exactOp op => both (op.name ++ ".v1") .pure (.fixed op.operands op.result)
   | .real .binary32 _ => both "f32.const.v1" .pure (.fixed [] (.real .binary32))
   | .real .binary64 _ => both "f64.const.v1" .pure (.fixed [] (.real .binary64))
-  | .realOp f op => both (op.name f ++ ".v1") .pure (.fixed (List.replicate op.arity (.real f)) (.real f))
+  | .realOp f op => both (op.name f ++ ".v1") .pure (.fixed (op.operands f) (op.result f))
   | .finiteTag .. => ⟨"finite.tag.v1", .pure, [.optimization], .value, .carrier, .resolve "finite.ordinal.v1"⟩
   | .finiteOrdinal .. => ⟨"finite.ordinal.v1", .pure, [.execution], .value, .carrier, .image⟩
   | .lookupTag _ => ⟨"finite.lookup.tag.v1", .pure, [.optimization], .value, .lookup, .resolve "finite.lookup.ordinal.v1"⟩
@@ -390,6 +396,8 @@ def runtimeSymbol : Opcode .execution → Option String
   | .natural _ => some "vastitas_nat_decimal_v1"
   | .integer _ => some "vastitas_int_decimal_v1"
   | .exactOp op => some ("vastitas_" ++ op.name ++ "_v1")
+  | .realOp f (.scalar .ofInt) => some ("vastitas_f" ++ toString f.width ++ "_of_int_v1")
+  | .realOp f (.scalar .floor) => some ("vastitas_floor_f" ++ toString f.width ++ "_v1")
   | .compare k .nat => some ("vastitas_nat_" ++ Comparison.short k ++ "_v1")
   | .compare k .int => some ("vastitas_int_" ++ Comparison.short k ++ "_v1")
   | .primitive _ _ result => (primitiveResult result).map primitiveSymbol
@@ -398,7 +406,8 @@ def runtimeSymbol : Opcode .execution → Option String
 
 /-- Every boxed runtime symbol of the registry, in order. -/
 def runtimeSymbols : List String :=
-  ["vastitas_nat_decimal_v1", "vastitas_int_decimal_v1"] ++
+  ["vastitas_nat_decimal_v1", "vastitas_int_decimal_v1",
+   "vastitas_f32_of_int_v1", "vastitas_f64_of_int_v1", "vastitas_floor_f32_v1", "vastitas_floor_f64_v1"] ++
   exactOps.map (fun op => "vastitas_" ++ op.name ++ "_v1") ++
   comparisons.map (fun k => "vastitas_nat_" ++ Comparison.short k ++ "_v1") ++
   comparisons.map (fun k => "vastitas_int_" ++ Comparison.short k ++ "_v1") ++
@@ -408,6 +417,10 @@ theorem runtimeSymbol_registered (op : Opcode .execution) (s : String) (h : runt
     s ∈ runtimeSymbols := by
   cases op with
   | natural _ | integer _ => cases h; simp [runtimeSymbols]
+  | realOp f op =>
+    cases op with
+    | scalar k => cases k <;> cases f <;> cases h <;> decide
+    | _ => cases h
   | exactOp op =>
     cases h
     simp only [runtimeSymbols, List.mem_append, List.mem_map]

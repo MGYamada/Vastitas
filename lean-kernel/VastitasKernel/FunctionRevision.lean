@@ -71,6 +71,7 @@ mutual
     | .data (.pure .nat) => "Nat" | .data (.pure .int) => "Int"
     | .data (.pure .bool) => "Bool" | .data (.pure .unit) => "Unit"
     | .data (.pure (.real format)) => .str (format.label ++ "<RR>")
+    | .data (.pure (.complex format)) => .str (format.label ++ "<CC>")
     | .data _ => .null -- excluded by validTargetName
     | .function params result => Json.mkObj [("params", toJson (signatureList params)),
         ("result", signatureJson result)]

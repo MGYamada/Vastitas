@@ -69,6 +69,7 @@ CONVERSION_THEOREM = "VastitasOracle.MidIR.nat_to_int_constructor_coverage"
 # Each entry names the alternatives for one Core operator. Equality can fold
 # to a constant, and mixed operand signatures occur only for division.
 BINARY_OPERATOR_OPCODES = {
+    "complex": ["midir.f32_complex.v1", "midir.f64_complex.v1"],
     "add": ["midir.nat_add.v1", "midir.int_add.v1", "midir.f32_add.v1", "midir.f64_add.v1"],
     "sub": ["midir.nat_sub.v1", "midir.int_sub.v1", "midir.f32_sub.v1", "midir.f64_sub.v1"],
     "mul": ["midir.nat_mul.v1", "midir.int_mul.v1", "midir.f32_mul.v1", "midir.f64_mul.v1"],
@@ -92,11 +93,14 @@ EXACT_MAPPINGS = {
         "midir.nat_div.v1", "midir.int_add.v1", "midir.int_sub.v1",
         "midir.int_mul.v1", "midir.int_div.v1", "midir.nat_int_div.v1",
         "midir.int_nat_div.v1",
-        *(f"midir.{width}_{op}.v1" for width in ("f32", "f64") for op in ("add", "sub", "mul", "div"))],
+        *(f"midir.{width}_{op}.v1" for width in ("f32", "f64") for op in ("add", "sub", "mul", "div")),
+        *BINARY_OPERATOR_OPCODES["complex"]],
         "VastitasOracle.MidIR.binary_constructor_coverage"),
     "VastitasKernel.Indexed.Core.Term.unary": (
         "unary operator", ["midir.bool.not.v1", "midir.int_neg.v1", "midir.int.const.v1",
-                           "midir.f32_neg.v1", "midir.f64_neg.v1"],
+                           "midir.f32_neg.v1", "midir.f64_neg.v1",
+                           *(f"midir.{width}_{op}.v1" for width in ("f32", "f64")
+                             for op in ("of_int", "floor_int", "abs", "real_part", "imag_part"))],
         "VastitasOracle.MidIR.unary_constructor_coverage"),
     "VastitasKernel.Indexed.Core.Term.real": (
         "represented literal", ["midir.f32.const.v1", "midir.f64.const.v1"],

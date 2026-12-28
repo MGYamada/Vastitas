@@ -92,6 +92,7 @@ inductive Ty where
   | pair (element : String)
   /-- `F32<RR>` or `F64<RR>`, by its width. -/
   | real (format : String)
+  | complex (format : String)
   | function (params : Array Ty) (result : Ty)
   | point (target source : Index)
   | morphism (source target : Index)

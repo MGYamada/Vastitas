@@ -173,6 +173,149 @@ theorem div_steps (f : BinaryFloat.Format) (a b : Nat) (ha : a < 100000) (hb : b
     simp only [dispatch,start,↓reduceIte]
     rfl
 
+/-- Every tag is unambiguous across both widths. No type or argument is
+inferred from the signature of the consuming instruction. -/
+private theorem annotated_name (f : BinaryFloat.Format) (op : RealOp) :
+    ("scalar." ++ op.name f == "status") = false ∧ ' ' ∉ ("scalar." ++ op.name f).toList ∧
+    ';' ∉ ("scalar." ++ op.name f).toList ∧ '=' ∉ ("scalar." ++ op.name f).toList ∧
+    (Registry.realOps.find? fun (g,k) => "scalar." ++ k.name g == "scalar." ++ op.name f) = some (f,op) := by
+  cases f <;> cases op with
+  | binary k => cases k <;> decide +kernel
+  | scalar k =>
+    cases k with
+    | component im => cases im <;> decide +kernel
+    | _ => decide +kernel
+  | _ => decide +kernel
+
+private def ClearSlots (slots : String) (args : List Nat) :=
+  (' ' ∉ slots.toList ∧ ';' ∉ slots.toList ∧ '=' ∉ slots.toList) ∧
+  (slots.splitOn ",").mapM (indexOf · "") = some args
+
+private theorem slot1 (n : Nat) (small : n < 100000) : ClearSlots (toString n) [n] := by
+  have parsed := FlowData.indexOf "" n small
+  rw [String.empty_append] at parsed
+  have spl := FlowSplit.splitOn_single (toString n) "," (by decide)
+    (fun bad => FlowData.decimal_safe (c := ',') rfl n (bad.subset (by decide)))
+  refine ⟨⟨FlowData.decimal_safe rfl _, FlowData.decimal_safe rfl _, FlowData.decimal_safe rfl _⟩, ?_⟩
+  rw [spl]
+  simp only [List.mapM_cons,List.mapM_nil,parsed,bind,Option.bind_some,pure]
+
+private theorem slot2 (a b : Nat) (ha : a < 100000) (hb : b < 100000) :
+    ClearSlots (toString a ++ "," ++ toString b) [a,b] := by
+  have pa := FlowData.indexOf "" a ha
+  have pb := FlowData.indexOf "" b hb
+  rw [String.empty_append] at pa pb
+  have spl := FlowSplit.splitOn_simple (toString a) "," (toString b) ',' [] rfl
+    (FlowData.decimal_safe rfl _) (FlowData.decimal_safe rfl _)
+  constructor
+  · have aa := (slot1 a ha).1
+    have bb := (slot1 b hb).1
+    simp_all
+  · rw [spl]
+    simp only [List.mapM_cons,List.mapM_nil,pa,pb,bind,Option.bind_some,pure]
+
+private def ScalarText (rhs : Line) :=
+  (∀ ch ∈ ['=',';'], ch ∉ rhs.text.toList) ∧
+    ∃ p ∈ ["call float", "call double", "call ptr", "bitcast i", "extractvalue ", "insertvalue "],
+      rhs.text.startsWith p
+
+private theorem scalar_text (f : BinaryFloat.Format) (i dst a : Nat) (k : ScalarMap) :
+    ScalarText (scalarRhs f i dst (reg i a) k) := by
+  constructor
+  · intro ch hc
+    have num := FlowData.decimal_safe (c := ch) (by simp at hc; rcases hc with rfl|rfl <;> decide)
+    simp at hc num
+    rcases hc with rfl|rfl <;> cases k <;> cases f <;>
+      simp [scalarRhs,realType,complexType,Kind.abi,Line.text,reg,num,BinaryFloat.Format.width] <;>
+      split <;> decide
+  · cases k with
+    | ofInt =>
+      cases f
+      · refine ⟨"call float",by simp,?_⟩
+        apply String.startsWith_string_iff.mpr
+        simp [Line.text,scalarRhs,realType,Kind.abi]
+      · refine ⟨"call double",by simp,?_⟩
+        apply String.startsWith_string_iff.mpr
+        simp [Line.text,scalarRhs,realType,Kind.abi]
+    | floor => exact ⟨"call ptr",by simp,by apply String.startsWith_string_iff.mpr; simp [scalarRhs,Line.text]⟩
+    | abs => exact ⟨"bitcast i",by simp,by simp [scalarRhs,Line.text]⟩
+    | component _ => exact ⟨"extractvalue ",by simp,by simp [scalarRhs,Line.text]⟩
+
+private theorem insert_text (f : BinaryFloat.Format) (i dst a : Nat) :
+    ScalarText (insertImag f i dst (reg i a)) := by
+  refine ⟨?_, "insertvalue ", by simp, by simp [insertImag, Line.text]⟩
+  intro ch hc
+  have num := FlowData.decimal_safe (c := ch) (by simp at hc; rcases hc with rfl|rfl <;> decide)
+  simp at hc num
+  rcases hc with rfl|rfl <;> cases f <;>
+    simp [insertImag,complexType,realType,Kind.abi,Line.text,reg,num]
+
+private theorem scalar_ignored (line : String) (hit : line.startsWith "  %in") :
+    row c fn i params line (running w ops) = some (.yield (running w ops)) := by
+  have pre := FlowData.apart hit
+  simp only [row,running,pre "  %cmp" (by decide),pre "  %ok" (by decide),
+    pre "  %cell" (by decide),List.any_cons,hit,Bool.true_or,Bool.false_eq_true,↓reduceIte]
+  rfl
+
+include hd bound in
+private theorem tagged (f : BinaryFloat.Format) (op : RealOp) (args : List Nat)
+    (rhs : Line) (slots : String) (clear : ScalarText rhs) (valid : ClearSlots slots args) :
+    row c fn i params (scalarLine (assign i dst) rhs f op slots).text (running w ops) =
+      some (.yield (running w (ops.push (.realOp f op args)))) := by
+  obtain ⟨hname,space,semi,eq,back⟩ := annotated_name f op
+  simp at semi eq
+  obtain ⟨⟨ns,nt,ne⟩,refs⟩ := valid
+  obtain ⟨safe,p,hp,start⟩ := clear
+  let tag := ("scalar." ++ op.name f) ++ " " ++ slots
+  let text := rhs.text ++ " ; " ++ tag
+  have hit : text.startsWith p := by
+    apply String.startsWith_string_iff.mpr
+    simp only [text,String.toList_append]
+    exact (String.startsWith_string_iff.mp start).trans ((List.prefix_append ..).trans (List.prefix_append ..))
+  have ordinary' : ordinary text := by
+    apply ordinary_of hit
+    simp at hp
+    rcases hp with rfl|rfl|rfl|rfl|rfl|rfl <;> decide
+  have notUnit := neqUnit hit (by
+    simp at hp
+    rcases hp with rfl|rfl|rfl|rfl|rfl|rfl <;> decide)
+  have first : text.splitOn " ; " = [rhs.text,tag] := FlowData.split_second _ _ _ ' ' ';' [' ']
+    rfl (by decide) (safe _ (by simp)) (by simp [tag,semi,nt])
+  have second : tag.splitOn " " = ["scalar." ++ op.name f,slots] :=
+    FlowSplit.splitOn_simple _ _ _ ' ' [] rfl space ns
+  have ok : Simple i (.realOp f op args) text := by
+    refine ⟨by simp [text,tag,safe '=' (by simp),eq,ne], ordinary',?_⟩
+    intros
+    simp only [readOp,notUnit,Bool.false_eq_true,↓reduceIte,first,readAnnotation,second,hname,back,
+      refs,bind,Option.bind_some,pure]
+  apply one c fn i dst params w ops hd bound ok
+  simp [scalarLine,assign,text,tag,Line.text,String.append_assoc]
+  exact String.append_assoc (s₁ := " ; ") (s₂ := "scalar.")
+
+include hd bound in
+private theorem scalar_steps (f : BinaryFloat.Format) (k : ScalarMap) (a : Nat) (ha : a < 100000) :
+    Steps (row c fn i params) ((realLines f (assign i dst) i dst (reg i) (.scalar k) [a]).map Line.text)
+      (running w ops) (running w (ops.push (.realOp f (.scalar k) [a]))) := by
+  have last := tagged c fn i dst params w ops hd bound f (.scalar k) _ _ _
+    (scalar_text f i dst a k) (slot1 a ha)
+  simp only [realLines,List.map_append,List.map_cons,List.map_nil]
+  refine FlowData.steps_append ?_ (.cons last .nil)
+  cases k with
+  | abs =>
+    refine .cons (scalar_ignored _ _ _ _ _ _ _ ?_) (.cons (scalar_ignored _ _ _ _ _ _ _ ?_) .nil)
+    all_goals apply String.startsWith_string_iff.mpr; simp [Line.text]
+  | _ => exact .nil
+
+include hd bound in
+private theorem complex_steps (f : BinaryFloat.Format) (a b : Nat) (ha : a < 100000) (hb : b < 100000) :
+    Steps (row c fn i params) ((realLines f (assign i dst) i dst (reg i) .complex [a,b]).map Line.text)
+      (running w ops) (running w (ops.push (.realOp f .complex [a,b]))) := by
+  refine .cons (scalar_ignored _ _ _ _ _ _ _ ?_)
+    (.cons (tagged c fn i dst params w ops hd bound f .complex _ _ _
+      (insert_text f i dst b) (slot2 a b ha hb)) .nil)
+  apply String.startsWith_string_iff.mpr
+  simp [Line.text,insertReal]
+
 include hd bound in
 theorem real_steps (narrow : Bool) (fs : Array Signature) (tables : Array FiniteTable)
     (slots : Array Kind) (f : BinaryFloat.Format) (ar : RealOp) (args : List Nat)
@@ -183,8 +326,17 @@ theorem real_steps (narrow : Bool) (fs : Array Signature) (tables : Array Finite
   simp [Op.inputs] at inputs
   rcases inputs with ⟨rfl,rfl⟩
   have len := (Support.mapM_some_index matched).1
-  rw [List.length_replicate] at len
+  rw [realInputs_length] at len
   cases ar with
+  | scalar k =>
+    obtain ⟨a,rfl⟩ := List.length_eq_one_iff.mp len.symm
+    exact scalar_steps c fn i dst params w ops hd bound f k a (by have h := lt a (by simp); omega)
+  | complex =>
+    have two : ∀ ys : List Nat, 2 = ys.length → ∃ a b, ys = [a,b] := by
+      rintro (_|⟨a,_|⟨b,_|⟨c,rest⟩⟩⟩) <;> simp
+    obtain ⟨a,b,rfl⟩ := two _ len
+    exact complex_steps c fn i dst params w ops hd bound f a b
+      (by have h := lt a (by simp); omega) (by have h := lt b (by simp); omega)
   | neg =>
     change 1 = _ at len
     obtain ⟨a,rfl⟩ := List.length_eq_one_iff.mp len.symm

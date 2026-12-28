@@ -38,7 +38,7 @@ theorem dispatch_call (k : Std.HashMap Nat String) (fn i dst : Nat) (l r : Strin
     have no := call_skip (p := "add i32 0, 0") s (by simp)
     rw [h] at no
     simp at no
-  have hs := splitOn_single _ " ; status " (by decide) (clear (by decide) status)
+  have hs := splitOn_single _ " ; " (by decide) (clear (by decide) status)
   have hp := splitOn_single _ " (ptr, i32, ...) @vastitas_primitive_" (by decide) (clear (by decide) prim)
   have no : ["bitcast ", "fadd ", "fsub ", "fmul "].any (("call " ++ s).startsWith ·) = false :=
     List.any_eq_false.mpr (fun p h => Bool.eq_false_iff.mp (call_skip (p := p) s (by simp at h ⊢; grind)))
@@ -81,19 +81,19 @@ def arg (slots : Array Kind) (i a : Nat) := (slots[a]?.getD .int).abi ++ " " ++ 
 def argsText (slots : Array Kind) (i : Nat) (args : List Nat) :=
   String.intercalate ", " (args.map (arg slots i))
 
-theorem abi_safe {c : Char} (h : c ∉ "ptri32floatdube".toList) (k : Kind) : c ∉ k.abi.toList := by
+theorem abi_safe {c : Char} (h : c ∉ "ptri32floatdube%z64".toList) (k : Kind) : c ∉ k.abi.toList := by
   have mem := reg_type k
   generalize k.abi = a at *
   simp [registerTypes] at mem
-  rcases mem with rfl|rfl|rfl|rfl <;> exact fun hx => h ((by decide +kernel : _ ⊆ "ptri32floatdube".toList) hx)
+  rcases mem with rfl|rfl|rfl|rfl|rfl|rfl <;> exact fun hx => h ((by decide +kernel : _ ⊆ "ptri32floatdube%z64".toList) hx)
 
-theorem arg_safe {c : Char} (d : c.isDigit = false) (h : c ∉ "ptri32floatdube".toList)
+theorem arg_safe {c : Char} (d : c.isDigit = false) (h : c ∉ "ptri32floatdube%z64".toList)
     (hv : c ∉ ['%','b','v']) (space : c ≠ ' ') (slots : Array Kind) (i a : Nat) :
     c ∉ (arg slots i a).toList := by
   simp only [arg,String.toList_append,List.mem_append,not_or]
   exact ⟨⟨abi_safe h _,by simpa using space⟩,reg_safe d hv i a⟩
 
-theorem args_safe {c : Char} (d : c.isDigit = false) (h : c ∉ "ptri32floatdube".toList)
+theorem args_safe {c : Char} (d : c.isDigit = false) (h : c ∉ "ptri32floatdube%z64".toList)
     (hv : c ∉ ['%','b','v']) (sep : c ∉ ", ".toList) (slots : Array Kind) (i : Nat) (args : List Nat) :
     c ∉ (argsText slots i args).toList := by
   apply FlowData.intercalate_safe sep
@@ -118,7 +118,7 @@ theorem read_args (slots : Array Kind) (i : Nat) (args : List Nat) (bound : ∀ 
 def invokeRhs (k : Kind) (id : Nat) (args : String) :=
   "call " ++ k.abi ++ " @vq_f" ++ (toString id ++ "(" ++ (args ++ ")"))
 
-private theorem inv_safe {c : Char} (d : c.isDigit = false) (h : c ∉ "ptri32floatdube".toList)
+private theorem inv_safe {c : Char} (d : c.isDigit = false) (h : c ∉ "ptri32floatdube%z64".toList)
     (hv : c ∉ ['%','b','v']) (sep : c ∉ ", ".toList) (rest : c ∉ "call  @vq_f()".toList)
     (k : Kind) (id : Nat) (slots : Array Kind) (i : Nat) (args : List Nat) :
     c ∉ (invokeRhs k id (argsText slots i args)).toList := by
@@ -187,7 +187,7 @@ theorem invoke (c : Scanned) (fn i dst : Nat) (params : List Kind) (w : PhiInput
     have mem := reg_type t
     generalize t.abi = ty at *
     simp [registerTypes] at mem
-    rcases mem with rfl|rfl|rfl|rfl <;> apply disjoint <;> decide
+    rcases mem with rfl|rfl|rfl|rfl|rfl|rfl <;> apply disjoint <;> decide
   · intro a ha
     cases he
     exact Nat.lt_trans (small a ha) (by omega)

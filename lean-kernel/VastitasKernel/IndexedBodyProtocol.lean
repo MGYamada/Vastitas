@@ -28,11 +28,14 @@ def pureType (j : Json) : Except String Core.PureType := do
     | _ => throw "Pair elements must be Nat or Int"
   | "representation" =>
     fields j ["kind", "format", "target"]
-    if (← str j "target") != "RR" then throw "a value of a function has the model RR"
-    match ← str j "format" with
-    | "F32" => return .real .binary32
-    | "F64" => return .real .binary64
-    | _ => throw "expected the format F32 or F64"
+    let f ← match ← str j "format" with
+      | "F32" => pure BinaryFloat.Format.binary32
+      | "F64" => pure .binary64
+      | _ => throw "expected the format F32 or F64"
+    match ← str j "target" with
+    | "RR" => return .real f
+    | "CC" => return .complex f
+    | _ => throw "expected the representation target RR or CC"
   | _ => throw "expected a scalar or homogeneous Pair type"
 
 def typeArgument (j : Json) : Except String Source.TypeArgument := do

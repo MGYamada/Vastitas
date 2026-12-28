@@ -43,6 +43,8 @@ private def exact (op : ExactOp) : List Name :=
 
 private def real (op : RealOp) : List Name :=
   match op with
+  | .scalar _ => [``VastitasOracle.MidIR.scalar_from_core, ``VastitasOracle.MidIR.unary_constructor_coverage]
+  | .complex => [``VastitasOracle.MidIR.selected_binary, ``VastitasOracle.MidIR.binary_constructor_coverage]
   | .neg => [``VastitasOracle.MidIR.real_neg_from_core, ``VastitasOracle.MidIR.unary_constructor_coverage]
   | .binary _ => [``VastitasOracle.MidIR.real_binary_from_core, ``VastitasOracle.ExactFlow.real_arithmetic,
       ``VastitasOracle.MidIR.binary_constructor_coverage]
@@ -179,7 +181,8 @@ def carried : List (Name × Name × Name) :=
   carriedBy ``VastitasKernel.Indexed.Core.DataType.pure ``pure_type_carried
     [``VastitasKernel.Indexed.Core.PureType.nat, ``VastitasKernel.Indexed.Core.PureType.int,
      ``VastitasKernel.Indexed.Core.PureType.bool, ``VastitasKernel.Indexed.Core.PureType.unit,
-     ``VastitasKernel.Indexed.Core.PureType.pair, ``VastitasKernel.Indexed.Core.PureType.real] ++
+     ``VastitasKernel.Indexed.Core.PureType.pair, ``VastitasKernel.Indexed.Core.PureType.real,
+     ``VastitasKernel.Indexed.Core.PureType.complex] ++
   [(``VastitasKernel.Indexed.Core.DataType.pure, ``VastitasKernel.Indexed.Core.Term.ascribe, ``pure_type_carried),
    (``VastitasKernel.Indexed.Core.DataType.finite, ``VastitasKernel.Indexed.Core.Term.ascribe, ``finite_type_carried),
    (``VastitasKernel.Indexed.Core.DataType.indexed, ``VastitasKernel.Indexed.Core.Term.ascribe, ``indexed_type_carried),
@@ -192,7 +195,10 @@ def carried : List (Name × Name × Name) :=
   carriedBy ``VastitasKernel.Indexed.Core.Term.pair ``VastitasOracle.MidIR.pair_constructor_coverage
     [``VastitasKernel.PairElem.int, ``VastitasKernel.PairElem.nat] ++
   carriedBy ``VastitasKernel.Indexed.Core.Term.unary ``VastitasOracle.MidIR.unary_constructor_coverage
-    [``VastitasKernel.UnaryOp.neg, ``VastitasKernel.UnaryOp.not] ++
+    [``VastitasKernel.UnaryOp.neg, ``VastitasKernel.UnaryOp.not, ``VastitasKernel.UnaryOp.scalar] ++
+  carriedBy ``VastitasKernel.UnaryOp.scalar ``VastitasOracle.MidIR.unary_constructor_coverage
+    [``VastitasKernel.ScalarMap.ofInt, ``VastitasKernel.ScalarMap.floor, ``VastitasKernel.ScalarMap.abs,
+     ``VastitasKernel.ScalarMap.component] ++
   carriedBy ``VastitasKernel.Indexed.Core.Term.real ``VastitasOracle.MidIR.real_literal_constructor_coverage
     [``VastitasKernel.BinaryFloat.Format.binary32, ``VastitasKernel.BinaryFloat.Format.binary64] ++
   carriedBy ``StorageNominal.Meaning.tree ``tree_step_carried

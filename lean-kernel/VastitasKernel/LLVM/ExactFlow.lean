@@ -165,16 +165,28 @@ def Op.result (fs : Array Signature) : Op → Option Kind
   | .exact (.apply op _) => Kind.ofTy op.result
   | .invoke idx _ => (fs[idx]?).map Signature.result
   | .primitive _ _ result _ => some result
+  | .realOp _ (.scalar .floor) _ => some .int
+  | .realOp f .complex _ => some (.complex f)
   | .real f _ | .realOp f _ _ => some (.real f)
   | .finite _ | .lookup .. => some .finite
   | .view _ => some .indexed
   | .status _ => some .status
   | _ => some .bool
 
+def realInputs (f : BinaryFloat.Format) : RealOp → List Kind
+  | .scalar .ofInt => [.int]
+  | .scalar (.component _) => [.complex f]
+  | op => List.replicate op.arity (.real f)
+
+theorem realInputs_length (f : BinaryFloat.Format) (op : RealOp) : (realInputs f op).length = op.arity := by
+  cases op with
+  | scalar k => cases k <;> rfl
+  | _ => rfl
+
 def Op.inputs (fs : Array Signature) (o : Op) : Option (List Nat × List Kind) := do
   match o with
   | .exact (.nat _) | .exact (.int _) | .boolean _ | .unit | .real .. | .finite _ | .status _ => return ([],[])
-  | .realOp f op args => return (args, List.replicate op.arity (.real f))
+  | .realOp f op args => return (args, realInputs f op)
   | .realCompare f _ a b => return ([a,b],[.real f,.real f])
   | .exact (.apply op args) => return (args, ← op.operands.mapM Kind.ofTy)
   | .exact (.compare sort _ a b) =>
@@ -326,7 +338,7 @@ def Code.validEntry (c : Code) (entry : Nat) : Bool := Id.run do
   for (i,label) in c.outputs do
     let some b := start.blocks[i]? | return false
     bytes := bytes + (label.getD "").utf8ByteSize
-    unless prior < i && !b.params.isEmpty && !(b.params.head? matches some .indexed | some .finite | some .status) &&
+    unless prior < i && !b.params.isEmpty && !(b.params.head? matches some .indexed | some .finite | some .status | some (.complex _)) &&
         bytes ≤ maxLabelBytes do
       return false
     prior := i
@@ -399,6 +411,7 @@ def flowKind : MidIR.Ty → Option Kind
   | .indexed _ | .object .. | .package _ => some .indexed
   | .finite _ => some .finite
   | .real f => some (.real f)
+  | .complex f => some (.complex f)
   | t => Kind.ofTy t
 
 /-- The runtime call that builds or opens a package. -/
@@ -472,6 +485,7 @@ def readKind : String → Option Kind
   | "Indexed" => some .indexed
   | "Finite" => some .finite
   | "Status" => some .status
+  | "F32<CC>" => some (.complex .binary32) | "F64<CC>" => some (.complex .binary64)
   | "F32<RR>" => some (.real .binary32) | "F64<RR>" => some (.real .binary64)
   | t => Kind.read t
 

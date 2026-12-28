@@ -35,7 +35,12 @@ proofs hold of it:
 - Proved (oracle): `link` returns every linked value that meets its conditions,
   in `link_complete` of
   [`PackageLink.lean`](https://github.com/MGYamada/Vastitas/blob/main/lean/VastitasOracle/PackageLink.lean).
-- Planned: part 4 of step 3, and `F32<CC>` and `F64<CC>` as values.
+- Step 4 implements `F32<CC>` and `F64<CC>` as values. The source spelling
+  of [construction and projection](../language/expressions.md#conversions-and-complex-components)
+  is under review. The oracle checks the typed instructions and their
+  textual representation. The tests of the native runtime and the choice
+  of ABI are separate from these proofs.
+- Planned: part 4 of step 3.
 
 ## Record
 
@@ -112,6 +117,9 @@ The other scalar operations need no further instruction:
 | Operation | Lowering |
 | --- | --- |
 | Literal | `bitcast` of the integer that holds its bits |
+| `complex` and component projection | `insertvalue` and `extractvalue` on two components of one width |
+| Conversion between `Int` and a real | A typed runtime call using integer arithmetic on the bits |
+| Absolute value in a complex quotient | Clear the sign bit with an integer mask |
 | `-x` | `fsub` of `x` from negative zero |
 | `a / b` | `fcmp oeq` of the divisor with zero, `fmul` and `fdiv`, and a `select` between the two results |
 | `a == b`, `a < b`, `a <= b`, `a > b`, `a >= b` | One `fcmp` with `oeq`, `olt`, `ole`, `ogt` or `oge`, false when an operand is a NaN |
@@ -410,8 +418,7 @@ numbers are not a release qualification.
 ## Outside this record
 
 - `fneg` and conversion instructions.
-- Conversion from `Nat` and `Int`, printing a represented scalar, and
-  functions such as the square root.
+- Direct conversion from `Nat` and functions such as the square root.
 - Vectorized loops. The backend runs code generation without an LLVM
   optimization pipeline, so the five instructions give arithmetic in registers
   and no vector code.

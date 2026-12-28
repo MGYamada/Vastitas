@@ -251,8 +251,19 @@ theorem exact_same (op : ExactOp) {xs ws : List Value} (h : Values env op.operan
       rcases opaque_cases o with ⟨x, rfl⟩ | ⟨x, rfl⟩ | ⟨x, y, rfl⟩ <;> first | rfl | (cases v <;> rfl)
 
 theorem real_same (f : BinaryFloat.Format) (op : RealOp) {xs ws : List Value}
-    (h : Values env (List.replicate op.arity (.real f)) xs ws) : realResult f op xs = realResult f op ws := by
+    (h : Values env (op.operands f) xs ws) : realResult f op xs = realResult f op ws := by
   cases op with
+  | scalar k =>
+    have one {xs ws : List Value} (x y : Value) (hx : xs = [x]) (hy : ws = [y])
+        (related : x = y ∨ (Opaque x ∧ Erased x y)) : realResult f (.scalar k) xs = realResult f (.scalar k) ws := by
+      subst xs ws
+      refine scalar_same (fun v => realResult f (.scalar k) [v]) (fun v o => ?_) related
+      rcases opaque_cases o with ⟨u,rfl⟩ | ⟨u,rfl⟩ | ⟨u,w,rfl⟩ <;> cases k <;> rfl
+    cases k <;> obtain _ | ⟨a, ⟨⟩⟩ := h <;> exact one _ _ rfl rfl a
+  | complex =>
+    obtain _ | ⟨a, _ | ⟨b, ⟨⟩⟩⟩ := h
+    refine scalars_same (fun v u => realResult f .complex [v, u]) (fun v u o => ?_) (fun v u o => ?_) a b <;>
+      rcases opaque_cases o with ⟨x, rfl⟩ | ⟨x, rfl⟩ | ⟨x, y, rfl⟩ <;> first | rfl | (cases v <;> rfl)
   | neg =>
     obtain _ | ⟨a, ⟨⟩⟩ := h
     refine scalar_same (fun v => realResult f .neg [v]) (fun v o => ?_) a
@@ -509,7 +520,11 @@ theorem op_agrees {m : VastitasKernel.MidIR.Module .execution} {c : Code} {table
     cases Option.some.inj lowered; cases h; exact .some (.inl rfl)
   · rename_i f op
     cases Option.some.inj lowered
-    refine scalar_agrees (by intro v; exact Or.inl rfl) ?_
+    refine scalar_agrees (by
+      intro v
+      cases op with
+      | scalar k => cases k <;> exact Or.inl rfl
+      | _ => exact Or.inl rfl) ?_
     simp only [denote, real_same f op h, evalOp, liftM, monadLift, read,
       Option.bind_eq_bind, Option.bind_some]
   · rename_i k f a b

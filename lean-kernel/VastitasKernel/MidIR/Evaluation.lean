@@ -58,6 +58,10 @@ def exactValue : ExactOp → List Value → Option Value
 
 /-- The reference operation of an instruction sequence. Division is totalized. -/
 def realResult (f : BinaryFloat.Format) : RealOp → List Value → Option Value
+  | .scalar k, [v] => evalScalar f k v
+  | .complex, [.real l a, .real r b] => do
+    guard (f == l && f == r)
+    return .complex f (BinaryFloat.fromBits f a).bits.toNat (BinaryFloat.fromBits f b).bits.toNat
   | .neg, [.real l a] => do
     guard (f == l)
     return realValue (BinaryFloat.neg (BinaryFloat.fromBits f a))

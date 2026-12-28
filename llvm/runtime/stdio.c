@@ -43,6 +43,27 @@ Value vastitas_io_f32_v1(uint32_t bits) { return lean_box_uint32(bits); }
 Value vastitas_io_f64_v1(uint64_t bits) { return lean_box_uint64(bits); }
 uint32_t vastitas_io_bits32_v1(Value value) { return lean_unbox_uint32(value); }
 uint64_t vastitas_io_bits64_v1(Value value) { return lean_unbox_uint64(value); }
+/* An owned complex scalar stores two raw fields without object references.
+   A projection reads just the requested field from the borrowed scalar. */
+Value vastitas_io_z32_v1(uint32_t re, uint32_t im) {
+    Value z = lean_alloc_ctor(0, 0, 8);
+    lean_ctor_set_uint32(z, 0, re);
+    lean_ctor_set_uint32(z, 4, im);
+    return z;
+}
+Value vastitas_io_z64_v1(uint64_t re, uint64_t im) {
+    Value z = lean_alloc_ctor(0, 0, 16);
+    lean_ctor_set_uint64(z, 0, re);
+    lean_ctor_set_uint64(z, 8, im);
+    return z;
+}
+uint32_t vastitas_io_part32_v1(Value z, uint32_t im) {
+    return lean_ctor_get_uint32(z, im ? 4 : 0);
+}
+uint64_t vastitas_io_part64_v1(Value z, uint32_t im) {
+    return lean_ctor_get_uint64(z, im ? 8 : 0);
+}
+
 /* The scrutinee owns this reference until the selected arm returns. */
 Value vastitas_io_peek_v1(Value value) { return lean_ctor_get(value, 0); }
 Value vastitas_io_not_v1(Value value) { return lean_box(!lean_unbox(value)); }

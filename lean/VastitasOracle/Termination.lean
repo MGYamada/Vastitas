@@ -520,7 +520,9 @@ theorem numbers {op : BinaryOp} {a b v : Value} (evaluated : evalBinary op a b =
   case real.real f x g y =>
     split at evaluated <;> try contradiction
     refine .inr (.inr ⟨by simp, by simp, by simp, by simp, ?_⟩)
-    cases op <;> simp [evalRealBinary, Semantics.realValue] at evaluated <;> subst evaluated <;> simp
+    cases op <;> simp [evalRealBinary, Semantics.realValue] at evaluated
+    case complex => obtain ⟨_,rfl⟩ := evaluated; simp
+    all_goals subst evaluated <;> simp
   case finiteTag.finiteTag =>
     split at evaluated <;> try contradiction
     refine .inr (.inr ⟨by simp, by simp, by simp, by simp, ?_⟩)
@@ -849,7 +851,7 @@ theorem term_goes {module : Module} : ∀ {fuel : Nat} {t : Term} {s : State} {r
     | scope inner => simp only [term]; simp only [eval] at evaluated; exact ih known reads evaluated
     | unary op inner type =>
       cases op with
-      | not => exact unknown_goes v known reads
+      | not | scalar => exact unknown_goes v known reads
       | neg =>
         simp only [eval, bind, Option.bind_eq_some_iff] at evaluated
         obtain ⟨w, inside, evaluated⟩ := evaluated
@@ -1059,7 +1061,7 @@ theorem assume_sound {module : Module} : ∀ {fuel : Nat} {condition : Term} {pa
     | scope inner => simp only [assume]; simp only [eval] at evaluated; exact ih known reads evaluated
     | unary op inner type =>
       cases op with
-      | neg => simpa only [assume] using same
+      | neg | scalar => simpa only [assume] using same
       | not =>
         simp only [assume]
         simp only [eval, bind, Option.bind_eq_some_iff] at evaluated

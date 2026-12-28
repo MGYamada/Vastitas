@@ -11,7 +11,7 @@ abbrev Reports := Std.HashMap Nat (List StorageEffects.SourcePlace)
 
 def readSlot (i : Nat) (s : String) := indexOf s (s!"%b{i}v")
 
-def registerTypes := ["ptr", "i32", "float", "double"]
+def registerTypes := ["ptr", "i32", "float", "double", "%z32", "%z64"]
 
 def readArg (i : Nat) (s : String) : Option Nat := do
   let [ty,arg] := s.splitOn " " | none
@@ -66,9 +66,16 @@ def readReal (i : Nat) (rhs : String) : Option Op := do
   let op ← [Arithmetic.add,.sub,.mul].find? ("f" ++ ·.name == name)
   return .realOp f (.binary op) [a,b]
 
+def readAnnotation (tag : String) : Option Op := do
+  let [name, slots] := tag.splitOn " " | none
+  if name == "status" then return .status (← slots.toInt?)
+  let (f, op) ← Registry.realOps.find? fun (f,op) => "scalar." ++ op.name f == name
+  let args ← (slots.splitOn ",").mapM (indexOf · "")
+  return .realOp f op args
+
 def readOp (consts : Std.HashMap Nat String) (fn i dst : Nat) (line rhs : String) : Option Op := do
   if rhs == "add i32 0, 0" then return .unit
-  if let [_,value] := rhs.splitOn " ; status " then return .status (← value.toInt?)
+  if let [_,tag] := rhs.splitOn " ; " then return ← readAnnotation tag
   if rhs.startsWith "sub i32 " then return .finite (← indexOf (← strip rhs "sub i32 " ", 0") "")
   if rhs.startsWith "bitcast ptr " then return .view (← readSlot i (← strip rhs "bitcast ptr " " to ptr"))
   if rhs.startsWith "or i32 0, " then
@@ -174,7 +181,7 @@ def readBlock (c : Constants) (reports : Reports) (fn i : Nat) (s : String) (inp
       let [id,_] := cell.splitOn ", i32 " | none
       table := some (← indexOf id "")
     else if ["  %in", "  %base", "  %row"].any (line.startsWith ·) then
-      -- The canonical text of the read decides these lines.
+      -- Canonical reprinting checks table reads and %insert / %int… scalar temporaries.
       continue
     else if line.startsWith "  %zero" || line.startsWith "  %product" then
       -- The canonical text of the division decides these two lines.

@@ -191,6 +191,29 @@ is an error (`E_PARSE`).
 {{#include ../../examples/packages/newmath/src/main.vast:choices}}
 ```
 
+## Conversions and complex components
+
+Inside a [`float NativeFast` block](#floating-point-blocks-with-float),
+`f32_of_int(n)` and `f64_of_int(n)` round the `Int` value `n` once to the
+nearest number of the named width. A tie goes to the number with an even
+last bit. Overflow gives the infinity of the same sign. Convert a `Nat` to
+`Int` explicitly first.
+
+For a finite represented real `x`, `floor_int(x)` returns the greatest
+`Int` less than or equal to `x`, even outside the range of a machine word.
+For instance, `floor_int(-2.5)` is `-3`. Both zeros, both infinities and
+every NaN give 0.
+
+`complex(a, b)` takes two represented reals of one width. It returns the
+complex number with real part `a` and imaginary part `b`. `real_part(z)`
+and `imag_part(z)` return those components. These three operations preserve
+the component bits and need no `float` block. An expected complex type
+selects the width of the two literals in `complex(0.0, 1.0)`.
+
+```vast
+{{#include ../../examples/packages/float/src/main.vast:components}}
+```
+
 ## Floating-point blocks with `float`
 
 > **Syntax**
@@ -203,7 +226,7 @@ In manifest mode, `use monad::float;` brings the
 [floating-point library](https://github.com/MGYamada/Vastitas/blob/main/monad/docs/float.md)
 into scope. The block selects the profile `NativeFast`, and its value is the
 value of the block. Inside the block these operators accept two operands of
-one [represented scalar type](types.md#represented-scalar-types) `T`:
+one [represented real type](types.md#represented-scalar-types) `T`.
 
 | Operator | Result | Value |
 | --- | --- | --- |
@@ -215,6 +238,17 @@ one [represented scalar type](types.md#represented-scalar-types) `T`:
 
 The two zeros are equal. `1.0 / 0.0` is `0.0`, as `1 / 0` is 0. An infinity
 divided by zero is a NaN.
+
+For two complex operands of one width, `+`, `-` and unary `-` work component
+by component. Equality requires equality of both components. Inequality
+holds when either component differs, including an unordered comparison.
+There is no order on complex numbers. Multiplication rounds each of the
+four products before the difference and sum. Division scales both operands
+by the rounded reciprocal of the sum of the absolute values of the
+divisor's components. The remaining real operations follow the
+[complex quotient](../adr/0003-scalar-float-execution.md#1-a-scalar-is-a-value-of-its-representation)
+in order. Both operands are evaluated once. To print a complex number,
+print its two components.
 
 ```vast
 {{#include ../../examples/packages/float/src/main.vast:functions}}

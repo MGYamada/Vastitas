@@ -52,7 +52,9 @@ def binding (s : String) : Bool :=
     !["macro", "quote", "match", "package", "self", "super", "use", "mod", "pub",
       "Int", "Nat", "Unit", "Bool", "Pair", "Fn", "String", "StdIO", "StdIn", "StdOut", "StdErr",
       "I64", "Result", "Option", "IOError", "UTF8Error", "Vec", "Some", "None", "Ok", "Err",
-      "int", "pair", "pair_first", "pair_second", "Affine", "Base", "origin", "id", "compose",
+      "int", "pair", "pair_first", "pair_second",
+      "f32_of_int", "f64_of_int", "floor_int", "complex", "real_part", "imag_part",
+      "Affine", "Base", "origin", "id", "compose",
       "apply", "dim", "Scheme", "CInfScheme", "Point", "Morphism", "Pointed", "Any", "Number",
       "QQ", "CInfReal"].contains s
 
@@ -271,6 +273,7 @@ def Stream.ofName : String → Option Stream
 inductive Ty where
   | int | nat | bool | unit | i64 | string | token | mutString | ioError | utf8Error
   | real (format : BinaryFloat.Format)
+  | complex (format : BinaryFloat.Format)
   | stream (kind : Stream)
   | pair (element : Ty)
   | vec (element : Ty)
@@ -288,6 +291,7 @@ def display : Ty → String
   | .unit => "Unit"
   | .i64 => "I64"
   | .real f => f.label ++ "<RR>"
+  | .complex f => f.label ++ "<CC>"
   | .string => "String"
   | .token => "&String"
   | .mutString => "&mut String"
@@ -354,9 +358,11 @@ def parse : Nat → Tokens → Check Ty
       | "String" => return .mutString
       | _ => throw invalid
     unless ts.size ≥ 4 && ts.val 1 == "<" && ts.val (ts.size-1) == ">" do throw invalid
-    if ts.size == 4 && ts.val 2 == "RR" then
-      if ts.val 0 == "F32" then return .real .binary32
-      if ts.val 0 == "F64" then return .real .binary64
+    if ts.size == 4 && (ts.val 0 == "F32" || ts.val 0 == "F64") then
+      let f := if ts.val 0 == "F32" then BinaryFloat.Format.binary32 else .binary64
+      if ts.val 2 == "RR" then return .real f
+      if ts.val 2 == "CC" then return .complex f
+      throw invalid
     let args ← (ts.slice 2 (ts.size-1)).comma true
     if args.any (·.isEmpty) then throw invalid
     let types ← args.mapM (parse fuel)

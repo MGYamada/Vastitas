@@ -515,7 +515,7 @@ resource functions. Most limits of this section have the code
 
 | Limit | Value | Counts | Holds for | Code |
 | --- | --- | --- | --- | --- |
-| `value` blocks | 4096 | The `value` blocks of all resource functions: each `value` statement and the block that ends each function. Each resource function ends with one, so a program has at most 4096 resource functions | A program | `E_RESOURCE_LIMIT` |
+| `value` blocks | 4096 | The `value` blocks of all resource functions: each `value` statement, the expression of each `fill` or `store` that uses a pure fragment, and the block that ends each function. Each resource function ends with one, so a program has at most 4096 resource functions | A program | `E_RESOURCE_LIMIT` |
 | Statements | 4096 | The statements of all resource functions, with the statements of both arms of each `if` and the steps of each plan of a contraction tree. The `value` block that ends a function is no statement | A program | `E_RESOURCE_LIMIT` |
 | Steps of one function | 4096 | The steps of the body of one resource function before the checker expands its calls: one for the function, one for each statement, and one more for each `allocate`, `borrow`, `release`, `drop` and `fill` statement and for each of their `runtime_` forms | A resource function | `E_RESOURCE_LIMIT` |
 | Parameters and owned results | 64 each | The parameters of a resource function, and its owned results | A resource function | `E_RESOURCE_LIMIT` |
@@ -538,7 +538,8 @@ An expansion of calls takes these units:
   `allocate`, `borrow`, `store`, `release` or `drop` is one operation and
   therefore takes two units. A declaration such as `space` has no operation
   and takes one unit;
-- one more for each `value` statement;
+- one more for each `value` statement or expression supplied to `fill` or
+  `store`. A `load` costs two units and a computed write costs three
 - one for the result of the function that the checker expands, unless the
   result type is a pair type. The result of the entry point takes this
   unit.
@@ -546,7 +547,16 @@ An expansion of calls takes these units:
 An entry point that allocates an owner, borrows it, makes 2043 `store`
 statements, releases the loan and drops the owner takes 4096 units: one for
 the function, two for each of its 2047 statements and one for its result.
-One more `store` statement is beyond the expansion of calls. In a chain of
+One more `store` statement is beyond the expansion of calls.
+
+For example, allocate a buffer, fill it with an expression through a write
+loan, release that loan, take a read-write loan, release it and drop the
+owner. This costs 17 units including the entry and its result.
+Inside the read-write loan 815 pairs of `load` and expression `store`,
+followed by two literal stores, bring the cost to 4096 units.
+A sequence of 816 such pairs alone would bring it to 4097.
+
+In a chain of
 functions that each make one `value` statement and then call the next,
 apart from the last, 1024 functions are within the limit and 1025 beyond
 it. The entry point is the first function of the chain. With two `value`

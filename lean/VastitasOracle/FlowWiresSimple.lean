@@ -6,10 +6,10 @@ namespace VastitasOracle.FlowWires
 open VastitasKernel LLVM ExactFlow Framing ExactLibrary FlowMachine MidIR
 
 def ordinary (rhs : String) :=
-  ∀ p ∈ ["phi ","select ","load ","call i32 @vq_t"], rhs.startsWith p = false
+  ∀ p ∈ ["phi ","select ","load i32","call i32 @vq_t"], rhs.startsWith p = false
 
 theorem ordinary_of {rhs p : String} (start : rhs.startsWith p)
-    (ok : (["phi ","select ","load ","call i32 @vq_t"].all (fun a => decide (FlowData.Distinct p a)))) :
+    (ok : (["phi ","select ","load i32","call i32 @vq_t"].all (fun a => decide (FlowData.Distinct p a)))) :
     ordinary rhs :=
   fun a ha => FlowData.apart start a (of_decide_eq_true (List.all_eq_true.mp ok _ ha))
 

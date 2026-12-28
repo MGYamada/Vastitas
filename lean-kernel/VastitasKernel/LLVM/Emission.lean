@@ -81,6 +81,15 @@ def Output.stops {json header} : Output json header → Bool
   | .program a .. => match a.run with
     | .stopped _ => true
     | .evaluated _ | .exhausted _ => false
+    | .exchanged r => r.stages.log.inputs.isEmpty && r.value.isNone
+  | .library .. => false
+
+/-- A run with host-supplied numerical cells is checked relative to
+those values. It does not have a closed integer certificate. -/
+def Output.externalCells {json header} : Output json header → Bool
+  | .program a .. => match a.run with
+    | .exchanged r => !r.stages.log.inputs.isEmpty
+    | _ => false
   | .library .. => false
 
 /-- Reparse a candidate buffer as the specific model in the public output. -/

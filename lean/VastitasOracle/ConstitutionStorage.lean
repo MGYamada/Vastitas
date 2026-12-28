@@ -254,6 +254,15 @@ private theorem borrow_owner {s t : State} {name o : Symbol} {layout access}
     repeat' (split at h <;> try simp_all only [reduceCtorEq])
     all_goals contradiction
 
+private theorem cell_owners {s t : State} {name access scalar}
+    (h : cellTransition s name access scalar = .ok t) : owners t = owners s := by
+  cases access <;> simp only [cellTransition, CellAccess.reads, Bind.bind, Except.bind] at h
+  all_goals repeat' (split at h <;> try simp_all only [reduceCtorEq])
+  all_goals try contradiction
+  all_goals have same := Except.ok.inj h
+  all_goals subst t
+  all_goals first | rfl | exact markWritten_owners _ _ _
+
 private theorem kept_owners {s t : State} {a : Action} (h : executeAction s a = .ok t)
     (hc : creates a = []) (he : ends a = []) : owners t = owners s := by
   cases a <;> simp only [creates, ends, List.cons_ne_nil] at hc he
@@ -266,6 +275,7 @@ private theorem kept_owners {s t : State} {a : Action} (h : executeAction s a = 
     | exact markWritten_owners _ _ _
     | simp only [owners, borrow_allocations h]
     | simp only [owners, release_allocations h]
+    | exact cell_owners h
     | exact pair_owners h
 
 private theorem owner_mem {s : State} {A : Allocation} (member : A ∈ s.allocations) : A.owner ∈ owners s :=
@@ -664,6 +674,21 @@ private theorem performed {json : Lean.Json} {main : Bool} {req : ResourceSource
     Nonempty (MidIR.StorageEntry.Performed s run.fuel (some run.value)) :=
   ⟨cast (congrArg (·.Stages run.fuel run.value) resource) run.stages⟩
 
+private theorem safe_run {plan : List Statement} {state : State} {calls} {value : Option Int}
+    (planned : MidIR.StorageEffects.planCalls plan = some (state, calls))
+    (settled : value.isSome = true → state.allocations = [] ∧ state.loans = []) :
+    (∀ visited, Visits 4096 {} plan visited → SafeState visited) ∧
+    (value.isSome = true → ∀ actions, Path plan actions → OwnersLinear actions) := by
+  simp only [MidIR.StorageEffects.planCalls] at planned
+  split at planned
+  next lowered =>
+    simp only [Option.bind_eq_bind, Option.bind_eq_some_iff, Option.pure_def, Option.some.injEq, Prod.mk.injEq] at planned
+    obtain ⟨_, _, _, _, rfl, _⟩ := planned
+    have accepted := StorageCodegen.lowered_state lowered
+    exact ⟨fun _ visits => visits_safe visits ⟨(fun _ h => by cases h), (fun _ h => by cases h)⟩,
+      fun returns _ path => replayed_linear accepted (settled returns).1 path⟩
+  next => cases planned
+
 open StageValidation in
 /-- Every request accepted by the public check is storage safe. -/
 theorem storage_safe {json : Lean.Json} {main : Bool} (req : ResourceSource.Wire.CheckedInput json main) :
@@ -671,16 +696,14 @@ theorem storage_safe {json : Lean.Json} {main : Bool} (req : ResourceSource.Wire
   bodies result _ := plan_safe result.resources
   entry entry found := plan_safe (req.checked.execution entry found).checked.resources
   runs _ _ _ _ _ r := by
-    have planned := r.planned
-    simp only [MidIR.StorageEffects.planCalls] at planned
-    split at planned
-    next lowered =>
-      simp only [Option.bind_eq_bind, Option.bind_eq_some_iff, Option.pure_def, Option.some.injEq, Prod.mk.injEq] at planned
-      obtain ⟨_, _, _, _, rfl, _⟩ := planned
-      have accepted := StorageCodegen.lowered_state lowered
-      exact ⟨fun _ visits => visits_safe visits ⟨(fun _ h => by cases h), (fun _ h => by cases h)⟩,
-        fun returns _ path => replayed_linear accepted (r.settled returns).1 path⟩
-    next => cases planned
+    exact safe_run r.planned r.settled
+  transfers _ a s resource _ _ _ r := by
+    obtain ⟨safe, linear⟩ := safe_run r.planned r.settled
+    have lowered := a.lowered
+    rw [resource] at lowered
+    obtain ⟨_, _, _, run⟩ := ResourceProgram.cell_process s lowered r
+    exact ⟨safe, linear, fun _ state host =>
+      ⟨(run host).2 state, (ResourceProgram.acquired_run host _ state _).2⟩⟩
   stopped _ a s resource run := by
     have r : MidIR.StorageEntry.Performed s run.fuel none := cast (congrArg (·.Refused run.fuel) resource) run.stages
     have stored := effects_of_stop resource r
@@ -697,12 +720,16 @@ theorem storage_safe {json : Lean.Json} {main : Bool} (req : ResourceSource.Wire
     simp [ResourceProgram.processCalls, stops]
   ran _ a s resource constant loopless := by
     cases a.run with
-    | evaluated run => exact ⟨run⟩
+    | evaluated run => exact .inl ⟨run⟩
+    | exchanged run =>
+      have eq := LLVM.ExactFlow.Assembled.entry.inj (run.same.symm.trans resource)
+      subst s
+      exact .inr ⟨run, (StorageEntry.cell_returns run.stages constant).1⟩
     | stopped run =>
       have r : MidIR.StorageEntry.Performed s run.fuel none := cast (congrArg (·.Refused run.fuel) resource) run.stages
       exact absurd ((ResourceProgram.source_run r).2.1 constant).1 (by simp)
     | exhausted run => exact absurd run.looping (by simp [loopless])
-  released _ a s resource stored _ state host depth calls exit ran := by
+  released _ a s resource stored _ state host depth _ calls exit ran := by
     obtain ⟨f, found, effects⟩ := stored
     have lowered := a.lowered
     rw [resource] at lowered

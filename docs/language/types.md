@@ -111,7 +111,9 @@ the operations on these types, and
 [Floating-point literals](expressions.md#literal-expressions) their literals.
 A represented scalar has the format of a cell of a
 [storage element](../storage/resource-programs.md#storage-types) of the same
-name. No operation moves a value between a function and a cell.
+name. A [resource statement](../storage/resource-programs.md#cells-and-expressions)
+can load that value or write the result of a pure function to the cell.
+Both directions preserve all component bits.
 
 Rules:
 

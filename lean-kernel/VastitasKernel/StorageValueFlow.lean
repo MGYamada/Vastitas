@@ -11,8 +11,21 @@ namespace VastitasKernel.Storage.ValueFlow
 open Indexed.Core
 
 def scalar (type : PureType) : Bool := match type with
-  | .nat | .int | .bool | .unit => true
-  | .pair _ | .real _ | .complex _ => false
+  | .nat | .int | .bool | .unit | .real _ | .complex _ => true
+  | .pair _ => false
+
+def representation : Scalar → PureType
+  | .f32 => .real .binary32
+  | .f64 => .real .binary64
+  | .complexF32 => .complex .binary32
+  | .complexF64 => .complex .binary64
+
+def element : PureType → Option Scalar
+  | .real .binary32 => some .f32
+  | .real .binary64 => some .f64
+  | .complex .binary32 => some .complexF32
+  | .complex .binary64 => some .complexF64
+  | _ => none
 
 structure Signature where
   parameters : List PureType
@@ -101,17 +114,27 @@ def checkCall (signatures : List Signature) (slots : Slots) (fragment : Nat)
     (arguments : List Symbol) : Except Error PureType := do
   let some signature := signatures[fragment]? | reject "pure fragment does not exist"
   unless scalar signature.result && signature.parameters.all scalar do
-    reject "resource values require Nat, Int, Bool or Unit"
+    reject "resource values require a scalar type"
   unless arguments.map (type? slots) == signature.parameters.map some do
     reject "pure fragment arguments differ from their actual scalar slots"
   return signature.result
+
+def actionSlots (state : State) : Action → Except Error State
+  | .exchange _ access s slot => do
+    if access.reads then
+      if state.used.contains slot then reject "cell read reuses a scalar slot"
+      return ⟨(slot, representation s) :: state.slots, slot :: state.used⟩
+    unless type? state.slots slot == some (representation s) do
+      reject "cell write requires a live scalar slot of the cell type"
+    return state
+  | _ => pure state
 
 def run (signatures : List Signature) : Nat → State → List Statement → Except Error State
   | _, state, [] => .ok state
   | 0, _, _ :: _ => reject "mixed value schedule exceeds traversal bound"
   | fuel + 1, state, first :: rest => do
     let next ← match first with
-      | .action _ => pure state
+      | .action action => actionSlots state action
       | .runtime operation => do
         unless operation.references.all (Shapes.extentSlot state.slots) do
           reject "runtime extents require live Nat or Int scalar slots"

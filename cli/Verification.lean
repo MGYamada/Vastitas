@@ -87,6 +87,9 @@ def certifiedKind (llvm : Json) (triple layout : String) : Gen Kind := do
   if llvm.get "loops" == .bool true then
     throw <| "the program is outside the certified fragment: no certificate covers a module with a " ++
       "backward edge, which a loop makes (issue 1200)"
+  if llvm.get "external_cells" == .bool true then
+    throw <| "the program is outside the certified fragment: no certificate covers a cell read " ++
+      "whose value depends on an external numerical operation"
   if llvm.get "stops" == .bool true then
     throw <| "the program is outside the certified fragment: no certificate covers a run that stops at a guard " ++
       "of storage with run-time extents"
@@ -96,7 +99,7 @@ def certifiedKind (llvm : Json) (triple layout : String) : Gen Kind := do
     ("verification_endpoint", .str "modeled-llvm-bytes"),
     ("verifier", .str "compiled-lean-checker"),
     ("official_kernel_checked", .bool false), ("native_generated", .bool false), ("loops", .bool false),
-    ("stops", .bool false)]
+    ("stops", .bool false), ("external_cells", .bool false)]
   unless expected.all fun (key,value) => llvm.get? key == some value do
     throw "expected the compiled checker's LLVM publication for this target"
   -- The caller initializes the primitives of a library. Only the checked

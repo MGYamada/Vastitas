@@ -239,7 +239,7 @@ a resource schedule. It follows calls and static function arguments, keeping
 all emitted specializations of each family it reaches. A library keeps all
 root functions and the families that the root edits or seals with `assemble`.
 For each retained reverse site the linker keeps the generated backward
-function and checks its new address against that of its caller.
+function and checks its address after linking against that of its caller.
 Repeated calls each count toward the entry's table lookup work limit.
 [Source fixtures and retained LLVM assembly](https://github.com/MGYamada/Vastitas/tree/main/llvm/docs)
 
@@ -336,17 +336,19 @@ Rules:
   checks the lines of a program or a library in parts, and one function is in
   one part. The entry of a `resource fn main` is one such function, with every
   call of a storage, numerical or tensor operation. A module beyond this bound is an
-  error (`E_VERIFY`) before any proof starts. So is a program that calls an
-  indexed primitive: no certificate covers those runtime calls yet
-  ([#1176](https://github.com/MGYamada/Vastitas/issues/1176)), and a program
-  whose module has a backward edge
+  error (`E_VERIFY`) before any proof starts. A program or a library that calls an indexed
+  primitive also fails before the driver locates the proof oracle
+  ([#1176](https://github.com/MGYamada/Vastitas/issues/1176)).
+  Both modes reject a module with a backward edge
   ([#1200](https://github.com/MGYamada/Vastitas/issues/1200)). A
   [loop](control-flow-and-pairs.md#loops) that can repeat makes one in every
   function that the module keeps. A loop in a function outside the entry's
   reach therefore need not prevent verification of a program. A program whose run stops at
   a test of a [runtime extent](../storage/resource-programs.md#runtime-extents)
-  is an error (`E_VERIFY`) too, because no certificate covers such a run. A
-  program beyond a limit of the LLVM preview is an error (`E_LIMIT`) before any
+  is an error (`E_VERIFY`) too, because no certificate covers such a run.
+  A [cell read](../storage/resource-programs.md#cells-and-expressions)
+  that needs a numerical runtime result can run natively. It has no closed
+  result certificate, so both modes give `E_VERIFY`. A program beyond a limit of the LLVM preview is an error (`E_LIMIT`) before any
   proof starts.
 - Both modes read the versioned Fast coverage ledger
   `config/fast-coverage.json`, which is compiled into `vastitas`. Version 1

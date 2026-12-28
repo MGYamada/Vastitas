@@ -6,9 +6,9 @@ The assumption registry lists the trusted components that claims rest on. A clai
 
 | Assumption | Claims that cite it |
 | --- | --- |
-| [Source parsing](#assumption.rust-frontend) | 82 |
-| [Lean-to-C toolchain and C compiler](#assumption.lean-to-c) | 5 |
-| [Scalar floating-point instructions](#assumption.scalar-float-instructions) | 1 |
+| [Source parsing](#assumption.rust-frontend) | 85 |
+| [Lean-to-C toolchain and C compiler](#assumption.lean-to-c) | 6 |
+| [Scalar floating-point instructions](#assumption.scalar-float-instructions) | 2 |
 | [Lean core Rat and GMP](#assumption.lean-rat-gmp) | 0 |
 | [mathlib](#assumption.mathlib) | 20 |
 | [Promotion fixture reflection](#assumption.promotion-reflection) | 7 |
@@ -36,7 +36,10 @@ Cited by:
 - [`compiler-ir.families`](compiler-ir.md#compiler-ir.families) (`revision-selection`)
 - [`compiler-ir.families`](compiler-ir.md#compiler-ir.families) (`static-retention`)
 - [`compiler-ir.storage`](compiler-ir.md#compiler-ir.storage) (`static-effects`)
+- [`compiler-ir.storage`](compiler-ir.md#compiler-ir.storage) (`cell-transfers`)
+- [`compiler-ir.storage`](compiler-ir.md#compiler-ir.storage) (`cell-transfer-tests`)
 - [`compiler-ir.storage`](compiler-ir.md#compiler-ir.storage) (`runtime-extents`)
+- [`compiler-ir.float-carrier`](compiler-ir.md#compiler-ir.float-carrier) (`complex-scalars`)
 - [`compiler-ir.realization`](compiler-ir.md#compiler-ir.realization) (`standard-real-chart`)
 - [`compiler-ir.realization`](compiler-ir.md#compiler-ir.realization) (`identity-origin`)
 - [`compiler-ir.native-fast`](compiler-ir.md#compiler-ir.native-fast) (`scalar-run`)
@@ -116,6 +119,7 @@ The Lean and C compilers implement the Lean definitions of the CLI and checker f
 
 Cited by:
 
+- [`compiler-ir.storage`](compiler-ir.md#compiler-ir.storage) (`cell-transfer-tests`)
 - [`compiler-ir.native-fast`](compiler-ir.md#compiler-ir.native-fast) (`identity-run`)
 - [`compiler-ir.finite-models`](compiler-ir.md#compiler-ir.finite-models) (`kleisli-run`)
 - [`compiler-ir.composition`](compiler-ir.md#compiler-ir.composition) (`theorem`)
@@ -132,6 +136,7 @@ LLVM 23.1.4 and its code generator implement `fadd`, `fsub`, `fmul`, `fdiv` and 
 
 Cited by:
 
+- [`compiler-ir.float-carrier`](compiler-ir.md#compiler-ir.float-carrier) (`complex-scalars`)
 - [`compiler-ir.native-fast`](compiler-ir.md#compiler-ir.native-fast) (`scalar-run`)
 
 <a id="assumption.lean-rat-gmp"></a>

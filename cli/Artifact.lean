@@ -64,7 +64,7 @@ private def Artifact.read (answer : Json) (target : Target) (executable : Bool) 
   guard <| unreachable.isEmpty || (kind == "program" && !unreachable.contains "")
   let .arr ids := module.get "originals" | none
   let originals ← ids.mapM fun id => match id with | .nat n => some n | _ => none
-  for flag in ["loops", "stops"] do
+  for flag in ["loops", "stops", "external_cells"] do
     let .bool _ := module.get flag | none
   let expected : List (String × Json) := [("triple", .str target.triple), ("layout", .str target.layout),
     ("verification_endpoint", .str "modeled-llvm-bytes"), ("verifier", .str "compiled-lean-checker"),

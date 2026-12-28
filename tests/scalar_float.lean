@@ -1,6 +1,6 @@
 import tests.common
 
-/-! Scalars `F32<RR>` and `F64<RR>` at the public commands (ADR 0003): results
+/-! Real and complex scalars at the public commands (ADR 0003). Results
 against the IEEE 754 arithmetic of the host, the instructions of the module
 and of the executable, rejected programs and changed requests. The Lean
 regression `VastitasPublicTest.ScalarFloatRegression` changes the Core and
@@ -484,5 +484,147 @@ be rounded, and here change the result of a comparison. -/
     expect! (← change bad integer (json% {"kind": "float"}))
   for mode in #["check", "check-entry", "function-revision"] do
     assertWireRejected (← kernel (← bad.get) mode) "E_LITERAL"
+
+/-- Changes of representation would lose the payload of a NaN, its sign or
+the sign of a zero. The caller has a single reusable slot for all exchanges. -/
+@[test] def loaded_values_preserve_each_bit_across_a_copy_and_a_reborrow : IO Unit := do
+  for (ty, raw) in #[
+      ("F32<RR>", "f32_bits(2143294004)"),
+      ("F64<RR>", "f64_bits(9221120237041095220)"),
+      ("F32<CC>", "complex32_bits(2147483648, 2143294004)"),
+      ("F64<CC>", "complex_bits(9223372036854775808, 9221120237041095220)")] do
+    let src := "resource fn main() -> Int {
+    allocate data: TYPE[4];
+    allocate dest: TYPE[4];
+    borrow init = write(data, layout(0, 2, 2, 2, false));
+    fill(init, RAW);
+    release(init);
+    borrow input = read(data, layout(0, 2, 2, 2, true));
+    borrow output = write(dest, layout(0, 2, 2, 2, false));
+    copy(input, output);
+    release(input);
+    drop(data);
+    release(output);
+    borrow parent = read_write(dest, layout(0, 2, 2, 2, false));
+    borrow child = read(parent, layout(0, 2, 2, 2, false));
+    let x: TYPE = load(child, 1, 0);
+    release(child);
+    fill(parent, x);
+    store(parent, 0, 1, x);
+    expect(parent, 0, 1, RAW);
+    release(parent);
+    drop(dest);
+    value { 42 }
+}"
+    let s ← project <| (src.replace "TYPE" ty).replace "RAW" raw
+    let program ← lowered (← s.captured MANIFEST currentProtocol)
+    expect! program.ir.count "alloca [16 x i8], align 16" == 1
+    expect! program.ir.count "call i32 @vq_storage_exchange(" == 3
+    expect! (← s.buildAndRun MANIFEST) == exits 42
+
+/-- The last store fits at exactly 4096 units of expansion. These checks
+only print the program. They must never allocate the 800 MB matrix. -/
+@[test] def transfer_replay_depends_on_the_schedule_and_stops_at_its_limit : IO Unit := do
+  let single := "store(r, 0, 0, f64(2));"
+  let source (steps : Nat) (extra : String) :=
+    let transfers := String.join ((Array.range steps).map fun i =>
+      s!"let x{i}: F64<RR> = load(r,99999999,0); store(r,0,0,x{i});\n").toList
+    s!"resource fn main() -> Int \{
+      allocate data: F64<RR>[100000000];
+      borrow w = write(data, layout(0,100000000,1,100000000,false));
+      fill(w, 1.5); release(w);
+      borrow r = read_write(data, layout(0,100000000,1,100000000,false));
+      {transfers}{extra}
+      release(r); drop(data); value \{ 0 }
+    }"
+  let s ← Scratch.empty "cell expansion limit"
+  for (name, steps, extra, accepted) in #[
+      ("few", 8, "", true), ("many", 256, "", true), ("limit", 815, single ++ single, true),
+      ("over", 816, "", false)] do
+    s.writePackage name (source steps extra) ""
+    let output ← (← s.command "check" s!"{name}/Vastitas.toml").args
+      #["--llvm-preview", "--target-triple", "x86_64-unknown-linux-gnu", "--data-layout", "e-p:64:64"] |>.output
+    if accepted then
+      success output
+      let ir ← utf8 output.stdout
+      expect! ir.count "call i32 @vq_storage_exchange(" == 2 * steps + 1
+      expect! ir.count "alloca [16 x i8], align 16" == 1
+    else
+      let message ← expectCode output "E_RESOURCE_LIMIT"
+      expect! message.contains "expanded resource calls", message
+
+def cellBranch : String := "use monad::float;
+resource fn main() -> Int {
+    let a: F32<RR> = value { 10.5 };
+    let b: F32<RR> = value { 21.0 };
+    let test: Bool = value { true };
+    allocate data: F32<CC>[2];
+    borrow w = write(data, layout(0, 2, 1, 2, false));
+    if test {
+        fill(w, complex(b, a));
+        store(w, 1, 0, complex(a, b));
+    } else {
+        fill(w, complex(a, a));
+    }
+    release(w);
+    borrow r = read(data, layout(0, 2, 1, 2, false));
+    let z: F32<CC> = load(r, 1, 0);
+    release(r);
+    drop(data);
+    value { float NativeFast { floor_int(real_part(z) + imag_part(z)) } }
+}"
+
+@[test] def a_cell_uses_the_selected_write_and_survives_release : IO Unit := do
+  for (flag, status) in #[("true",31),("false",21)] do
+    let s ← project (cellBranch.replace "value { true }" ("value { " ++ flag ++ " }"))
+    success (← s.checkManifest MANIFEST)
+    expect! (← s.buildAndRun MANIFEST) == exits status
+
+def cellProgram : String := "resource fn main() -> Int {
+    let a: F32<RR> = value { 10.5 };
+    let b: F32<RR> = value { 21.0 };
+    allocate data: F32<RR>[2];
+    borrow w = write(data, layout(0, 2, 1, 2, false));
+    fill(w, a);
+    store(w, 1, 0, b);
+    release(w);
+    borrow r = read(data, layout(0, 2, 1, 2, false));
+    let x: F32<RR> = load(r, 0, 0);
+    release(r);
+    drop(data);
+    value { 42 }
+}"
+
+@[test] def cell_exchanges_need_the_exact_loan_range_and_representation : IO Unit := do
+  for (needle, replacement, code) in #[
+      ("fill(w, a);", "", "E_RESOURCE_INIT"),
+      ("fill(w, a);", "fill(w, 1);", "E_TYPE"),
+      ("fill(w, a);", "fill(w, complex(a, b));", "E_TYPE"),
+      ("a: F32<RR>", "a: F64<RR>", "E_TYPE"),
+      ("x: F32<RR>", "x: F64<RR>", "E_RESOURCE_TYPE"),
+      ("x: F32<RR>", "x: Int", "E_RESOURCE_TYPE"),
+      ("load(r, 0", "load(r, 2", "E_RESOURCE_BOUNDS"),
+      ("store(w, 1", "store(w, 2", "E_RESOURCE_BOUNDS"),
+      ("release(w);", "let y: F32<RR> = load(w, 0, 0); release(w);", "E_RESOURCE_ACCESS"),
+      ("release(r);", "fill(r, x); release(r);", "E_RESOURCE_ACCESS"),
+      ("release(r);", "release(r); let y: F32<RR> = load(r, 0, 0);", "E_RESOURCE_LOAN"),
+      ("let x:", "borrow child = read(r, layout(0, 1, 1, 1, false)); let x:", "E_RESOURCE_LOAN")] do
+    let s ← project (cellProgram.replace needle replacement)
+    discard <| expectCode (← s.checkManifest MANIFEST) code
+
+@[test] def physical_source_pins_each_coordinate_and_payload_expression : IO Unit := do
+  let s ← project cellProgram
+  let original ← s.captured MANIFEST currentProtocol
+  expect! (← kernel original "check")["ok"] == true
+  for (needle, fields) in #[
+      (json% {"kind": "load", "row": 0}, json% {"row": 1}),
+      (json% {"kind": "store_value", "row": 1}, json% {"row": 0})] do
+    let bad ← Place.of original
+    expect! (← change bad needle fields)
+    assertWireRejected (← kernel (← bad.get) "check") "E_RESOURCE_SOURCE"
+  let bad ← Place.of original
+  let fill ← (← bad.first? (·["kind"] == "fill_value")).must
+  expect! (← change fill["value"] (json% {"kind": "variable", "name": "a"}) (json% {"name": "b"}))
+  assertWireRejected (← kernel (← bad.get) "check") "E_RESOURCE_SOURCE"
 
 end Vastitas.Test.ScalarFloat

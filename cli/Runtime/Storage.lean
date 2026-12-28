@@ -82,6 +82,14 @@ private def cell (name : String) : Function :=
           ret (n32 1)
       check status
 
+private def exchange := fn "vq_storage_exchange" (words 10 ++ [.ptr .modify 16]) .i32 do
+  refuseIf ((p 1).gt maxId) handle
+  refuseIf ((p 6).gt 1) layoutError
+  refuseIf ((p 9).gt 3) scalarError
+  refuseIf ((p 10).gt 2 ||| ((p 10).eq 0 &&& ((p 7).ne 0 ||| (p 8).ne 0))) operation
+  let descriptor ← view 2
+  check (.call "vs_exchange" [p 0,(p 1).low,descriptor,p 7,p 8,(p 9).byte,(p 10).byte,p 11])
+
 private def transfer (name : String) (extra : Nat) :=
   fn s!"vq_storage_{name}" (words (12+extra)) .i32 do
     refuseIf ((p 1).gt maxId ||| (p 7).gt maxId) handle
@@ -121,7 +129,7 @@ private def diagonal (adjoint : Bool) :=
 
 def functions : List Function :=
   arenaFunctions ++ cellFunctions ++ packFunctions ++ diagonalFunctions ++ messageFunctions ++
-  [checked,newArena,refuse,allocate,drop,cell "fill",cell "store",cell "expect",
+  [checked,newArena,refuse,allocate,drop,cell "fill",cell "store",cell "expect",exchange,
    transfer "copy" 0,transfer "pack3" 3,transfer "regroup3" 5,diagonal false,diagonal true]
 
 end Vastitas.Runtime.Storage

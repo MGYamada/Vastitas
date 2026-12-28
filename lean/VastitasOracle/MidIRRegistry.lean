@@ -64,6 +64,7 @@ private def physical (c : StorageEffects.Callee) : List Name :=
    | .fill => ``VastitasOracle.ResourceProgram.fill_operands
    | .store => ``VastitasOracle.ResourceProgram.store_operands
    | .expect => ``VastitasOracle.ResourceProgram.expect_operands
+   | .exchange => ``VastitasOracle.ResourceProgram.exchange_operands
    | .copy => ``VastitasOracle.ResourceProgram.copy_operands
    | .gemm => ``VastitasOracle.ResourceProgram.gemm_representation
    | .pack3 => ``VastitasOracle.ResourceProgram.pack3_operands
@@ -101,6 +102,7 @@ def evidence : List (String × List Name) :=
    ("storage.shaped.v1", [``VastitasOracle.StorageShaped.effect_action, ``VastitasOracle.StorageShaped.guard_tests,
       ``VastitasOracle.StorageShaped.condition_eval, ``VastitasOracle.StorageShaped.range_tests,
       ``VastitasOracle.ResourceProgram.source_run, ``VastitasOracle.ResourceProgram.entry_process]),
+   ("storage.transfer.v1", [``VastitasOracle.ResourceProgram.cell_run]),
    ("indexed.primitive.v1", [``VastitasOracle.MidIR.primitive_constructor_coverage,
       ``VastitasOracle.IndexedCore.typed_primitive_contract, ``VastitasOracle.ExactFlow.translated_primitive,
       ``VastitasOracle.ExactFlow.primitive_call]),
@@ -215,7 +217,8 @@ def storageDeclarations : List Name := [
   ``VastitasKernel.ResourceSource.Action, ``VastitasKernel.ResourceSource.BindingKind,
   ``VastitasKernel.ResourceSource.Coefficient, ``VastitasKernel.ResourceSource.NumericalOperation,
   ``VastitasKernel.ResourceSource.Parameter, ``VastitasKernel.ResourceSource.Statement,
-  ``VastitasKernel.Storage.Access, ``VastitasKernel.Storage.Action, ``VastitasKernel.Storage.Coefficient,
+  ``VastitasKernel.Storage.Access, ``VastitasKernel.Storage.Action, ``VastitasKernel.Storage.CellAccess,
+  ``VastitasKernel.Storage.Coefficient,
   ``VastitasKernel.Storage.Functions.Parameter, ``VastitasKernel.Storage.Functions.ResultType,
   ``VastitasKernel.Storage.Functions.ReturnedPayload, ``VastitasKernel.Storage.Functions.Statement,
   ``VastitasKernel.Storage.GemmMode, ``VastitasKernel.Storage.Literal,

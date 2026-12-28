@@ -1440,6 +1440,26 @@ def cellsRun (source : String) : IO Output := do
   success (← (← command s "build").args #["-o", "program"] |>.output)
   (Command.new (s.path / "program")).output
 
+@[test] def vector_parameters_use_the_descriptor_for_expression_writes : IO Unit := do
+  let body := "fill(out, 2.0);
+    let a: F64<RR> = load(out, 1, 0);
+    store(out, 0, 0, if true { a } else { 3.0 });"
+  let source := cellsSource "call f(v, bv, x) -> (); expect(x, 0, 0, f64(2));"
+    (cellsCallee "ReadWriteVector<bv>" body)
+  expect! (← ran (← cellsRun source)) == exits 42
+  let complex := (((((source.replace "RealSmooth" "ComplexSmooth").replace "F64<RR>" "F64<CC>").replace
+      "f64(1)" "complex(1, 0)").replace "f64(2)" "complex(2, 3)").replace
+      "2.0" "(complex(2.0, 3.0))").replace "else { 3.0 }" "else { a }"
+  expect! (← ran (← cellsRun complex)) == exits 42
+  -- Isolate a mismatch at the read from the expression that uses it.
+  for (program, code) in #[
+      (source.replace "F64<RR> = load" "F32<RR> = load", "E_TYPE"),
+      ((source.replace "F64<RR> = load" "F32<RR> = load").replace "{ a }" "{ 2.0 }", "E_RESOURCE_TYPE"),
+      (cellsSource "vector xc = conjugate(x,bvc,sigma); let a: F64<RR> = load(xc,0,0); release(xc);" "",
+        "E_NUMERICAL_TYPE")] do
+    let bad ← cellsFixture program
+    discard <| expectCode (← (← command bad "check").output) code
+
 @[test] def vector_cell_statements_write_and_read_stored_cells_and_run_without_openblas : IO Unit := do
   let complex :=
       ((((← CELLS).replace "RealSmooth" "ComplexSmooth").replace "F64<RR>" "F64<CC>").replace

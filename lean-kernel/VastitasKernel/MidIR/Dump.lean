@@ -108,6 +108,7 @@ deriving instance ToJson, FromJson for VastitasKernel.Storage.GemmMode
 deriving instance ToJson, FromJson for VastitasKernel.Storage.Coefficient
 deriving instance ToJson, FromJson for VastitasKernel.Storage.Gemm
 deriving instance ToJson, FromJson for VastitasKernel.Storage.Tensor.Grouping
+deriving instance ToJson, FromJson for VastitasKernel.Storage.CellAccess
 deriving instance ToJson, FromJson for VastitasKernel.Storage.Action
 deriving instance ToJson, FromJson for VastitasKernel.SmoothRuntime.PullbackMode
 deriving instance ToJson, FromJson for VastitasKernel.AlgebraRuntime.Map
@@ -174,6 +175,7 @@ inductive OpcodeData where
   | call (target : CallTarget)
   | storage (actions : List Storage.Action) (meaning : Option StorageNominal.Meaning)
   | shaped (effect : StorageShaped.Effect)
+  | transfer (scalar : Storage.Scalar) (slot : Nat) (reading : Bool)
   | primitive (declaration : DeclId) (operands : List Ty) (result : Ty)
   | pullback (entry : Core.Reverse.Entry) (target : CallTarget)
   | real (format : BinaryFloat.Format) (bits : Nat)
@@ -202,6 +204,7 @@ def data {p : Phase} : Opcode p → OpcodeData
   | .call t => .call t
   | .storage s m => .storage s m
   | .shaped e => .shaped e
+  | .transfer s i reading => .transfer s i reading
   | .primitive d o r => .primitive d o r
   | .pullback e t => .pullback e t
   | .real f bits => .real f bits
@@ -230,6 +233,7 @@ def opcode : (p : Phase) → OpcodeData → Option (Opcode p)
   | _, .call t => some (.call t)
   | .optimization, .storage s m => some (.storage s m)
   | .optimization, .shaped e => some (.shaped e)
+  | _, .transfer s i reading => some (.transfer s i reading)
   | _, .primitive d o r => some (.primitive d o r)
   | _, .pullback e t => some (.pullback e t)
   | _, .real f bits => some (.real f bits)

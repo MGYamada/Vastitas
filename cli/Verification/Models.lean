@@ -1,4 +1,5 @@
 import cli.Verification.Pieces
+import Std.Data.HashSet.Basic
 
 /-! The Lean terms of the models that the capture worker prints, one kind of model
 for each kind of LLVM publication. Every identifier and every piece of syntax
@@ -123,6 +124,13 @@ private def comparison : String → Option String
   | "exact.ge.v1" => some ".ge"
   | _ => none
 
+private def cellType : Json → Gen (String × Nat × Nat)
+  | .str "f32" => return (".f32", 32, 1)
+  | .str "f64" => return (".f64", 64, 1)
+  | .str "z32" => return (".complexF32", 32, 2)
+  | .str "z64" => return (".complexF64", 64, 2)
+  | _ => throw "unknown scalar cell type"
+
 /-- An operation of a control-flow block. -/
 def flowOp (step : Json) : Gen String := do
   let binary := fun name (a b : Json) =>
@@ -143,6 +151,9 @@ def flowOp (step : Json) : Gen String := do
     let some op := op.str?.bind comparison | throw "unknown comparison"
     return s!".exact (.compare {← valueKind (.str sort)} {op} {← natural a} {← natural b})"
   | .arr #[.str "unit"] => return ".unit"
+  | .arr #[.str "transfer", kind, slot, src] => do
+    let source ← if src == .null then pure "none" else pure s!"(some {← natural src})"
+    return s!".transfer {(← cellType kind).1} {← natural slot} {source}"
   | .arr #[.str "bool", .bool value] => return s!".boolean {value}"
   | .arr #[.str "not", a] => return s!".boolNot {← natural a}"
   | .arr #[.str "and", a, b] => binary "And" a b
@@ -172,6 +183,28 @@ private def below (bound : Nat) (j : Json) (message : String) : Gen Nat := do
   require (n < bound) message
   return n
 
+/-- Every word is checked before the certificate constructs a UInt32 or
+UInt64. Neither an excessive word nor a repeated slot can silently wrap. -/
+def flowTransfers (model : Json) : Gen String := do
+  match model.get? "transfers" with
+  | none | some .null => return "none"
+  | some (.arr entries) =>
+    require (Kind.of model == .program && entries.size ≤ 4096) "invalid cell transfer log"
+    let mut seen : Std.HashSet Nat := {}
+    let mut rows := #[]
+    for entry in entries do
+      let .arr fields := entry | throw "invalid cell transfer row"
+      let slot :: kind :: words := fields.toList | throw "incomplete cell transfer"
+      let id ← below 100000 slot "invalid cell slot"
+      require (!seen.contains id) "repeated cell slot"
+      seen := seen.insert id
+      let (name, width, count) ← cellType kind
+      require (words.length == count) "wrong number of cell components"
+      let parts ← words.mapM fun w => toString <$> below (2^width) w "cell component out of range"
+      rows := rows.push s!"({id}, {name} {String.intercalate " " parts})"
+    return s!"some [{commas rows}]"
+  | _ => throw "invalid cell transfer log"
+
 /-- The callee of a storage call, named by the end of its ABI name. -/
 private def storageCallee : Json → Gen String
   | .str "allocate" => return ".allocate"
@@ -179,6 +212,7 @@ private def storageCallee : Json → Gen String
   | .str "fill" => return ".fill"
   | .str "store" => return ".store"
   | .str "expect" => return ".expect"
+  | .str "exchange" => return ".exchange"
   | .str "copy" => return ".copy"
   | .str "gemm" => return ".gemm"
   | .str "pack3" => return ".pack3"

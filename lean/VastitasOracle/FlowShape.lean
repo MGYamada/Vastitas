@@ -18,7 +18,8 @@ def reports (f : Func) : List Line :=
 def note (f : Func) : List Line := f.exported.toList.map fun s => ["; public ",s]
 
 def defineLine (fn : Nat) (f : Func) : Line :=
-  let arena : List Line := if f.effects then [["ptr %arena"]] else []
+  let arena : List Line :=
+    if f.exchanges then [["ptr %arena"], ["ptr %xfer"]] else if f.effects then [["ptr %arena"]] else []
   let params := arena ++ (f.params.getD []).zipIdx.map fun (k,j) => k.abi :: " " :: reg 0 j
   [if f.exported.isSome then "define " else "define internal ", f.result.abi, " "] ++
     fnName fn ++ "(" :: separated ", " params ++ [") {"]

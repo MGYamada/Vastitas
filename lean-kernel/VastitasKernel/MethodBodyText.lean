@@ -798,4 +798,31 @@ def check (f : File) (opening : Span) (body : Block) : Except Diagnostic Token :
     let token := state.ahead.map Prod.snd |>.getD state.last
     throw (errorAt token.span message)
 
+/-- In a storage payload the original, explicitly sized constructors
+take precedence. In particular the two literal arguments of `complex`
+have the exact decimal contract of `ResourceLiteralText`. -/
+private def explicitPayload : Parser Bool := do
+  let head ← peek
+  takeText head
+  unless ← optional "(" do return false
+  if head != "complex" then
+    return ["f32", "f64", "f32_bits", "f64_bits", "complex32", "complex_bits", "complex32_bits"].contains head
+  for stop in [",", ")"] do
+    unless ← optional "-" do discard (optional "+")
+    let text ← peek
+    unless text.toList.head?.any Char.isDigit do return false
+    takeText text
+    unless ← optional stop do return false
+  return (← peek) == ")"
+
+/-- One expression at its actual place after the last argument separator.
+The caller must consume the closing parenthesis and statement terminator. -/
+def checkPayload (file : File) (before : Cursor) (value : Expr) : Except String Cursor := do
+  let start : Stream := {last := ⟨.symbol ',', {}, before⟩}
+  if let .ok true _ := explicitPayload.run file start then
+    throw "a literal cell payload cannot be reinterpreted as an expression"
+  match (expr Limits.sourceNesting 0 value).run file start with
+  | .ok _ state => return state.last.after
+  | .error message _ => throw message
+
 end VastitasKernel.MethodBodyText

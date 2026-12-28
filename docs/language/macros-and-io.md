@@ -149,7 +149,8 @@ during one operation. The binding determines the target of a macro.
 >     | `fn` EffectSignature EffectBlock | EffectConditional | EffectFloat
 >     | `match` EffectExpression `{` MatchArm ( `,` MatchArm )* `,`? `}`
 > EffectArguments -> EffectExpression ( `,` EffectExpression )* `,`?
-> EffectConditional -> `if` EffectExpression EffectBlock ( `else` ( EffectBlock | EffectConditional ) )?
+> EffectConditional -> `if` EffectExpression `{` EffectStatement* `}`
+>     | `if` EffectExpression EffectBlock `else` ( EffectBlock | EffectConditional )
 > EffectSuffix -> `?` | `[` EffectExpression `]` | `.` IDENTIFIER ( `(` EffectArguments? `)` )?
 > MatchArm -> EffectPattern `=>` EffectExpression
 > EffectPattern -> `true` | `false` | Path ( `(` EffectPattern `)` )?

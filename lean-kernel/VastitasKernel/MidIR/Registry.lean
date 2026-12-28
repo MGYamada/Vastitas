@@ -36,7 +36,7 @@ def Family.name : Family → String
 inductive Effect where
   /-- A value of the result type; no state changes. -/
   | value
-  /-- One storage effect at its place in the effect order. Its slot holds Unit. -/
+  /-- One storage effect at its place in the effect order. A read returns its scalar. -/
   | ordered
   /-- The end of a block: a return, a jump, a branch, a storage call or the first-error exit. -/
   | transfer
@@ -66,6 +66,8 @@ inductive Signature where
   | nominal
   /-- One integer for each extent that the payload names; Unit. -/
   | extents
+  /-- A scalar value delivered to or obtained from the storage runtime. -/
+  | cell
   /-- Edge arguments match the parameters of their target blocks. -/
   | edges
   /-- The fixed word signature of a storage call at the C boundary. -/
@@ -77,7 +79,7 @@ inductive Signature where
 def Signature.name : Signature → String
   | .fixed .. => "fixed" | .carrier => "carrier" | .lookup => "lookup"
   | .comparison => "comparison" | .target => "target" | .declared => "declared"
-  | .instance => "instance" | .nominal => "nominal" | .extents => "extents"
+  | .instance => "instance" | .nominal => "nominal" | .extents => "extents" | .cell => "cell"
   | .edges => "edges" | .words => "words" | .receipt => "receipt"
 
 /-- How the execution phase realizes an optimization-phase entry. -/
@@ -160,6 +162,7 @@ def opcodes : List Entry :=
   [both "static.call.v1" .pure .target,
    ⟨"storage.statement.v1", .memory, [.optimization], .ordered, .fixed [] .unit, .plan⟩,
    ⟨"storage.shaped.v1", .memory, [.optimization], .ordered, .extents, .plan⟩,
+   ⟨"storage.transfer.v1", .memory, [.optimization, .execution], .ordered, .cell, .same⟩,
    both "indexed.primitive.v1" .indexed .declared,
    both "reverse.pullback.v1" .reverse .target,
    both "object.view.v1" .indexed .nominal,
@@ -191,6 +194,7 @@ def _root_.VastitasKernel.MidIR.Opcode.entry {p : Phase} : Opcode p → Entry
   | .compare k _ => both k.tag .pure .comparison
   | .call _ => both "static.call.v1" .pure .target
   | .storage .. => ⟨"storage.statement.v1", .memory, [.optimization], .ordered, .fixed [] .unit, .plan⟩
+  | .transfer .. => ⟨"storage.transfer.v1", .memory, [.optimization, .execution], .ordered, .cell, .same⟩
   | .shaped _ => ⟨"storage.shaped.v1", .memory, [.optimization], .ordered, .extents, .plan⟩
   | .primitive .. => both "indexed.primitive.v1" .indexed .declared
   | .pullback .. => both "reverse.pullback.v1" .reverse .target
@@ -228,6 +232,10 @@ def Signature.admits {p : Phase} : Signature → Opcode p → Bool
   | .nominal, op => op.operands.all nominalType && nominalType op.result
   | .extents, op => match op with
     | .shaped effect => op.operands == effect.slots.map (fun _ => .int) && op.result == .unit
+    | _ => false
+  | .cell, op => match op with
+    | .transfer s _ reading =>
+      op.operands == (if reading then [] else [.cell s]) && op.result == (if reading then .cell s else .unit)
     | _ => false
   | .edges, _ | .words, _ | .receipt, _ => false
 
@@ -325,7 +333,7 @@ its words are checked by `Callee.signature` and `Operand.accepts`. -/
 def calleeFamily : StorageEffects.Callee → Family
   | .gemm | .diagonalScale | .diagonalAdjoint | .diagonalPair => .numerical
   | .pack3 | .regroup3 => .tensor
-  | .allocate | .drop | .fill | .store | .expect | .copy => .memory
+  | .allocate | .drop | .fill | .store | .expect | .exchange | .copy => .memory
 
 def calleeEntry (c : StorageEffects.Callee) : Entry :=
   ⟨"storage." ++ c.name ++ ".v1", calleeFamily c, [.execution], .ordered, .words, .image⟩

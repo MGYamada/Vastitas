@@ -300,6 +300,12 @@ def IntLiteral.body : (term : Core.Term) → Option { l : IntLiteral // term = .
   | .scope t => (IntLiteral.inspect t).map fun ⟨lit, same⟩ => ⟨lit, congrArg Core.Term.scope same⟩
   | _ => none
 
+def Ty.cell : Storage.Scalar → Ty
+  | .f32 => .real .binary32
+  | .f64 => .real .binary64
+  | .complexF32 => .complex .binary32
+  | .complexF64 => .complex .binary64
+
 /-- The opcode constructor fixes its legal phases. All operations except
 `storage` and `shaped` are pure. Exact arithmetic has a boxed runtime ABI at the LLVM
 boundary. Equality compares values of one nominal type. A `storage` operation
@@ -340,6 +346,9 @@ inductive Opcode : Phase → Type where
   | call {p} (target : CallTarget) : Opcode p
   | storage (actions : List Storage.Action) (meaning : Option StorageNominal.Meaning) : Opcode .optimization
   | shaped (effect : StorageShaped.Effect) : Opcode .optimization
+  /-- The scalar side of one synchronous storage exchange. Each slot
+  identifies one observation in a checked resource execution. -/
+  | transfer {p} (scalar : Storage.Scalar) (slot : Storage.Symbol) (reading : Bool) : Opcode p
   | primitive {p} (declaration : DeclId) (operands : List Ty) (result : Ty) : Opcode p
   | pullback {p} (entry : Core.Reverse.Entry) (target : CallTarget) : Opcode p
   | view {p} (source : ObjectType) (before : Option Indexed.ObjectRef) (type : ObjectType) (after : Option Indexed.ObjectRef) : Opcode p
@@ -372,6 +381,7 @@ def tag : Opcode p → String
   | .call _ => "static.call.v1"
   | .storage .. => "storage.statement.v1"
   | .shaped _ => "storage.shaped.v1"
+  | .transfer .. => "storage.transfer.v1"
   | .primitive .. => "indexed.primitive.v1"
   | .pullback .. => "reverse.pullback.v1"
   | .view .. => "object.view.v1"
@@ -395,6 +405,7 @@ def operands : Opcode p → List Ty
   | .packageWitness application _ _ => [.package application]
   | .packageField application type brand _ _ => [.package application, .object type (some (.local type brand))]
   | .shaped effect => effect.slots.map fun _ => .int
+  | .transfer s _ reading => if reading then [] else [.cell s]
   | _ => []
 
 def result : Opcode p → Ty
@@ -409,6 +420,7 @@ def result : Opcode p → Ty
   | .realOp f op => op.result f
   | .call t | .pullback _ t => t.result
   | .storage .. | .shaped _ => .unit
+  | .transfer s _ reading => if reading then .cell s else .unit
   | .primitive _ _ result => result
   | .view _ _ type after => .object type after
   | .callWith t substitution => t.result.rename substitution
@@ -440,6 +452,7 @@ def valid (env : Environment) : Opcode p → Bool
   -- operation. Only the storage checker, on the whole plan, decides the action.
   | .storage actions meaning => StorageNominal.valid actions meaning
   | .shaped effect => effect.valid
+  | .transfer _ slot _ => slot < 100000
   | .primitive _ operands result => operands.all (·.valid env) && result.valid env
   | .pullback entry t => t.params.all (·.valid env) && t.result.valid env && t.pullsBack entry
   | .view source before type after =>
@@ -482,6 +495,7 @@ def execute (env : Environment) : Opcode .optimization → Option (Opcode .execu
     let n := tags.idxOf tag
     if tags[n]? = some tag then return .finiteOrdinal c n else none
   | .storage .. | .shaped _ => none
+  | .transfer s slot reading => some (.transfer s slot reading)
   | .primitive declaration operands result => some (.primitive declaration operands result)
   | .pullback entry t => some (.pullback entry t)
   | .view source before type after => some (.view source before type after)

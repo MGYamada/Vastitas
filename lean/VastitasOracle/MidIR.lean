@@ -104,6 +104,8 @@ def denote {p : Phase} (env : Environment) (op : Opcode p) (args : List Value)
     Evaluation.compareValues k t a b
   -- An action of the storage checker has no value. `HostRun` runs its calls.
   | .storage .. => if args.isEmpty then some .unit else none
+  -- Only the storage entry supplies the log of checked cell transfers.
+  | .transfer .. => none
   -- One nonnegative integer for each extent that the action reads.
   | .shaped effect =>
     if args.length = effect.slots.length ∧ ∀ v ∈ args, (Evaluation.extent? v).isSome then some .unit else none
@@ -144,6 +146,7 @@ theorem execute_denote_with (resolve : Resolver) (env : Environment) (op : Opcod
   | lookupTag s => cases h; rfl
   | call target => cases h; rfl
   | storage s m => cases h
+  | transfer s slot reading => cases h; rfl
   | shaped effect => cases h
   | primitive declaration operands result => cases h; rfl
   | pullback entry target => cases h; rfl

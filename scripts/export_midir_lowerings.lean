@@ -38,6 +38,7 @@ private def storageRow (callee : StorageEffects.Callee) : Json :=
     | .fill => (``VastitasKernel.Storage.Native.Instruction.fill, ``VastitasOracle.ResourceProgram.fill_operands)
     | .store => (``VastitasKernel.Storage.Native.Instruction.store, ``VastitasOracle.ResourceProgram.store_operands)
     | .expect => (``VastitasKernel.Storage.Native.Instruction.expect, ``VastitasOracle.ResourceProgram.expect_operands)
+    | .exchange => (``VastitasKernel.Storage.Native.Instruction.exchange, ``VastitasOracle.ResourceProgram.exchange_operands)
     | .copy => (``VastitasKernel.Storage.Native.Instruction.copy, ``VastitasOracle.ResourceProgram.copy_operands)
     | .gemm => (``VastitasKernel.Storage.Native.Instruction.gemm, ``VastitasOracle.ResourceProgram.gemm_representation)
     | .pack3 => (``VastitasKernel.Storage.Native.Instruction.pack3, ``VastitasOracle.ResourceProgram.pack3_operands)

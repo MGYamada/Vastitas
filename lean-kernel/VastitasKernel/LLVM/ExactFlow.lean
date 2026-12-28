@@ -1,8 +1,10 @@
 import VastitasKernel.LLVM.ExactLibrary
+import VastitasKernel.StorageNativeText
 import VastitasKernel.MidIR.Check
 import VastitasKernel.MidIR.Registry
 import VastitasKernel.IndexedPrimitiveCalls
 import VastitasKernel.FiniteLookupLayout
+import VastitasKernel.OrderedDistinct
 
 set_option autoImplicit false
 
@@ -50,6 +52,7 @@ inductive Op where
   /-- The rounded bits of a literal. -/
   | real (format : BinaryFloat.Format) (bits : Nat)
   | realOp (format : BinaryFloat.Format) (op : RealOp) (args : List Nat)
+  | transfer (scalar : Storage.Scalar) (slot : Nat) (source : Option Nat)
   | realCompare (format : BinaryFloat.Format) (op : Comparison) (a b : Nat)
   /-- An ordinal, equality of ordinals and a row of a finite table. -/
   | finite (ordinal : Nat)
@@ -119,6 +122,9 @@ def Func.params (f : Func) := (f.blocks[0]?).map Block.params
 /-- The storage calls of a function in the order of its blocks. -/
 def Func.storageCalls (f : Func) : List StorageCall := f.blocks.toList.filterMap (·.exit.call?)
 
+def Func.exchanges (f : Func) : Bool :=
+  f.blocks.toList.any fun b => b.exit.call?.any (·.target == .exchange)
+
 /-- A function with a storage call or a first-error exit takes the arena. -/
 def Func.effects (f : Func) : Bool :=
   f.blocks.toList.any fun b => b.exit matches .invoke .. | .fail _
@@ -159,7 +165,18 @@ structure Code where
 /-- A function of the module jumps back to an earlier block. -/
 def Code.looping (c : Code) : Bool := c.functions.any Func.looping
 
+def cellKind : Storage.Scalar → Kind
+  | .f32 => .real .binary32 | .f64 => .real .binary64
+  | .complexF32 => .complex .binary32 | .complexF64 => .complex .binary64
+
+def cellNames : List (String × Storage.Scalar) :=
+  [("f32",.f32), ("f64",.f64), ("z32",.complexF32), ("z64",.complexF64)]
+
+def cellName : Storage.Scalar → String
+  | .f32 => "f32" | .f64 => "f64" | .complexF32 => "z32" | .complexF64 => "z64"
+
 def Op.result (fs : Array Signature) : Op → Option Kind
+  | .transfer s _ src => some (if src.isSome then .unit else cellKind s)
   | .unit => some .unit
   | .exact (.nat _) => some .nat | .exact (.int _) => some .int
   | .exact (.apply op _) => Kind.ofTy op.result
@@ -187,6 +204,7 @@ def Op.inputs (fs : Array Signature) (o : Op) : Option (List Nat × List Kind) :
   match o with
   | .exact (.nat _) | .exact (.int _) | .boolean _ | .unit | .real .. | .finite _ | .status _ => return ([],[])
   | .realOp f op args => return (args, realInputs f op)
+  | .transfer s _ src => return (src.toList, src.toList.map fun _ => cellKind s)
   | .realCompare f _ a b => return ([a,b],[.real f,.real f])
   | .exact (.apply op args) => return (args, ← op.operands.mapM Kind.ofTy)
   | .exact (.compare sort _ a b) =>
@@ -208,6 +226,7 @@ def primitiveResults : List (Kind × String) :=
 of its format, and a carrier has at most 4096 tags. A lookup has one operand per input
 of its table. -/
 def Op.validPrimitive (count : Nat) (tables : Array FiniteTable) : Op → Bool
+  | .transfer _ slot _ => slot < 100000
   | .real f bits => bits < 2 ^ f.width
   | .finite ordinal => ordinal < 4096
   | .lookup table args => tables[table]?.any (·.dims.length == args.length)
@@ -344,12 +363,49 @@ def Code.validEntry (c : Code) (entry : Nat) : Bool := Id.run do
     prior := i
   return true
 
+def Block.usesTransfer (b : Block) : Bool :=
+  b.ops.any (· matches .transfer ..) || b.exit.call?.any (·.target == .exchange)
+
+/-- The temporary has one consumer per producer. A write is the last
+operation before its call. A read can be entered only through the
+successful edge of the preceding call, never from its failure edge.
+Neither a branch nor another call can intervene. -/
+def Func.exchangesMatch (f : Func) : Bool :=
+  if !f.blocks.toList.any Block.usesTransfer then true else Id.run do
+    let mut incoming := Array.replicate f.blocks.size 0
+    for b in f.blocks do
+      for e in b.exit.edges do incoming := incoming.modify e.dest (· + 1)
+    let mut pending : Option Nat := none
+    -- The proof worker must also reduce this check in the Lean kernel.
+    let mut slots : List Nat := []
+    for (b,i) in f.blocks.toList.zipIdx do
+      let mut ops := b.ops
+      if let some tag := pending then
+        let .transfer s slot none :: rest := ops | return false
+        unless incoming[i]? == some 1 && Storage.NativeText.scalar s == tag do return false
+        slots := slot :: slots
+        pending := none
+        ops := rest
+      if let .invoke call success _ := b.exit then
+        if call.target == .exchange then
+          let .constant mode :: .constant tag :: _ := call.arguments.reverse | return false
+          if mode == 2 then
+            unless success.dest == i+1 do return false
+            pending := some tag
+          else
+            let .transfer s slot (some _) :: rest := ops.reverse | return false
+            unless Storage.NativeText.scalar s == tag do return false
+            slots := slot :: slots
+            ops := rest
+      if ops.any (· matches .transfer ..) then return false
+    return pending.isNone && Ordered.distinct compare slots
+
 /-- Only the entry has storage calls, and no function calls such an entry. The
 bytes of the printed words stay within the bound of a module. -/
 def Code.validStorage (c : Code) : Bool :=
   24 * (c.diagonals.toList.foldl (fun total words => total + words.length) 0) ≤ ExactLibrary.maxBytes &&
-    c.functions.toList.zipIdx.all fun (f,i) => !f.effects ||
-      c.entry == some i && c.functions.toList.all fun caller => !caller.callees.contains i
+    c.functions.toList.zipIdx.all fun (f,i) => f.exchangesMatch && (!f.effects ||
+      c.entry == some i && c.functions.toList.all fun caller => !caller.callees.contains i)
 
 /-- The checks of a module without the bodies of its functions. A program has
 an entry and exports no function. A library has no entry and no output. The
@@ -450,6 +506,8 @@ def translateOp (code : Opcode .execution) (refs : List Nat) (table : Table := {
   | .compare .ne .bool, [a,b] => return .boolNe a b
   | .real f bits, [] => return .real f bits
   | .realOp f op, args => return .realOp f op args
+  | .transfer s slot true, [] => return .transfer s slot none
+  | .transfer s slot false, [src] => return .transfer s slot (some src)
   | .compare op (.real f), [a,b] => return .realCompare f op a b
   | .boolean b, [] => return .boolean b
   | .boolNot, [a] => return .boolNot a

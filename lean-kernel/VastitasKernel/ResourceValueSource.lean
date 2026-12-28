@@ -18,6 +18,7 @@ inductive ValueSite where
   | tree (graph : Storage.TensorTree.Graph String) (output : String) (plan : List (Storage.TensorTree.PlanStep String Action))
   | guard (condition : ResourceCondition) (yesLength noLength : Nat)
   | binding (name : String) (type : Core.PureType) (body : FunctionSource.Block)
+  | load (name : String) (type : Core.PureType) (loan : String) (row column : Nat)
   | call (binding : Option (String × Core.PureType)) (callee : List String) (arguments results : List String)
   | result (body : FunctionSource.Block) (functionEnd : Nat)
 
@@ -25,6 +26,7 @@ private def select : Statement → Option (ValueSite × Span)
   | .branch b yes no s => some (.guard (.literal b) yes.length no.length, s)
   | .branchValue n yes no s => some (.guard (.binding n) yes.length no.length, s)
   | .value name type body s => some (.binding name type body, s)
+  | .load name type loan r c s => some (.load name type loan r c, s)
   | .callValue path args outs name type s => some (.call (some (name,type)) path.path args outs, s)
   | .call path args outs s => some (.call none path.path args outs, s)
   | .tensor op s => some (.tensor op, s)
@@ -79,6 +81,11 @@ def replay (file : File) (site : ResourceStatementSite) (v : ValueSite) (span : 
     unless (close.kind matches .symbol '}') && close.span.end == functionEnd do
       throw (diagnostic close.span "resource result has a different function extent")
     return last
+  | .load name type loan r c =>
+    runStatement (do
+      annotation name type
+      tokens [.ident "load", .punctuation '(', .ident loan, .punctuation ',',
+        .dimension r, .punctuation ',', .dimension c, .punctuation ')']) file before span
   | .binding name type body =>
     runStatement (do
       annotation name type

@@ -63,6 +63,7 @@ inductive ResultType (Name : Type := Symbol) where
 
 inductive Statement where
   | value (name fragment : Nat) (arguments : List Symbol) (type : Indexed.Core.PureType)
+  | write (loan : Symbol) (indices : Option (Nat × Nat)) (scalar : Scalar) (fragment : Nat) (arguments : List Symbol)
   | runtime (operation : Shapes.Action)
   | runtimeNumerical (operation : Shapes.Numerical.Operation)
   | action (operation : Action)
@@ -85,6 +86,19 @@ deriving instance DecidableEq for TensorTree.Graph
 mutual
   def Statement.decEq (left right : Statement) : Decidable (left = right) :=
     match left, right with
+    | .write l i s f a, .write m j t g b =>
+      decidable_of_iff (l = m ∧ i = j ∧ s = t ∧ f = g ∧ a = b) (by simp only [Statement.write.injEq])
+    | .write .., .value .. | .value .., .write .. => isFalse (by intro h; cases h)
+    | .write .., .runtime .. | .runtime .., .write .. => isFalse (by intro h; cases h)
+    | .write .., .runtimeNumerical .. | .runtimeNumerical .., .write .. => isFalse (by intro h; cases h)
+    | .write .., .action .. | .action .., .write .. => isFalse (by intro h; cases h)
+    | .write .., .numerical .. | .numerical .., .write .. => isFalse (by intro h; cases h)
+    | .write .., .tensor .. | .tensor .., .write .. => isFalse (by intro h; cases h)
+    | .write .., .network .. | .network .., .write .. => isFalse (by intro h; cases h)
+    | .write .., .tree .. | .tree .., .write .. => isFalse (by intro h; cases h)
+    | .write .., .call .. | .call .., .write .. => isFalse (by intro h; cases h)
+    | .write .., .callValue .. | .callValue .., .write .. => isFalse (by intro h; cases h)
+    | .write .., .branch .. | .branch .., .write .. => isFalse (by intro h; cases h)
     | .runtime a, .runtime b =>
       decidable_of_iff (a = b) (by simp only [Statement.runtime.injEq])
     | .runtimeNumerical a, .runtimeNumerical b =>
@@ -261,7 +275,7 @@ def remaining : Nat → Nat → List Statement → Option Nat
 /-- Each of these ordinary statements also spends one primitive transition.
 This lower bound can reject a straight-line body before constructing its loans. -/
 private def directTransition : Statement → Bool
-  | .action (.allocate ..) | .action (.borrow ..) | .action (.release ..) |
+  | .write .. | .action (.exchange ..) | .action (.allocate ..) | .action (.borrow ..) | .action (.release ..) |
     .action (.drop ..) | .action (.fill ..) | .runtime (.allocate ..) |
     .runtime (.borrow ..) | .runtime (.release ..) | .runtime (.drop ..) |
     .runtime (.fill ..) => true

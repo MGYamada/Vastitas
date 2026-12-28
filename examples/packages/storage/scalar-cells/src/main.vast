@@ -1,0 +1,26 @@
+use monad::float;
+
+fn twice(x: F64<RR>) -> F64<RR> {
+    float NativeFast { x + x }
+}
+
+resource fn first(input: Read<F64<RR>, 2, 2>) -> F64<RR> {
+    let x: F64<RR> = load(input, 0, 1);
+    value { x }
+}
+
+resource fn main() -> Int {
+    let seed: F64<RR> = value { 10.5 };
+    allocate data: F64<RR>[8];
+    borrow w = write(data, layout(8, 2, 2, 4, false));
+    fill(w, seed);
+    store(w, 1, 0, twice(seed));
+    release(w);
+
+    borrow r = read(data, layout(8, 2, 2, 4, true));
+    let x: F64<RR> = call first(r) -> ();
+    let y: F64<RR> = load(r, 1, 0);
+    release(r);
+    drop(data);
+    value { float NativeFast { if x == 21.0 && y == seed { 0 } else { 1 } } }
+}

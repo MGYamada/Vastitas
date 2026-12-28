@@ -14,6 +14,9 @@ extern VStorageArena *original_vq_storage_new(uint64_t);
 extern int32_t original_vq_storage_allocate(VStorageArena *, uint64_t, uint64_t, uint64_t);
 extern int32_t original_vq_storage_fill(VStorageArena *, uint64_t, uint64_t, uint64_t,
                                         uint64_t, uint64_t, uint64_t, uint64_t, uint64_t, uint64_t);
+extern int32_t original_vq_storage_exchange(VStorageArena *, uint64_t, uint64_t, uint64_t, uint64_t,
+                                            uint64_t, uint64_t, uint64_t, uint64_t, uint64_t, uint64_t,
+                                            uint8_t [16]);
 extern int32_t original_vq_storage_drop(VStorageArena *, uint64_t);
 extern void original_vstorage_delete(VStorageArena *);
 
@@ -30,6 +33,15 @@ int32_t vq_storage_fill(VStorageArena *arena, uint64_t id, uint64_t offset,
                         uint64_t scalar, uint64_t real, uint64_t imaginary) {
     return fails("fill") ? 1 : original_vq_storage_fill(arena, id, offset, rows, columns, leading,
                                                        transposed, scalar, real, imaginary);
+}
+
+int32_t vq_storage_exchange(VStorageArena *arena, uint64_t id, uint64_t offset,
+                            uint64_t rows, uint64_t columns, uint64_t leading, uint64_t transposed,
+                            uint64_t row, uint64_t column, uint64_t scalar, uint64_t mode, uint8_t xfer[16]) {
+    static const char *const names[] = {"fill-value", "store-value", "load"};
+    if (mode > 2) abort();
+    return fails(names[mode]) ? 1 : original_vq_storage_exchange(arena, id, offset, rows, columns, leading,
+                                                              transposed, row, column, scalar, mode, xfer);
 }
 
 int32_t vq_storage_drop(VStorageArena *arena, uint64_t id) {

@@ -2,8 +2,8 @@
   "schema_version": 3,
   "scope": "constructor coverage only; no compiler admission",
   "snapshot": {
-    "base_commit": "9e7e70a0aaac44e280b5cda95d44d1a053be6e44",
-    "schema_sha256": "0a00853b1a98080e150c51341e54ff8b408c1c9c0da0a16c073a33495ea58218"
+    "base_commit": "e987cb7a3c653be8b05b64f62c92c616f9226e64",
+    "schema_sha256": "ed015fd3c294f79be5b9af22d279df9a7ca85cbed9e5076db851728e27e4e28b"
   },
   "schema": {
     "sources": [
@@ -1509,6 +1509,10 @@
             "signature": "shaped ( effect : StorageShaped . Effect ) : Opcode . optimization"
           },
           {
+            "id": "VastitasKernel.MidIR.Opcode.transfer",
+            "signature": "transfer { p } ( scalar : Storage . Scalar ) ( slot : Storage . Symbol ) ( reading : Bool ) : Opcode p"
+          },
+          {
             "id": "VastitasKernel.MidIR.Opcode.primitive",
             "signature": "primitive { p } ( declaration : DeclId ) ( operands : List Ty ) ( result : Ty ) : Opcode p"
           },
@@ -1651,6 +1655,10 @@
             "signature": "expect"
           },
           {
+            "id": "VastitasKernel.MidIR.StorageEffects.Callee.exchange",
+            "signature": "exchange"
+          },
+          {
             "id": "VastitasKernel.MidIR.StorageEffects.Callee.copy",
             "signature": "copy"
           },
@@ -1709,6 +1717,10 @@
           {
             "id": "VastitasKernel.MidIR.StorageEffects.Operand.coefficientKind",
             "signature": "coefficientKind"
+          },
+          {
+            "id": "VastitasKernel.MidIR.StorageEffects.Operand.exchangeKind",
+            "signature": "exchangeKind"
           },
           {
             "id": "VastitasKernel.MidIR.StorageEffects.Operand.dimension",
@@ -2513,7 +2525,7 @@
         "source": "lean-kernel/VastitasKernel/ResourceSource.lean",
         "kind": "structure",
         "header": "structure State",
-        "fields": "realizationSites : List RealizationSite : = [ ] fragments : ResourcePure . Fragments : = [ ] sites : List FragmentSite : = [ ] next : Nat : = 0 references : List Reference : = [ ] numericalReferences : List NumericalReference : = [ ] unused : Nat : = 4096"
+        "fields": "realizationSites : List RealizationSite : = [ ] cells : Std . HashMap Symbol Scalar : = { } resultCells : Array ( Array ( Option Scalar ) ) : = # [ ] vectorCells : Std . HashMap Indexed . DeclId Scalar : = { } fragments : ResourcePure . Fragments : = [ ] sites : List FragmentSite : = [ ] next : Nat : = 0 references : List Reference : = [ ] numericalReferences : List NumericalReference : = [ ] unused : Nat : = 4096"
       },
       {
         "id": "VastitasKernel.ResourceSource.Statement",
@@ -2532,6 +2544,14 @@
           {
             "id": "VastitasKernel.ResourceSource.Statement.value",
             "signature": "value ( name : String ) ( type : Indexed . Core . PureType ) ( body : Indexed . FunctionSource . Block ) ( span : Span )"
+          },
+          {
+            "id": "VastitasKernel.ResourceSource.Statement.load",
+            "signature": "load ( name : String ) ( type : Indexed . Core . PureType ) ( loan : String ) ( row column : Nat ) ( span : Span )"
+          },
+          {
+            "id": "VastitasKernel.ResourceSource.Statement.write",
+            "signature": "write ( loan : String ) ( indices : Option ( Nat × Nat ) ) ( value : Indexed . FunctionSource . Expr ) ( span : Span )"
           },
           {
             "id": "VastitasKernel.ResourceSource.Statement.runtime",
@@ -2687,6 +2707,10 @@
             "signature": "expect ( loan row column : Nat ) ( value : Literal )"
           },
           {
+            "id": "VastitasKernel.Storage.Action.exchange",
+            "signature": "exchange ( loan : Symbol ) ( access : CellAccess ) ( scalar : Scalar ) ( slot : Symbol )"
+          },
+          {
             "id": "VastitasKernel.Storage.Action.copy",
             "signature": "copy ( source target : Symbol )"
           },
@@ -2741,6 +2765,26 @@
         "kind": "structure",
         "header": "structure Tables",
         "fields": "allocations : Std . HashMap Nat Allocation owners : Std . HashMap Symbol Allocation loans : Std . HashMap Symbol Loan used : Std . HashSet Symbol"
+      },
+      {
+        "id": "VastitasKernel.Storage.CellAccess",
+        "source": "lean-kernel/VastitasKernel/Storage.lean",
+        "kind": "inductive",
+        "header": "inductive CellAccess",
+        "constructors": [
+          {
+            "id": "VastitasKernel.Storage.CellAccess.fill",
+            "signature": "fill"
+          },
+          {
+            "id": "VastitasKernel.Storage.CellAccess.store",
+            "signature": "store ( row column : Nat )"
+          },
+          {
+            "id": "VastitasKernel.Storage.CellAccess.load",
+            "signature": "load ( row column : Nat )"
+          }
+        ]
       },
       {
         "id": "VastitasKernel.Storage.CheckedCoefficient",
@@ -3215,6 +3259,10 @@
             "signature": "value ( name fragment : Nat ) ( arguments : List Symbol ) ( type : Indexed . Core . PureType )"
           },
           {
+            "id": "VastitasKernel.Storage.Functions.Statement.write",
+            "signature": "write ( loan : Symbol ) ( indices : Option ( Nat × Nat ) ) ( scalar : Scalar ) ( fragment : Nat ) ( arguments : List Symbol )"
+          },
+          {
             "id": "VastitasKernel.Storage.Functions.Statement.runtime",
             "signature": "runtime ( operation : Shapes . Action )"
           },
@@ -3465,6 +3513,10 @@
           {
             "id": "VastitasKernel.Storage.Native.Instruction.expect",
             "signature": "expect ( allocation : Nat ) ( layout : Layout ) ( row column : Nat ) ( value : Literal )"
+          },
+          {
+            "id": "VastitasKernel.Storage.Native.Instruction.exchange",
+            "signature": "exchange ( allocation : Nat ) ( layout : Layout ) ( access : CellAccess ) ( scalar : Scalar ) ( slot : Symbol )"
           },
           {
             "id": "VastitasKernel.Storage.Native.Instruction.copy",
@@ -5185,7 +5237,7 @@
           "imports": [
             "cli.Runtime.Arena"
           ],
-          "sha256": "5504367930fe8884c90d798ca63253e389160b772263966fc7343bfdf173eca3"
+          "sha256": "2f4c99d834b0834c19edb7ee07fd4b74c1ac794fba27858dee63b2c60f5cc427"
         },
         {
           "module": "cli.Runtime.Conversion",
@@ -5230,7 +5282,7 @@
           "imports": [
             "cli.Runtime"
           ],
-          "sha256": "ccb61cf59d072d5b96413246d6ea93a233c30b66f3d4bdba707a7470747c371e"
+          "sha256": "01c477ed3e64c6425a2fc3f6679b6416aa8d2ffccabe8caa533c5a9d6d840944"
         },
         {
           "module": "cli.Runtime.IR",
@@ -5294,7 +5346,7 @@
             "cli.Runtime.Message",
             "cli.Runtime.Packing"
           ],
-          "sha256": "17f35125a59b5dbeec8363868ac947768d9b27aa9c4113c9a6402af825e163c1"
+          "sha256": "5dbed1c3520a2a11f423be408f2c69a60fbf95e5bf88643dece804841926d11c"
         }
       ],
       "files": [
@@ -5316,7 +5368,7 @@
         },
         {
           "source": "lean-kernel/native/runtime_abi.h",
-          "sha256": "6a3d598e6bb0075c58aeebd17cb99751234e678af3fd8706372bd7d133e83d36"
+          "sha256": "c49c2141d7524594417d2f7dcde035e17b9682e1df80bd72a799569224960cc1"
         },
         {
           "source": "lean-kernel/native/storage.h",
@@ -8342,6 +8394,18 @@
       "reason": "A constructor of the closed MidIR registry; the cited theorem closes its declaration."
     },
     {
+      "origin": "VastitasKernel.MidIR.Opcode.transfer",
+      "disposition": "registry",
+      "owner": "#751",
+      "opcode": null,
+      "evidence": [
+        "VastitasKernel.MidIR.Registry.Opcode.entry_registered"
+      ],
+      "carrier": null,
+      "fixtures": [],
+      "reason": "A constructor of the closed MidIR registry; the cited theorem closes its declaration."
+    },
+    {
       "origin": "VastitasKernel.MidIR.Opcode.unit",
       "disposition": "registry",
       "owner": "#751",
@@ -8558,6 +8622,18 @@
       "reason": "A constructor of the closed MidIR registry; the cited theorem closes its declaration."
     },
     {
+      "origin": "VastitasKernel.MidIR.StorageEffects.Callee.exchange",
+      "disposition": "registry",
+      "owner": "#751",
+      "opcode": null,
+      "evidence": [
+        "VastitasKernel.MidIR.Registry.callee_registered"
+      ],
+      "carrier": null,
+      "fixtures": [],
+      "reason": "A constructor of the closed MidIR registry; the cited theorem closes its declaration."
+    },
+    {
       "origin": "VastitasKernel.MidIR.StorageEffects.Callee.expect",
       "disposition": "registry",
       "owner": "#751",
@@ -8667,6 +8743,18 @@
     },
     {
       "origin": "VastitasKernel.MidIR.StorageEffects.Operand.dimension",
+      "disposition": "registry",
+      "owner": "#751",
+      "opcode": null,
+      "evidence": [
+        "VastitasKernel.MidIR.Registry.operand_used"
+      ],
+      "carrier": null,
+      "fixtures": [],
+      "reason": "A constructor of the closed MidIR registry; the cited theorem closes its declaration."
+    },
+    {
+      "origin": "VastitasKernel.MidIR.StorageEffects.Operand.exchangeKind",
       "disposition": "registry",
       "owner": "#751",
       "opcode": null,
@@ -10358,6 +10446,20 @@
       "reason": "It occurs in the constructor census of an accepted storage fixture. Every storage program that the LLVM preview accepts has the checked statements of its entry as its optimization-phase effects."
     },
     {
+      "origin": "VastitasKernel.ResourceSource.Statement.load",
+      "disposition": "admitted",
+      "owner": "#751",
+      "opcode": "midir.storage.statement.v1",
+      "evidence": [
+        "VastitasOracle.ResourceProgram.correspondence"
+      ],
+      "carrier": null,
+      "fixtures": [
+        "package.storage.scalar-cells"
+      ],
+      "reason": "It occurs in the constructor census of an accepted storage fixture. Every storage program that the LLVM preview accepts has the checked statements of its entry as its optimization-phase effects."
+    },
+    {
       "origin": "VastitasKernel.ResourceSource.Statement.network",
       "disposition": "admitted",
       "owner": "#751",
@@ -10466,6 +10568,20 @@
       "carrier": null,
       "fixtures": [
         "package.storage.resource-values"
+      ],
+      "reason": "It occurs in the constructor census of an accepted storage fixture. Every storage program that the LLVM preview accepts has the checked statements of its entry as its optimization-phase effects."
+    },
+    {
+      "origin": "VastitasKernel.ResourceSource.Statement.write",
+      "disposition": "admitted",
+      "owner": "#751",
+      "opcode": "midir.storage.statement.v1",
+      "evidence": [
+        "VastitasOracle.ResourceProgram.correspondence"
+      ],
+      "carrier": null,
+      "fixtures": [
+        "package.storage.scalar-cells"
       ],
       "reason": "It occurs in the constructor census of an accepted storage fixture. Every storage program that the LLVM preview accepts has the checked statements of its entry as its optimization-phase effects."
     },
@@ -10672,6 +10788,20 @@
       "reason": "It occurs in the constructor census of an accepted storage fixture. Every storage program that the LLVM preview accepts has the checked statements of its entry as its optimization-phase effects."
     },
     {
+      "origin": "VastitasKernel.Storage.Action.exchange",
+      "disposition": "admitted",
+      "owner": "#751",
+      "opcode": "midir.storage.statement.v1",
+      "evidence": [
+        "VastitasOracle.ResourceProgram.correspondence"
+      ],
+      "carrier": null,
+      "fixtures": [
+        "package.storage.scalar-cells"
+      ],
+      "reason": "It occurs in the constructor census of an accepted storage fixture. Every storage program that the LLVM preview accepts has the checked statements of its entry as its optimization-phase effects."
+    },
+    {
       "origin": "VastitasKernel.Storage.Action.expect",
       "disposition": "admitted",
       "owner": "#751",
@@ -10822,6 +10952,48 @@
       "carrier": null,
       "fixtures": [
         "llvm/fixtures/StorageTranspose.vast"
+      ],
+      "reason": "It occurs in the constructor census of an accepted storage fixture. Every storage program that the LLVM preview accepts has the checked statements of its entry as its optimization-phase effects."
+    },
+    {
+      "origin": "VastitasKernel.Storage.CellAccess.fill",
+      "disposition": "admitted",
+      "owner": "#751",
+      "opcode": "midir.storage.statement.v1",
+      "evidence": [
+        "VastitasOracle.ResourceProgram.correspondence"
+      ],
+      "carrier": null,
+      "fixtures": [
+        "package.storage.scalar-cells"
+      ],
+      "reason": "It occurs in the constructor census of an accepted storage fixture. Every storage program that the LLVM preview accepts has the checked statements of its entry as its optimization-phase effects."
+    },
+    {
+      "origin": "VastitasKernel.Storage.CellAccess.load",
+      "disposition": "admitted",
+      "owner": "#751",
+      "opcode": "midir.storage.statement.v1",
+      "evidence": [
+        "VastitasOracle.ResourceProgram.correspondence"
+      ],
+      "carrier": null,
+      "fixtures": [
+        "package.storage.scalar-cells"
+      ],
+      "reason": "It occurs in the constructor census of an accepted storage fixture. Every storage program that the LLVM preview accepts has the checked statements of its entry as its optimization-phase effects."
+    },
+    {
+      "origin": "VastitasKernel.Storage.CellAccess.store",
+      "disposition": "admitted",
+      "owner": "#751",
+      "opcode": "midir.storage.statement.v1",
+      "evidence": [
+        "VastitasOracle.ResourceProgram.correspondence"
+      ],
+      "carrier": null,
+      "fixtures": [
+        "package.storage.scalar-cells"
       ],
       "reason": "It occurs in the constructor census of an accepted storage fixture. Every storage program that the LLVM preview accepts has the checked statements of its entry as its optimization-phase effects."
     },
@@ -11426,6 +11598,20 @@
       "reason": "It occurs in the constructor census of an accepted storage fixture. Every storage program that the LLVM preview accepts has the checked statements of its entry as its optimization-phase effects."
     },
     {
+      "origin": "VastitasKernel.Storage.Functions.Statement.write",
+      "disposition": "admitted",
+      "owner": "#751",
+      "opcode": "midir.storage.statement.v1",
+      "evidence": [
+        "VastitasOracle.ResourceProgram.correspondence"
+      ],
+      "carrier": null,
+      "fixtures": [
+        "package.storage.scalar-cells"
+      ],
+      "reason": "It occurs in the constructor census of an accepted storage fixture. Every storage program that the LLVM preview accepts has the checked statements of its entry as its optimization-phase effects."
+    },
+    {
       "origin": "VastitasKernel.Storage.GemmMode.accumulate",
       "disposition": "admitted",
       "owner": "#751",
@@ -11715,6 +11901,20 @@
         "llvm/fixtures/DiagonalAdjoint.vast"
       ],
       "reason": "Releases the physical handle from the checked schedule."
+    },
+    {
+      "origin": "VastitasKernel.Storage.Native.Instruction.exchange",
+      "disposition": "admitted",
+      "owner": "#751",
+      "opcode": "midir.storage.exchange.v1",
+      "evidence": [
+        "VastitasOracle.ResourceProgram.exchange_operands"
+      ],
+      "carrier": null,
+      "fixtures": [
+        "package.storage.scalar-cells"
+      ],
+      "reason": "Passes the checked view, coordinates, scalar tag and mode. The adjacent transfer carries the SSA value through a private temporary."
     },
     {
       "origin": "VastitasKernel.Storage.Native.Instruction.expect",

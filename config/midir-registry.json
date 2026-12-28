@@ -838,6 +838,24 @@
       "tag": "storage.shaped.v1"
     },
     {
+      "effect": "ordered",
+      "evidence": [
+        "VastitasOracle.ResourceProgram.cell_run"
+      ],
+      "family": "memory",
+      "lowering": {
+        "rule": "same"
+      },
+      "phases": [
+        "optimization",
+        "execution"
+      ],
+      "signature": {
+        "rule": "cell"
+      },
+      "tag": "storage.transfer.v1"
+    },
+    {
       "effect": "value",
       "evidence": [
         "VastitasOracle.MidIR.primitive_constructor_coverage",
@@ -1722,6 +1740,24 @@
     {
       "effect": "ordered",
       "evidence": [
+        "VastitasOracle.ResourceProgram.exchange_operands",
+        "VastitasOracle.ResourceProgram.correspondence"
+      ],
+      "family": "memory",
+      "lowering": {
+        "rule": "image"
+      },
+      "phases": [
+        "execution"
+      ],
+      "signature": {
+        "rule": "words"
+      },
+      "tag": "storage.exchange.v1"
+    },
+    {
+      "effect": "ordered",
+      "evidence": [
         "VastitasOracle.ResourceProgram.copy_operands",
         "VastitasOracle.ResourceProgram.correspondence"
       ],
@@ -2123,6 +2159,7 @@
     "vq_storage_fill",
     "vq_storage_store",
     "vq_storage_expect",
+    "vq_storage_exchange",
     "vq_storage_copy",
     "vq_storage_gemm",
     "vq_storage_pack3",

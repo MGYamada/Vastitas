@@ -65,6 +65,54 @@ theorem source_stable {json main} {req : Request json main} {entry : Nat} {selec
   | succ d ih =>
     exact Extends.bind (run_extends (scalarValue_extends req (fuel + d)) _ _ _) (fun _ => Extends.refl _) _ ih
 
+/-- Giving pure fragments more fuel cannot change the log of an earlier run,
+including the values read from storage and the arm selected at each branch. -/
+theorem cell_extends (host : CellReplay.Host) {call call' : CellReplay.CallValue}
+    (more : ∀ budget i args, Extends (call budget i args) (call' budget i args))
+    (frame : Option Storage.Shapes.Frame) (slots : CellReplay.Values) (log : CellReplay.Log)
+    (flow : List Storage.ValueFlow.Statement) :
+    Extends (CellReplay.run host call frame slots log flow) (CellReplay.run host call' frame slots log flow) := by
+  induction frame, slots, log, flow using CellReplay.run.induct with
+  | case1 | case2 => simp only [CellReplay.run]; exact Extends.refl _
+  | case3 frame slots log event rest ih =>
+    simp only [CellReplay.run]
+    refine Extends.bind (Extends.refl _) fun next => ?_
+    split
+    · exact Extends.bind (ih next.1) fun _ => Extends.refl _
+    · exact Extends.refl _
+  | case4 frame slots log action rest ih =>
+    simp only [CellReplay.run]
+    exact Extends.bind (Extends.refl _) fun next => Extends.bind (ih next.1 next.2) fun _ => Extends.refl _
+  | case5 frame slots log name fragment arguments rest ih =>
+    simp only [CellReplay.run]
+    exact Extends.bind (Extends.refl _) fun args =>
+      Extends.bind (more log.remaining fragment args) fun next => ih next.1 next.2
+  | case6 frame slots log cond yes no rest first after second cont =>
+    cases cond <;> simp only [CellReplay.run]
+    all_goals
+      refine Extends.bind (Extends.refl _) fun choice => ?_
+      split
+      · split
+        · exact Extends.bind first fun taken => Extends.bind (after taken.2) fun _ => Extends.refl _
+        · exact Extends.bind second fun taken => Extends.bind (cont taken.2) fun _ => Extends.refl _
+      · exact Extends.refl _
+
+theorem cell_stable {json main} {req : Request json main} {linked : Linked req} {s : Checked linked}
+    {host fuel out} (ran : CellReplay.source s fuel host = some out) (n : Nat) (enough : fuel ≤ n) :
+    CellReplay.source s n host = some out := by
+  obtain ⟨d, rfl⟩ := Nat.exists_eq_add_of_le enough
+  clear enough
+  induction d with
+  | zero => exact ran
+  | succ d ih =>
+    have more : ∀ (left i : Nat) (args : List Value),
+        Extends ((scalarValue req (fuel+d) i args).map (·, left))
+          ((scalarValue req (fuel+d+1) i args).map (·, left)) := by
+      intro left i args
+      simp only [Option.map_eq_bind]
+      exact Extends.bind (scalarValue_extends req _ _ _) fun _ => Extends.refl _
+    exact Extends.bind (cell_extends host more _ _ _ _) (fun _ => Extends.refl _) _ ih
+
 /-- A plan without the conditions of its branches. -/
 def unselected : List Storage.Statement → List Storage.Statement
   | [] => []
@@ -103,6 +151,64 @@ theorem run_plan {call : Nat → List Value → Option Value} (frame : Option St
       | cases ran
     · simp [unselected, Storage.ValueFlow.project, first static.1.1 arm, after static.2 ran]
     · simp [unselected, Storage.ValueFlow.project, second static.1.2 arm, after static.2 ran]
+
+/-- A schedule using only static extents cannot stop at a guard. Selecting
+branches changes no part of the original storage plan except the decisions. -/
+theorem cell_plan (host : CellReplay.Host) (call : CellReplay.CallValue)
+    (frame : Option Storage.Shapes.Frame) (slots : CellReplay.Values) (log : CellReplay.Log)
+    (flow : List Storage.ValueFlow.Statement) {out : Outcome × CellReplay.Log}
+    (static : Storage.Shapes.Flow.contains flow = false)
+    (ran : CellReplay.run host call frame slots log flow = some out) :
+    out.1.slots.isSome = true ∧ unselected out.1.plan = unselected (Storage.ValueFlow.project flow) := by
+  induction frame, slots, log, flow using CellReplay.run.induct generalizing out with
+  | case1 => simp only [CellReplay.run, Option.some.injEq] at ran; simp [← ran, Storage.ValueFlow.project]
+  | case2 | case3 => simp [Storage.Shapes.Flow.contains] at static
+  | case4 frame slots log action rest ih =>
+    simp only [CellReplay.run, Option.bind_eq_bind, Option.bind_eq_some_iff, Option.pure_def, Option.some.injEq] at ran
+    obtain ⟨⟨slots',log'⟩,_,⟨next,log''⟩,tail,rfl⟩ := ran
+    have ok := ih slots' log' (by simpa [Storage.Shapes.Flow.contains] using static) tail
+    simpa [Storage.ValueFlow.project,unselected] using ok
+  | case5 frame slots log name fragment arguments rest ih =>
+    simp only [CellReplay.run, Option.bind_eq_bind, Option.bind_eq_some_iff] at ran
+    obtain ⟨_,_,⟨v,b⟩,_,ran⟩ := ran
+    simpa [Storage.ValueFlow.project] using ih v b (by simpa [Storage.Shapes.Flow.contains] using static) ran
+  | case6 frame slots log cond yes no rest first after second cont =>
+    simp only [Storage.Shapes.Flow.contains, Bool.or_eq_false_iff] at static
+    cases cond
+    all_goals
+      simp only [CellReplay.run, Option.bind_eq_bind, Option.bind_eq_some_iff] at ran
+      obtain ⟨choice, _, ran⟩ := ran
+      split at ran
+      · split at ran
+        · simp only [Option.bind_eq_some_iff, Option.pure_def, Option.some.injEq] at ran
+          obtain ⟨⟨arm,tag⟩, taken, ⟨last,_⟩, tail, rfl⟩ := ran
+          have a := first static.1.1 taken
+          have b := after tag static.2 tail
+          simp only at a b
+          simp [unselected, Storage.ValueFlow.project, a, b]
+        · simp only [Option.bind_eq_some_iff, Option.pure_def, Option.some.injEq] at ran
+          obtain ⟨⟨arm,tag⟩, taken, ⟨last,_⟩, tail, rfl⟩ := ran
+          have a := second static.1.2 taken
+          have b := cont tag static.2 tail
+          simp only at a b
+          simp [unselected, Storage.ValueFlow.project, a, b]
+      · cases ran
+
+theorem cell_returns {json main} {req : Request json main} {linked : Linked req} {s : Checked linked}
+    {host fuel value} (r : CellReplay.Performed s fuel host value)
+    (static : Storage.Shapes.Flow.contains (context req s.entry s.selected).flow.toList = false) :
+    value.isSome = true ∧ unselected r.plan =
+      unselected (req.checked.execution s.entry s.selected).checked.statements := by
+  have ran := r.ran
+  simp only [CellReplay.source, CellReplay.execute, Option.bind_eq_bind, Option.bind_eq_some_iff] at ran
+  obtain ⟨⟨out,log⟩,run,ends⟩ := ran
+  obtain ⟨returns, plan⟩ := cell_plan _ _ _ _ _ _ static run
+  obtain ⟨slots, found⟩ := Option.isSome_iff_exists.mp returns
+  simp only at found plan
+  simp only [found, Option.bind_eq_some_iff, Option.pure_def, Option.some.injEq, Prod.mk.injEq] at ends
+  obtain ⟨_, _, _, _, same, kept, _⟩ := ends
+  exact ⟨by simpa using congrArg Option.isSome same.symm, kept ▸
+    plan.trans (congrArg _ (req.checked.execution s.entry s.selected).checked.projected)⟩
 
 /-! ## The linked functions -/
 
@@ -164,14 +270,21 @@ theorem invoke_withEntry {p : Phase} (m : Module p) (entry : MidIR.Function p)
 
 /-! ## The run of the entry -/
 
+/-- Semantic blocks for the given observations. With no transfers this is
+definitionally the original block interpretation. -/
+def observed {p : Phase} (cells : Evaluation.Cells) (resolver : Resolver) (env : Indexed.Environment)
+    (b : MidIR.Block p) : Evaluation.SemanticBlock :=
+  ⟨b.params, b.ops.map fun op => ⟨op.args, fun vs => Evaluation.denote env op.code vs resolver cells⟩,
+    b.term, b.ops.toList.flatMap Evaluation.opExtents⟩
+
 /-- In a typed function, a failed storage call leads to an empty block that ends
 in `fail`. -/
-theorem stops_of_typed {p : Phase} {env : Indexed.Environment} {f : MidIR.Function p} (typed : f.typed env = true)
-    (resolver : Resolver) : HostRun.Stops (f.blocks.map (observeBlock resolver env)) := by
+theorem stops_of_typed (cells : Evaluation.Cells) {p : Phase} {env : Indexed.Environment} {f : MidIR.Function p} (typed : f.typed env = true)
+    (resolver : Resolver) : HostRun.Stops (f.blocks.map (observed cells resolver env)) := by
   intro i block site normal failed at_ term
   simp only [Array.getElem?_map, Option.map_eq_some_iff] at at_
   obtain ⟨b, at_, rfl⟩ := at_
-  simp only [observeBlock] at term
+  simp only [observed] at term
   simp only [Function.typed, Bool.and_eq_true, List.all_eq_true] at typed
   have here := (typed.2 (b, i) (List.mk_mem_zipIdx_iff_getElem?.mpr (by simpa using at_))).2
   simp only [term, Bool.and_eq_true, Function.stops, List.isEmpty_iff, Option.any_eq_true] at here
@@ -183,19 +296,19 @@ theorem stops_of_typed {p : Phase} {env : Indexed.Environment} {f : MidIR.Functi
     obtain ⟨params, ops, term⟩ := target
     simp only [Array.isEmpty_iff] at noParams noOps last
     subst noParams noOps last
-    simp [found, observeBlock]
+    simp [found, observed]
   next => cases stop
 
 /-- A run of a typed function in which every storage call succeeds gives its
 run under every storage runtime: the calls in the same order up to the first
 failure, and the same end when no call fails. -/
-theorem trace_host {env : Indexed.Environment} {f : MidIR.Function .execution} (typed : f.typed env = true)
+theorem trace_host (cells : Evaluation.Cells) {env : Indexed.Environment} {f : MidIR.Function .execution} (typed : f.typed env = true)
     {resolver : Resolver} {args : List Value} {t : Evaluation.Trace}
-    (trace : Evaluation.traceWith env f resolver args = some t) {σ : Type} (host : HostRun.Host σ) (state : σ) :
-    HostRun.go host (f.blocks.map (observeBlock resolver env))
-      (graphSteps (f.blocks.map (observeBlock resolver env))) 0 {} args state =
+    (trace : Evaluation.traceGraph (f.blocks.map (observed cells resolver env)) args = some t) {σ : Type} (host : HostRun.Host σ) (state : σ) :
+    HostRun.go host (f.blocks.map (observed cells resolver env))
+      (graphSteps (f.blocks.map (observed cells resolver env))) 0 {} args state =
         some (HostRun.runCalls host t.value state t.calls) := by
-  obtain ⟨calls, same, runs⟩ := HostRun.go_trace (stops_of_typed typed resolver) _ _ _ _ _ _ trace
+  obtain ⟨calls, same, runs⟩ := HostRun.go_trace (stops_of_typed cells typed resolver) _ _ _ _ _ _ trace
   have same : t.calls = calls := same
   subst same
   exact runs host state
@@ -288,6 +401,25 @@ theorem entry_host {s : Checked linked} {fuel : Nat} {value : Option Int} (r : P
     have valid := (perform_identity s.phase).2.2.2.2
     simp only [validFunction, Bool.and_eq_true] at valid
     have env : s.exe.env = linked.opt.env := (execute_identity _ _ linked.executed).1
-    exact (trace_host (env ▸ valid.1.1) trace host state).trans (by rw [r.performed, r.exeValue])
+    exact (trace_host Evaluation.noCells (env ▸ valid.1.1) trace host state).trans (by rw [r.performed, r.exeValue])
+
+theorem cell_host {host : CellReplay.Host} {s : Checked linked} {fuel : Nat} {value : Option Int} (r : CellReplay.Performed s fuel host value) :
+    ∃ depth, fuel = depth + 1 ∧ ∀ {σ : Type} (host : HostRun.Host σ) (state : σ),
+      let blocks := s.performed.blocks.map
+        (observed r.log.cells ⟨Evaluation.invoke s.exe depth, Evaluation.primitiveValue s.exe⟩ s.exe.env)
+      HostRun.go host blocks (graphSteps blocks) 0 {} [] state =
+        some (HostRun.runCalls host (value.map .integer) state r.calls) := by
+  have trace := r.exeRan
+  cases fuel with
+  | zero => cases trace
+  | succ depth =>
+    refine ⟨depth, rfl, fun host state => ?_⟩
+    have at_ : s.exe.functions[linked.exe.functions.size]? = some s.performed := Array.getElem?_push_size
+    simp only [CellReplay.trace, show s.exe.entry = some linked.exe.functions.size from rfl, Option.bind_eq_bind,
+      Option.bind_some, at_] at trace
+    have valid := (perform_identity s.phase).2.2.2.2
+    simp only [validFunction, Bool.and_eq_true] at valid
+    have env : s.exe.env = linked.opt.env := (execute_identity _ _ linked.executed).1
+    exact (trace_host r.log.cells (env ▸ valid.1.1) trace host state).trans (by rw [r.performed, r.exeValue])
 
 end VastitasOracle.StorageEntry

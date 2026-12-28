@@ -224,9 +224,13 @@ selects the width of the two literals in `complex(0.0, 1.0)`.
 
 In manifest mode, `use monad::float;` brings the
 [floating-point library](https://github.com/MGYamada/Vastitas/blob/main/monad/docs/float.md)
-into scope. The block selects the profile `NativeFast`, and its value is the
-value of the block. Inside the block these operators accept two operands of
-one [represented real type](types.md#represented-scalar-types) `T`.
+into scope. The name `float::native_fast` must resolve to the marker
+`fn native_fast() -> Unit` of the module `float` in the package
+`vastitas_monad`. Import aliases preserve this identity. A local module
+of the same name in another package cannot select the profile (`E_TYPE`).
+
+The value of the `NativeFast` block is its block result. Inside the block
+the binary operators below accept two operands of one [represented real type](types.md#represented-scalar-types) `T`.
 
 | Operator | Result | Value |
 | --- | --- | --- |

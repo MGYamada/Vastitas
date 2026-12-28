@@ -60,6 +60,21 @@ STATIC = """    allocate data: F64<RR>[1];
     release(output);
     drop(data);
 """
+CELLS = """    let seed: F32<RR> = value { 1.5 };
+    allocate data: F32<CC>[2];
+    borrow output = write(data, layout(0, 2, 1, 2, false));
+    fill(output, complex(seed, seed));
+    release(output);
+    borrow both = read_write(data, layout(0, 2, 1, 2, false));
+    let z: F32<CC> = load(both, 1, 0);
+    if true {
+        store(both, 0, 0, z);
+    } else {
+        fill(both, z);
+    }
+    release(both);
+    drop(data);
+"""
 SHAPED = """    let n: Nat = value { 2 + 1 };
     runtime_allocate dynamic: F64<RR>[n] runtime_layout(n, 1, n, false);
     runtime_borrow target = write(dynamic);
@@ -84,6 +99,9 @@ BUFFER = ["allocate", "fill", "drop"]
 # Each program with the storage calls of its run and the line of its refusal.
 PROGRAMS = [
     ("static", STATIC, ["new", *BUFFER], None),
+    ("cells", CELLS, ["new", "allocate", "fill-value", "load", "store-value", "drop"], None),
+    ("cells-guard", CELLS.replace("    drop(data);", OUTSIDE + "    drop(data);"),
+     ["new", "allocate", "fill-value", "load", "store-value", "allocate", "fill"], GUARD_LINE),
     ("shape", SHAPED, ["new", *BUFFER], None),
     ("nested", STATIC + SHAPED, ["new", *BUFFER, *BUFFER], None),
     ("negative", STATIC + NEGATIVE, ["new", *BUFFER], EXTENT_LINE),
@@ -103,7 +121,8 @@ from native_programs import CC, NATIVE, ROOT
 args = sys.argv[1:]
 index, = [i for i, arg in enumerate(args) if Path(arg).name == "runtime.o"]
 runtime = Path(args[index]).with_suffix(".ll")
-symbols = ["vq_storage_new", "vq_storage_allocate", "vq_storage_fill", "vq_storage_drop", "vstorage_delete"]
+symbols = ["vq_storage_new", "vq_storage_allocate", "vq_storage_fill", "vq_storage_exchange",
+           "vq_storage_drop", "vstorage_delete"]
 module = runtime.read_text()
 for name in symbols:
     assert module.count("@" + name + "(") == 1, name

@@ -60,6 +60,10 @@ def resolveInstruction (live : Std.HashMap Nat Scalar) : Native.Instruction → 
   | .fill a v x => some ⟨.fill, [a] ++ layout v ++ literal x, []⟩
   | .store a v r c x => some ⟨.store, [a] ++ layout v ++ [r,c] ++ literal x, []⟩
   | .expect a v r c x => some ⟨.expect, [a] ++ layout v ++ [r,c] ++ literal x, []⟩
+  | .exchange a v access s _ =>
+    let (r,c,mode) := match access with
+      | .fill => (0,0,0) | .store r c => (r,c,1) | .load r c => (r,c,2)
+    some ⟨.exchange, [a] ++ layout v ++ [r,c,NativeText.scalar s,mode], []⟩
   | .copy a v b w => some ⟨.copy, [a] ++ layout v ++ [b] ++ layout w, []⟩
   | .pack3 a v b w i k j => some ⟨.pack3, [a] ++ layout v ++ [b] ++ layout w ++ [i,k,j], []⟩
   | .regroup3 a v b w dims src dst => do

@@ -133,6 +133,37 @@ def padded (text : String) (size : Nat) : String := s!"{text}{"x".times (size - 
       let stderr ← expectCode output "E_VERIFY"
       expect! stderr.contains diagnostic, stderr
 
+/-- The numerical host supplies the cell. The compiled program must use its
+actual value, and the proof modes cannot publish the reference response. -/
+@[test] def a_numerical_read_is_executed_but_has_no_closed_certificate : IO Unit := do
+  let s ← Scratch.empty "verification numerical cell"
+  let root ← root
+  s.copySources (root / "monad") "monad" #[]
+  s.copyStdlib #["src/category"] #[]
+  s.writePackage "app" "mod profiles; mod real;
+use monad::float;
+resource fn main() -> Int {
+    let x: F64<RR> = call real::exercise() -> ();
+    value { float NativeFast { if x == 1.5 { 42 } else { 0 } } }
+}" r#"monad = { path = "../monad" }"#
+  let diagonal := root / "examples/packages/numerical/diagonal-metrics/src"
+  s.copySources (diagonal / "profiles") "app/profiles" #[]
+  let body ← adjointOnly (← read (diagonal / "real/mod.vast"))
+  discard <| s.write "app/real/mod.vast" <|
+    ((body.replace "-> Unit" "-> F64<RR>").replace "release(ro);" "let x: F64<RR> = load(ro,0,0); release(ro);").replace
+      "value { () }" "value { x }"
+  let manifest := "app/Vastitas.toml"
+  expect! (← s.buildAndRun manifest) == exits 42
+  let publication ← (← s.command "check" manifest).arg "--llvm-proof-input" |>.args TARGET |>.output
+  success publication
+  let proof ← parseBytes publication.stdout
+  expect! proof["llvm"]["external_cells"] == true
+  for mode in #["--mode=fast", "--mode=official"] do
+    let output ← (← s.command "check" manifest).arg mode |>.args TARGET
+      |>.env "VASTITAS_ORACLE_ROOT" (s.path / "absent") |>.output
+    let stderr ← expectCode output "E_VERIFY"
+    expect! stderr.contains "no certificate covers a cell read", stderr
+
 @[test] def build_modes_install_nothing_outside_the_certified_fragment : IO Unit := do
   let s ← Scratch.empty "verification mode native fragment"
   -- Every executable kind of the preview is certified; the declarations of
@@ -272,6 +303,29 @@ fn third(x: F64<RR>) -> F64<RR> { float NativeFast { x / 3.0 } }
 fn main() -> Int {
     let single: F32<RR> = 16777216.0;
     float NativeFast { if third(1.0) == 0x1.5555555555555p-2 && single + 1.0 == single { 42 } else { 0 } }
+}"
+      r#"monad = { path = "../monad" }"#
+  replay s #["--manifest-path", "app/Vastitas.toml"] true
+
+/-- A pair of binary32 words goes through a storage cell, survives release
+and is projected into arithmetic. Both workers must check the same bytes. -/
+@[test ignore "needs the pinned Lean toolchain and the built proof oracle" limit 1800]
+def both_modes_replay_transferred_scalars : IO Unit := do
+  let s ← Scratch.empty "verification cells"
+  s.copySources ((← root) / "monad") "monad" #[]
+  s.copyStdlib #["src/category"] #[]
+  s.writePackage "app" "use monad::float;
+resource fn main() -> Int {
+    let x: F32<RR> = value { 20.5 };
+    allocate data: F32<CC>[1];
+    borrow w = write(data, layout(0, 1, 1, 1, false));
+    store(w, 0, 0, complex(x, 21.5));
+    release(w);
+    borrow r = read(data, layout(0, 1, 1, 1, false));
+    let z: F32<CC> = load(r, 0, 0);
+    release(r);
+    drop(data);
+    value { float NativeFast { floor_int(real_part(z) + imag_part(z)) } }
 }"
       r#"monad = { path = "../monad" }"#
   replay s #["--manifest-path", "app/Vastitas.toml"] true

@@ -135,6 +135,7 @@ def BOOK_PACKAGES : Array (String × (Array String)) :=
     ("examples/packages/numerical/vector-cells/Vastitas.toml", #[]),
     ("examples/packages/storage/runtime-extents/Vastitas.toml", #[]),
     ("examples/packages/storage/payloads/Vastitas.toml", #[]),
+    ("examples/packages/storage/scalar-cells/Vastitas.toml", #[]),
     ("examples/packages/geometry/spectral-observations/Vastitas.toml", #["failures = 0"]),
     ("examples/packages/nature/two-level/Vastitas.toml",
      #[

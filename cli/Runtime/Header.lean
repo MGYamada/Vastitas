@@ -32,6 +32,7 @@ private def cType (name : String) (result : Bool) (index : Nat) (ty : Ty) : Exce
       "const VStorageDense *" else "VStorageDense *"
   | .ptr .read 16 .bytes => return "const uint64_t [2]"
   | .ptr .write 16 .bytes => return "uint64_t [2]"
+  | .ptr .modify 16 .bytes => return "uint8_t [16]"
   | .ptr .read 0 .bytes =>
     if name.startsWith "vq_storage_diagonal" then return "const uint8_t *"
     if name == "vstorage_expect_message" then throw "expected a two-word input"

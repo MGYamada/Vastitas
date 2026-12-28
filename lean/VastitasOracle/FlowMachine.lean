@@ -80,7 +80,7 @@ def row (c : Scanned) (fn i : Nat) (params : List Kind) (line : String) (t : Fra
       if rhs.startsWith "select " then
         ops := ops.push (← quotient)
         quotient := none
-      else if rhs.startsWith "load " then
+      else if rhs.startsWith "load i32" then
         ops := ops.push (.lookup (← table) read.toList)
         table := none
         read := #[]

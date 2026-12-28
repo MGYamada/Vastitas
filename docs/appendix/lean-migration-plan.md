@@ -302,8 +302,19 @@ Lean で表した命令からプログラムとは別の LLVM モジュールを
 [検証済みプログラムの呼び出し規約][storage-abi]を保ち、数値処理が使う宣言も Lean の定義から生成する。
 ランタイムの LLVM IR 全体を照合し、ビルド記録にはモジュールとオブジェクトの SHA-256 を含める。
 
+[ADR 0003](../adr/0003-scalar-float-execution.md#values-and-cells) の
+[セルと値の受け渡し](../storage/resource-programs.md#cells-and-expressions)では、
+`F32<RR>`、`F64<RR>`、`F32<CC>`、`F64<CC>` の成分を同じ精度のまま渡す。
+`load` は初期化済みのセルから値を読み、`store` と `fill` は式を一度だけ評価する。
+プログラムの入口でスタック上に 16 バイトの作業領域を一つ取り、各操作で再利用する。
+任意精度整数からの丸め、整数への切り下げ、実数のビット表示にも生成したランタイムを使う。
+
 **証明と検査。** 領域に対する操作列の安全性、コピー前後の各バイトの対応、静的な権限と範囲の検査を証明した。
 可変長の領域は実際の転送の前に範囲を検査する。生成した機械語と領域モデルの対応はネイティブテストで確認する。
+[セル操作の証明](../verification.md#scalar-transfers)では、実行する分岐の各成分と呼び出し順、
+最初の失敗で停止して領域を解放することを検査する。
+GEMM や対角演算が書いた値を読む場合、その値は実行環境からの入力とし、
+Fast と Official は数値結果が確定したという証明を発行しない。
 
 **測定。** [#1208](https://github.com/MGYamada/Vastitas/issues/1208) では Linux x86-64 と macOS arm64 で各 75 ケースを C と比べ、結果の一致を確認した。
 [小さい自然数の加算](https://github.com/MGYamada/Vastitas/issues/1209) では計測前に関数を選び、両オペランドのタグをまとめて検査した。
@@ -320,6 +331,13 @@ GEMM も生成したストレージを使う。C との比較と過去の実験�
 ストレージでは、領域の由来、バイト単位の初期化、重なり、再借用と返却順、分岐合流を検査する。
 空ビュー、同一領域へのコピー、割り当て失敗、入れ子の例外を試し、解放漏れ、二重解放、暗黙のコピーを検出する。
 未移行の GEMM でも同じ領域を利用できることを確かめる。
+
+| 検査 | 確認する境界 |
+| --- | --- |
+| [整数とペア](https://github.com/MGYamada/Vastitas/blob/main/llvm/check_exact_native.py) | 64 ビットを超える値、混合除算、飽和減算、変換、同じ値を二つの成分に使うペアの参照数 |
+| [領域の操作](https://github.com/MGYamada/Vastitas/blob/main/scripts/check_storage_native.py) | 空のビュー、転置とパディング、重なり、初期化、明示的なパッキング、割り当て失敗 |
+| [異常終了](https://github.com/MGYamada/Vastitas/blob/main/scripts/check_resource_cleanup.py) | 公開プログラムの各呼び出し位置で失敗させ、後続処理が走らないこと、終了値、解放回数と残量を照合 |
+| [行列積](https://github.com/MGYamada/Vastitas/blob/main/scripts/check_gemm_checked.py) | 生成したランタイムと逐次版 LP64 OpenBLAS 0.3.34 の間で同じ領域を使用 |
 
 ### v0.1.8　数値演算と OpenBLAS
 

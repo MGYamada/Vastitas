@@ -117,6 +117,7 @@ theorem ops (narrow : Bool) (fs : Array Signature) (tables : Array FiniteTable)
     (kinds : Array ExactLibrary.Kind) (f b dst : Nat) (op : Op) :
     LS (opLines narrow fs tables kinds f b dst op) := by
   cases op <;> simp only [opLines,cmpReg,fnName,primitiveSymbol,runtime]
+  case transfer s slot src => cases src <;> cases s <;> simp only [reg] <;> safeParts
   all_goals try with_reducible apply real <;> first | intro a; unfold reg; safeParts | unfold reg; safeParts
   all_goals try with_reducible apply lookupLines_ok <;> first | intro a; unfold reg; safeParts | unfold reg; safeParts
   all_goals try simp only [reg]
@@ -129,16 +130,18 @@ theorem stored (ds : Array (List UInt64)) (i : Nat) (call : StorageCall) :
   apply L.app
   · apply L.app
     · apply L.app
-      · safeParts
-        split
-        all_goals try simp only [extentReg]
-        all_goals safeParts
-      · generalize call.diagonals = diags
-        induction diags with
-        | nil => exact L.nil
-        | cons d ds ih =>
-          simp only [List.flatMap_cons,List.cons_append,List.nil_append,DiagonalConstant.operands,DiagonalConstant.name] at ih ⊢
-          safeParts
+      · apply L.app
+        · safeParts
+          split
+          all_goals try simp only [extentReg]
+          all_goals safeParts
+        · generalize call.diagonals = diags
+          induction diags with
+          | nil => exact L.nil
+          | cons d ds ih =>
+            simp only [List.flatMap_cons,List.cons_append,List.nil_append,DiagonalConstant.operands,DiagonalConstant.name] at ih ⊢
+            safeParts
+      · split <;> safeParts
     · split
       · exact L.nil
       · unfold reportName

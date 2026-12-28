@@ -29,7 +29,7 @@ proofs hold of it:
 - Assumed: the four premises of §3, as
   [one entry](../spec/assumptions.md#assumption.scalar-float-instructions) of
   the registry of assumptions.
-- Implemented and Tested: parts 1, 2, 3, 5 and 6 of step 3.
+- Implemented and Tested: the six parts of step 3.
   `MidIR.PackageLink.link` is the one entry from a checked request to MidIR,
   and `LLVM.ExactFlow` prints every module that it returns.
 - Proved (oracle): `link` returns every linked value that meets its conditions,
@@ -40,7 +40,10 @@ proofs hold of it:
   is under review. The oracle checks the typed instructions and their
   textual representation. The tests of the native runtime and the choice
   of ABI are separate from these proofs.
-- Planned: part 4 of step 3.
+- The source syntax of [cell operations](../storage/resource-programs.md#cells-and-expressions)
+  is under review. The checked schedule and the model agree on the
+  order of the calls and the transferred scalar values in a closed run.
+  A read of a numerical runtime result has an explicit host input.
 
 ## Record
 
@@ -213,7 +216,9 @@ float NativeFast { a * x + b }
 ```
 
 1. Inside the block, the operators and comparisons on represented scalars MUST
-   resolve to `monad::float`. The block is lexical, like that of `newmath`.
+   resolve to `monad::float`. The checker resolves the path after imports
+   and checks the owner of `native_fast`, the module `float` of the package
+   `vastitas_monad`. The block is lexical, like that of `newmath`.
 2. Outside a block, arithmetic on a represented scalar is an error. The
    diagnostic MUST name the block.
 3. The block MUST NOT change an operator on `Nat`, `Int` or an exact object.
@@ -376,9 +381,8 @@ package.
 
 ### Values and cells
 
-`fill` and `store` take a literal payload, such as `f64_bits(…)`. No statement
-reads a cell into a value. A pure function thus cannot supply a cell or use
-one, even after part 3. Part 4 adds both directions:
+Part 4 lets a resource function supply the result of a pure computation
+to a write and use a cell value in a later computation.
 
 - `fill` and `store` MUST accept an expression of the type of a cell. The
   literal payloads stay valid.
@@ -388,7 +392,10 @@ one, even after part 3. Part 4 adds both directions:
 - The value that a cell gives and the value that it takes are scalars of §1. A
   read and a write MUST NOT convert between representations.
 
-The spelling of both forms awaits review.
+The proposed spelling is `store(v, i, j, f(x));` or `fill(v, f(x));`
+for writes and `let x: T = load(v, i, j);` for a read. The latter is a
+resource statement. It introduces an ordinary scalar binding and
+leaves the lifetime of the loan unchanged.
 
 Steps 1 to 4 belong before v0.1.7 of the
 [migration plan](../appendix/lean-migration-plan.md), because that version

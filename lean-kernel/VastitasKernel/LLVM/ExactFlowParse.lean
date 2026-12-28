@@ -67,11 +67,17 @@ def readReal (i : Nat) (rhs : String) : Option Op := do
   return .realOp f (.binary op) [a,b]
 
 def readAnnotation (tag : String) : Option Op := do
-  let [name, slots] := tag.splitOn " " | none
-  if name == "status" then return .status (← slots.toInt?)
-  let (f, op) ← Registry.realOps.find? fun (f,op) => "scalar." ++ op.name f == name
-  let args ← (slots.splitOn ",").mapM (indexOf · "")
-  return .realOp f op args
+  match tag.splitOn " " with
+  | [name, slots] =>
+    if name == "status" then return .status (← slots.toInt?)
+    let (f, op) ← Registry.realOps.find? fun (f,op) => "scalar." ++ op.name f == name
+    let args ← (slots.splitOn ",").mapM (indexOf · "")
+    return .realOp f op args
+  | ["transfer.read", kind, slot] =>
+    return .transfer (← cellNames.lookup kind) (← indexOf slot "") none
+  | ["transfer.write", kind, slot, src] =>
+    return .transfer (← cellNames.lookup kind) (← indexOf slot "") (some (← indexOf src ""))
+  | _ => none
 
 def readOp (consts : Std.HashMap Nat String) (fn i dst : Nat) (line rhs : String) : Option Op := do
   if rhs == "add i32 0, 0" then return .unit
@@ -118,7 +124,9 @@ def readStorageCall (i : Nat) (reports : Reports) (line : String) : Option Stora
   let callee ← StorageEffects.Callee.all.find? (·.name == name)
   let "" :: tokens := (← strip args "" ")").splitOn ", " | none
   let reported := callee == .expect
-  guard (tokens.length == callee.arity + 3 * callee.diagonalCount + reported.toNat)
+  let extra := reported || callee == .exchange
+  guard (tokens.length == callee.arity + 3 * callee.diagonalCount + extra.toNat)
+  if callee == .exchange then guard (tokens.getLast? == some "ptr %xfer")
   let arguments ← (tokens.take callee.arity).mapM fun arg => do
     let word ← strip arg "i64 " ""
     if word.startsWith "%extent" then return .extent (← indexOf word s!"%extent{i}_")
@@ -201,7 +209,7 @@ def readBlock (c : Constants) (reports : Reports) (fn i : Nat) (s : String) (inp
         if rhs.startsWith "select " then
           ops := ops.push (← quotient)
           quotient := none
-        else if rhs.startsWith "load " then
+        else if rhs.startsWith "load i32" then
           ops := ops.push (.lookup (← table) read.toList)
           table := none
           read := #[]

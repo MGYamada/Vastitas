@@ -78,7 +78,7 @@ theorem action_live_origin {before after : State} {action : Action}
     LiveEntry before name dependency ∨
       ∃ source target, action = .captureDependency name source target := by
   have executed := execute_of_checked accepted
-  cases action <;> simp only [executeAction, Bind.bind, Except.bind] at executed
+  cases action <;> simp only [executeAction, cellTransition, Bind.bind, Except.bind] at executed
   all_goals repeat' (split at executed <;> try simp_all only [reduceCtorEq])
   all_goals try (have same := Except.ok.inj executed; subst after)
   all_goals try contradiction
@@ -190,7 +190,7 @@ theorem action_used_mono {before after : State} {action : Action} {name : Symbol
     (accepted : checkAction before action = .ok after)
     (used : name ∈ before.used) : name ∈ after.used := by
   have executed := execute_of_checked accepted
-  cases action <;> simp only [executeAction, Bind.bind, Except.bind] at executed
+  cases action <;> simp only [executeAction, cellTransition, Bind.bind, Except.bind] at executed
   all_goals repeat' (split at executed <;> try simp_all only [reduceCtorEq])
   all_goals try (have same := Except.ok.inj executed; subst after)
   all_goals try contradiction

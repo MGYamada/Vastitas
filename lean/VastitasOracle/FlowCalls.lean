@@ -12,7 +12,7 @@ theorem disjoint {p q t : String} (h : ¬ p.toList <+: q.toList ∧ ¬ q.toList 
 
 private theorem call_skip {p : String} (s : String)
     (h : p ∈ ["sub i32 ", "bitcast ptr ", "or i32 0, ", "xor i32 ", "and i32 ", "or i32 ",
-      "bitcast ", "fadd ", "fsub ", "fmul ", "phi ","select ","load ", "add i32 0, 0"]) :
+      "bitcast ", "fadd ", "fsub ", "fmul ", "phi ","select ","load i32", "add i32 0, 0"]) :
     ("call " ++ s).startsWith p = false := by
   apply disjoint
   simp only [List.mem_cons,List.not_mem_nil,or_false] at h
@@ -51,7 +51,7 @@ theorem dispatch_call (k : Std.HashMap Nat String) (fn i dst : Nat) (l r : Strin
 
 theorem normal {r : String} (e : ∃ s, r = "call " ++ s)
     (ht : r.startsWith "call i32 @vq_t" = false) :
-    ∀ p ∈ ["phi ","select ","load ","call i32 @vq_t"], r.startsWith p = false := by
+    ∀ p ∈ ["phi ","select ","load i32","call i32 @vq_t"], r.startsWith p = false := by
   rcases e with ⟨s,rfl⟩
   intro p hp
   simp at hp

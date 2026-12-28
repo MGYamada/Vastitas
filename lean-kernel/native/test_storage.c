@@ -1,4 +1,4 @@
-#include "storage.h"
+#include "runtime_abi.h"
 #include <assert.h>
 #ifdef NDEBUG
 #error "these regressions are assert() checks; build without NDEBUG"
@@ -705,7 +705,60 @@ static void expect_failures(void) {
     vstorage_delete(a);
 }
 
+/* A single caller-owned buffer is reused for loads, stores and fills.
+ * Check both ends of the copy, including padding and the unused suffix. */
+static void exchange_cells(uint8_t scalar) {
+    VStorageArena *a = vstorage_new(4096);
+    assert(a);
+    const unsigned size = vstorage_element_bytes(scalar);
+    const VStorageLayout full = {0, 16, 1, 16, 0};
+    uint8_t first[16], second[16], observed[16], saved[16];
+    for (unsigned i = 0; i < 16; ++i) {
+        first[i] = (uint8_t)(0x80 + i);
+        second[i] = (uint8_t)(0x60 - i);
+    }
+    assert(vstorage_allocate(a, 0, scalar, 16) == VS_OK);
+    assert(vstorage_fill(a, 0, full, scalar, 0, 0) == VS_OK);
+    VStorageStats before = vstorage_stats(a);
+    /* Logical 3 x 2, physical 2 x 3, with one leading unused element. */
+    memcpy(saved, first, 16);
+    assert(vq_storage_exchange(a, 0, size, 2, 3, 4, 1, 0, 0, scalar, 0, first) == VS_OK);
+    assert(memcmp(saved, first, 16) == 0);
+    memcpy(saved, second, 16);
+    assert(vq_storage_exchange(a, 0, size, 2, 3, 4, 1, 2, 1, scalar, 1, second) == VS_OK);
+    assert(memcmp(saved, second, 16) == 0);
+    memset(observed, 0x33, 16);
+    memcpy(saved, observed, 16);
+    assert(vq_storage_exchange(a, 0, size, 2, 3, 4, 1, 2, 1, scalar, 2, observed) == VS_OK);
+    assert(memcmp(observed, second, size) == 0);
+    assert(memcmp(observed + size, saved + size, 16 - size) == 0);
+
+    /* Reject excessive raw words before any narrowing or writes. */
+    memcpy(saved, observed, 16);
+    assert(vq_storage_exchange(a, UINT64_C(1) << 32, 0, 1, 1, 1, 0, 0, 0, scalar, 1, observed) == VS_HANDLE);
+    assert(vq_storage_exchange(a, 0, 0, 1, 1, 1, 256, 0, 0, scalar, 1, observed) == VS_LAYOUT);
+    assert(vq_storage_exchange(a, 0, 0, 1, 1, 1, 0, 0, 0, 256 + scalar, 1, observed) == VS_SCALAR);
+    assert(vq_storage_exchange(a, 0, 0, 1, 1, 1, 0, 0, 0, scalar ^ 1, 2, observed) == VS_SCALAR);
+    assert(vq_storage_exchange(a, 0, 0, 1, 1, 1, 0, 0, 0, scalar, 257, observed) == VS_OPERATION);
+    assert(vq_storage_exchange(a, 0, 0, 1, 1, 1, 0, 1, 0, scalar, 0, observed) == VS_OPERATION);
+    assert(vq_storage_exchange(a, 0, size, 2, 3, 4, 1, 1, 2, scalar, 1, observed) == VS_BOUNDS);
+    assert(vq_storage_exchange(a, 0, size, 2, 3, 4, 1, 3, 0, scalar, 2, observed) == VS_BOUNDS);
+    assert(memcmp(observed, saved, 16) == 0);
+    for (unsigned i = 0; i < 16; ++i) {
+        uint8_t zero[16] = {0};
+        const uint8_t *expected = i == 10 ? second : i < 11 && (i % 4 == 1 || i % 4 == 2) ? first : zero;
+        assert(vq_storage_exchange(a, 0, 0, 16, 1, 16, 0, i, 0, scalar, 2, observed) == VS_OK);
+        assert(memcmp(observed, expected, size) == 0);
+    }
+    VStorageStats after = vstorage_stats(a);
+    assert(after.written_bytes == before.written_bytes + 7 * size);
+    assert(after.data_allocations == before.data_allocations);
+    assert(after.metadata_allocations == before.metadata_allocations);
+    vstorage_delete(a);
+}
+
 int main(void) {
+    for (uint8_t s = VS_F64; s <= VS_COMPLEX_F32; ++s) exchange_cells(s);
     expect_failures();
     layouts(0);
     layouts(1);

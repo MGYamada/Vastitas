@@ -550,6 +550,24 @@ runtime theorems, including private ones. It allows only `propext`,
 `Quot.sound` and `Classical.choice`. The kernel and oracle have their own
 [axiom audit](../verification.md).
 
+#### Scalar transfers and conversions
+
+The [resource entry](resource-checking.md#reading-and-writing-scalar-values)
+passes the address of a private 16-byte temporary to `vq_storage_exchange`.
+The mode word selects a fill (0), a single write (1) or a read (2).
+The adapter checks the words before narrowing the handle, transpose flag,
+representation and mode. A fill requires zero coordinates. A read or write
+checks logical coordinates against the view. Only the 4, 8 or 16 bytes of
+the selected scalar move. Neither padding nor the rest of the temporary
+is part of the result.
+
+For [explicit conversions](../language/expressions.md#conversions-and-complex-components),
+the generated runtime reads the integer magnitude and rounds once to the
+binary format. The inverse extracts the exponent and significand from the
+bits and adjusts an inexact negative value downwards. Only integer operations
+and bitcasts are needed. The [native checks](../development/validation.md)
+compare both widths with an independent integer reference.
+
 #### Checks before memory operations
 
 The [resource checker](resource-checking.md) supplies the loan order,

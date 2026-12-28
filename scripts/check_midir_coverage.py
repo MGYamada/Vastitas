@@ -133,6 +133,7 @@ EXACT_MAPPINGS = {
             ("fill", "fill", "fill_operands"),
             ("store", "store", "store_operands"),
             ("expect", "expect", "expect_operands"),
+            ("exchange", "exchange", "exchange_operands"),
             ("copy", "copy", "copy_operands"),
             ("gemm", "gemm", "gemm_representation"),
             ("pack3", "pack3", "pack3_operands"),
@@ -186,7 +187,7 @@ class CoverageError(ValueError):
 # registry and the reviewed copy must agree entry by entry.
 REGISTRY_FAMILIES = {"pure", "control", "memory", "tensor", "numerical", "reverse", "indexed"}
 REGISTRY_EFFECTS = {"value", "ordered", "transfer"}
-REGISTRY_SIGNATURES = {"fixed", "carrier", "lookup", "comparison", "target", "declared", "instance", "nominal", "edges", "words", "receipt", "extents"}
+REGISTRY_SIGNATURES = {"fixed", "carrier", "lookup", "comparison", "target", "declared", "instance", "nominal", "edges", "words", "receipt", "extents", "cell"}
 REGISTRY_LOWERINGS = {"same", "resolve", "plan", "image"}
 REGISTRY_PHASES = ("optimization", "execution")
 REGISTRY_TAG = re.compile(r"[a-z][a-z0-9_]*(?:\.[a-z][a-z0-9_]*)*\.v[1-9][0-9]*\Z")

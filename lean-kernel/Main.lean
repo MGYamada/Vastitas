@@ -33,13 +33,13 @@ private def action : List String → Except Diagnostic Action
 
 private def llvmResponse (header : LLVM.TargetHeader) (kind : String)
     (runtime omitted unreachable : List String) (originals : Array Nat)
-    (loops stops : Bool) (text : String) : Lean.Json :=
+    (loops stops externalCells : Bool) (text : String) : Lean.Json :=
   successJson.setObjVal! "llvm" <| Lean.Json.mkObj [
     ("kind", kind), ("runtime", .arr (runtime.map Lean.toJson).toArray),
     ("omitted", .arr (omitted.map Lean.toJson).toArray),
     ("unreachable", .arr (unreachable.map Lean.toJson).toArray),
     ("originals", Lean.toJson originals),
-    ("loops", loops), ("stops", stops), ("ir", text),
+    ("loops", loops), ("stops", stops), ("external_cells", externalCells), ("ir", text),
     ("triple", String.ofList (header.triple.bytes.map fun b => Char.ofNat b.toNat)),
     ("layout", String.ofList (header.dataLayout.bytes.map fun b => Char.ofNat b.toNat)),
     ("verification_endpoint", "modeled-llvm-bytes"), ("verifier", "compiled-lean-checker"),
@@ -68,7 +68,7 @@ private def effects (mode : Action) (j : Lean.Json) : Lean.Json :=
   | .llvm header _ false =>
     match Effects.Native.check j header with
     | .error d => failureJson d
-    | .ok artifact => llvmResponse header "program" ["exact", "stdio"] [] [] #[] false false artifact.text
+    | .ok artifact => llvmResponse header "program" ["exact", "stdio"] [] [] #[] false false false artifact.text
   | _ => failureJson {code := "E_UNSUPPORTED", message :=
       "effect programs do not yet support MidIR inspection or proof input"}
 
@@ -117,7 +117,7 @@ private def process (mode : Action) (input : String) : Lean.Json := Id.run do
       | .error d => return failureJson d
       | .ok artifact =>
         let response := llvmResponse header artifact.kind artifact.runtime artifact.omitted artifact.unreachable
-          artifact.originals artifact.loops artifact.stops artifact.text
+          artifact.originals artifact.loops artifact.stops artifact.externalCells artifact.text
         if proofInput then
           let some fields := ResourceSource.FunctionRevision.derivedFields? artifact.revision
             | return failureJson {code := "E_PROTOCOL", message := "invalid LLVM artifact revision"}

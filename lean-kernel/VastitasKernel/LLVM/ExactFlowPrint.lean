@@ -184,6 +184,11 @@ def opLines (narrow : Bool) (fs : Array Signature) (tables : Array FiniteTable) 
     [assign ++ ["call ", ((fs[callee]?).map Signature.result |>.getD .int).abi, " "] ++ fnName callee ++
       "(" :: separated ", " (args.map (typedArg kinds b)) ++ [")"]]
   | .unit => [assign ++ ["add i32 0, 0"]]
+  | .transfer s slot none =>
+    [assign ++ ["load ", (cellKind s).abi, ", ptr %xfer, align 16 ; transfer.read ", cellName s, " ", toString slot]]
+  | .transfer s slot (some src) =>
+    [["  store ", (cellKind s).abi, " "] ++ reg b src ++ [", ptr %xfer, align 16"],
+     assign ++ ["add i32 0, 0 ; transfer.write ", cellName s, " ", toString slot, " ", toString src]]
   | .boolean bit => [assign ++ ["or i32 0, ", if bit then "1" else "0"]]
   | .boolNot a => [assign ++ "xor i32 " :: reg b a ++ [", 1"]]
   | .boolAnd a c => [assign ++ "and i32 " :: reg b a ++ ", " :: reg b c]
@@ -304,6 +309,7 @@ def storageLine (diagonals : Array (List UInt64)) (i : Nat) (call : StorageCall)
     | .extent slot => ", i64 " :: extentReg i slot
   ["  %status", toString i, " = call i32 "] ++ storageSymbol call.target ++ "(ptr %arena" ::
     call.arguments.flatMap argument ++ tables.flatMap (fun s => [", ", s]) ++
+    (if call.target == .exchange then [", ptr %xfer"] else []) ++
     (if call.target != .expect then [] else if call.places.isEmpty then [", ptr null"] else ", ptr " :: reportName i) ++
     [")"]
 
@@ -362,7 +368,8 @@ def functionLines (narrow : Bool) (fs : Array Signature) (tables : Array FiniteT
   let incoming := predecessors f
   let body := f.blocks.toList.zipIdx.flatMap fun (b,i) => blockLines narrow fs tables diagonals fn i f.result b
     (incoming[i]?.getD []) (outputs[i]?.join)
-  let arena : List Line := if f.effects then [["ptr %arena"]] else []
+  let arena : List Line :=
+    if f.exchanges then [["ptr %arena"], ["ptr %xfer"]] else if f.effects then [["ptr %arena"]] else []
   let params := arena ++ (f.params.getD []).zipIdx.map fun (k,j) => k.abi :: " " :: reg 0 j
   let (note, linkage) : List Line × String := match f.exported with
     | some name => ([["; public ", name]], "define ")
@@ -458,7 +465,7 @@ def Code.storageCalls (c : Code) : List StorageCall := c.functions.toList.flatMa
 
 def storagePrototype (callee : StorageEffects.Callee) : Line :=
   "declare i32 " :: storageSymbol callee ++ "(ptr" :: List.replicate callee.arity ", i64" ++
-    List.replicate callee.diagonalCount ", ptr, i64, i64" ++ (if callee == .expect then [", ptr"] else []) ++ [")"]
+    List.replicate callee.diagonalCount ", ptr, i64, i64" ++ (if callee == .expect || callee == .exchange then [", ptr"] else []) ++ [")"]
 
 /-- A function of the module takes the arena. -/
 def Code.effects (c : Code) : Bool := c.functions.toList.any Func.effects
@@ -486,7 +493,7 @@ def Code.outputsReal (c : Code) (format : BinaryFloat.Format) : Bool := Id.run d
 comma-separated call. A call result also appears in its callee signature. -/
 def Code.usesComplex (c : Code) : Bool :=
   c.functions.toList.any fun f => (f.result matches .complex _) || f.blocks.toList.any fun b =>
-    b.params.any (· matches .complex _) || b.ops.any (· matches .realOp _ .complex _)
+    b.params.any (· matches .complex _) || b.ops.any (· matches .realOp _ .complex _ | .transfer .complexF32 .. | .transfer .complexF64 ..)
 
 def complexLines : List Line :=
   [["%z32 = type { float, float }"], ["%z64 = type { double, double }"]]
@@ -525,6 +532,7 @@ refusal and an arena that is not available end the process with status 1. -/
 def Code.mainLines (c : Code) : List Line := (c.entry.map fun entry =>
   let start : List Line := if c.boxed || !c.outputs.isEmpty then [["  call void ", initializer c]] else []
   let effects := (c.functions[entry]?).any Func.effects
+  let exchanges := (c.functions[entry]?).any Func.exchanges
   let status := c.printsStatus entry
   let call (arguments : String) : Line :=
     (if status then "  %status = call i32 " else "  %result = call ptr ") :: fnName entry ++ [arguments]
@@ -536,8 +544,9 @@ def Code.mainLines (c : Code) : List Line := (c.entry.map fun entry =>
     [["  %final = call i32 @vastitas_output_finish_v1(i32 %status)"], ["  ret i32 %final"]])
   let body : List Line := if effects then
     [["  %arena = call ptr @vq_storage_new(i64 ", toString Storage.byteLimit, ")"],
-     ["  %created = icmp ne ptr %arena, null"], ["  br i1 %created, label %run, label %failed"], ["run:"],
-     call "(ptr %arena)", ["  call void @vstorage_delete(ptr %arena)"]] ++
+     ["  %created = icmp ne ptr %arena, null"], ["  br i1 %created, label %run, label %failed"], ["run:"]] ++
+      (if exchanges then [["  %xfer = alloca [16 x i8], align 16"], call "(ptr %arena, ptr %xfer)"]
+       else [call "(ptr %arena)"]) ++ [["  call void @vstorage_delete(ptr %arena)"]] ++
       (if status then [] else
         [["  %done = icmp ne ptr %result, null"], ["  br i1 %done, label %exit, label %failed"], ["exit:"]]) ++
       exit ++ [["failed:"], ["  ret i32 1"]]

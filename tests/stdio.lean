@@ -707,6 +707,7 @@ fn escaping() -> Option<&String> {
     (application "let t = read_token(input)?; let _ = read_vec::<Int>(input, 1)?; let _ = t; Ok(0)", "E_BORROW"),
     (application "Ok(0)" "fn unused() -> Result<Int, IOError> { Ok(show!(42)) }", "E_EFFECT"),
     (application "Ok(0)" "pub fn action() -> StdIO<Int> { pure(0) }", "E_EFFECT"),
+    (application "Ok(0)" "fn action() -> StdIO<Int> !{result(io.stdout, io.stdout)} { loop {} pure(0) }", "E_EFFECT"),
     (application "Ok(0)" "fn unused(x: &mut StdErr) -> Int !{io.stderr(x)} { show!(1) }", "E_RESULT"),
     (application "Ok(0)" "fn unused(r: Result<Int, IOError>) -> Int { match r { Ok(x) => x } }", "E_MATCH"),
     (application "Ok(0)" "fn unused() -> StdIO<Int> { let m = pure(1); let n = bind(m, pure); bind(m, pure) }", "E_MOVE"),
@@ -731,6 +732,20 @@ macro both($a: expr, $b: literal) -> expr { quote { 1 } }"#, "E_MACRO")]
       Harness.fail here% s!"expected {code}, got {checked.err} for {source}"
     discard <| expectCode (← ((((← cli).arg "build").args args).arg "-o" |>.arg out).output) code
     expect! (← read out) == "keep me"
+
+@[test] def vector_literals_after_blocks_and_indices_on_block_results : IO Unit := do
+  let s ← Scratch.empty "block and vector"
+  let program := application r#"
+    let xs = { if true {} else {} [38,] };
+    let ys = { float NativeFast {} [] };
+    let zs = { float NativeFast {} [1, 2] };
+    let mut count = 0;
+    for i in float NativeFast { 0 }..float NativeFast { 1 } { count = count + 1; }
+    let ws = { for i in 0..1 {} [0] };
+    let chosen = { if true { xs } else { ys } [0] };
+    let n = match chosen { Some(x) => x, None => 0 };
+    Ok(n + count + int(zs.len()) + int(ws.len()))"# "use monad::float;"
+  run (← build s program) .empty (exits 42)
 
 @[test] def vector_literals_infer_int_elements_without_a_macro_or_dependency : IO Unit := do
   let s ← Scratch.empty "inferred vectors"

@@ -174,6 +174,10 @@ on a successful read.
 - A vector literal such as `[1, 2]` or `[]` has type `Vec<Int>` by
   default. When the context expects `Vec<I64>`, the compiler checks
   each element as an `I64`. The expression `xs.len()` returns a `Nat`.
+  After a conditional or floating-point block, `[i]` indexes the block
+  result. To start a vector there, write `[i,]`, `[]` or a list with
+  several elements. A `for` loop is a statement, so `[i]` after it
+  starts a vector.
 - Only a `Unit` expression can stand alone as a statement. Use
   `let _ = show!(x);` to discard an ordinary displayed value.
 - `expr?` extracts an `Ok` value and returns an `Err` immediately from

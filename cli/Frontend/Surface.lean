@@ -75,10 +75,15 @@ def needed (file : Source) (packages : Std.HashSet String := {}) : Bool := Id.ru
     if before == "Vec" && previous == "<" && ["Int", "I64"].contains t.value then return true
     bang := custom && t.value == "!"
     custom := t.kind == .name && !reserved t.value && !["show", "println"].contains t.value
-    if t.kind == .name && ((!["::", "fn", "let", "mut", "."].contains previous && markers.contains t.value) ||
-        (types.contains t.value && ([":", "->", "<", "&"].contains previous ||
-          (before == "&" && previous == "mut"))) ||
-        (previous == "::" && ["io", "utf8", "error"].contains t.value)) then return true
+    if t.kind == .name then
+      if previous == "::" && ["io", "utf8", "error"].contains t.value then return true
+      let marker := !["::", "fn", "let", "mut", "."].contains previous && markers.contains t.value
+      let typePosition := [":", "->", "<", "&"].contains previous || (before == "&" && previous == "mut")
+      if marker || (typePosition && types.contains t.value) then
+        -- A path such as match::g or Option::generic::q can name an
+        -- indexed family. Its first segment alone selects no IO syntax.
+        let .ok (following, _) := lexQuoted file next | return false
+        if following.value != "::" then return true
     p := next
     before := previous
     previous := t.value

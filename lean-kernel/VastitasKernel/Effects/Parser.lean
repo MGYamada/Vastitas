@@ -102,7 +102,10 @@ private def bounds (ts : Tokens) : Nat → Nat → Check (Nat × Nat)
           return (i, (← bounds ts fuel (after+1)).2)
         ts.expect (after+1) "{"
         return (i, ts.after (after+1))
-      if operand && control ts i then
+      if kind == "for" && ["in", "..", "..="].contains s then
+        -- Either bound can itself begin with a block or a conditional.
+        operand := true
+      else if operand && control ts i then
         after := (← bounds ts fuel i).2
         operand := false
       else operand := prefixPosition s
@@ -141,6 +144,16 @@ private def infixAt (ts : Tokens) (fuel : Nat) : Check (Option Nat) := do
     unary := prefixPosition s
   requireAt (depth == 0) ts.site "unclosed type arguments"
   return best
+
+/-- A nonempty, single expression inside brackets indexes the preceding
+result. Empty brackets or an argument separator start a vector instead.
+Commas inside calls and explicit type arguments belong to the expression. -/
+private def continuesControl (ts : Tokens) (stop : Nat) : Check Bool := do
+  let next := ts.val stop
+  if next != "[" then return precedence next > 0 || [".", "?"].contains next
+  let inside := ts.inside stop
+  if inside.isEmpty || inside.val (inside.size - 1) == "," then return false
+  return (← inside.comma).size == 1
 
 private def binder (ts : Tokens) : Check Binder := do
   let mutable := ts.val 1 == "mut"
@@ -185,10 +198,10 @@ def expr : Nat → Tokens → Check Expr
         if i < start then continue
         if i == start && control body i && body.val i != "fn" then
           let (_, stop) ← bounds body fuel i
-          -- A block can also be an operand, a tail expression or the
-          -- whole statement before an explicit semicolon.
-          if stop < body.size && precedence (body.val stop) == 0 &&
-              ![";", ".", "?", "["].contains (body.val stop) then
+          -- Only a statement can start with a range loop. The other
+          -- blocks can also be operands, including before an index.
+          if stop < body.size && body.val stop != ";" &&
+              (body.val i == "for" || !(← continuesControl body stop)) then
             items := items.push (none, ← expr fuel (body.slice i stop))
             start := stop
             continue

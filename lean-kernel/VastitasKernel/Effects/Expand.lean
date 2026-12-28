@@ -110,7 +110,7 @@ private def callback (idx : Index) : Nat → Expr → M Tok
     charge (signature.size + body.head.size) t.span
     let i := idx.functions.size + (← get).callbacks.size
     requireAt (i < Limits.bodyChecking) t.span "too many inline callbacks" "E_LIMIT"
-    let fn ← Parse.functionBody t signature body false
+    let fn := (← Parse.functionSignature t signature false) body
     modify fun s => { s with calls := s.calls.push i, callbacks := s.callbacks.push fn }
     return {t with callee := some i}
   | _+1, e => throw (problem "E_FUNCTION" "expected a function name or inline callback" e.head.span)

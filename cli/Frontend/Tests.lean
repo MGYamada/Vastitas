@@ -39,6 +39,9 @@ private def rejects (texts : Array String) (code : String) : Bool :=
 #guard Surface.needed ⟨.empty, "fn main() -> StdIO<Int> {
   if true { pure(1) } else { pure(0) }
 }", 0⟩
+#guard !Surface.needed ⟨.empty, "fn f(x: Object<match::g, generic>) -> Int { 0 }", 0⟩
+#guard !Surface.needed ⟨.empty, "fn f() -> Int { finite::lookup::<Option::generic::q>() }", 0⟩
+#guard Surface.needed ⟨.empty, "fn f(x: Option<Int>) -> Int { 0 }", 0⟩
 #guard Surface.needed ⟨.empty, "fn f(text: &mut String) -> Int { 0 }", 0⟩
 #guard Surface.needed ⟨.empty, "fn f(input: &mut StdIn) -> Int { 0 }", 0⟩
 #guard Surface.needed ⟨.empty, "fn main() -> Int { let s = String::new(); 0 }", 0⟩

@@ -98,7 +98,8 @@ ROW_OBLIGATIONS = {
                      'compiler-ir.realization@exact-chart-selection',
                      'compiler-ir.realization@coordinate-interpretation', 'compiler-ir.storage@static-effects',
                      'compiler-ir.storage@static-cleanup', 'compiler-ir.storage@gemm-abi', 'compiler-ir.storage@diagonal-abi'),
-        'native': ('compiler-ir.native-fast@profile', 'compiler-ir.native-fast@identity-run',
+        'native': ('compiler-ir.native-fast@scalar-run', 'compiler-ir.native-fast@profile',
+                   'compiler-ir.native-fast@identity-run',
                    'compiler-ir.storage@static-native', 'compiler-ir.storage@gemm-native'),
     },
     'scalar-indexed': {

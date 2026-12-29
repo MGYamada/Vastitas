@@ -277,10 +277,16 @@ def arithmeticNote (path : Path) (diagnostic : Diagnostic) : Diagnostic :=
     | none => diagnostic
   | _ => diagnostic
 
-def legacyMarker (name : String) (span : Span) : M BaseKind :=
-  match name with
-  | "QQ" => pure .qq | "CInfReal" => pure .cinfReal
-  | _ => fail span "E_RING" "Affine/Base requires QQ or CInfReal as a coefficient marker"
+/-- Expression and type positions select the same marker in the same scope. -/
+def legacyMarker (input : Input) (scope : Namespace.Scope) (ctx : TypeContext)
+    (path : Path) : M BaseKind := do
+  let profile ← requireGeometry input path.span
+  let (base, references) ← (geometryBase input.index scope profile ctx path).run []
+  for reference in references do
+    let actual ← lookupPath input.index scope reference.path
+    unless actual == reference.target do fail path.span "E_PROTOCOL" "coefficient resolution differs"
+  modify fun state => { state with references := references ++ state.references }
+  return base
 
 def emitLegacy (input : Input) (ctx : TypeContext) (name : String) (base : Option BaseKind)
     (values : List Core.Term) (span : Span) : M Core.Term := do

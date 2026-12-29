@@ -1,0 +1,9 @@
+use std::algebra::group;
+use models::bits::Xor;
+use models::bits::Obj;
+
+// A raw carrier tag carries no evidence of the selected model.
+fn main() -> Int {
+    let raw = finite::lookup::<Xor::identities>(Obj::o);
+    if group::mul(Xor::zero, raw) == Xor::zero { 0 } else { 1 }
+}

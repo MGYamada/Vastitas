@@ -1,4 +1,5 @@
 import VastitasKernel.IndexedSourceChecker
+import VastitasKernel.JsonDecode
 
 /-! Declaration-driven type elaboration shared by all public source protocols.
 Type names choose canonical declarations, never a privileged geometric
@@ -47,7 +48,7 @@ def resolveTypeArgument (program : Namespace.Indexed) (scope : Namespace.Scope)
           return .object reference
       return .object (.global (← resolveId program scope path))
   | .domain, .name path => return .domain (← resolveId program scope path)
-  | .marker, .name path => return .marker (← resolveId program scope path)
+  | .marker, .name path => return .marker (← resolveMarker program scope path)
   -- A frame index names a frame declaration; `Parameter.Accepts` checks its family.
   | .frame _, .name path => return .frame (← resolveId program scope path)
   | _, .name path => Namespace.problem path.span "E_TYPE" "natural index requires a literal"
@@ -61,13 +62,29 @@ def resolveTypeArguments (program : Namespace.Indexed) (scope : Namespace.Scope)
   (parameters.zip arguments).mapM fun (parameter, argument) =>
     resolveTypeArgument program scope ctx parameter argument span
 
-def geometryBase (name : String) : ResolveM BaseKind :=
-  match name with
-  | "QQ" => pure .qq | "CInfReal" => pure .cinfReal
-  | _ => Namespace.problem {} "E_RING" "unknown compatibility coefficient marker"
+/-- Marker selection is by declaration identity. Only the closed compatibility
+package supplies an implicit ordinary marker in programs without an indexed
+library. A local binding, import or module always takes precedence. -/
+def geometryBase (program : Namespace.Indexed) (scope : Namespace.Scope)
+    (profile : GeometryProfile DeclId) (ctx : TypeContext) (path : Path) : ResolveM BaseKind := do
+  if let [name] := path.path then
+    if (ctx.lookup name).isSome then
+      Namespace.problem path.span "E_RING" "a local value cannot supply a coefficient marker"
+    if Namespace.unboundName program scope name then
+      if name == BaseKind.cinfReal.ringName then return .cinfReal
+      if profile.scheme.marker.scope.package == CompatibilityProfile.profileId &&
+          name == profile.scheme.marker.name then return .qq
+      Namespace.problem path.span "E_NAME" s!"unknown coefficient `{name}`"
+  let marker ← resolveMarker program scope path
+  if marker == profile.scheme.marker then return .qq
+  if marker == profile.smooth.marker then return .cinfReal
+  Namespace.problem path.span "E_RING" s!"`{path.name}` does not select a coefficient marker of the active geometry profile"
 
-def geometryIndex (profile : GeometryProfile DeclId) (ctx : TypeContext) : RawIndex → ResolveM Indexed.ObjectRef
-  | .base name => return .global (profile.setting (← geometryBase name)).baseObject
+def geometryIndex (program : Namespace.Indexed) (scope : Namespace.Scope)
+    (profile : GeometryProfile DeclId) (ctx : TypeContext) : RawIndex → ResolveM Indexed.ObjectRef
+  | .base name => do
+      let base ← geometryBase program scope profile ctx ⟨JsonDecode.splitPath name, {}⟩
+      return .global (profile.setting base).baseObject
   | .name name => do
     let some binding := ctx.lookup name
       | Namespace.problem {} "E_TYPE" "legacy object index requires an in-scope object, not a coefficient marker"
@@ -75,15 +92,16 @@ def geometryIndex (profile : GeometryProfile DeclId) (ctx : TypeContext) : RawIn
     let some ref := binding.result.reference | Namespace.problem {} "E_TYPE" "object index has no nominal reference"
     return ref
 
-def legacyDataType (profile : GeometryProfile DeclId) (ctx : TypeContext) : RawType → ResolveM Core.DataType
+def legacyDataType (program : Namespace.Indexed) (scope : Namespace.Scope)
+    (profile : GeometryProfile DeclId) (ctx : TypeContext) : RawType → ResolveM Core.DataType
   | .named "Scheme" => pure (.object profile.scheme.objectType)
   | .named "CInfScheme" => pure (.object profile.smooth.objectType)
   | .point target source => return .indexed ⟨profile.point,
-      [.object (← geometryIndex profile ctx target), .object (← geometryIndex profile ctx source)]⟩
+      [.object (← geometryIndex program scope profile ctx target), .object (← geometryIndex program scope profile ctx source)]⟩
   | .morphism source target => return .indexed ⟨profile.morphism,
-      [.object (← geometryIndex profile ctx source), .object (← geometryIndex profile ctx target)]⟩
+      [.object (← geometryIndex program scope profile ctx source), .object (← geometryIndex program scope profile ctx target)]⟩
   | .pointed setting marker => do
-    let base ← geometryBase marker
+    let base ← geometryBase program scope profile ctx ⟨JsonDecode.splitPath marker, {}⟩
     unless (setting == "Scheme" && base == .qq) || (setting == "CInfScheme" && base == .cinfReal) do
       Namespace.problem {} "E_BASE" "Pointed setting and coefficient base disagree"
     return .package (profile.package base)
@@ -182,7 +200,7 @@ def elaborateDataType (program : Namespace.Indexed) (env : Core.Declarations)
   | .legacy type =>
       let some profile := geometry
         | Namespace.problem {} "E_TYPE" "legacy geometry syntax requires exactly one explicit library compatibility export"
-      legacyDataType profile ctx type
+      legacyDataType program scope profile ctx type
   | .inferredPackage => Namespace.problem {} "E_TYPE" "an inferred package is only valid in legacy pack syntax"
   | .finiteHom category source target =>
       let cat ← homCategory program scope env.indexed category

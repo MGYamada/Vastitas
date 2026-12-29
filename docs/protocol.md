@@ -1459,9 +1459,9 @@ Types use a `kind` tag:
   This is a closed homogeneous value family, not general parametric data.
 - `point`: `target: Index`, `source: Index`.
 - `morphism`: `source: Index`, `target: Index`.
-- `pointed`: `setting` is `Scheme` or `CInfScheme`; `base` is `QQ` or `CInfReal`.
-  The base must be the base of the setting: `QQ` for `Scheme` and `CInfReal`
-  for `CInfScheme` (`E_BASE`).
+- `pointed`: `setting` is `Scheme` or `CInfScheme`; `base` holds a coefficient
+  path with segments joined by `::`. Its marker must agree with the setting
+  (`E_BASE`).
 - `function`: `params: [Type...]`, `return_type: Type`. The recursive contract
   contains only Nat, Int, Bool, Unit and function types. An empty `params` is
   `Fn<(), R>`; a single Unit element is `Fn<Unit, R>`. `Fn` is a reserved source
@@ -1545,8 +1545,10 @@ source spelling of its callee, so the operation `dim` is the callee `"dim"`,
 and the callee `"dimension"` is an ordinary name that the checker resolves
 like any other. An unresolved `dimension` is `E_NAME` with a
 note.
-Only the ring argument of `Affine`/`Base` accepts the reserved variable
-`QQ` or `CInfReal`. Their use as ordinary values is invalid.
+The coefficient argument of `Affine` or `Base` accepts a marker or a module
+exporting the marker `Coeff`. The checker resolves the path against the
+active geometry profile. The `ring` string in a base index uses the same
+path syntax as `base` in a pointed type. A marker has no value.
 
 ## Responses
 

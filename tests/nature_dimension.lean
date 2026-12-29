@@ -351,10 +351,8 @@ plain `use nature::dimension;`, since `dimension` is an ordinary name
 on std (C20; `scripts/check_boundaries.py` rejects the edge by itself). -/
 @[test] def a_std_manifest_that_depends_on_nature_forms_a_cycle : IO Unit := do
   let s ← fixture MAIN
-  let manifest :=
-      (← read
-              (s.path / "stdlib/src/geometry/Vastitas.toml")) ++
-          "\n[dependencies]\nnature = { path = \"../../../nature\" }\n"
+  let manifest ← checkedReplace (← read (s.path / "stdlib/src/geometry/Vastitas.toml"))
+      "[dependencies]\n" "[dependencies]\nnature = { path = \"../../../nature\" }\n"
   discard <| s.write "stdlib/src/geometry/Vastitas.toml" manifest
   discard <| expectCode (← check s) "E_CYCLE"
 

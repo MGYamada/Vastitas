@@ -1,0 +1,20 @@
+use std::algebra::group;
+use std::category::Iso;
+
+pub indexed finite Obj { o; }
+indexed finite Arr { e; }
+indexed table atObject(Arr) -> Obj { (e) => o; }
+indexed table unit(Obj) -> Arr { (o) => e; }
+indexed table product(Arr, Arr) -> Arr where composable(atObject, atObject) {
+    (e, e) => e;
+}
+pub indexed instance Trivial : group::Model =
+    finite_graph(Obj, Arr, atObject, atObject, unit, product);
+
+indexed table point() -> Obj { () => o; }
+indexed table pickE() -> Arr { () => e; }
+indexed instance E : Iso = finite_iso(Trivial, point, point, pickE, pickE);
+
+pub fn inv(x: Hom<Trivial, Obj::o, Obj::o>) -> Hom<Trivial, Obj::o, Obj::o> {
+    finite::lookup::<E::inverse>()
+}

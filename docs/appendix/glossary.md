@@ -1199,10 +1199,10 @@ be the [failure value](#failure-value). See
 
 ## Marker
 
-A **coefficient marker**, such as `QQ`. A package declares a marker with
-`indexed marker`, and the [core syntax](#core-syntax) spells the markers
-`QQ` and `CInfReal`. An implementation records its marker. A marker is not an object:
-`QQ` and the [base object](#base-object) `Base(QQ)` differ. See
+A package declares a **coefficient marker** with `indexed marker`.
+An implementation records its marker. In a coefficient position, a module
+path such as `QQ` selects its public marker `QQ::Coeff`. The marker and
+the [base object](#base-object) `Base(QQ)` differ. See
 [Markers](../indexed-source.md#markers) and the
 [guide](../guide/indexed-profile.md#a-marker-and-an-implementation).
 

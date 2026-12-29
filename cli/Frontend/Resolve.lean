@@ -112,9 +112,11 @@ private def exactOp (name : String) := exactOperators.contains (strip name "std:
 private def variableName (g : Globals) (name : String) (span : Span) (ringPosition : Bool) : M Unit := do
   let declared := strip name "self::"
   if name.startsWith "__vastitas_" then report (privateName span)
+  else if ringPosition && !(← get).scope.enclosing name then
+    -- The kernel selects the marker of the checked compatibility profile.
+    return
   else if ring name then
-    unless ringPosition do
-      report ⟨"E_RING", s!"`{name}` is a coefficient-ring marker, usable only in Affine or Base", span⟩
+    report ⟨"E_RING", s!"`{name}` is a coefficient-ring marker, usable only in Affine or Base", span⟩
   else unless (← get).scope.contains name || g.functions.contains declared ||
       g.generics.contains declared || exactOp name do
     if (← get).scope.enclosing name then report (capture name span)

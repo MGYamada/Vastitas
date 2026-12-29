@@ -22,15 +22,35 @@ def resolveParameter (p : Namespace.Indexed) (scope : Namespace.Scope) : Paramet
   | .object domain => return .object (← resolveId p scope domain)
   | .frame family => return .frame (← resolveId p scope family)
 
+/-- A coefficient position accepts an indexed declaration or a module that
+exports an indexed declaration named `Coeff`. Resolve the expanded path in
+the original scope so that imports, visibility and recorded references go
+through the same checks as a written path. The consuming contract checks
+that the resulting declaration is a marker. -/
+def resolveMarker (p : Namespace.Indexed) (scope : Namespace.Scope) (path : Path) : ResolveM DeclId := do
+  let target ← Namespace.resolve p scope path.path path.span
+  if target.kind == .module then
+    let owner := Namespace.targetScope target
+    let exported : Bool := match p.byOwner[Namespace.Owner.mk owner "Coeff"]? with
+      | some item => item.isPublic
+      | none => (Namespace.moduleLookupAt p owner).any fun m => m.imports["Coeff"]?.any (·.isPublic)
+    unless exported do
+      Namespace.problem path.span "E_RING" s!"module `{path.name}` must export a coefficient marker `Coeff`"
+    return ← resolveId p scope ⟨path.path ++ ["Coeff"], path.span⟩
+  unless target.kind == .indexedDeclaration do
+    Namespace.problem path.span "E_TYPE" "expected a coefficient marker or a module exporting Coeff"
+  modify (⟨scope, path, target⟩ :: ·)
+  return target.owner
+
 def resolveType (p : Namespace.Indexed) (scope : Namespace.Scope) (type : ObjectType) : ResolveM Indexed.ObjectType :=
-  return ⟨← resolveId p scope type.domain, ← resolveId p scope type.marker⟩
+  return ⟨← resolveId p scope type.domain, ← resolveMarker p scope type.marker⟩
 
 def resolveIndex (p : Namespace.Indexed) (scope : Namespace.Scope) : BoundIndex → ResolveM Indexed.BoundIndex
   | .witness => pure .witness
   | .natural value => pure (.natural value)
   | .global path => return .global (← resolveId p scope path)
   | .domain path => return .domain (← resolveId p scope path)
-  | .marker path => return .marker (← resolveId p scope path)
+  | .marker path => return .marker (← resolveMarker p scope path)
 
 def resolveField (p : Namespace.Indexed) (scope : Namespace.Scope) (field : BoundApplication) :
     ResolveM Indexed.BoundApplication :=
@@ -145,7 +165,7 @@ def resolveBody (p : Namespace.Indexed) (graphs : GraphSources) (projections : P
   | .finiteCategory schema graph =>
       return add (.finiteCategory (← resolveId p scope schema) (← graph.mapM (resolveFinitePath p graphs projections scope)))
   | .implementation marker representation capabilities =>
-      return add (.implementation (← resolveId p scope marker)
+      return add (.implementation (← resolveMarker p scope marker)
         (← resolveRepresentation p scope representation) capabilities)
   | .classification parents domain =>
       return add (.classification (← parents.mapM (resolveId p scope)) (← domain.mapM (resolveId p scope)))
@@ -362,7 +382,8 @@ def resolveGeometrySetting (p : Namespace.Indexed) (scope : Namespace.Scope) (ta
     (setting : GeometrySetting Path) : ResolveM (GeometrySetting DeclId) := do
   let entry (key : String) (path : Path) :=
     atExportEntry scope.package s!"{table}.{key}" (resolveId p scope path)
-  return ⟨← entry "domain" setting.domain, ← entry "marker" setting.marker,
+  return ⟨← entry "domain" setting.domain,
+    ← atExportEntry scope.package s!"{table}.marker" (resolveMarker p scope setting.marker),
     ← entry "base_object" setting.baseObject, ← entry "affine" setting.affine,
     ← entry "base" setting.base, ← entry "origin" setting.origin,
     ← entry "identity" setting.identity, ← entry "dimension" setting.dimension⟩

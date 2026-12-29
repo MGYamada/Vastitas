@@ -16,10 +16,11 @@ declared presentations only through a checked isomorphism. A program
 declares its own objects, morphisms, isomorphisms, fiber products, principal
 opens and further primitives against this profile.
 
-The implementation `AffineQQ` names the marker `QQ` of
-[`std::geometry::scheme`](../scheme.md), but its objects are presented affine
-objects, not descriptor objects: they index the family `Over` and not the
-families `Point` and `Morphism` of [`std::geometry`](../../geometry.md).
+The implementation `AffineQQ` shares the coefficient module
+[`std::algebra::field::QQ`](../../algebra/field/QQ.md) with
+[`std::geometry::scheme`](../scheme.md). Its presented affine objects
+index the family `Over`. The families `Point` and `Morphism` of
+[`std::geometry`](../../geometry.md) require descriptor objects.
 
 ## Exports
 

@@ -1,5 +1,6 @@
 import VastitasKernel.IndexedFunctionSource
 import VastitasKernel.NamespaceChecker
+import VastitasKernel.JsonDecode
 
 namespace VastitasKernel.Indexed.FunctionSource
 
@@ -8,12 +9,13 @@ private def unbound (names : List String) (path : Source.Path) : List Source.Pat
 
 private def legacyIndexUses (bound : List String) : RawIndex → List Source.Path
   | .name name => unbound bound ⟨[name], {}⟩
-  | .base _ => []
+  | .base name => unbound bound ⟨JsonDecode.splitPath name, {}⟩
 
 def dataTypeUses (bound : List String) : Source.DataType → List Source.Path
   | .pure _ => []
   | .legacy (.point target source) | .legacy (.morphism source target) =>
       legacyIndexUses bound target ++ legacyIndexUses bound source
+  | .legacy (.pointed _ name) => unbound bound ⟨JsonDecode.splitPath name, {}⟩
   | .legacy _ | .inferredPackage => []
   | .object type => unbound bound type.domain ++ unbound bound type.marker
   | .finiteHom category source target =>
@@ -189,7 +191,9 @@ def available (index : Namespace.Indexed) (scope : Namespace.Scope) (path : Sour
   if [["int"], ["pair"], ["pair_first"], ["pair_second"],
       ["f32_of_int"], ["f64_of_int"], ["floor_int"], ["complex"], ["real_part"], ["imag_part"],
       ["Affine"], ["Base"], ["origin"], ["id"], ["dim"], ["compose"], ["apply"],
-      ["QQ"], ["CInfReal"]].contains path.path then true
+      [BaseKind.cinfReal.ringName]].contains path.path then true
+  else if index.byPackage.contains CompatibilityProfile.profileId.source &&
+      path.path == [BaseKind.qq.ringName] then true
   else if (Namespace.resolve index scope path.path path.span).isOk then true
   -- A finite member uses the namespace of its carrier or category declaration.
   -- The body checker validates the tag and its nominal type.

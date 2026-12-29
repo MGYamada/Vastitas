@@ -14,7 +14,9 @@ the shared families and primitives of [`std::geometry`](../geometry.md), and
 its module [`affine`](scheme/affine.md) declares presented affine geometry
 over the rational numbers.
 
-The coefficient marker `QQ` and the base object `BaseQQ` are different
+Import [`std::algebra::field::QQ`](../algebra/field/QQ.md) to use `QQ`
+in coefficient positions. Its marker `QQ::Coeff` and the base object
+`BaseQQ` are different
 declarations, as
 [Markers](https://github.com/MGYamada/Vastitas/blob/main/docs/indexed-source.md#markers)
 says. The classification `Scheme` is the setting `Scheme` of the core
@@ -26,7 +28,6 @@ syntax: the export `[geometry_compat.scheme]` of the manifest names `Scheme`,
 | Name | Kind | Contract |
 | --- | --- | --- |
 | `affine` | module | Presented affine geometry over `QQ` ([page](scheme/affine.md)) |
-| `QQ` | marker | The coefficient marker of the setting |
 | `GridQQ` | implementation | `GridQQ(QQ, affine_descriptor)`, with the capabilities `origin` and `dim`: the descriptor objects over `QQ` |
 | `Scheme` | classification | The domain `GridQQ`, with the parent `Objects` of `std::geometry` |
 | `BaseQQ` | global | The global object of `GridQQ`, of dimension 0: the test object of every origin |
@@ -43,7 +44,7 @@ syntax: the export `[geometry_compat.scheme]` of the manifest names `Scheme`,
 | `pointed(n)` | function | `pointed(n: Nat) -> Pointed<Scheme, QQ>`: the fresh object `Affine(n)`, annotated `Object<Scheme, QQ>`, packed with its origin |
 
 A type names these declarations by their paths, as in
-`scheme::Point<X, scheme::BaseQQ>` and `Object<scheme::Scheme, scheme::QQ>`.
+`scheme::Point<X, scheme::BaseQQ>` and `Object<scheme::Scheme, QQ>`.
 A `Point<X, S>` keeps its test object `S` through calls and repacking.
 
 ## Use

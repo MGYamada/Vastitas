@@ -23,8 +23,9 @@ theorem relative : Source.elaborateRelativeWithImages sources accumulated [] =
 theorem gluing : Source.elaborateGluing sources
     { accumulated with primitives := accumulated.primitives } {} = .ok accumulated := by rfl
 
-attribute [local cbv_opaque] Source.resolveId idx Indexed.CompatibilityProfile.profileId fallbackId
-attribute [local cbv_eval] shortcut
+attribute [local cbv_opaque] Source.resolveId Source.resolveMarker idx Indexed.CompatibilityProfile.profileId
+  fallbackId fallbackMarker
+attribute [local cbv_eval] shortcut markerShortcut
 
 theorem graphs : Source.graphSources headers.owned = {} := by rfl
 

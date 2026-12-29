@@ -411,6 +411,12 @@ coordinate. The identity retains the declared affine as its source and target.
 coefficients of objects, such as the rational numbers. An implementation names
 the marker of its objects, and the type of an object names it again.
 
+In a marker position, a path may name a module `K` that exports a marker
+`Coeff`. The path then selects `K::Coeff`. A public re-export of a marker
+retains its identity. Two declarations with the same name remain distinct.
+This rule also applies to the `marker` entry of a geometry export,
+`Affine(K, n)`, `Base(K)` and the marker argument of `Pointed`.
+
 Rules:
 
 - A marker is not an object. A marker in the place of an object, as in
@@ -1079,7 +1085,9 @@ Rules:
   [edit authority](language/edit-authority.md).
 
 The manifest of the geometry package of the standard library holds this
-export. Its paths begin with `self`, the root module of that package:
+export. Most paths begin with `self`, the root module of that package.
+The ordinary marker comes from the dependency `algebra`. Import
+`std::algebra::field::QQ` to use the same module in an application.
 
 ```toml
 {{#include ../stdlib/src/geometry/Vastitas.toml}}
@@ -1149,7 +1157,7 @@ two profiles:
 
 | Declaration | `std::geometry::scheme` | `std::geometry::smooth` |
 | --- | --- | --- |
-| Marker | `QQ` | `CInfReal` |
+| Marker | `std::algebra::field::QQ::Coeff` | `CInfReal` |
 | Implementation | `GridQQ` | `GridSmooth` |
 | Classification | `Scheme` | `CInfScheme` |
 | Global object | `BaseQQ` | `BaseSmooth` |

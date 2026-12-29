@@ -10,7 +10,7 @@ indexed classification Objects {
 pub indexed family Point(object(Objects), object(Objects)) = point constraints(same_base(0, 1));
 pub indexed family Morphism(object(Objects), object(Objects)) = morphism constraints(same_base(0, 1));
 pub indexed package Pointed {
-    case(scheme::Scheme, scheme::QQ) { Point(witness, global(scheme::BaseQQ)); }
+    case(scheme::Scheme, algebra::field::QQ) { Point(witness, global(scheme::BaseQQ)); }
     case(smooth::CInfScheme, smooth::CInfReal) { Point(witness, global(smooth::BaseSmooth)); }
 };
 pub indexed primitive compose = compose(Morphism);

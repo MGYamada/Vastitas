@@ -1,0 +1,33 @@
+use std::algebra::group;
+use models::bits::Xor;
+use models::bits::Obj;
+use models::bits::inv_xor as inv;
+
+fn associative(x: Hom<Xor, Obj::o, Obj::o>, y: Hom<Xor, Obj::o, Obj::o>, z: Hom<Xor, Obj::o, Obj::o>) -> Bool {
+    group::mul(group::mul(x, y), z) == group::mul(x, group::mul(y, z))
+}
+
+fn check_pair(x: Hom<Xor, Obj::o, Obj::o>, y: Hom<Xor, Obj::o, Obj::o>) -> Bool {
+    let xy = group::mul(x, y);
+    (group::is_inverse(x, y) == (inv(x) == y)) &&
+    inv(xy) == group::mul(inv(y), inv(x)) &&
+    group::commutes(x, y) &&
+    associative(x, y, Xor::zero) &&
+    associative(x, y, Xor::one)
+}
+
+fn check_element(x: Hom<Xor, Obj::o, Obj::o>) -> Bool {
+    let e = group::one::<Xor, Obj::o>();
+    let y = inv(x);
+    group::mul(e, x) == x && group::mul(x, e) == x &&
+    group::is_inverse(x, y) && inv(y) == x &&
+    group::mul(x, y) == e && group::mul(y, x) == e &&
+    check_pair(x, Xor::zero) &&
+    check_pair(x, Xor::one)
+}
+
+pub fn run() -> Bool {
+    group::one::<Xor, Obj::o>() == Xor::zero &&
+    check_element(Xor::zero) &&
+    check_element(Xor::one)
+}

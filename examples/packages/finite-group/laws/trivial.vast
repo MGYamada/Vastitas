@@ -1,0 +1,30 @@
+use std::algebra::group;
+use models::trivial::Trivial;
+use models::trivial::Obj;
+use models::trivial::inv;
+
+fn associative(x: Hom<Trivial, Obj::o, Obj::o>, y: Hom<Trivial, Obj::o, Obj::o>, z: Hom<Trivial, Obj::o, Obj::o>) -> Bool {
+    group::mul(group::mul(x, y), z) == group::mul(x, group::mul(y, z))
+}
+
+fn check_pair(x: Hom<Trivial, Obj::o, Obj::o>, y: Hom<Trivial, Obj::o, Obj::o>) -> Bool {
+    let xy = group::mul(x, y);
+    (group::is_inverse(x, y) == (inv(x) == y)) &&
+    inv(xy) == group::mul(inv(y), inv(x)) &&
+    group::commutes(x, y) &&
+    associative(x, y, Trivial::e)
+}
+
+fn check_element(x: Hom<Trivial, Obj::o, Obj::o>) -> Bool {
+    let e = group::one::<Trivial, Obj::o>();
+    let y = inv(x);
+    group::mul(e, x) == x && group::mul(x, e) == x &&
+    group::is_inverse(x, y) && inv(y) == x &&
+    group::mul(x, y) == e && group::mul(y, x) == e &&
+    check_pair(x, Trivial::e)
+}
+
+pub fn run() -> Bool {
+    group::one::<Trivial, Obj::o>() == Trivial::e &&
+    check_element(Trivial::e)
+}

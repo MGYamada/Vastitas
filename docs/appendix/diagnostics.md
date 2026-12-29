@@ -82,7 +82,7 @@ reads.
 | --- | --- |
 | `E_NAME`, `E_DUPLICATE`, `E_RESERVED`, `E_SHADOW`, `E_CAPTURE`, `E_RECURSION` | In flat mode, the errors of the names and scopes of the program, and one cycle of calls. In both modes, a reserved name where the parser reads a name |
 | `E_MAIN` | In flat mode, a generic named `main` |
-| `E_RING` | In flat mode, a coefficient marker such as `QQ` that stands as a value |
+| `E_RING` | A coefficient marker such as `CInfReal` that stands as a value |
 | `E_CYCLE` | A cycle of package dependencies, and a module file that loads itself |
 | `E_LIMIT` | A program beyond a limit of [Source text](limits.md#source-text) or of [Inputs](limits.md#inputs). Also an assembly, a `diagonal` metric, a polynomial expression, an `Affine` dimension and a position in a constraint beyond their limits, and an index of a frame primitive or an exponent of a physical dimension with more than 64 digits |
 | `E_TYPE` | A word that the parser does not accept in a type or in an `indexed` declaration, such as an unknown representation of a family, a mode of `cotangent_pullback` other than `saved` or `recomputed`, or an element type of a pair other than `Nat` and `Int`. Also an access mode of `borrow` other than `read`, `write` and `read_write` |
@@ -158,7 +158,7 @@ the source.
 | `E_ENDPOINT` | An operand whose objects, frames or family differ from those that the operation requires, a component or an entry beyond the dimension of its frame, and a transition between frames of two objects | [Operations](../language/geometric-types.md#operations) · [Calls of primitives](../indexed-source.md#calls-of-primitives) · [Operand checks](../affine-geometry.md#operand-checks) of presented affine declarations · [Operand checks](../language/smooth-declarations.md#operand-checks) of smooth declarations · [Operand checks](../language/frames.md#operand-checks) of frames · [Map arrays and transitions](../language/frames.md#map-arrays-and-transitions) · [Operand checks](../language/spectral-observations.md#operand-checks) of spectral observations |
 | `E_ESCAPE` | A value whose type names a local object and that leaves the scope of the object | [Existential packages](../language/geometric-types.md#existential-packages) |
 | `E_BASE` | A setting and a coefficient base that do not belong together | [Settings and markers](../language/geometric-types.md#settings-and-markers) |
-| `E_RING` | `Affine` or `Base` without a coefficient marker, or with another first argument than `QQ` and `CInfReal`. In flat mode, a name there that nothing declares has the code `E_NAME` | [Settings and markers](../language/geometric-types.md#settings-and-markers) |
+| `E_RING` | `Affine` or `Base` with a value or a marker outside the active geometry profile. An unknown coefficient name has the code `E_NAME` | [Settings and markers](../language/geometric-types.md#settings-and-markers) |
 
 ### Generics, abstract types and edit authority
 

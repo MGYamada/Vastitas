@@ -362,7 +362,7 @@ aliases. Other reserved names are no names of modules either. -/
     ("use dep::dim::length as dim;", "1:25", "`dim` is reserved for builtin geometry operations"),
     ("mod int {}", "1:5", "`int` is reserved for builtin Nat-to-Int conversion"),
     ("mod Nat {}", "1:5", "`Nat` is reserved and cannot be used as a declaration or binding name"),
-    ("mod QQ {}", "1:5", "`QQ` is reserved and cannot be used as a declaration or binding name")] do
+    ("mod CInfReal {}", "1:5", "`CInfReal` is reserved and cannot be used as a declaration or binding name")] do
     package s "app" source dep
     let error ← rejects s "E_RESERVED"
     expect! error.contains s!"app/src/main.vast:{place}: E_RESERVED: {message}",
@@ -495,7 +495,7 @@ too (#778). -/
   let dim ← at' (json% ["dim"])
   let root ← at' (json% [])
   -- Other reserved names of modules, and `dimension`, which is ordinary.
-  for name in #["int", "Nat", "QQ", "self"] do
+  for name in #["int", "Nat", "CInfReal", "self"] do
     let forged ← Place.of raw
     forged["packages"][0]["modules"][dim]["path"].set (json% [$(name)])
     assertWireRejected (← kernel (← forged.get) "check") "E_RESERVED"
@@ -537,7 +537,7 @@ too (#778). -/
       (fun (package : Json) => package["source"] == raw["root"])).must
   let root ← ((← raw["packages"][app]["modules"].items).findIdx?
       (fun (module : Json) => module["path"] == json% [])).must
-  for alias in #["origin", "compose", "id", "Base", "Point", "QQ"] do
+  for alias in #["origin", "compose", "id", "Base", "Point", "CInfReal"] do
     let forged ← Place.of raw
     let import' := forged["packages"][app]["modules"][root]["imports"][0]
     expect! (← import'["alias"].get) == Json.str "measure"
@@ -584,7 +584,7 @@ pub indexed primitive size = dim((Scheme, QQ));
     expect! response["diagnostics"][0]["message"] == message, s!"{response.compress}"
   s.copyStdlib stdlibPackages #[]
   package s "app"
-      "fn helper(n: Int) -> Int { n }\nfn main() -> Int { let X = Affine(QQ, 2); helper(int(dim(X))) }"
+      "use std::algebra::field::QQ;\nfn helper(n: Int) -> Int { n }\nfn main() -> Int { let X = Affine(QQ, 2); helper(int(dim(X))) }"
       "std = { path = '../stdlib' }"
   let exported ← capturedWire ((← s.cli).args #["check", "--manifest-path", "app/Vastitas.toml"])
       currentProtocol

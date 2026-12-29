@@ -1,0 +1,53 @@
+use std::algebra::group;
+use models::bits::Xor;
+use models::bits::Xnor;
+use models::bits::to_xor;
+use models::bits::to_xnor;
+use models::bits::inv_xor;
+use models::bits::inv_xnor;
+use models::cyclic3::C3;
+use models::s3::S3;
+use models::s3::Obj;
+use models::s3::conjugate;
+use models::s3::commutator;
+use models::maps::include_c3;
+use models::maps::sign;
+
+// The kernel checks both functors. Check their inverse composites here.
+pub fn check_flip() -> Bool {
+    to_xnor(Xor::zero) == Xnor::one && to_xnor(Xor::one) == Xnor::zero &&
+    to_xor(to_xnor(Xor::zero)) == Xor::zero &&
+    to_xor(to_xnor(Xor::one)) == Xor::one &&
+    to_xnor(to_xor(Xnor::zero)) == Xnor::zero &&
+    to_xnor(to_xor(Xnor::one)) == Xnor::one &&
+    to_xnor(inv_xor(Xor::zero)) == inv_xnor(to_xnor(Xor::zero)) &&
+    to_xnor(inv_xor(Xor::one)) == inv_xnor(to_xnor(Xor::one)) &&
+    to_xnor(group::mul(Xor::one, Xor::one)) ==
+        group::mul(to_xnor(Xor::one), to_xnor(Xor::one))
+}
+
+fn exact_at_s3(x: Hom<S3, Obj::o, Obj::o>) -> Bool {
+    let in_image = x == include_c3(C3::e) || x == include_c3(C3::r) || x == include_c3(C3::rr);
+    (sign(x) == Xor::zero) == in_image
+}
+
+// 1 -> C3 -> S3 -> (Bit, XOR) -> 1
+pub fn check_sequence() -> Bool {
+    include_c3(C3::e) == S3::p012 &&
+    include_c3(C3::r) == S3::p120 &&
+    include_c3(C3::rr) == S3::p201 &&
+    sign(S3::p012) == Xor::zero && sign(S3::p021) == Xor::one &&
+    exact_at_s3(S3::p012) && exact_at_s3(S3::p021) &&
+    exact_at_s3(S3::p102) && exact_at_s3(S3::p120) &&
+    exact_at_s3(S3::p201) && exact_at_s3(S3::p210)
+}
+
+pub fn check_nonabelian() -> Bool {
+    let g = S3::p021;
+    let h = S3::p102;
+    !group::commutes(g, h) && !group::is_inverse(g, h) &&
+    group::mul(g, h) == S3::p201 && group::mul(h, g) == S3::p120 &&
+    !group::conjugates(g, h, h) && !group::is_commutator(g, h, S3::p012) &&
+    conjugate(g, h) == S3::p210 && commutator(g, h) == S3::p120 &&
+    sign(commutator(g, h)) == Xor::zero
+}

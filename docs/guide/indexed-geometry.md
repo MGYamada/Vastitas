@@ -22,8 +22,11 @@ constructs an object, a point and a morphism:
 ```
 
 `Affine(QQ, 42)` constructs an object: an affine space of dimension 42 over
-the rational numbers. `QQ` is a [*marker*](../appendix/glossary.md#marker),
-a name for the coefficients, and the type of the object is `Scheme`. The
+the rational numbers. In this standalone program, `QQ` names the rational
+[*marker*](../appendix/glossary.md#marker). With the standard library, write
+`use std::algebra::field::QQ;` to bring the rational module into scope.
+In `Affine(QQ, 42)`, the module selects its public marker `QQ::Coeff`.
+The type of the object is `Scheme`. The
 object is a [*descriptor object*](../appendix/glossary.md#descriptor-object):
 it records its dimension and nothing else. It has no coordinates.
 

@@ -67,7 +67,7 @@ theorem linked_function_lowering {json main} {req : PackageLink.Request json mai
           some (f, outputs) := by
   have built := a.bodies
   simp only [PackageLink.lowerFunctions, PackageLink.functions_plain a.noReverse, PackageLink.origin_plain a.noReverse,
-    a.noReverse, linkPullbacks_nil] at built
+    a.noReverse, PackageLink.localSites, List.filterMap_nil, linkPullbacks_nil] at built
   obtain ⟨fs, mapped, rest⟩ := Option.bind_eq_some_iff.mp built
   obtain ⟨_, _, fields⟩ := Option.bind_eq_some_iff.mp rest
   obtain ⟨_, _, guarded⟩ := Option.bind_eq_some_iff.mp fields

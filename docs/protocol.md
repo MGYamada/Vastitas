@@ -1206,9 +1206,18 @@ Scalar parameters use `kind: "value"` with `name`, `type` and `span`. Resource
 statements add `kind: "value"` (`name`, `type`, pure `body`, `span`),
 `kind: "call_value"` (`callee`, named `arguments`, owned `results`, scalar `value`,
 `type`, `span`), and `kind: "branch_value"` (named `condition`, `yes`, `no`, `span`).
-The existing Bool-valued `kind: "branch"` remains unchanged. These scalar bindings
-accept only Nat/Int/Bool/Unit; the kernel independently reconstructs the pure Core
-fragments and their exact source positions, owners, types and runtime slots.
+The existing Bool-valued `kind: "branch"` remains unchanged. Scalar bindings
+accept `Nat`, `Int`, `Bool`, `Unit` and the four represented scalar types.
+The kernel independently reconstructs the pure Core fragments and their
+exact source positions, owners, types and runtime slots.
+
+An expression write has `kind: "fill_value"` or `kind: "store_value"` and
+fields `loan`, `value` and `span`. The latter also carries `row` and
+`column`. The value is a source expression. An exact literal payload
+keeps its existing action encoding. A read has `kind: "load"` with
+`name`, `type`, `loan`, `row`, `column` and `span`. The kernel checks the
+statement against its physical tokens, including both coordinates, and
+checks the loan and the representation independently.
 No checked target, slot ID, trusted condition or resource handle is accepted in a
 pure block. The internal resource component keeps its own schema.
 
@@ -1450,9 +1459,9 @@ Types use a `kind` tag:
   This is a closed homogeneous value family, not general parametric data.
 - `point`: `target: Index`, `source: Index`.
 - `morphism`: `source: Index`, `target: Index`.
-- `pointed`: `setting` is `Scheme` or `CInfScheme`; `base` is `QQ` or `CInfReal`.
-  The base must be the base of the setting: `QQ` for `Scheme` and `CInfReal`
-  for `CInfScheme` (`E_BASE`).
+- `pointed`: `setting` is `Scheme` or `CInfScheme`; `base` holds a coefficient
+  path with segments joined by `::`. Its marker must agree with the setting
+  (`E_BASE`).
 - `function`: `params: [Type...]`, `return_type: Type`. The recursive contract
   contains only Nat, Int, Bool, Unit and function types. An empty `params` is
   `Fn<(), R>`; a single Unit element is `Fn<Unit, R>`. `Fn` is a reserved source
@@ -1536,8 +1545,10 @@ source spelling of its callee, so the operation `dim` is the callee `"dim"`,
 and the callee `"dimension"` is an ordinary name that the checker resolves
 like any other. An unresolved `dimension` is `E_NAME` with a
 note.
-Only the ring argument of `Affine`/`Base` accepts the reserved variable
-`QQ` or `CInfReal`. Their use as ordinary values is invalid.
+The coefficient argument of `Affine` or `Base` accepts a marker or a module
+exporting the marker `Coeff`. The checker resolves the path against the
+active geometry profile. The `ring` string in a base index uses the same
+path syntax as `base` in a pointed type. A marker has no value.
 
 ## Responses
 
@@ -1573,9 +1584,17 @@ or `library`. The field `runtime` lists the runtimes that the module calls,
 such as `storage` and `gemm`. The field `omitted` lists the public functions of
 a library that have no symbol, because they take static arguments such as a
 function or a type. The driver reports each of them on the standard error, and
-the list of a program is empty. The field `loops` tells whether a function
+the list of a program is empty. The field `unreachable` lists the qualified
+names of concrete root families left out of an executable by the MidIR link.
+The list of a library is empty. The array `originals` gives the original Core
+symbol at each local address in that link, including generated backward
+functions. A resource schedule has its own entry after these functions.
+The field `loops` tells whether a function
 has a backward edge, and the field `stops` whether the run that the kernel
-evaluated ends at a false test of a run-time extent.
+evaluated ends at a false test of a run-time extent. The Boolean
+`external_cells` reports whether the entry read a value supplied by a
+numerical runtime. In that case `stops` is false and neither proof mode
+publishes a closed integer result. The executable reads the actual cell.
 Notes carry related source locations, including object introduction sites. They
 are diagnostic metadata, not trusted identity evidence. Current backends emit
 an empty array when there are no notes; drivers also accept omitted notes.

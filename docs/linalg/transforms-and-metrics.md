@@ -155,7 +155,7 @@ Rules:
 - A transformed map is read-only. As the output of `gemm`, a `dual` map is an
   error (`E_RESOURCE_ACCESS`), and a `conjugate` or `adjoint` map is an error
   (`E_NUMERICAL_TYPE`).
-- A transformed map is not a loan. `transpose`, `fill`, `store`, `expect` and
+- A transformed map is not a loan. `transpose`, `fill`, `store`, `load`, `expect` and
   `copy` that name one are errors (`E_RESOURCE_LOAN`). So are `drop` and
   `move` (`E_RESOURCE_MOVE`) and a `borrow` from one (`E_RESOURCE_TYPE`).
 - A transformed map that an arm of a branch declares must be released in that
@@ -227,12 +227,14 @@ a derived basis of the dual space. `vector xc = conjugate(x, bc, sigma);`
 declares the conjugate vector of `x`: a `read` child of the loan of `x` over
 the same cells, which a pairing reads conjugated.
 
-`fill`, `store`, `expect` and `copy` may name a vector in place of a loan.
+`fill`, `store`, `load`, `expect` and `copy` may name a vector in place of a loan.
 The statement then acts on the loan of the vector, with the meaning that
 [Resource statements](../storage/resource-programs.md#resource-statements)
-gives it. `fill(x, p);` writes the payload `p` to every cell of `x`,
+gives it. `fill(x, p);` writes the scalar `p` to every cell of `x`,
 `store(x, i, 0, p);` writes the cell in row `i`, and `expect(x, i, 0, p);`
-checks that cell when the program runs. `copy` copies the cells of its source
+checks that cell when the program runs. `let y: T = load(x, i, 0);`
+binds its [value](../storage/resource-programs.md#cells-and-expressions)
+at the element type `T`. `copy` copies the cells of its source
 to its target, each of which may be a vector or a loan. These statements
 write and read stored cells. They conjugate nothing and convert nothing, and
 they allocate no storage.
@@ -262,19 +264,19 @@ Rules:
 - A statement may use a vector only while its loan is live, has no live child
   and has the layout that it had at the `vector` statement
   (`E_NUMERICAL_TYPE`).
-- A `fill`, `store`, `expect` or `copy` that names a vector must satisfy the
+- A `fill`, `store`, `load`, `expect` or `copy` that names a vector must satisfy the
   rules that
   [Resource statements](../storage/resource-programs.md#resource-statements)
   gives for the loan of the vector. Otherwise it is an error with the code of
-  that rule: the access of the loan (`E_RESOURCE_ACCESS`), the cell of `store`
-  and `expect` (`E_RESOURCE_BOUNDS`), and the element type of a payload and
+  that rule: the access of the loan (`E_RESOURCE_ACCESS`), the cell of `store`,
+  `load` or `expect` (`E_RESOURCE_BOUNDS`), and the element type of a payload and
   the shape of a `copy` (`E_RESOURCE_TYPE`).
 - A write through a vector is a write through its loan. It initializes the
   cells that it writes, and it ends the validity of a
   [cache](networks-and-packing.md#caches) of the allocation.
 - A conjugate vector is a `read` child. `fill` and `store` that name one are
   errors, and so is `copy` with one as its target (`E_RESOURCE_ACCESS`).
-- `expect` and the source of `copy` read stored cells, so a vector that they
+- `load`, `expect` and the source of `copy` read stored cells, so a vector that they
   name must have its stored cells as coordinates (`E_NUMERICAL_TYPE`). The
   coordinates of a `view` are its stored cells, even in a conjugate basis.
   The coordinates of a conjugate vector are the conjugates of the coordinates
@@ -439,9 +441,9 @@ Rules:
   release it (`E_RESOURCE_LOAN`).
 - The loan of a vector parameter has the access of its type: `ReadVector`
   permits reading, `WriteVector` writing and `ReadWriteVector` both. A
-  `fill`, `store`, `expect` or `copy` of the body that needs another access
+  `fill`, `store`, `load`, `expect` or `copy` of the body that needs another access
   is an error (`E_RESOURCE_ACCESS`), as [Vectors](#vectors) describes.
-- A call checks the body with the vector of the caller. An `expect` or a
+- A call checks the body with the vector of the caller. A `load`, `expect` or
   `copy` of the body that reads a parameter is an error at a call that passes
   the conjugate vector of a `view` (`E_NUMERICAL_TYPE`).
 - A `WriteVector` parameter with `initializes` promises that the body

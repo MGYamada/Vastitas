@@ -199,8 +199,9 @@ theorem physical_run {σ : Type} (state : σ) (host : Host σ) {m : MidIR.Module
       obtain ⟨t, trace, run⟩ := Option.bind_eq_some_iff.mp run
       obtain ⟨value, calls⟩ := of_integer run
       simp only [traceEntry, entry, at_, Option.bind_eq_bind, Option.bind_some] at trace
-      simp only [physicalRun, hostEntry, entry, at_, Option.bind_eq_bind, Option.bind_some,
-        StorageEntry.trace_host typed trace host state, value, Option.some.inj calls, ended_runCalls]
+      simp only [physicalRun, hostEntry, entry, at_, Option.bind_eq_bind, Option.bind_some]
+      refine (congrArg (·.bind ended) (StorageEntry.trace_host Evaluation.noCells typed trace host state)).trans ?_
+      simp only [value, Option.some.inj calls, Option.bind_some, ended_runCalls]
     next => cases run
 
 theorem model_run {σ : Type} (state : σ) (host : Host σ) {c : LLVM.ExactFlow.Code}

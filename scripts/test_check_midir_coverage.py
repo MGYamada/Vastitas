@@ -577,7 +577,10 @@ class RepositoryTests(unittest.TestCase):
     def test_carriers_resolve_payload_names_in_their_own_namespace(self):
         ledger = json.loads((guard.ROOT / guard.LEDGER).read_text())
         carried = [row for row in ledger["coverage"] if row["disposition"] == "carried"]
-        self.assertEqual(len(carried), 22)
+        self.assertEqual(len(carried), 28)
+        self.assertEqual({r["origin"].split(".")[-1] for r in carried
+                          if r["carrier"] == "VastitasKernel.UnaryOp.scalar"},
+                         {"abs", "component", "floor", "ofInt"})
         guard.validate(ledger, ledger["schema"])
         # `Term` in the payload of an indexed Core constructor is the indexed
         # Core term, not the Stage-0 `VastitasKernel.Term` of the same name.
@@ -641,7 +644,10 @@ class RepositoryTests(unittest.TestCase):
         markers = sorted(r["origin"].rsplit(".", 1)[1] for r in native if r["opcode"] == guard.STORAGE_OPCODE)
         self.assertEqual(markers, ["branch", "finish", "otherwise", "skip"])
         # No public program emits a lone diagonal scale: its compiled mapping is excluded.
-        self.assertEqual(len(storage), 11)
+        self.assertEqual(len(storage), 12)
+        exchange = next(r for r in storage if r["origin"].endswith("Native.Instruction.exchange"))
+        self.assertEqual((exchange["opcode"], exchange["evidence"][0]),
+                         ("midir.storage.exchange.v1", "VastitasOracle.ResourceProgram.exchange_operands"))
         scale = next(r for r in ledger["coverage"] if r["origin"].endswith("Native.Instruction.diagonalScale"))
         self.assertEqual((scale["disposition"], scale["evidence"][-1]),
                          ("excluded", "VastitasOracle.MidIRHeld.standalone_scale_excluded"))
@@ -752,14 +758,18 @@ class RegistryTests(unittest.TestCase):
         return next(e for e in registry["entries"] if e["tag"] == tag)
 
     def test_repository_registry_covers_every_construct_and_ledger_opcode(self):
-        self.assertEqual(self.check(), 83)
+        self.assertEqual(self.check(), 97)
         tags = {e["tag"] for e in self.registry["entries"]}
         self.assertTrue({"nat_add.v1", "int_nat_div.v1", "exact.ge.v1", "finite.tag.v1", "finite.ordinal.v1",
                          "storage.statement.v1", "storage.shaped.v1", "indexed.primitive.v1", "reverse.pullback.v1",
                          "control.invoke.v1", "storage.gemm.v1", "nominal.tree.v1", "f64_add.v1",
-                         "f32_div.v1"} <= tags)
-        self.assertEqual(len(self.registry["runtime_symbols"]), 36)
-        self.assertEqual(len(self.registry["storage_symbols"]), 12)
+                         "f32_div.v1", "storage.transfer.v1", "storage.exchange.v1"} <= tags)
+        for width in (32, 64):
+            self.assertTrue({f"f{width}_{op}.v1" for op in
+                             ("of_int", "floor_int", "abs", "complex", "real_part", "imag_part")} <= tags)
+        self.assertEqual(len(self.registry["runtime_symbols"]), 40)
+        self.assertEqual(len(self.registry["storage_symbols"]), 13)
+        self.assertIn("vq_storage_exchange", self.registry["storage_symbols"])
 
     def test_storage_rows_need_the_registered_storage_correspondence(self):
         admitted = [row for row in self.ledger["coverage"] if row["opcode"] == guard.STORAGE_OPCODE]

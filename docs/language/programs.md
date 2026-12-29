@@ -282,11 +282,14 @@ Rules:
   level of a callback. Each method requires its declared receiver.
 - An explicit write failure exits with status 1. The host preserves a
   prior nonzero status on a failed final flush. These methods accept
-  the six data types of indexed callbacks. To handle write errors in
+  the six data types of indexed callbacks and the represented reals
+  `F32<RR>` and `F64<RR>`. To handle write errors in
   source code, use the fallible [output macros](macros-and-io.md#output-macros).
 - A display evaluates its expression once. Decimal integers, `true`,
   `false`, `()` and pairs such as `(1, 2)` have the same spelling on both
-  streams. Checking and building never run the program.
+  streams. A represented real prints as `0x` and 8 or 16 lowercase
+  hexadecimal digits, most significant first. Checking and building never
+  run the program.
 
 ```vast
 {{#include ../../examples/book/functions/calls.vast}}

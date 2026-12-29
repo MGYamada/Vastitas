@@ -128,7 +128,7 @@ private def actionSubjects : Action → List ErrorSubject
   | .borrow _ source _ _ => match source with
     | .owner name => [subject "borrowed allocation" name]
     | .loan name => [subject "parent loan" name]
-  | .release loan | .transpose loan | .fill loan _ | .store loan .. | .expect loan .. =>
+  | .release loan | .transpose loan | .fill loan _ | .store loan .. | .expect loan .. | .exchange loan .. =>
     [subject "loan" loan]
   | .copy source target | .pack3 source target .. | .regroup3 source target .. =>
     [subject "source loan" source, subject "destination loan" target]
@@ -167,6 +167,7 @@ private def numericalSubjects : Numerical.Operation → List ErrorSubject
       subject "scratch allocation" scratch]
 
 private def statementSubjects : Statement → List ErrorSubject
+  | .write loan .. => [subject "destination loan" loan]
   | .action operation => actionSubjects operation
   | .numerical operation => numericalSubjects operation
   | .runtime (.allocate owner ..) | .runtime (.drop owner) => [subject "runtime allocation owner" owner]

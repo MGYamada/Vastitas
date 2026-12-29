@@ -39,7 +39,7 @@ def failure (output : Output) (expected : String) : IO String := do
   expect! changed != original
   write (sources / "int.vast") changed
   write (scratch.path / "stdlib/Vastitas.toml")
-      s!"[package]\nedition = \"2026\"\nname='stdlib'\nversion='0.1.0'\nroot='target/package/lib.vast'\n[dependencies]\ngeometry_library=\{path='{root / "stdlib/src/geometry"}'}\ndifferential_library=\{path='{root / "stdlib/src/differential"}'}\nlinalg_library=\{path='{root / "stdlib/src/linalg"}'}\ncategory_library=\{path='{root / "stdlib/src/category"}'}\n"
+      s!"[package]\nedition = \"2026\"\nname='stdlib'\nversion='0.1.0'\nroot='target/package/lib.vast'\n[dependencies]\ngeometry_library=\{path='{root / "stdlib/src/geometry"}'}\ndifferential_library=\{path='{root / "stdlib/src/differential"}'}\nlinalg_library=\{path='{root / "stdlib/src/linalg"}'}\ncategory_library=\{path='{root / "stdlib/src/category"}'}\nalgebra_library=\{path='{root / "stdlib/src/algebra"}'}\n"
   discard <| scratch.write "Vastitas.toml"
       "[package]\nedition = \"2026\"\nname='app'\nversion='0.1.0'\nroot='package.vast'\n[dependencies]\nstd={path='stdlib'}\n"
   discard <| scratch.write "flat.vast" "fn main() -> Int { self::add(2, 3) }"
@@ -239,5 +239,76 @@ fn main() -> Int {
       |>.arg second
       |>.output
   discard <| failure result s!"{first}:"
+
+-- Check the laws on the public frontend's current output. No saved Core or
+-- hand-written wire fixture can outlive the operations it describes.
+@[test] def integer_ring_laws_on_checked_core : IO Unit := do
+  prepareStdlibPackage
+  let manifest := "examples/packages/integer-ring/Vastitas.toml"
+  let request ← capturedBytes (← manifestCommand "check" manifest)
+  let s ← Scratch.empty "integer ring"
+  let path := s.path / "request.json"
+  IO.FS.writeBinFile path request
+  let proof := (Command.new "lean").args #["-s65536", "-DwarningAsError=true", "scripts/check_integer_ring.lean"]
+    |>.env "LEAN_PATH" ((← root) / "lean-kernel/.lake/build/lib/lean")
+    |>.env "VASTITAS_ZZ_REQUEST" path
+  success (← proof.output)
+
+@[test] def rational_meadow_and_geometry_share_the_coefficient_module : IO Unit := do
+  let s ← Scratch.empty "rational meadow"
+  s.copyStdlib stdlibPackages #[]
+  let source := r#"use std::algebra::field::QQ;
+use std::algebra::field::QQ as K;
+use std::geometry::scheme as g;
+mod Scalars { pub use std::algebra::field::QQ::Coeff; }
+fn main() -> Int {
+    let X = Affine(QQ, 2);
+    let S = Base(QQ);
+    let p: Point<X, Base(K)> = origin(X);
+    let q: Point<X, Base(std::algebra::field::QQ)> = p;
+    let boxed: Pointed<Scheme, std::algebra::field::QQ> = pack { scheme: X, point: p };
+    let Y: Object<g::Scheme, K> = Affine(Scalars, 2);
+    let r: Point<Y, Base(Scalars)> = origin(Y);
+    let Z = Affine(std::algebra::field::QQ, 2);
+    let t: Point<Z, Base(QQ::Coeff)> = origin(Z);
+    if QQ::eq(QQ::fraction(int(dim(X)), 2), QQ::one()) { 0 } else { 1 }
+}"#
+  s.writePackage "app" source "std = { path = '../stdlib' }"
+  success (← s.checkManifest "app/Vastitas.toml")
+  -- No implicit import, and neither the module's spelling nor a matching
+  -- member name establishes identity with the declared coefficient marker.
+  for (bad, code) in #[
+    ("fn main() -> Int { let X = Affine(QQ, 2); 0 }", "E_NAME"),
+    ("mod QQ { pub indexed marker Coeff; } fn main() -> Int { let X = Affine(QQ, 2); 0 }", "E_RING"),
+    (source.replace "pub use std::algebra::field::QQ::Coeff;" "indexed marker Coeff;", "E_RING"),
+    (source.replace "pub use std::algebra::field::QQ::Coeff;" "pub indexed marker Coeff;", "E_RING"),
+    (source.replace "Base(K)" "Base(g)", "E_RING"),
+    (source.replace "Base(QQ)" "Base(g)", "E_RING")] do
+    discard <| s.write "app/main.vast" bad
+    discard <| failure (← s.checkManifest "app/Vastitas.toml") code
+
+-- The mathematical parameter is explicit. A std-only client can supply it
+-- without loading the optional Reader or replacing the ordinary operators.
+@[test] def rational_zero_choice_is_a_typed_argument : IO Unit := do
+  let s ← Scratch.empty "rational zero choice"
+  s.copyStdlib stdlibPackages #[]
+  let source := r#"use std::algebra::field::QQ;
+fn main() -> Int {
+    let z = QQ::zero();
+    let a = QQ::fraction(1, 2);
+    let x = QQ::inv_with_zero(-3, z);
+    let y = QQ::div_with_zero(-3, a, z);
+    if QQ::eq(x, QQ::fraction(-3, 1)) && QQ::eq(y, QQ::fraction(-3, 2))
+        && QQ::eq(QQ::div_with_zero(0, a, z), QQ::div(a, z))
+        && QQ::eq(QQ::inv(z), z) && QQ::Meadow(z, x, y)
+    { 0 } else { 1 }
+}"#
+  s.writePackage "app" source "std = { path = '../stdlib' }"
+  expect! (← s.checkBuildAndRun "app/Vastitas.toml") == exits 0
+  for bad in #[
+    source.replace "inv_with_zero(-3, z)" "inv_with_zero(true, z)",
+    source.replace "div_with_zero(-3, a, z)" "div_with_zero(-3, a, 0)"] do
+    discard <| s.write "app/main.vast" bad
+    discard <| failure (← s.checkManifest "app/Vastitas.toml") "E_TYPE"
 
 end Vastitas.Test.Stdlib

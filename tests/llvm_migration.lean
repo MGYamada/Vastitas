@@ -74,6 +74,8 @@ open System (FilePath)
   for closed in #[#[1], #[2], #[1, 2], #[0, 1, 2]] do
     for (args, code) in #[
       (#["--help"], 0),
+      (#["vdts", "--help"], 0),
+      (#["contract", "--help"], 0),
       (#["--version"], 0),
       (#["check"], 1),
       (#["check", good], 0),
@@ -98,16 +100,19 @@ def closedPipe (stream : Nat) : String :=
   let scratch ← Scratch.empty "closed pipe"
   let good := "tests/fixtures/llvm-cli/main.vast"
   let program := scratch.path / "program"
-  for args in #[#["--help"], #["--version"], #["check", good], #["build", good]] do
+  for args in #[#[], #["--help"], #["check", "--help"], #["--version"],
+      #["vdts", "--help"], #["contract", "--help"],
+      #["contract", "check", "examples/contracts/weak.spec"],
+      #["contract", "compare", "examples/contracts/strong.spec", "examples/contracts/weak.spec"],
+      #["check", good], #["build", good]] do
     let mut command := (← cli).args args
-    if (← args[0]?.must) == "build" then
+    if args[0]? == some "build" then
       command := command.arg "-o" |>.arg program
     let result ← (command.prepared (closedPipe 1)).output
     expect! result.code == some 1, s!"{repr args}: {repr result}"
     let stderr := result.err
     expect! !stderr.contains "panic" && !stderr.contains "uncaught", stderr
-    if (← args[0]?.must) matches "check" | "build" then
-      discard <| expectCode result "E_OUTPUT"
+    discard <| expectCode result "E_OUTPUT"
   expect! (← (Command.new program).output).code == some 42
   for args in #[#["check"], #["check", "missing.vast"]] do
     let result ← ((← cli).args args |>.prepared (closedPipe 2)).output

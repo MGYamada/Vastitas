@@ -33,6 +33,34 @@ Both operands are evaluated in order. There is no failure value, mutable
 state, resource ownership or cleanup. The [safe division adapter](safediv.md)
 continues to report division by zero.
 
+## Rational arithmetic
+
+The block changes the integer slash in its body. Calls to
+[`QQ::inv` and `QQ::div`](../../stdlib/docs/algebra/field/QQ.md) still
+use zero as the inverse of zero. To apply the chosen value to rational
+arithmetic, pass the integer explicitly.
+
+```vast
+use monad::newmath;
+use std::algebra::field::QQ;
+
+fn main() -> Int {
+    let k = newmath 3 { 1 / 0 };
+    let first = QQ::inv_with_zero(k, QQ::zero());
+    let second = QQ::inv_with_zero(k, first);
+    let half = QQ::fraction(1, 2);
+    let q = QQ::div_with_zero(k, half, QQ::zero());
+    if QQ::eq(second, QQ::fraction(1, 3)) && QQ::eq(q, QQ::fraction(3, 2))
+    { 0 } else { 1 }
+}
+```
+
+The [conformance example](../../examples/packages/qq-newmath/main.vast)
+checks both inverse equations and the ordinary operations side by side.
+The [rational proof](../../lean/VastitasOracle/QQNewMath.lean) shows that
+`admits_meadow(k)` agrees with the two equations holding for all rational
+inputs. Every nonzero choice violates involution at zero.
+
 ## Where did the Meadows go?
 
 Every ordinary Meadow satisfies `inv(0) = 0`. In a block,

@@ -254,15 +254,15 @@ def rejectedAt (source : String) (marker : String) (expected : String) : IO Unit
   expect! !stderr.contains "E_PROTOCOL", stderr
   expect! !stderr.contains "Vastitas.toml:", stderr
 
-/-- The wire carries only `Nat`, `Int`, `Bool`, `Unit`, `Pair<Nat>` and
+/-- The wire carries ordinary and represented scalars, `Pair<Nat>` and
 `Pair<Int>` in the scalar positions of a resource function. Another type
 there is a diagnostic at the type (#702). It used to reach the kernel's
 decoder and come back as `E_PROTOCOL` at the first character of the
 manifest. -/
 @[test] def scalar_positions_report_other_types_at_the_type : IO Unit := do
-  let VALUE := "E_RESOURCE_VALUE: resource values require Nat, Int, Bool or Unit"
-  let RESULT := "E_TYPE: resource result types require Nat, Int, Bool, Unit, Pair<Nat>, or Pair<Int>"
-  let PARAMETER := "E_TYPE: resource parameters require Nat/Int/Bool/Unit values"
+  let VALUE := "E_RESOURCE_VALUE: resource values require a scalar type"
+  let RESULT := "E_TYPE: resource results require a scalar, Pair<Nat> or Pair<Int>"
+  let PARAMETER := "E_TYPE: resource parameters require scalar values"
   for ty in #[
     "Fn<Int, Int>",
     "Fn<(Int, Bool), Fn<Int, Int>>",
@@ -301,6 +301,8 @@ manifest. -/
     ("Int", "1"),
     ("Bool", "true"),
     ("Unit", "()"),
+    ("F32<RR>", "1.5"), ("F64<RR>", "-1.5"),
+    ("F32<CC>", "complex(1.0, -0.0)"), ("F64<CC>", "complex(2.0, 1.5)"),
     ("Pair<Nat>", "let a: Nat = 1; let b: Nat = 2; pair(a, b)"),
     ("Pair<Int>", "pair(1, 2)")] do
     let result :=

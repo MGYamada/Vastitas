@@ -13,11 +13,11 @@ abbrev SignatureSyntax := Surface.TypeExpr Source.DataType
 abbrev Signature := Surface.TypeExpr Core.DataType
 
 def callableSourceData : Source.DataType → Bool
-  | .pure .nat | .pure .int | .pure .bool | .pure .unit | .pure (.real _) | .finiteHom .. => true
+  | .pure .nat | .pure .int | .pure .bool | .pure .unit | .pure (.real _) | .pure (.complex _) | .finiteHom .. => true
   | _ => false
 
 def callableCoreData : Core.DataType → Bool
-  | .pure .nat | .pure .int | .pure .bool | .pure .unit | .pure (.real _) | .finite (.hom ..) => true
+  | .pure .nat | .pure .int | .pure .bool | .pure .unit | .pure (.real _) | .pure (.complex _) | .finite (.hom ..) => true
   | _ => false
 
 inductive FnType where
@@ -127,6 +127,14 @@ def nativeFloat (name : String) (annotation : Option FnType) (value : Expr) (hea
   guard (annotation.isNone && name == s!"$float_{header.start}" &&
     callee.path == ["float", "native_fast"] && span == header)
   return callee
+
+/-- A statement scope uses a one-arm conditional. Its synthetic true
+condition has exactly the span of the profile header. -/
+def floatStatement (condition : Expr) (yes : Block) (no : Option Block) : Bool :=
+  match condition, yes, no with
+  | .boolean true span, .mk (.letE name ty value header :: _) _ _, none =>
+    span == header && (nativeFloat name ty value header).isSome
+  | _, _, _ => false
 
 def Expr.span : Expr → Span
   | .integer _ span | .float _ span | .boolean _ span | .unit span | .variable _ span

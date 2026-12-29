@@ -262,7 +262,9 @@ mutual
       let mut item := none
       let position := outputs.position statements.size
       if ← beginsStatement position.isSome then item := some (← statement position (outputs matches .entry))
-      else if (← atToken "if") || (← atToken "loop") then
+      else if (← atToken "if") || (← atToken "loop") ||
+          ((← atToken "float") && (← get).package && (← lookahead).kind == .name &&
+            (← lookahead 2).value == "{") then
         match ← blockForm (.within position) with
         | .inl control => item := some control
         | .inr result => value := some result
@@ -399,10 +401,21 @@ mutual
     let body ← loopBody outputs
     node (.loop body) (← through start) body.depth
 
-  /-- An `if` or a `loop` at the start of a statement. It is the result of the
+  /-- An `if`, `float` or `loop` at the start of a statement. It is the result of the
   block when the block ends after it, or when an operator takes its value. -/
   private partial def blockForm (outputs : Outputs) : Parser (Statement ⊕ Expr) := nested do
     let t ← advance
+    if t.value == "float" then
+      let header := t.span.through (← peek).span
+      let value ← native t.span outputs
+      let next := (← peek).value
+      let .block body := value.kind | throw ⟨"E_PARSE", "expected a floating-point block", t.span⟩
+      if next == "}" || next == "as" ||
+          ((power next > 0 || next == "(") && ((next != "-" && next != "(") || valued body)) then
+        return .inr (← operators value 0)
+      -- A one-arm scope on the wire. The checker replays the header and
+      -- removes the synthetic condition before it checks control flow.
+      return .inl (← closed t (.choose ⟨.boolean true, header, 1⟩ body none))
     if t.value == "loop" then
       let body ← loopBody outputs
       if ← atToken "}" then return .inr (← node (.loop body) (← through t.span) body.depth)
@@ -563,12 +576,12 @@ private partial def reference (t : Token) : Parser Expr := do
 
   /-- `float NativeFast { … }`. The kernel resolves the call of the synthetic
   `let` and keeps nothing of it. -/
-  private partial def native (start : Span) : Parser Expr := do
+  private partial def native (start : Span) (outputs : Outputs := .none) : Parser Expr := do
     let profile ← advance
     let header := start.through profile.span
     unless profile.value == "NativeFast" do
       throw ⟨"E_UNSUPPORTED", s!"`{profile.value}` is not an executable profile of `monad::float`; write `float NativeFast \{ … }`", profile.span⟩
-    let body ← selecting "float" header block
+    let body ← selecting "float" header (block outputs)
     let marker : Expr := ⟨.call "float::native_fast" #[], header, 1⟩
     let mark : Statement := ⟨.bind (.localName s!"$float_{start.start}" none) marker, header⟩
     node (.block { body with statements := #[mark] ++ body.statements }) (← through start) (max body.depth 3)

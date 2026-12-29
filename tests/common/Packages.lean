@@ -17,7 +17,7 @@ def prepareStdlibPackage : IO Unit := prepared.atomically do
 /-- The stdlib directories that an application's copy of the stdlib holds:
 the generated `std` entrypoint and its public library packages. -/
 def stdlibPackages :=
-  #["target/package", "src/category", "src/geometry", "src/differential", "src/linalg"]
+  #["target/package", "src/algebra", "src/category", "src/geometry", "src/differential", "src/linalg"]
 
 /-- Retain the diagonal adjoint and its cell checks, omitting the later
 pairing that would select the GEMM runtime. -/

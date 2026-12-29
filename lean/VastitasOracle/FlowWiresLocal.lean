@@ -1,4 +1,5 @@
 import VastitasOracle.FlowWiresPrimitive
+import VastitasOracle.FlowWiresCell
 set_option autoImplicit false
 namespace VastitasOracle.FlowWires
 open VastitasKernel LLVM ExactFlow Framing ExactLibrary FlowMachine MidIR
@@ -75,6 +76,8 @@ theorem local_steps (op : Op) (valid : Op.validPrimitive count tables op = true)
   case finiteEq a b => exact cmp_steps _ _ _ _ _ _ _ hd bound _ _ _ _ true false a b typed
   case finiteNe a b => exact cmp_steps _ _ _ _ _ _ _ hd bound _ _ _ _ true true a b typed
   case primitive idx ks r args => exact primitive_steps _ _ _ _ _ _ _ hd bound _ _ _ _ _ idx ks r args valid hc typed
+  case transfer s n src =>
+    exact transfer_steps _ _ _ _ _ _ _ hd bound _ _ _ _ s n src (of_decide_eq_true valid) typed
   case real f bits =>
     have small : bits < 2 ^ f.width := of_decide_eq_true valid
     refine .cons (one _ _ _ _ _ _ _ hd bound (simple_bits i f bits small) _ ?_) .nil

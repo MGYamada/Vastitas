@@ -104,6 +104,12 @@ private def ownerModule : Module := { mod [] with generics := [generic], methods
     (assembled (replaceRoot
       (mod [] [fn "main" (.call (name ++ "::value") [] {})])
       [mod [name] [fn "value" (.integer "42" {})]])).isOk)
+#eval check "complex remains a module path" ((assembled (replaceRoot
+  (mod [] [fn "main" (.call "complex::value" [] {})])
+  [mod ["complex"] [fn "value" (.integer "42" {})]])).isOk)
+#eval check "scalar operation names cannot bind a function" (
+  ["complex", "real_part", "imag_part", "f32_of_int", "f64_of_int", "floor_int"].all fun name =>
+    rejects "E_RESERVED" (replaceRoot (mod [] [fn name (.integer "0" {})])))
 #eval check "dim remains a reserved function name" (rejects "E_RESERVED" (replaceRoot
   (mod [] [fn "dim" (.integer "0" {})])))
 #eval check "a use cannot bind a geometric operation to a module" (rejects "E_RESERVED" (replaceRoot
@@ -111,8 +117,13 @@ private def ownerModule : Module := { mod [] with generics := [generic], methods
     imports := [⟨["units", "dim"], "dim", false, {}⟩] }
   [mod ["units"], mod ["units", "dim"] [fn "value" (.integer "42" {})]]))
 #eval check "other reserved names are no module names" (
-  ["int", "Nat", "QQ", "Point", "self"].all fun name =>
+  ["int", "Nat", "Point", "self"].all fun name =>
     rejects "E_RESERVED" (replaceRoot (mod []) [mod [name] [fn "value" (.integer "42" {})]]))
+
+#eval check "QQ is an ordinary module name and import alias" ((assembled (replaceRoot
+  { mod [] [fn "main" (.call "QQ::value" [] {})] with
+    imports := [⟨["field", "QQ"], "QQ", false, {}⟩] }
+  [mod ["field"], mod ["field", "QQ"] [fn "value" (.integer "42" {})]])).isOk)
 
 -- #778: `dimension` is an ordinary name: a function, a module, and the name
 -- that a `use` binds, with or without `as`, to a module or a function.
@@ -153,7 +164,7 @@ private def validated (p : Indexed) : Option String :=
     validated (withIndexed [⟨["other", "dim"], "measure", false, {}⟩]) == none &&
     validated (withIndexed [⟨["other", "dim"], "dimension", false, {}⟩]) == none)
 #eval check "a use with as binds no indexed spelling, also to an indexed declaration" (
-  ["origin", "compose", "id", "Base", "Point", "QQ", "apply", "Affine", "Scheme", "CInfReal"].all fun alias =>
+  ["origin", "compose", "id", "Base", "Point", "apply", "Affine", "Scheme", "CInfReal"].all fun alias =>
     validated (withIndexed [⟨["other", "dim"], alias, false, {}⟩]) == some "E_RESERVED")
 #eval check "a use with as cannot bind dim, to a function or a module" (
   rejects "E_RESERVED" (replaceRoot

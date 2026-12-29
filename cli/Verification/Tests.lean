@@ -356,13 +356,22 @@ private def limit := traceBytesPerWorker
   "'VastitasProof.checked' depends on axioms: [propext]] [x]\n",
   "'VastitasProof.checked' does not depend on any axioms\nmore\n", ""].all (!certifiedAxioms ·)
 
+-- A transfer preserves the widths and order of both components.
+private def transfers (text : String) : Option String :=
+  (Json.parse text).toOption.bind fun rows => (flowTransfers (.obj #[("transfers", rows)])).toOption
+#guard transfers r#"[[0,"f32",4294967295],[99999,"z64",18446744073709551615,0]]"# ==
+  some "some [(0, .f32 4294967295), (99999, .complexF64 18446744073709551615 0)]"
+#guard [r#"[[0,"f32",4294967296]]"#, r#"[[0,"z64",0,18446744073709551616]]"#,
+  r#"[[0,"z32",1]]"#, r#"[[100000,"f64",0]]"#, r#"[[0,"f64",0],[0,"z32",0,1]]"#,
+  r#"[[0,"f64",0,0]]"#, r#"[[0,"f16",0]]"#, "[[]]", "{}"].all (transfers · |>.isNone)
+
 -- The certified fragment, and the publication that the driver expects.
 private def llvm (changes : Array (String × Json) := #[]) : Json :=
   let fields : Array (String × Json) := #[("kind", .str "program"),
     ("triple", .str "t"), ("layout", .str "l"), ("verification_endpoint", .str "modeled-llvm-bytes"),
     ("verifier", .str "compiled-lean-checker"), ("official_kernel_checked", .bool false),
-    ("native_generated", .bool false), ("loops", .bool false), ("stops", .bool false),
-    ("ir", .str "define")]
+    ("native_generated", .bool false), ("loops", .bool false), ("stops", .bool false), ("external_cells", .bool false),
+    ("ir", .str "define"), ("runtime", .arr #[])]
   .obj (fields.map fun (key,value) => (key, ((changes.find? (·.1 == key)).map (·.2)).getD value))
 private def refusal (changes : Array (String × Json)) : Option String :=
   match certifiedKind (llvm changes) "t" "l" with
@@ -372,15 +381,19 @@ private def refusal (changes : Array (String × Json)) : Option String :=
 #guard refusal #[("loops", .bool true)] ==
   some ("the program is outside the certified fragment: no certificate covers a module with a " ++
     "backward edge, which a loop makes (issue 1200)")
+#guard (refusal #[("external_cells", .bool true)]).any
+  (·.endsWith "no certificate covers a cell read whose value depends on an external numerical operation")
 #guard refusal #[("stops", .bool true)] ==
   some ("the program is outside the certified fragment: no certificate covers a run that stops at a guard " ++
     "of storage with run-time extents")
 #guard [("triple", .str "u"), ("layout", .null), ("verification_endpoint", .str ""),
     ("verifier", .str "other"), ("official_kernel_checked", .bool true),
-    ("native_generated", .null), ("loops", .null), ("stops", .null)].all fun change =>
+    ("native_generated", .null), ("loops", .null), ("stops", .null), ("external_cells", .null)].all fun change =>
   refusal #[change] == some "expected the compiled checker's LLVM publication for this target"
-#guard (refusal #[("ir", .str "x\ndeclare void @vastitas_initialize_primitives_v1(ptr)\n")]).any
-  (·.endsWith "no certificate covers the runtime calls of indexed primitives")
+#guard ["program", "library"].all fun kind =>
+  (refusal #[("kind", .str kind), ("runtime", .arr #[.str "exact", .str "primitive"])]).any
+    (·.endsWith "no certificate covers the runtime calls of indexed primitives")
+#guard (refusal #[("runtime", .null)]).isSome
 -- Only a capture worker that reports the sources of this compiler belongs to it.
 private def checked (sources : String) (model : Array (String × Json)) : IO Bool := do
   let oracle : Oracle := ⟨"/o/lean".toUTF8, "/o/l".toUTF8, "/o/k".toUTF8⟩

@@ -445,6 +445,18 @@ private def statements : Nat → List Json → Except String (List Statement)
       | "numerical" =>
         fields first ["kind", "operation", "span"]
         pure (.numerical (← numericalOperation (← field first "operation")) span)
+      | "fill_value" =>
+        fields first ["kind", "loan", "value", "span"]
+        pure (.write (← str first "loan") none
+          (← Indexed.Wire.expression Limits.sourceNesting (← field first "value")) span)
+      | "store_value" =>
+        fields first ["kind", "loan", "row", "column", "value", "span"]
+        pure (.write (← str first "loan") (some (← size first "row", ← size first "column"))
+          (← Indexed.Wire.expression Limits.sourceNesting (← field first "value")) span)
+      | "load" =>
+        fields first ["kind", "name", "type", "loan", "row", "column", "span"]
+        pure (.load (← str first "name") (← Indexed.Wire.pureType (← field first "type"))
+          (← str first "loan") (← size first "row") (← size first "column") span)
       | "value" =>
         fields first ["kind", "name", "type", "body", "span"]
         pure (.value (← str first "name") (← Indexed.Wire.pureType (← field first "type"))
@@ -733,7 +745,7 @@ by the body checker. The entry carries its physical package and module owner. -/
 def definitionEntry? (index : Namespace.Indexed) (owner : Indexed.DeclId) :
     Indexed.Source.Body → Option (Indexed.Source.ResolveM Indexed.Entry)
   | .implementation marker repr caps => some (do
-    let markerId ← Indexed.Source.resolveId index owner.scope marker
+    let markerId ← Indexed.Source.resolveMarker index owner.scope marker
     let representation ← Indexed.Source.resolveRepresentation index owner.scope repr
     return ⟨owner, .implementation markerId representation caps⟩)
   | .classification parents domain => some (do

@@ -18,7 +18,7 @@ theorem names_fields (ks : List Kind) : fields (names ks).text = ks.map Kind.nam
       intro k
       cases k with
       | pair p => cases p <;> decide
-      | real f => cases f <;> decide
+      | real f | complex f => cases f <;> decide
       | _ => decide
     have nonempty : String.intercalate ", " ((k::ks).map Kind.name) ≠ "" := by
       cases ks with
@@ -106,7 +106,7 @@ theorem legs_split (dst s : Nat) (legs : Row) (ne : legs ≠ []) :
 theorem reg_type (k : Kind) : k.abi ∈ registerTypes := by
   cases k with
   | pair p => cases p <;> decide
-  | real f => cases f <;> decide
+  | real f | complex f => cases f <;> decide
   | _ => decide
 
 private theorem ty_unique (k : Kind) (t : String) (ht : t ∈ registerTypes)
@@ -115,7 +115,7 @@ private theorem ty_unique (k : Kind) (t : String) (ht : t ∈ registerTypes)
   have abi := reg_type k
   generalize k.abi = a at *
   simp only [registerTypes,List.mem_cons,List.not_mem_nil,or_false] at ht abi
-  rcases ht with rfl|rfl|rfl|rfl <;> rcases abi with rfl|rfl|rfl|rfl <;>
+  rcases ht with rfl|rfl|rfl|rfl|rfl|rfl <;> rcases abi with rfl|rfl|rfl|rfl|rfl|rfl <;>
     revert bt <;> decide
 
 
@@ -189,7 +189,7 @@ theorem phi_split (i s : Nat) (k : Kind) (legs : Row) (ne : legs ≠ []) :
       have mem := reg_type k
       generalize k.abi = a at *
       simp [registerTypes] at mem
-      rcases mem with rfl|rfl|rfl|rfl <;> decide
+      rcases mem with rfl|rfl|rfl|rfl|rfl|rfl <;> decide
     have clean : '=' ∉ (String.intercalate " ], [ " (legs.map (leg i s))).toList := by
       apply FlowData.intercalate_safe (by decide)
       intro x hx

@@ -1,0 +1,23 @@
+use algebra::group;
+use algebra::ring::ZZ;
+use algebra::field::QQ;
+
+indexed finite Obj { o; }
+indexed finite Arrow { e; a; }
+indexed table endpt(Arrow) -> Obj { (e) => o; (a) => o; }
+indexed table unit(Obj) -> Arrow { (o) => e; }
+indexed table product(Arrow, Arrow) -> Arrow where composable(endpt, endpt) {
+    (e, e) => e; (e, a) => a;
+    (a, e) => a; (a, a) => e;
+}
+indexed instance Two : group::Model = finite_graph(Obj, Arrow, endpt, endpt, unit, product);
+
+fn main() -> Int {
+    let e = group::one::<Two, Obj::o>();
+    let a = Two::a;
+    let half = QQ::fraction(1, 2);
+    if group::mul(a, a) == e && group::is_inverse(a, a) && group::commutes(e, a)
+        && group::conjugates(a, a, a) && group::is_commutator(a, a, e)
+        && ZZ::CommRing(1, 2, -3) && QQ::eq(QQ::add(half, half), QQ::one())
+    { 0 } else { 1 }
+}

@@ -36,6 +36,16 @@ inductive Operation where
   | scalar (tag : Nat)
   | integer (natural : Bool) (digits : String)
   | string (value : String)
+  | real (format : BinaryFloat.Format) (bits : Nat)
+  | realNeg (format : BinaryFloat.Format)
+  | ofInt (format : BinaryFloat.Format)
+  | floor (format : BinaryFloat.Format)
+  | complex (format : BinaryFloat.Format)
+  | component (format : BinaryFloat.Format) (imaginary : Bool)
+  | complexNeg (format : BinaryFloat.Format)
+  | complexOp (format : BinaryFloat.Format) (op : Arithmetic)
+  | floating (format : BinaryFloat.Format) (op : Arithmetic)
+  | setCell
   | numeric (natural : Bool) (op : Arithmetic)
   | negate | not | cast
   | equalText | equalBool
@@ -69,6 +79,8 @@ inductive Term where
   | block (items : Array (Option Nat × Term)) (tail : Term)
   | cases (value : Term) (arms : Array (Alternative × Term))
   | propagate (value : Term)
+  | range (slot : Nat) (natural inclusive : Bool) (lower upper body : Term)
+  | leave (again : Bool)
   deriving Inhabited
 
 /-- Borrow origins survive pure composition. A host input generation
@@ -120,6 +132,8 @@ def Ty.formatTag : Ty → Option Nat
   | .string | .token => some 4
   | .pair .int => some 5
   | .pair .nat => some 6
+  | .real .binary32 => some 7
+  | .real .binary64 => some 8
   | _ => none
 
 /-- The tags coincide with stdio.c. A nullary alternative is immediate. -/

@@ -107,5 +107,22 @@ theorem shortcut (n : String) (s : Span) (r : List Source.Reference) :
   · simp only [h,ite_true]; exact resolveIdName n s r h
   · simp only [h,ite_false]; rfl
 
+def fallbackMarker (n : String) (s : Span) (r : List Source.Reference) :=
+  Source.resolveMarker idx compatibilityScope ⟨[n],s⟩ r
+
+/-- Each fixture name resolves directly to an indexed declaration. Keep the
+original marker lookup for all other names, including module exports. -/
+theorem markerShortcut (n : String) (s : Span) (r : List Source.Reference) :
+    Source.resolveMarker idx (⟨Indexed.CompatibilityProfile.profileId, []⟩ : Namespace.Scope) ⟨[n],s⟩ r =
+      if n ∈ names then .ok (compatOwner n,ref n s :: r) else fallbackMarker n s r := by
+  by_cases h : n ∈ names
+  · simp only [h,ite_true]
+    change (Source.resolveMarker idx compatibilityScope ⟨[n],s⟩).run r = _
+    unfold Source.resolveMarker
+    simp [resolveMember n h s,ref]
+    rfl
+  · simp only [h,ite_false]; rfl
+
 end VastitasQualification.ExitAdmission
 #print axioms VastitasQualification.ExitAdmission.shortcut
+#print axioms VastitasQualification.ExitAdmission.markerShortcut

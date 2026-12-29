@@ -2,7 +2,7 @@ import VastitasOracle.ResourceSource
 import VastitasOracle.Support
 
 /-! Facts about the actual mixed scalar/resource checker. Scalar slots have
-bounded Nat/Int/Bool/Unit types; their values still use the existing pure Core
+types Nat, Int, Bool, Unit or represented real or complex scalars, with the pure Core
 semantics. These statements establish checker, source-target and schedule
 boundaries, not mutable native refinement or full source execution equivalence. -/
 namespace VastitasOracle.ResourceValueFlow
@@ -124,6 +124,21 @@ private theorem branch_continuation {signatures : List Signature} {state after :
         simp only [checkedRight] at accepted
         exact ⟨right.used, accepted⟩
 
+/-- Only a load can publish a new slot. Its type is the representation
+of the cell and its identity has not already been consumed. -/
+theorem action_slots {before after : ValueFlow.State} {operation : Action}
+    (h : actionSlots before operation = .ok after) :
+    before = after ∨ ∃ loan r c s n, operation = .exchange loan (.load r c) s n ∧
+      before.used.contains n = false ∧ after.slots = (n, representation s) :: before.slots := by
+  cases operation <;> try exact .inl (Except.ok.inj h)
+  case exchange loan access s slot =>
+    cases access <;> simp only [actionSlots, CellAccess.reads, Bool.false_eq_true, ↓reduceIte,
+      bind, Except.bind, pure, Except.pure] at h
+    all_goals split at h <;> try contradiction
+    all_goals try exact .inl (Except.ok.inj h)
+    rename_i fresh
+    exact .inr ⟨_,_,_,_,_,rfl,by simpa using fresh, congrArg (·.slots) (Except.ok.inj h).symm⟩
+
 /-- The actual recursive checker preserves each incoming scalar binding and
 every final binding has a permitted scalar type. Branch locals do not become
 continuation inputs; the separate branch theorem above checks both alternatives. -/
@@ -152,8 +167,20 @@ theorem run_slots {signatures : List Signature} {fuel : Nat}
     | cons first rest =>
       cases first with
       | action operation =>
-        simp only [ValueFlow.run, bind, Except.bind, pure, Except.pure] at accepted
-        exact ih initial accepted
+        cases step : actionSlots state operation with
+        | error diagnostic => simp [ValueFlow.run,step] at accepted
+        | ok next =>
+          simp [ValueFlow.run,step] at accepted
+          rcases action_slots step with rfl | ⟨_,_,_,s,n,_,_,added⟩
+          · exact ih initial accepted
+          have valid : ∀ entry ∈ next.slots, scalar entry.2 = true := by
+            rw [added]
+            intro entry member
+            rcases List.mem_cons.mp member with rfl | prev
+            · cases s <;> rfl
+            exact initial _ prev
+          obtain ⟨result, kept⟩ := ih valid accepted
+          exact ⟨result, fun e he => kept _ (added.symm ▸ List.mem_cons_of_mem _ he)⟩
       | runtime event =>
         simp only [ValueFlow.run] at accepted
         split at accepted

@@ -1,4 +1,4 @@
-import VastitasKernel.LLVM.ExactFlowExecution
+import VastitasKernel.LLVM.WorkLimit
 import VastitasKernel.LLVM.FiniteCost
 import VastitasKernel.IndexedObservation
 import VastitasKernel.IndexedFunctionSource
@@ -13,7 +13,7 @@ runs the checked Core of the same entry, where one `letE` or `unpack` stands for
 each statement of a function body. A trace that finds nothing leaves the
 diagnostic without a place. -/
 namespace VastitasKernel.LLVM.BitLimit
-open Indexed Indexed.Core Indexed.Core.Semantics
+open Indexed Indexed.Core Indexed.Core.Semantics WorkLimit
 
 /-- A position of an activation: a top-level statement of the function with
 this Core symbol, or its result expression. -/
@@ -35,13 +35,11 @@ private structure Progress where
   depth : Nat := 0
   /-- How often a loop of the entry itself began again. -/
   repeats : Nat := 0
+  /-- Bound all repeated paths, including loops inside callees. -/
+  iterations : Nat := 0
+  primitiveWork : Nat := 0
 
 private abbrev Trace := StateT Progress (Except Stop)
-
-/-- A call by its number in the order of execution, and its function. -/
-structure Call where
-  number : Nat
-  function : Nat
 
 /-- What a trace looks for. -/
 inductive Event where
@@ -75,6 +73,8 @@ private def start (wanted : Option Event) (id : Nat) : Trace Unit := do
 /-- Count a repeat of a loop of the entry, and stop at the one that the trace
 looks for. -/
 private def again (wanted : Option Event) : Trace Unit := do
+  if (← get).iterations ≥ ExactFlow.maxWork then throw .invalid
+  modify fun p => { p with iterations := p.iterations + 1 }
   if (← get).depth == 1 then
     modify fun progress => { progress with repeats := progress.repeats + 1 }
     if let some (.repeat number) := wanted then
@@ -124,8 +124,9 @@ private def body (wanted : Option Event) (run : Values → Core.Term → Trace V
     body wanted run fuel function count (i+1) (← known (bindParameters values parameters exit.values)) rest
   | _, _, values, rest => within function none (run values rest)
 
-/-- `Semantics.eval` with a check of each computed integer. A term outside
-the exact fragment runs unobserved. -/
+/-- `Semantics.eval` with a check of each computed integer. Count calls even
+inside the arguments of primitives and packages. The order must match the
+model's, or a loop can lose one or more calls on each iteration. -/
 private def run (m : Core.Module) (functions : Std.HashMap Nat Core.Function) (statements : Std.HashMap Nat Nat)
     (wanted : Option Event) :
     Nat → Values → Core.Term → Trace Value
@@ -146,6 +147,25 @@ private def run (m : Core.Module) (functions : Std.HashMap Nat Core.Function) (s
       let .natural n ← run m functions statements wanted fuel values value | throw .invalid
       return .integer (Int.ofNat n)
     | .ascribe _ value | .scope value => run m functions statements wanted fuel values value
+    | .primitive id arguments _ => do
+      let binding ← known (m.declarations.primitive? id)
+      let args ← arguments.mapM (run m functions statements wanted fuel values)
+      let call ← known binding.erasedCall?
+      let work ← known (PrimitiveCost.work? call (← known (args.mapM erasePrimitiveValue)))
+      let spent := (← get).primitiveWork + work / ExactFlow.primitiveUnit
+      if spent > ExactFlow.maxWork then throw .invalid
+      modify fun p => { p with primitiveWork := spent }
+      bounded (← known (evalPrimitive m.declarations.indexed binding args))
+    | .pack _ witness fields => do
+      let .object object ← run m functions statements wanted fuel values witness | throw .invalid
+      let fields ← fields.mapM fun field => do
+        let .indexed value ← run m functions statements wanted fuel values field | throw .invalid
+        return value
+      return .package object fields
+    | .unpack witness fields package rest => do
+      let .package object members ← run m functions statements wanted fuel values package | throw .invalid
+      let opened ← known (bindFields (bindValue values witness (.object object)) fields members)
+      run m functions statements wanted fuel opened rest
     | .call id arguments _ _ => do
       let f ← known functions[id]?
       let arguments ← arguments.mapM (run m functions statements wanted fuel values)
@@ -218,63 +238,6 @@ def locate (source : FunctionSource.Program) (m : Core.Module) (diagnostic : Dia
       s!"this {what} computes an integer of {bits} bits"
   | _ => diagnostic
 
-/-- What one run of the boxed code has paid, and the activation in which it
-first paid more than `ExactFlow.maxWork`. -/
-private structure Meter where
-  spent : Nat := 0
-  calls : Nat := 0
-  /-- How often a loop of the entry itself began again before the crossing. -/
-  repeats : Nat := 0
-  crossing : Option Call := none
-
-private abbrev Metered := ExceptT Unit (StateM Meter)
-
-local instance : MonadLift Option Metered where
-  monadLift | some v => pure v | none => throw ()
-
-/-- A run without primitive calls goes on past the limit up to here, to tell
-the work that the program needs. -/
-private def meterLimit := 8 * ExactFlow.maxWork
-
-private def pay (cap : Nat) (activation : Call) (units : Nat) : Metered Unit := do
-  let meter ← get
-  let spent := meter.spent + units
-  let crossing := meter.crossing <|> if spent > ExactFlow.maxWork then some activation else none
-  set { meter with spent, crossing }
-  if spent > cap then throw ()
-
-/-- `ExactFlow.runBlocks` with a meter in place of its budget. -/
-private def meterBlocks (cap : Nat) (call : Nat → List Value → Metered Value) (primitives : Array PrimitiveCall)
-    (tables : Array ExactFlow.FiniteTable) (activation : Call) (f : ExactFlow.Func) : Nat → Nat → List Value → Metered Value
-  | 0, _, _ => throw ()
-  | depth + 1, i, arguments => do
-    let b ← liftM (f.blocks[i]?)
-    pay cap activation (1 + arguments.length + b.ops.length)
-    let mut values := arguments.toArray
-    for op in b.ops do
-      if let .primitive index _ _ slots := op then
-        let (call, operands) ← liftM (ExactFlow.primitiveOperands primitives values index slots)
-        pay cap activation (((PrimitiveCost.work? call operands).getD (cap * ExactFlow.primitiveUnit)) / ExactFlow.primitiveUnit)
-      let v ← ExactFlow.evalOp call values op primitives tables
-      unless ExactFlow.bounded v do throw ()
-      values := values.push v
-    if activation.number == 1 && (b.back? i).isSome then
-      modify fun meter => if meter.crossing.isNone then { meter with repeats := meter.repeats + 1 } else meter
-    let edge ← match b.exit with
-      | .ret slot => return ← liftM (values[slot]?)
-      | .jump edge | .invoke _ edge _ => pure edge
-      | .branch slot yes no => liftM (ExactFlow.branchEdge values slot yes no)
-      | .fail _ => throw ()
-    meterBlocks cap call primitives tables activation f depth edge.dest (← liftM (edge.args.mapM (values[·]?)))
-
-private def meter (c : ExactFlow.Code) (cap : Nat) : Nat → Nat → List Value → Metered Value
-  | 0, _, _ => throw ()
-  | depth + 1, i, arguments => do
-    let f ← liftM (c.functions[i]?)
-    modify fun meter => { meter with calls := meter.calls + 1 }
-    let steps := if f.looping then cap + 1 else f.blocks.size
-    meterBlocks cap (meter c cap depth) c.primitives c.tables ⟨(← get).calls, i⟩ f steps 0 arguments
-
 /-- Add the call that uses up the execution work, and its callers, to the
 refusal of a closed entry. The call of the entry itself has no place in the
 source, so the last loop of the entry that began again stands for it, and
@@ -284,7 +247,7 @@ finds nothing. -/
 def locateWork (source : FunctionSource.Program) (m : Core.Module) (code : ExactFlow.Code) (symbols : Array Nat)
     (diagnostic : Diagnostic) : Diagnostic := Id.run do
   let cap := if code.primitives.isEmpty then meterLimit else ExactFlow.maxWork
-  let (result, used) := (meter code cap code.functions.size (code.entry.getD 0) []).run.run {}
+  let (result, used) := measure code cap
   let diagnostic := if !code.primitives.isEmpty then diagnostic else
     let amount := if result.isOk then s!"{used.spent}" else s!"more than {min used.spent cap}"
     { diagnostic with message := s!"{diagnostic.message}; this program needs {amount}" }
@@ -298,6 +261,9 @@ def locateWork (source : FunctionSource.Program) (m : Core.Module) (code : Exact
     return attach source (table m) diagnostic frames fun what =>
       s!"the limit is reached in `{callee.definition.name}` itself, in or after the loop of this {what}"
   let some (.reached frames) := trace source m (some (.call ⟨crossing.number, symbol⟩)) | return diagnostic
+  if callee.definition.name.startsWith "__vastitas_rf" then
+    return attach source (table m) diagnostic frames fun what =>
+      s!"the limit is reached in the call of the generated pullback in this {what}"
   return attach source (table m) diagnostic frames fun what =>
     s!"the limit is reached in the call of `{callee.definition.name}` in this {what}"
 

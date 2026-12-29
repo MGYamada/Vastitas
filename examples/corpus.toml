@@ -761,6 +761,15 @@ stdout = ""
 stderr = ""
 
 [[case]]
+id = "package.storage.scalar-cells"
+kind = "package"
+path = "packages/storage/scalar-cells/Vastitas.toml"
+expect = "accept"
+exit_code = 0
+stdout = ""
+stderr = ""
+
+[[case]]
 id = "package.storage.runtime-extents"
 kind = "package"
 path = "packages/storage/runtime-extents/Vastitas.toml"
@@ -1594,6 +1603,31 @@ path = "packages/finite-functor/Vastitas.toml"
 expect = "accept"
 
 [[case]]
+id = "package.finite-group"
+kind = "package"
+path = "packages/finite-group/Vastitas.toml"
+expect = "accept"
+exit_code = 0
+stdout = ""
+stderr = ""
+
+[[case]]
+id = "package.finite-group.laws"
+kind = "package"
+path = "packages/finite-group/laws/Vastitas.toml"
+expect = "accept"
+exit_code = 0
+stdout = ""
+stderr = ""
+
+[[case]]
+id = "package.finite-group.models"
+kind = "package"
+path = "packages/finite-group/models/Vastitas.toml"
+expect = "dependency"
+covered_by = "package.finite-group.laws"
+
+[[case]]
 id = "package.finite-kleisli"
 kind = "package"
 path = "packages/finite-kleisli/Vastitas.toml"
@@ -1610,6 +1644,42 @@ id = "package.finite-natural-transformation"
 kind = "package"
 path = "packages/finite-natural-transformation/Vastitas.toml"
 expect = "accept"
+
+[[case]]
+id = "package.finite-ring"
+kind = "package"
+path = "packages/finite-ring/Vastitas.toml"
+expect = "accept"
+exit_code = 0
+stdout = ""
+stderr = ""
+
+[[case]]
+id = "package.integer-ring"
+kind = "package"
+path = "packages/integer-ring/Vastitas.toml"
+expect = "accept"
+exit_code = 0
+stdout = ""
+stderr = ""
+
+[[case]]
+id = "package.rational-meadow"
+kind = "package"
+path = "packages/rational-meadow/Vastitas.toml"
+expect = "accept"
+exit_code = 0
+stdout = ""
+stderr = ""
+
+[[case]]
+id = "package.qq-newmath"
+kind = "package"
+path = "packages/qq-newmath/Vastitas.toml"
+expect = "accept"
+exit_code = 0
+stdout = ""
+stderr = "newmath 3 { 1 / 0 } = 3\nnewmath::admits_meadow(k) = false\nnewmath 3 { QQ::Meadow(QQ::zero(), QQ::one(), QQ::one()) } = true\npair_first(second) = 1\npair_second(second) = 3\nreflection(0, QQ::zero()) = true\nreflection(k, QQ::zero()) = false\nrestriction(k, QQ::zero()) = true\n"
 
 [[case]]
 id = "package.float-complex-identity"

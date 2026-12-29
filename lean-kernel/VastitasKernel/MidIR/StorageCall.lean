@@ -9,17 +9,17 @@ namespace VastitasKernel.MidIR.StorageEffects
 open Storage
 
 inductive Callee where
-  | allocate | drop | fill | store | expect | copy | gemm | pack3 | regroup3
+  | allocate | drop | fill | store | expect | exchange | copy | gemm | pack3 | regroup3
   | diagonalScale | diagonalAdjoint | diagonalPair
   deriving DecidableEq, BEq, Repr
 
 def Callee.name : Callee → String
   | .allocate => "allocate" | .drop => "drop" | .fill => "fill"
-  | .store => "store" | .expect => "expect" | .copy => "copy" | .gemm => "gemm"
+  | .store => "store" | .expect => "expect" | .exchange => "exchange" | .copy => "copy" | .gemm => "gemm"
   | .pack3 => "pack3" | .regroup3 => "regroup3"
   | .diagonalScale => "diagonal_scale" | .diagonalAdjoint => "diagonal_adjoint" | .diagonalPair => "diagonal_pair"
 
-def Callee.all : List Callee := [.allocate, .drop, .fill, .store, .expect, .copy, .gemm, .pack3, .regroup3,
+def Callee.all : List Callee := [.allocate, .drop, .fill, .store, .expect, .exchange, .copy, .gemm, .pack3, .regroup3,
   .diagonalScale, .diagonalAdjoint, .diagonalPair]
 
 def Callee.diagonalCount : Callee → Nat
@@ -28,7 +28,7 @@ def Callee.diagonalCount : Callee → Nat
 /-- All integer arguments use i64 at the C boundary. Layouts are flattened to
 five words so the platform ABI for C struct values does not enter the IR. -/
 inductive Operand where
-  | allocation | extent | flag | scalar | bits | coefficientKind | dimension | grouping
+  | allocation | extent | flag | scalar | bits | coefficientKind | exchangeKind | dimension | grouping
 
 private def viewSignature : List Operand := [.extent, .extent, .extent, .extent, .flag]
 
@@ -43,6 +43,7 @@ def Callee.signature : Callee → List Operand
   | .drop => [.allocation]
   | .fill => [.allocation] ++ viewSignature ++ [.scalar, .bits, .bits]
   | .store | .expect => [.allocation] ++ viewSignature ++ [.extent, .extent, .scalar, .bits, .bits]
+  | .exchange => matrixSignature ++ [.extent, .extent, .scalar, .exchangeKind]
   | .copy => matrixSignature ++ matrixSignature
   | .pack3 => packingSignature
   | .regroup3 => packingSignature ++ [.grouping, .grouping]
@@ -57,7 +58,7 @@ def Operand.accepts : Operand → Nat → Bool
   | .allocation, n => n < 2^32
   | .extent, n => n ≤ Storage.byteLimit
   | .flag, n => n < 2
-  | .coefficientKind, n => n < 3
+  | .coefficientKind, n | .exchangeKind, n => n < 3
   | .scalar, n => n < 4
   | .bits, n => n < 2^64
   | .dimension, n => n ≤ Storage.dimensionLimit
@@ -134,6 +135,10 @@ def Call.valid (c : Call) : Bool :=
        match c.arguments.reverse with
        | imaginary :: real :: scalar :: _ => literalBits scalar real imaginary
        | _ => false
+     | .exchange =>
+       match c.arguments.reverse with
+       | 0 :: _ :: column :: row :: _ => row == 0 && column == 0
+       | _ => true
      | .gemm => validGemm c.arguments
      | .pack3 | .regroup3 => validPacking c.arguments
      | _ => true)

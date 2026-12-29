@@ -115,7 +115,7 @@ variable {json : Lean.Json} {main : Bool} {header : TargetHeader} {req : Wire.Ch
 /-- Proven from the linked request and lowering, before checkedText runs. -/
 theorem artifact (a : Artifact req header) : a.model.valid = true ∧ a.model.Representable :=
   ⟨(FlowPublication.before_read a).1, FlowOriginMarks.artifact_names a,
-    Nat.le_of_lt (FlowOriginBounds.artifact_output_limit a),
+    FlowOriginBounds.artifact_output_limit a,
     FlowOriginBounds.artifact_diagonal_limit a, FlowPublication.no_dormant a⟩
 
 theorem reader_iff (a : Artifact req header) :

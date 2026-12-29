@@ -21,7 +21,15 @@ def unit(work, name, source, runtime):
     """Run one C test of the runtime under the sanitizers."""
     program = work / name
     run([*CC, *STRICT, *SANITIZER_FLAGS, NATIVE / source, runtime, "-lm", "-o", program])
-    return run([program]).stdout.strip()
+    result = run([program])
+    if source == "test_storage.c":
+        # The flat ABI returns 1 and names the kind of error on stderr.
+        # exchange_cells exercises the same failures for all four scalar types.
+        errors = ["HANDLE", "LAYOUT", "SCALAR", "SCALAR", "OPERATION", "OPERATION", "BOUNDS", "BOUNDS", "OPERATION"]
+        expected = [f"uncaught exception: E_NATIVE_{code}" for code in errors] * 4
+        observed = [line.rsplit(": ", 1)[0] for line in result.stderr.splitlines()]
+        assert observed == expected, result.stderr
+    return result.stdout.strip()
 
 
 def execute(tools, source, name, budget, failure, expected, check):

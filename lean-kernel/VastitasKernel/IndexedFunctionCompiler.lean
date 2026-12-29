@@ -67,6 +67,10 @@ def compileInstance (input : Input) (id : Nat) (targets : List Target) (span : S
         if definition.resultType.isFunction then recordTarget (← target v span) definition.resultType
         pure v
   if Source.Bodies.generatedLets value.term > Limits.generatedLets then
+    -- A write also introduces a let. Name the output bound when a block
+    -- of writes alone would exceed it, before lowering the entry.
+    if input.entry == some instanceKey.definition && (← get).printed.length > 4096 then
+      error span "E_LIMIT" "LLVM build limit exceeded: at most 4096 output descriptors"
     error span "E_LIMIT" s!"function exceeds the {Limits.generatedLets}-unit generated-let budget"
   let functionId := (← get).functions.size
   let function : Core.Function := {

@@ -43,11 +43,46 @@ theorem step (s : ExactLibrary.Step) (f b dst : Nat) : L (stepLine s f b dst) :=
   all_goals try simp only [constantName,constantScope]
   all_goals safeParts
 
+private theorem scalarLabel (assign rhs : Line) (f : BinaryFloat.Format) (op : MidIR.RealOp)
+    (slots : String) (a : L assign) (r : L rhs) (h : OK slots) : L (scalarLine assign rhs f op slots) := by
+  have tag : OK (op.name f) := by
+    cases f <;> cases op with
+    | binary k => cases k <;> decide +kernel
+    | scalar k =>
+      cases k with
+      | component im => cases im <;> decide +kernel
+      | _ => decide +kernel
+    | _ => decide +kernel
+  unfold scalarLine
+  safeParts
+
+private theorem scalarRhs_ok (fmt : BinaryFloat.Format) (b d : Nat) (r : Line)
+    (k : ScalarMap) (hr : L r) : L (scalarRhs fmt b d r k) := by
+  have agg : OK (complexType fmt) := abi (.complex fmt)
+  cases k with
+  | component im => cases im <;> simp only [scalarRhs] <;> safeParts
+  | _ => simp only [scalarRhs]; safeParts
+
+private theorem scalarTemps_ok (fmt : BinaryFloat.Format) (b d : Nat) (r : Line)
+    (k : ScalarMap) (hr : L r) : LS (scalarTemps fmt b d r k) := by
+  cases k <;> simp only [scalarTemps] <;> safeParts
+
 theorem real (fmt : BinaryFloat.Format) (assign : Line) (b d : Nat) (r : Nat → Line)
     (op : MidIR.RealOp) (args : List Nat) (ha : L assign) (hr : ∀ a, L (r a)) :
     LS (realLines fmt assign b d r op args) := by
   unfold realLines
   split
+  · exact LS.app (scalarTemps_ok _ _ _ _ _ (hr _)) (LS.cons
+      (scalarLabel _ _ _ _ _ ha (scalarRhs_ok _ _ _ _ _ (hr _)) (number _)) LS.nil)
+  · have agg : OK (complexType fmt) := abi (.complex fmt)
+    refine LS.cons ?_ (LS.cons (scalarLabel _ _ _ _ _ ha ?_ ?_) LS.nil)
+    · unfold insertReal
+      safeParts
+      apply hr
+    · unfold insertImag
+      safeParts
+      apply hr
+    · safeParts
   all_goals safeParts
   all_goals apply hr
 
@@ -82,6 +117,7 @@ theorem ops (narrow : Bool) (fs : Array Signature) (tables : Array FiniteTable)
     (kinds : Array ExactLibrary.Kind) (f b dst : Nat) (op : Op) :
     LS (opLines narrow fs tables kinds f b dst op) := by
   cases op <;> simp only [opLines,cmpReg,fnName,primitiveSymbol,runtime]
+  case transfer s slot src => cases src <;> cases s <;> simp only [reg] <;> safeParts
   all_goals try with_reducible apply real <;> first | intro a; unfold reg; safeParts | unfold reg; safeParts
   all_goals try with_reducible apply lookupLines_ok <;> first | intro a; unfold reg; safeParts | unfold reg; safeParts
   all_goals try simp only [reg]
@@ -94,16 +130,18 @@ theorem stored (ds : Array (List UInt64)) (i : Nat) (call : StorageCall) :
   apply L.app
   · apply L.app
     · apply L.app
-      · safeParts
-        split
-        all_goals try simp only [extentReg]
-        all_goals safeParts
-      · generalize call.diagonals = diags
-        induction diags with
-        | nil => exact L.nil
-        | cons d ds ih =>
-          simp only [List.flatMap_cons,List.cons_append,List.nil_append,DiagonalConstant.operands,DiagonalConstant.name] at ih ⊢
-          safeParts
+      · apply L.app
+        · safeParts
+          split
+          all_goals try simp only [extentReg]
+          all_goals safeParts
+        · generalize call.diagonals = diags
+          induction diags with
+          | nil => exact L.nil
+          | cons d ds ih =>
+            simp only [List.flatMap_cons,List.cons_append,List.nil_append,DiagonalConstant.operands,DiagonalConstant.name] at ih ⊢
+            safeParts
+      · split <;> safeParts
     · split
       · exact L.nil
       · unfold reportName
@@ -111,8 +149,8 @@ theorem stored (ds : Array (List UInt64)) (i : Nat) (call : StorageCall) :
   · safeParts
 
 theorem output (i : Nat) (k : ExactLibrary.Kind) (label : Option String) : L (outputCall i k label) := by
-  cases label <;> simp only [outputCall,reg] <;> safeParts
-  all_goals split <;> safeParts
+  cases k <;> cases label <;> simp only [outputCall,reg] <;> safeParts
+  all_goals try split <;> safeParts
 
 set_option maxHeartbeats 450000 in
 theorem block_tail (narrow : Bool) (fs : Array Signature) (tables : Array FiniteTable)

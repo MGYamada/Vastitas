@@ -1,0 +1,43 @@
+use std::algebra::field::Meadow;
+use std::algebra::field::QQ;
+
+// Inspect both output coordinates independently of rational equality.
+fn exact(x: Pair<Int>, n: Int, d: Int) -> Bool {
+    pair_first(x) == n && pair_second(x) == d
+}
+
+fn sample() -> Bool {
+    let mut ok = true;
+    for n in -3..=3 {
+        for d in -3..=3 {
+            let x = pair(n, d);
+            let y = pair(d, n + 1);
+            let z = pair(n - d, 2);
+            let q = QQ::fraction(n, d);
+            ok = ok && Meadow(x, y, z) && QQ::eq(x, q) && pair_second(q) > 0
+                && QQ::eq(QQ::inv(x), pair(d, n))
+                && QQ::eq(QQ::div(x, y), QQ::mul(x, QQ::inv(y)));
+        }
+    }
+    ok
+}
+
+fn main() -> Int {
+    let x = QQ::fraction(6, -8);
+    let y = QQ::fraction(-5, -6);
+    let z = QQ::zero();
+    let arithmetic = exact(x, -3, 4) && exact(y, 5, 6)
+        && exact(QQ::neg(x), 3, 4) && exact(QQ::add(x, y), 1, 12)
+        && exact(QQ::mul(x, y), -5, 8) && exact(QQ::inv(x), -4, 3)
+        && exact(QQ::div(x, y), -9, 10) && QQ::Meadow(z, x, y);
+    let at_zero = exact(QQ::fraction(0, -7), 0, 1) && exact(QQ::fraction(7, 0), 0, 1)
+        && exact(QQ::inv(z), 0, 1) && exact(QQ::div(x, z), 0, 1)
+        && exact(QQ::div(z, z), 0, 1) && exact(QQ::inv(pair(9, 0)), 0, 1)
+        && exact(QQ::add(pair(7, 0), y), 5, 6) && !QQ::eq(pair(0, 0), QQ::one());
+    let big = 340282366920938463463374607431768211456;
+    let large = exact(QQ::fraction(-3 * big, -5 * big), 3, 5)
+        && exact(QQ::mul(pair(big, 3), pair(3, big)), 1, 1)
+        && QQ::eq(pair(-6, 8), pair(3, -4)) && !QQ::eq(x, y);
+    if !arithmetic { 1 } else if !at_zero { 2 } else if !large { 3 }
+    else if !sample() { 4 } else { 0 }
+}

@@ -21,7 +21,7 @@ BACKEND = ROOT / "target/lake/release/vastitas-llvm"
 PRIMITIVES = ROOT / "target/lake/native/libvastitas_llvm_primitive.a"
 NATIVE = ROOT / "lean-kernel/native"
 OLD = ROOT / "llvm/runtime"
-CONTROL = (NATIVE / "storage.c", NATIVE / "diagonal.c", OLD / "exact.c", OLD / "extent.c",
+CONTROL = (HERE / "exchange.c", NATIVE / "diagonal.c", OLD / "exact.c", OLD / "extent.c",
            OLD / "output.c", OLD / "primitive.c")
 PARTS = ["exact", "extent", "output", "primitive", "storage"]
 
@@ -82,7 +82,7 @@ def check_rows(lines, smoke):
     return rows
 
 
-def cases():
+def cases_1208():
     small = ["allocate-drop", "store", "expect", "message"]
     bulk = ["fill", "copy", "pack3", "regroup3", "scale", "adjoint"]
     scalar = ["nat-add-small", "nat-add-big", "nat-sub", "int-mul", "int-div", "int-lt",
@@ -90,6 +90,11 @@ def cases():
     return ({(name, tag, 8) for name in small + bulk for tag in range(4)} |
             {(name, tag, 128) for name in bulk for tag in range(4)} |
             {(name, 0, 8) for name in scalar})
+
+
+def cases():
+    transfers = {(name, tag, 8) for tag in range(4) for name in ("cell-load", "cell-store", "cell-fill")}
+    return cases_1208() | transfers | {("cell-fill", tag, 128) for tag in range(4)}
 
 
 def main():
@@ -115,7 +120,7 @@ def main():
         result = subprocess.run([work / "compare", "1" if args.smoke else str(measure.ROUNDS)], env=env,
                                 check=True, stdout=subprocess.PIPE, text=True, timeout=240)
     rows = check_rows(result.stdout.splitlines(), args.smoke)
-    sources = [*CONTROL, NATIVE / "storage.h", NATIVE / "diagonal.h", NATIVE / "diagonal_kernels.inc",
+    sources = [*CONTROL, NATIVE / "storage.c", NATIVE / "storage.h", NATIVE / "diagonal.h", NATIVE / "diagonal_kernels.inc",
                NATIVE / "runtime_abi.h", OLD / "streams.h",
                HERE / "checked.c", Path(__file__).resolve(), HERE / "measure.py",
                ROOT / "scripts/emit_runtime.lean", ROOT / "cli/Runtime.lean", *(ROOT / "cli/Runtime").glob("*.lean")]

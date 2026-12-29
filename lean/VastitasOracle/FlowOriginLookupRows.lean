@@ -83,7 +83,7 @@ theorem read_load (args : List Nat) (table : Nat) :
     row c fn i params ("  " ++ (reg i dst).text ++ " = " ++ load i dst)
         (writing w ops none args.toArray (some table)) =
       some (.yield (running w (ops.push (.lookup table args)))) := by
-  have start : (load i dst).startsWith "load " := by
+  have start : (load i dst).startsWith "load i32" := by
     rw [String.startsWith_string_iff]
     simp [load]
   have safe : '=' ∉ (load i dst).toList := by
@@ -117,7 +117,7 @@ theorem read_call (args : List Nat) (table : Nat) (ht : table < 100000) (address
   have hit : ExactLibrary.indexOf (toString table) "" = some table := by
     simpa using FlowData.indexOf "" table ht
   rw [assign_row _ _ _ _ _ _ _ _ _ _ _ _ hd bound rfl eq (apart start _ (by decide))]
-  simp only [dispatch,apart start "select " (by decide),apart start "load " (by decide),
+  simp only [dispatch,apart start "select " (by decide),apart start "load i32" (by decide),
     start,Bool.false_eq_true,↓reduceIte,cut,Option.bind_eq_bind,Option.bind_some,p,hit]
   rfl
 

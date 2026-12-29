@@ -8,6 +8,24 @@ fn halve(x: F64<RR>) -> F64<RR> { float NativeFast { x / 2.0 } }
 fn third(x: F32<RR>) -> F32<RR> { float NativeFast { x / 3.0 } }
 // ANCHOR_END: functions
 
+// ANCHOR: components
+fn rotate(x: F64<CC>) -> F64<CC> {
+    float NativeFast { x * complex(0.0, 1.0) }
+}
+
+fn components(n: Int) -> Bool {
+    float NativeFast {
+        let z = complex(f64_of_int(n), -2.5);
+        let w = rotate(z);
+        let divisor: F32<CC> = complex(0.0, 2.0);
+        let narrow: F32<CC> = complex(f32_of_int(n), 4.0) / divisor;
+        floor_int(real_part(w)) == 2 && floor_int(imag_part(w)) == n
+            && floor_int(real_part(narrow)) == 2 && floor_int(imag_part(narrow)) == -2
+            && w / complex(0.0, 1.0) == z
+    }
+}
+// ANCHOR_END: components
+
 fn logistic(r: F64<RR>, steps: Int) -> F64<RR> {
     let mut x: F64<RR> = 0.5;
     float NativeFast {
@@ -40,7 +58,7 @@ fn main() -> StdIO<Int> {
         };
         let chaos = float NativeFast { let x = logistic(3.7, 100); 0.0 < x && x < 1.0 };
         let named = float NativeFast { float::sub(float::mul(2.0, 0.75), float::div(float::neg(1.0), 0.0)) == 1.5 };
-        if line && !rounded && lost && zero && float NativeFast { twice == 3.0 } && laws && none && single && chaos && named
+        if line && !rounded && lost && zero && float NativeFast { twice == 3.0 } && laws && none && single && chaos && named && components(3)
         { 0 } else { 1 }
     })
 }

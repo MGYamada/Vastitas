@@ -1,7 +1,7 @@
 """Native CLI proof and rejection tests. Run from the checkout root."""
 import os
 from pathlib import Path
-from subprocess import run
+from subprocess import PIPE, run
 from tempfile import TemporaryDirectory
 import unittest
 
@@ -45,6 +45,17 @@ class VDTS(unittest.TestCase):
         self.invoke(STEP.replace("+ 1", "+ 2"), replay=True, error="E_REPLAY")
         self.proof.write_text(proof + '\n#eval IO.println "injected"\n')
         self.invoke(STEP, replay=True, error="E_REPLAY")
+
+    def test_broken_output_does_not_report_acceptance(self):
+        self.path.write_text(STEP)
+        reader, writer = os.pipe()
+        os.close(reader)
+        with os.fdopen(writer, "wb") as output:
+            p = run([CLI, "vdts", "prove", self.path], stdout=output, stderr=PIPE,
+                    text=True, timeout=40)
+        self.assertEqual(p.returncode, 1, p.stderr)
+        self.assertTrue(p.stderr.startswith("E_OUTPUT:"), p.stderr)
+        self.assertNotIn("VDTS accepted", p.stderr)
 
     def test_core_mismatch(self):
         proof = self.invoke(STEP).stdout

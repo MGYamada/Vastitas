@@ -64,7 +64,14 @@ private theorem selected_real (env : Environment) (op : BinaryOp) (p : Phase) (c
     (typed : Core.Typing.BinaryTyping op (.pure (.real f)) (.pure (.real f)) out) (r : Resolver) :
     code.operands = [.real f,.real f] ∧ Ty.ofCore out = some code.result ∧
     denote env code [.real f a,.real f b] r = evalBinary op (.real f a) (.real f b) := by
-  cases op <;> simp [Core.Typing.BinaryTyping, Core.DataType.represented] at typed <;> subst out <;>
+  cases op
+  case complex g =>
+    obtain ⟨same, _, rfl⟩ := typed
+    cases same
+    cases Option.some.inj selected
+    refine ⟨rfl,rfl,?_⟩
+    simp [denote, Evaluation.realResult, evalBinary, evalRealBinary, guard]
+  all_goals simp [Core.Typing.BinaryTyping, Core.DataType.represented] at typed <;> subst out <;>
     simp [binaryCode, Ty.ofCore, Arithmetic.ofCore, guard] at selected <;> subst code <;> refine ⟨rfl,rfl,?_⟩
   all_goals simp [denote, Evaluation.realResult, Evaluation.compareValues, Comparison.reals, evalBinary,
     evalRealBinary, guard]
@@ -76,6 +83,9 @@ private theorem input_shapes {op : BinaryOp} {l r out : Core.DataType}
     (l = .pure .unit ∧ r = .pure .unit) ∨ (∃ s, l = .finite s ∧ r = .finite s) ∨
     ∃ f, l = .pure (.real f) ∧ r = .pure (.real f) := by
   cases op <;> simp only [Core.Typing.BinaryTyping] at typed
+  case complex f =>
+    obtain ⟨rfl, rfl, _⟩ := typed
+    exact .inr (.inr (.inr (.inr ⟨f,rfl,rfl⟩)))
   case div =>
     rcases typed with ⟨rfl,rfl,_⟩ | ⟨rfl,rfl,_⟩ | ⟨rfl,rfl,_⟩ | ⟨rfl,rfl,_⟩ | ⟨h,rfl,_⟩
     case inr.inr.inr.inr => obtain ⟨f, rfl⟩ := represented_format h; simp
@@ -148,7 +158,8 @@ def binaryTags : List String :=
     (arithmetic.map fun op => (Opcode.exactOp (p := .optimization) (.int op)).tag) ++
     [(Opcode.exactOp (p := .optimization) .natIntDiv).tag, (Opcode.exactOp (p := .optimization) .intNatDiv).tag] ++
     (arithmetic.map fun op => (Opcode.realOp (p := .optimization) .binary32 (.binary op)).tag) ++
-    (arithmetic.map fun op => (Opcode.realOp (p := .optimization) .binary64 (.binary op)).tag)
+    (arithmetic.map fun op => (Opcode.realOp (p := .optimization) .binary64 (.binary op)).tag) ++
+    ([BinaryFloat.Format.binary32,.binary64].map fun f => (Opcode.realOp (p := .optimization) f .complex).tag)
 
 /-- The exact alternatives for one source operator. Only equality and
 inequality of exact literals can become Boolean constants. -/
@@ -165,6 +176,7 @@ def binaryOperatorTags : BinaryOp → List String
   | .le => [Comparison.le.tag]
   | .gt => [Comparison.gt.tag]
   | .ge => [Comparison.ge.tag]
+  | .complex f => [(Opcode.realOp (p := .optimization) f .complex).tag]
 where
   constant := (Opcode.boolean (p := .optimization) false).tag
   exactTag (op : ExactOp) := (Opcode.exactOp (p := .optimization) op).tag
@@ -184,7 +196,7 @@ def witnessedBinaryTags (op : BinaryOp) : List String :=
   let inputs := [(n,n), (i,i), (n,i), (i,n), (b,b), (f32,f32), (f64,f64)]
   let instruction := fun (args : Core.DataType × Core.DataType) => do
     let code : Opcode .optimization ← binaryCode op args.1 args.2
-    guard ([n,i,b,f32,f64].any fun result =>
+    guard ([n,i,b,f32,f64,.pure (.complex .binary32),.pure (.complex .binary64)].any fun result =>
       decide (Core.Typing.BinaryTyping op args.1 args.2 result) && Ty.ofCore result == some code.result)
     return code.tag
   let folded := VastitasKernel.MidIR.ExactFold.literalComparison op (.natural 0) (.natural 0)
@@ -194,10 +206,14 @@ def witnessedBinaryTags (op : BinaryOp) : List String :=
 /-- Every listed alternative occurs at a checked signature or a foldable
 literal pair. The constructor-wide upper bound alone cannot establish this. -/
 theorem binary_operator_tags_witnessed (op : BinaryOp) : binaryOperatorTags op = witnessedBinaryTags op := by
-  cases op <;> decide
+  cases op with
+  | complex f => cases f <;> decide
+  | _ => decide
 
 private theorem operatorTags_subset (op : BinaryOp) : binaryOperatorTags op ⊆ binaryTags := by
-  cases op <;> decide
+  cases op with
+  | complex f => cases f <;> decide
+  | _ => decide
 
 private theorem numeric_selection (env : Environment) (op : BinaryOp) (a b : VastitasKernel.MidIR.ExactFold.Scalar)
     (out : Core.DataType) (rule : Core.Typing.BinaryTyping op a.type b.type out) :
@@ -232,7 +248,12 @@ theorem binary_signature_selected {op : BinaryOp} {l r out : Core.DataType}
       cases found : FiniteSort.tags env.indexed _ <;> simp_all
     cases op <;> simp [Core.Typing.BinaryTyping, Core.DataType.represented] at rule <;>
       exact ⟨_,_,rfl,rfl,rfl,known,known,by simp only [Opcode.tag, Comparison.tag]; decide⟩
-  · cases f <;> cases op <;> simp [Core.Typing.BinaryTyping, Core.DataType.represented] at rule <;>
+  · cases op
+    case complex g =>
+      obtain ⟨same,_,_⟩ := rule
+      cases same
+      exact ⟨_,_,rfl,rfl,rfl,rfl,rfl,List.Mem.head _⟩
+    all_goals cases f <;> simp [Core.Typing.BinaryTyping, Core.DataType.represented] at rule <;>
       exact ⟨_,_,rfl,rfl,rfl,rfl,rfl,by decide⟩
 
 

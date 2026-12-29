@@ -1199,10 +1199,10 @@ be the [failure value](#failure-value). See
 
 ## Marker
 
-A **coefficient marker**, such as `QQ`. A package declares a marker with
-`indexed marker`, and the [core syntax](#core-syntax) spells the markers
-`QQ` and `CInfReal`. An implementation records its marker. A marker is not an object:
-`QQ` and the [base object](#base-object) `Base(QQ)` differ. See
+A package declares a **coefficient marker** with `indexed marker`.
+An implementation records its marker. In a coefficient position, a module
+path such as `QQ` selects its public marker `QQ::Coeff`. The marker and
+the [base object](#base-object) `Base(QQ)` differ. See
 [Markers](../indexed-source.md#markers) and the
 [guide](../guide/indexed-profile.md#a-marker-and-an-implementation).
 
@@ -1839,8 +1839,8 @@ have. See [Implementations](../indexed-source.md#implementations) and
 
 ## Represented scalar
 
-One binary32 or binary64 floating-point number as a value of a function. Its
-type is `F32<RR>` or `F64<RR>`, and its operators belong to a `float` block. A
+One binary32 or binary64 floating-point number for `RR` or two of the
+same width for `CC`. Its operators belong to a `float` block. A
 [cell](#cell) holds a number of the same format in storage. See
 [Represented scalar types](../language/types.md#represented-scalar-types) and the
 [guide](../guide/values-and-functions.md#floating-point-numbers).

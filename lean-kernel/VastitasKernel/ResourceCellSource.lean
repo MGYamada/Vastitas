@@ -1,9 +1,10 @@
 import VastitasKernel.ResourceStatementSource
 import VastitasKernel.ResourceLiteralText
+import VastitasKernel.MethodBodyText
 
 set_option autoImplicit false
 
-/-! Match every static or runtime literal cell operation after storage checking,
+/-! Match every static or runtime cell operation after storage checking,
 including statements in uncalled functions and both arms of resource branches. -/
 namespace VastitasKernel.ResourceCellSource
 open AssemblyText ResourceSource SourceText ResourceStatementSource
@@ -12,14 +13,16 @@ structure Cell where
   operation : String
   loan : String
   coordinates : Option (Nat × Nat)
-  literal : Storage.Literal
+  payload : Storage.Literal ⊕ Indexed.FunctionSource.Expr
 
 def cell? : Statement → Option (Cell × Span)
-  | .action (.fill loan v) s => some (⟨"fill", loan, none, v⟩, s)
-  | .action (.store loan r c v) s => some (⟨"store", loan, some (r,c), v⟩, s)
-  | .action (.expect loan r c v) s => some (⟨"expect", loan, some (r,c), v⟩, s)
-  | .runtime (.fill loan v) s => some (⟨"runtime_fill", loan, none, v⟩, s)
-  | .runtime (.expect loan r c v) s => some (⟨"runtime_expect", loan, some (r,c), v⟩, s)
+  | .write loan indices value s =>
+    some (⟨if indices.isSome then "store" else "fill", loan, indices, .inr value⟩, s)
+  | .action (.fill loan v) s => some (⟨"fill", loan, none, .inl v⟩, s)
+  | .action (.store loan r c v) s => some (⟨"store", loan, some (r,c), .inl v⟩, s)
+  | .action (.expect loan r c v) s => some (⟨"expect", loan, some (r,c), .inl v⟩, s)
+  | .runtime (.fill loan v) s => some (⟨"runtime_fill", loan, none, .inl v⟩, s)
+  | .runtime (.expect loan r c v) s => some (⟨"runtime_expect", loan, some (r,c), .inl v⟩, s)
   | _ => none
 
 def replay (f : File) (site : ResourceStatementSite) (cell : Cell) (span : Span) : Except Diagnostic Token := do
@@ -33,7 +36,10 @@ def replay (f : File) (site : ResourceStatementSite) (cell : Cell) (span : Span)
       token (.punctuation ',')
       consume fun f p => ResourceLiteralText.expectNat f p c
       token (.punctuation ',')
-    consume fun f p => ResourceLiteralText.check f p cell.literal
+    consume fun f p =>
+      match cell.payload with
+      | .inl literal => ResourceLiteralText.check f p literal
+      | .inr expression => MethodBodyText.checkPayload f p expression
     token (.punctuation ')')
   runStatement parser f site.before span
 

@@ -284,6 +284,21 @@ names nothing (`E_NAME`), or the declaration `package` of the module. -/
   (← raw.pointer import')["path"].set (json% ["package"])
   expect! (← kernel (← raw.get) "check")["ok"] == false
 
+@[test] def complex_has_distinct_module_and_call_uses : IO Unit := do
+  let s ← Scratch.empty "packages"
+  package s "app" "mod complex { pub fn answer() -> Int { 42 } }
+fn main() -> Int {
+    let z: F64<CC> = complex(1.0, -2.0);
+    let y = imag_part(z);
+    complex::answer()
+}" ""
+  success (← check s)
+  for source in #["fn complex() -> Int { 0 }",
+      "mod units { pub mod complex {} } use self::units::complex;",
+      "fn f() -> Int { let floor_int = 1; floor_int }"] do
+    package s "app" (source ++ "\nfn main() -> Int { 0 }") ""
+    discard (rejects s "E_RESERVED")
+
 /-- A module may take the name of one of the seven geometric operations, as
 `mod dim;`. Paths through it resolve, and the bare name in a call stays
 the operation, even in the module that declares the module. -/
@@ -347,7 +362,7 @@ aliases. Other reserved names are no names of modules either. -/
     ("use dep::dim::length as dim;", "1:25", "`dim` is reserved for builtin geometry operations"),
     ("mod int {}", "1:5", "`int` is reserved for builtin Nat-to-Int conversion"),
     ("mod Nat {}", "1:5", "`Nat` is reserved and cannot be used as a declaration or binding name"),
-    ("mod QQ {}", "1:5", "`QQ` is reserved and cannot be used as a declaration or binding name")] do
+    ("mod CInfReal {}", "1:5", "`CInfReal` is reserved and cannot be used as a declaration or binding name")] do
     package s "app" source dep
     let error ← rejects s "E_RESERVED"
     expect! error.contains s!"app/src/main.vast:{place}: E_RESERVED: {message}",
@@ -480,7 +495,7 @@ too (#778). -/
   let dim ← at' (json% ["dim"])
   let root ← at' (json% [])
   -- Other reserved names of modules, and `dimension`, which is ordinary.
-  for name in #["int", "Nat", "QQ", "self"] do
+  for name in #["int", "Nat", "CInfReal", "self"] do
     let forged ← Place.of raw
     forged["packages"][0]["modules"][dim]["path"].set (json% [$(name)])
     assertWireRejected (← kernel (← forged.get) "check") "E_RESERVED"
@@ -522,7 +537,7 @@ too (#778). -/
       (fun (package : Json) => package["source"] == raw["root"])).must
   let root ← ((← raw["packages"][app]["modules"].items).findIdx?
       (fun (module : Json) => module["path"] == json% [])).must
-  for alias in #["origin", "compose", "id", "Base", "Point", "QQ"] do
+  for alias in #["origin", "compose", "id", "Base", "Point", "CInfReal"] do
     let forged ← Place.of raw
     let import' := forged["packages"][app]["modules"][root]["imports"][0]
     expect! (← import'["alias"].get) == Json.str "measure"
@@ -569,7 +584,7 @@ pub indexed primitive size = dim((Scheme, QQ));
     expect! response["diagnostics"][0]["message"] == message, s!"{response.compress}"
   s.copyStdlib stdlibPackages #[]
   package s "app"
-      "fn helper(n: Int) -> Int { n }\nfn main() -> Int { let X = Affine(QQ, 2); helper(int(dim(X))) }"
+      "use std::algebra::field::QQ;\nfn helper(n: Int) -> Int { n }\nfn main() -> Int { let X = Affine(QQ, 2); helper(int(dim(X))) }"
       "std = { path = '../stdlib' }"
   let exported ← capturedWire ((← s.cli).args #["check", "--manifest-path", "app/Vastitas.toml"])
       currentProtocol

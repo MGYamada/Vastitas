@@ -276,6 +276,7 @@ private def flowOp : ExactFlow.Op → Json
   | .exact s => step s
   | .invoke callee refs => Json.arr #[toJson "invoke", toJson callee, toJson refs]
   | .unit => Json.arr #[toJson "unit"]
+  | .transfer s slot src => Json.arr #[toJson "transfer", toJson (ExactFlow.cellName s), toJson slot, toJson src]
   | .boolean b => Json.arr #[toJson "bool",toJson b]
   | .boolNot a => Json.arr #[toJson "not",toJson a]
   | .boolAnd a b => Json.arr #[toJson "and",toJson a,toJson b]
@@ -322,6 +323,14 @@ private def flowFunction (f : ExactFlow.Func) := Json.mkObj ([
   ("result",toJson f.result.name), ("blocks",toJson (f.blocks.map flowBlock))] ++
     (f.exported.map fun name => ("exported",toJson name)).toList)
 
+private def cellObservation (entry : Nat × Storage.Literal) : Json :=
+  let slot := toJson entry.1
+  match entry.2 with
+  | .f32 x => Json.arr #[slot, toJson "f32", toJson x.toNat]
+  | .f64 x => Json.arr #[slot, toJson "f64", toJson x.toNat]
+  | .complexF32 r i => Json.arr #[slot, toJson "z32", toJson r.toNat, toJson i.toNat]
+  | .complexF64 r i => Json.arr #[slot, toJson "z64", toJson r.toNat, toJson i.toNat]
+
 /-- Print independent witness data from the actual linked program. The
 driver compares its entire revision and bytes with the public CLI capture. -/
 private def captureModel (file triple layout kind : String) : IO Unit := do
@@ -343,6 +352,7 @@ private def captureModel (file triple layout kind : String) : IO Unit := do
     unless s.value.isSome == requireMain do throw (IO.userError s!"expected a checked {kind}")
     return (revision,s.bytes,toJson s.code.entry,s.value,s.code.functions.map flowFunction,
       some (Json.mkObj [("outputs", toJson s.code.outputs),
+        ("transfers", toJson (s.transfers.map (List.map cellObservation))),
         ("tables", toJson (s.code.tables.map fun t => [t.dims, t.rows])),
         ("diagonals", toJson (s.code.diagonals.map (·.map UInt64.toNat)))]))
   let (revision,bytes,entry,value,functions,extra) ← match kind with

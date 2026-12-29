@@ -52,7 +52,9 @@ single-point existential cases. Names and equal dimensions grant no compatibilit
 Exactly one export enables the original `Scheme`/`CInfScheme`, Point/Morphism/
 Pointed annotations, old pack and unqualified geometry calls in the entire
 closure. The old `unpack` with `scheme` and `point` needs no export. Explicit indexed syntax and old syntax then use the same canonical IDs.
-A legacy `Base(QQ)` or `Base(CInfReal)` index is translated to the exported
+The checker resolves a coefficient path to a marker, following a module's
+public `Coeff` export where applicable. It matches the canonical declaration
+against the profile and translates `Base(K)` to the corresponding exported
 base object; a bare coefficient marker is rejected as an object index. Local Fn bindings
 and declared names are resolved first; only an unresolved unqualified builtin
 spelling falls back, never a private-name rejection. Both forms emit the same
@@ -731,8 +733,14 @@ the oracle live in `IndexedAudit` and `IndexedContractAudit`, allowing executabl
 decisions without classical choice or mathlib. Existing oracle names are exported.
 
 The lowering to MidIR takes a request with the certificate of the complete audit.
-It keeps every function of the root package and leaves out the unused functions
-of dependencies. `VastitasOracle.EmittedProgram.core_checked` proves that the Core
+The link starts at the entry, or at the calls of a resource schedule. A
+library starts at the root functions and the families the root edits or seals.
+The closure follows calls and static references and includes all emitted
+siblings. The linker relocates a compiled reverse site and its caller
+together. The ledger gives every original symbol its local address or
+records its exclusion. The list of omissions distinguishes unreachable
+families from declarations without instances and resource functions.
+`VastitasOracle.EmittedProgram.core_checked` proves that the Core
 checker accepts the module that it lowers. Representations come from validated family
 contracts. A package value of the runtime holds the witness and every ordered
 field. Symbols are numeric identifiers, so no source name reaches the LLVM text.
@@ -996,7 +1004,7 @@ not an alternative semantic acceptance rule.
 
 | Concern / location | Current disposition and independent boundary |
 | --- | --- |
-| Legacy keywords, reserved names, ring positions and type syntax: `cli/Frontend/Parser.lean`, `cli/Frontend/Resolve.lean`, kernel `Surface.lean` | Adapter: retains Scheme/CInfScheme/Point/Morphism/Pointed syntax and QQ/CInfReal marker syntax. A marker is not a runtime object. Qualified indexed syntax is parsed separately. The kernel checks types independently of the parser. |
+| Legacy keywords, reserved names, ring positions and type syntax: `cli/Frontend/Parser.lean`, `cli/Frontend/Resolve.lean`, kernel `Surface.lean` | Adapter: retains Scheme/CInfScheme/Point/Morphism/Pointed syntax and coefficient paths. A marker is not a runtime object. Qualified indexed syntax is parsed separately. The kernel checks types independently of the parser. |
 | Indexed parsing and strict wire schema: `cli/Frontend/Indexed.lean`, `cli/Frontend/Modules.lean`, `cli/Frontend/Packages.lean`, `cli/Frontend/Wire.lean`, kernel `IndexedProtocol.lean`, `IndexedBodyProtocol.lean`, `ResourceProtocol.lean` | General mechanism: unresolved paths, enclosing owners, family kinds/arity, explicit bindings and complete source bodies; no frontend-supplied authority or checked flag. A request of another version is rejected by its version alone. |
 | Compatibility profile: kernel `CompatibilityProfile.lean`, `ResourceProtocol.lean`, `ResourceSource.lean` | Adapter: a request with the field `legacy_geometry` (`ResourceSource.Program.legacyGeometry`) keeps its bodies, namespaces and edit metadata. The kernel validates the request's namespace before adding an ordinary closed unresolved profile (`CompatibilityProfile.profilePackage`) and rejects a request package that claims a reserved identity. That profile passes the same declaration and role checks as a source library. |
 | Namespace reservations and lookup: kernel `NamespaceResolve.lean`, `NamespaceValidate.lean`, `NamespaceLower.lean`, `IndexedSourceChecker.lean` | General mechanism with compatibility reservations: canonical package/module/declaration IDs, actual visibility/re-exports and shared-name collision checks. Indexed declarations may use geometry spellings; an ordinary function alias cannot acquire those reserved declaration roles. Modules may take the seven geometric operation names; a bare call of an operation falls back to it when the name is unbound or names a child module (`legacyFallback_uncallable`). |
@@ -1070,7 +1078,7 @@ unchanged. Tests for flat old inputs remain in `tests/compiler.lean`,
 
 | Required behavior | Test |
 | --- | --- |
-| Unchanged pointed (42), smooth (2), declared equivalents | `unchanged_legacy_examples_use_the_declared_stdlib_profile`, `pointed_and_smooth_workflows_migrate_without_erasing_abstract_annotations` |
+| Standalone pointed and smooth examples with the coefficient import, declared equivalents | `legacy_examples_with_import_use_the_declared_stdlib_profile`, `pointed_and_smooth_workflows_migrate_without_erasing_abstract_annotations` |
 | Dependent Point<X,S> calls, aliases, same-identity branches, repacking, anonymous outer endpoint scope | `dependent_morphism_calls_retain_the_point_test_object_through_repacking`, `legacy_and_declared_types_share_endpoints_packages_and_primitives`, `legacy_alias_branches_and_anonymous_outer_endpoints_survive_library_lowering` |
 | Equal-dimensional different objects in apply/compose; wrong base or coefficient-as-object; Affine(QQ,0) vs Base(QQ) | `legacy_endpoint_base_and_scope_failures_preserve_existing_output` |
 | Wrong package witness/base; escaping point/morphism/opened field; two opens; ordinary object-return generativity; distinct-object branch merge | `legacy_endpoint_base_and_scope_failures_preserve_existing_output` |

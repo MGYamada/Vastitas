@@ -1196,7 +1196,7 @@ def header : TargetHeader := ⟨⟨{triple_term}.toUTF8.data.toList, by decide�
   ⟨{layout_term}.toUTF8.data.toList, by decide⟩⟩
 {code}
 def subject : Subject := ⟨wire, revision, sources, packages, header, code,
-  {printed}, {value}⟩
+  {printed}, {value}, none⟩
 {file_evidence}
 {header_theorem}
 theorem sourceDecoded : (ResourceSource.Wire.sourceCandidate wire).isOk = true := by

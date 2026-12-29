@@ -11,6 +11,12 @@ data. The compiled checker supplies the linked source artifact separately. -/
 namespace VastitasOracle.FlowCertificate
 open VastitasKernel VastitasKernel.LLVM
 
+/-- The checked scalar observations of a resource entry, identified by
+source slot. No caller of the program can provide or change this list. -/
+abbrev Transfers := List (Nat × Storage.Literal)
+
+def readCell (xs : Transfers) : MidIR.Evaluation.Cells := fun n => xs.lookup n
+
 structure Subject where
   wire : Lean.Json
   revision : Lean.Json
@@ -21,12 +27,19 @@ structure Subject where
   bytes : List UInt8
   /-- The integer that the entry returns. A library has no entry. -/
   value : Option Int
+  transfers : Option Transfers
+
+/-- A program without scalar transfers keeps the original evaluation path. -/
+def Subject.modelValue (s : Subject) : Option Int :=
+  match s.transfers with
+  | none => s.code.entryValue
+  | some xs => (s.code.evaluateCells (readCell xs)).toOption
 
 /-- The module returns the integer of the subject from its entry, or has no
 entry when the subject has no integer. -/
 def Subject.Evaluated (s : Subject) : Prop :=
   match s.value with
-  | some n => s.code.entryValue = some n
+  | some n => s.modelValue = some n
   | none => s.code.entry = none
 
 /-- A stage certificate never turns an unchecked wire into an accepted program. -/

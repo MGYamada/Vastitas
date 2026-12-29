@@ -55,7 +55,7 @@ private theorem ordered_graph {f : Format} (x y : Complex f) :
     ComplexDivision.graph (quotientOps f) (components x) (components y) =
       accumulate (do return components (← div x y)) := by
   simp only [div, accumulate_bind, accumulate_pure]
-  simp only [ComplexDivision.graph, graph_rdiv]
+  simp only [ComplexDivision.graph, ComplexDivision.graphM, graph_rdiv]
   simp only [quotientOps, components, record_local,
     record_no_flags, pure_bind, bind_assoc]
 

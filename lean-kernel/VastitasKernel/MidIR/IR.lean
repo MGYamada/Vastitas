@@ -38,6 +38,7 @@ inductive Ty where
   | pair (element : PairElem)
   /-- `F32<RR>` or `F64<RR>`. -/
   | real (format : BinaryFloat.Format)
+  | complex (format : BinaryFloat.Format)
   | finite (carrier : FiniteSort)
   /-- A value of an indexed family, such as a smooth map or a covector, with
   its family and nominal object indices. Equal dimensions never make two
@@ -54,7 +55,7 @@ inductive Ty where
 
 /-- The module checks that a package type names a declared case. -/
 def Ty.valid (env : Environment) : Ty → Bool
-  | .unit | .bool | .nat | .int | .pair _ | .real _ => true
+  | .unit | .bool | .nat | .int | .pair _ | .real _ | .complex _ => true
   | .finite c => (FiniteSort.tags env c).isSome
   | .indexed application => validApplication env application
   | .object type none => decide (type.Valid env)
@@ -69,6 +70,7 @@ def Ty.ofCore : Core.DataType → Option Ty
   | .pure .int => some .int
   | .pure (.pair e) => some (.pair e)
   | .pure (.real f) => some (.real f)
+  | .pure (.complex f) => some (.complex f)
   | .finite c => some (.finite c)
   | .indexed application => some (.indexed application)
   | .object type => some (.object type none)
@@ -181,18 +183,33 @@ def ExactOp.name : ExactOp → String
   | .project .nat true => "nat_pair_first" | .project .nat false => "nat_pair_second"
   | .project .int true => "int_pair_first" | .project .int false => "int_pair_second"
 
-/-- An operation on represented real scalars of one width. It has a sequence
-of floating-point instructions and no call of the runtime. -/
+/-- One scalar step. Only explicit conversions to and from the unbounded
+integer representation need the runtime. Complex arithmetic consists of
+ordinary real steps between unpacking and packing. -/
 inductive RealOp where
   | neg
   | binary (op : Arithmetic)
+  | scalar (op : ScalarMap)
+  | complex
   deriving DecidableEq, Repr
 
-def RealOp.arity : RealOp → Nat | .neg => 1 | .binary _ => 2
+def RealOp.arity : RealOp → Nat | .neg | .scalar _ => 1 | .binary _ | .complex => 2
+
+def RealOp.operands (f : BinaryFloat.Format) : RealOp → List Ty
+  | .scalar .ofInt => [.int]
+  | .scalar (.component _) => [.complex f]
+  | op => List.replicate op.arity (.real f)
+
+def RealOp.result (f : BinaryFloat.Format) : RealOp → Ty
+  | .scalar .floor => .int
+  | .complex => .complex f
+  | _ => .real f
 
 def RealOp.name (f : BinaryFloat.Format) (op : RealOp) : String :=
   (match f with | .binary32 => "f32_" | .binary64 => "f64_") ++
-    match op with | .neg => "neg" | .binary op => op.name
+    match op with
+    | .neg => "neg" | .binary op => op.name
+    | .scalar k => k.name | .complex => "complex"
 
 inductive Comparison where
   | eq | ne | lt | le | gt | ge
@@ -283,6 +300,12 @@ def IntLiteral.body : (term : Core.Term) → Option { l : IntLiteral // term = .
   | .scope t => (IntLiteral.inspect t).map fun ⟨lit, same⟩ => ⟨lit, congrArg Core.Term.scope same⟩
   | _ => none
 
+def Ty.cell : Storage.Scalar → Ty
+  | .f32 => .real .binary32
+  | .f64 => .real .binary64
+  | .complexF32 => .complex .binary32
+  | .complexF64 => .complex .binary64
+
 /-- The opcode constructor fixes its legal phases. All operations except
 `storage` and `shaped` are pure. Exact arithmetic has a boxed runtime ABI at the LLVM
 boundary. Equality compares values of one nominal type. A `storage` operation
@@ -323,6 +346,9 @@ inductive Opcode : Phase → Type where
   | call {p} (target : CallTarget) : Opcode p
   | storage (actions : List Storage.Action) (meaning : Option StorageNominal.Meaning) : Opcode .optimization
   | shaped (effect : StorageShaped.Effect) : Opcode .optimization
+  /-- The scalar side of one synchronous storage exchange. Each slot
+  identifies one observation in a checked resource execution. -/
+  | transfer {p} (scalar : Storage.Scalar) (slot : Storage.Symbol) (reading : Bool) : Opcode p
   | primitive {p} (declaration : DeclId) (operands : List Ty) (result : Ty) : Opcode p
   | pullback {p} (entry : Core.Reverse.Entry) (target : CallTarget) : Opcode p
   | view {p} (source : ObjectType) (before : Option Indexed.ObjectRef) (type : ObjectType) (after : Option Indexed.ObjectRef) : Opcode p
@@ -355,6 +381,7 @@ def tag : Opcode p → String
   | .call _ => "static.call.v1"
   | .storage .. => "storage.statement.v1"
   | .shaped _ => "storage.shaped.v1"
+  | .transfer .. => "storage.transfer.v1"
   | .primitive .. => "indexed.primitive.v1"
   | .pullback .. => "reverse.pullback.v1"
   | .view .. => "object.view.v1"
@@ -369,7 +396,7 @@ def operands : Opcode p → List Ty
   | .boolNot => [.bool]
   | .compare _ t => [t, t]
   | .exactOp op => op.operands
-  | .realOp f op => List.replicate op.arity (.real f)
+  | .realOp f op => op.operands f
   | .call t | .pullback _ t => t.params
   | .primitive _ operands _ => operands
   | .view source before _ _ => [.object source before]
@@ -378,6 +405,7 @@ def operands : Opcode p → List Ty
   | .packageWitness application _ _ => [.package application]
   | .packageField application type brand _ _ => [.package application, .object type (some (.local type brand))]
   | .shaped effect => effect.slots.map fun _ => .int
+  | .transfer s _ reading => if reading then [] else [.cell s]
   | _ => []
 
 def result : Opcode p → Ty
@@ -388,9 +416,11 @@ def result : Opcode p → Ty
   | .natural _ => .nat
   | .exactOp op => op.result
   | .integer _ => .int
-  | .real f _ | .realOp f _ => .real f
+  | .real f _ => .real f
+  | .realOp f op => op.result f
   | .call t | .pullback _ t => t.result
   | .storage .. | .shaped _ => .unit
+  | .transfer s _ reading => if reading then .cell s else .unit
   | .primitive _ _ result => result
   | .view _ _ type after => .object type after
   | .callWith t substitution => t.result.rename substitution
@@ -422,6 +452,7 @@ def valid (env : Environment) : Opcode p → Bool
   -- operation. Only the storage checker, on the whole plan, decides the action.
   | .storage actions meaning => StorageNominal.valid actions meaning
   | .shaped effect => effect.valid
+  | .transfer _ slot _ => slot < 100000
   | .primitive _ operands result => operands.all (·.valid env) && result.valid env
   | .pullback entry t => t.params.all (·.valid env) && t.result.valid env && t.pullsBack entry
   | .view source before type after =>
@@ -464,6 +495,7 @@ def execute (env : Environment) : Opcode .optimization → Option (Opcode .execu
     let n := tags.idxOf tag
     if tags[n]? = some tag then return .finiteOrdinal c n else none
   | .storage .. | .shaped _ => none
+  | .transfer s slot reading => some (.transfer s slot reading)
   | .primitive declaration operands result => some (.primitive declaration operands result)
   | .pullback entry t => some (.pullback entry t)
   | .view source before type after => some (.view source before type after)

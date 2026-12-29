@@ -17,17 +17,22 @@ def origin (origins : Origins) : ObjectRef → Option Origin
   | .local _ brand => origins[brand]?
   | .global _ => none
 
+/-- For a module export, show the module as well as the common member name. -/
+private def markerLabel (id : DeclId) : String :=
+  if id.name == "Coeff" then String.intercalate "::" (id.scope.path ++ [id.name])
+  else id.name
+
 def objectTypeLabel (env : Core.Declarations) (geometry : Option (GeometryProfile DeclId)) (type : Indexed.ObjectType) : String :=
   match geometry.bind (·.baseOf env.indexed type) with
   | some base => base.settingName
-  | none => type.domain.name ++ "<" ++ type.marker.name ++ ">"
+  | none => type.domain.name ++ "<" ++ markerLabel type.marker ++ ">"
 
 def objectLabel (env : Core.Declarations) (geometry : Option (GeometryProfile DeclId))
     (origins : Origins) : ObjectRef → String
   | .global id =>
     match geometry with
     | some profile =>
-      if id == profile.scheme.baseObject then "Base(QQ)"
+      if id == profile.scheme.baseObject then s!"Base({markerLabel profile.scheme.marker})"
       else if id == profile.smooth.baseObject then "Base(CInfReal)" else id.name
     | none => id.name
   | .local type brand =>
@@ -49,6 +54,7 @@ def typeLabel (env : Core.Declarations) (geometry : Option (GeometryProfile Decl
   | .pure .nat => "Nat" | .pure .int => "Int" | .pure .bool => "Bool" | .pure .unit => "Unit"
   | .pure (.pair .nat) => "Pair<Nat>" | .pure (.pair .int) => "Pair<Int>"
   | .pure (.real format) => format.label ++ "<RR>"
+  | .pure (.complex format) => format.label ++ "<CC>"
   | .object type => objectTypeLabel env geometry type
   | .indexed app | .package app =>
     let name := match geometry with
@@ -223,12 +229,13 @@ def explainFailure (env : Core.Declarations) (geometry : Option (GeometryProfile
     let coefficient := match expected.type? env.indexed, actual.type? env.indexed with
       | some wantedType, some foundType =>
         if wantedType.marker == foundType.marker then ""
-        else s!", whose coefficient marker {foundType.marker.name} differs from {wantedType.marker.name}"
+        else s!", whose coefficient marker {markerLabel foundType.marker} differs from {markerLabel wantedType.marker}"
       | _, _ => ""
     s!"{primitive} requires {withArticle role} with {field} {wanted} ({reason}), " ++
       s!"but the supplied {role} has {field} {found}{coefficient}"
   | .role (.marker role reference expected actual) =>
-    let (wanted, found) := declarationLabels expected actual
+    let (wanted, found) := if markerLabel expected == markerLabel actual then
+      declarationLabels expected actual else (markerLabel expected, markerLabel actual)
     s!"{primitive} requires {withArticle role} with coefficient marker {wanted}, " ++
       s!"but the supplied {role} {objectLabel env geometry origins reference} has coefficient marker {found}"
   | .role (.domain role reference expected actual) =>

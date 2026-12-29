@@ -47,6 +47,9 @@ structure Artifact where
   runtime : Runtime
   /-- The public functions of a library that have no symbol. -/
   omitted : Array String
+  /-- Checked families omitted from a program and the dense Core symbol map. -/
+  unreachable : Array String
+  originals : Array Nat
 
 private def Artifact.read (answer : Json) (target : Target) (executable : Bool) : Option Artifact := do
   let module := answer.get "llvm"
@@ -56,14 +59,19 @@ private def Artifact.read (answer : Json) (target : Target) (executable : Bool) 
   let .arr omitted := module.get "omitted" | none
   let omitted ← omitted.mapM Json.str?
   guard <| omitted.isEmpty || (kind == "library" && !omitted.contains "")
-  for flag in ["loops", "stops"] do
+  let .arr absent := module.get "unreachable" | none
+  let unreachable ← absent.mapM Json.str?
+  guard <| unreachable.isEmpty || (kind == "program" && !unreachable.contains "")
+  let .arr ids := module.get "originals" | none
+  let originals ← ids.mapM fun id => match id with | .nat n => some n | _ => none
+  for flag in ["loops", "stops", "external_cells"] do
     let .bool _ := module.get flag | none
   let expected : List (String × Json) := [("triple", .str target.triple), ("layout", .str target.layout),
     ("verification_endpoint", .str "modeled-llvm-bytes"), ("verifier", .str "compiled-lean-checker"),
     ("official_kernel_checked", .bool false), ("native_generated", .bool false)]
   guard <| expected.all fun (key,value) => module.get? key == some value
   guard <| ["lean_source", "storage_runtime", "numerical_runtime"].all (answer.get? · |>.isNone)
-  return { kind, target, ir := ((module.get "ir").str?.getD "").toUTF8, runtime, omitted }
+  return { kind, target, ir := ((module.get "ir").str?.getD "").toUTF8, runtime, omitted, unreachable, originals }
 
 /-- The module of an answer for this target. An executable is made from a
 program only. -/

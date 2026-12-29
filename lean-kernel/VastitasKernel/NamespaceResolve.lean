@@ -26,11 +26,11 @@ them: it is an ordinary name, as in `nature::dimension` (#778). -/
 def geometricOperation (name : String) : Bool :=
   ["Affine", "Base", "origin", "id", "compose", "apply", "dim"].contains name
 
-/-- Contextual module spellings only: `generic` and the seven geometric
-operations. Functions, generics, imports and bindings retain the ordinary
+/-- Contextual module spellings include `generic`, `complex` and the seven
+geometric operations. Functions, generics, imports and bindings retain the ordinary
 reserved-name checks. This grants no additional edit authority. -/
 def moduleName (name : String) (span : Span) : Result Unit :=
-  if name == "generic" || geometricOperation name then pure () else sourceName name span
+  if name == "generic" || name == "complex" || geometricOperation name then pure () else sourceName name span
 
 /-- Compatibility spellings may name actual indexed declarations: the
 declaration itself, and a `use` without `as` that imports one, whose alias is
@@ -38,7 +38,7 @@ the last segment of its path. They do not select a declaration kind,
 representation, or operation. Scalar/Fn/Pair and language keywords remain
 reserved. -/
 def indexedSpelling (name : String) : Bool :=
-  ["Scheme", "CInfScheme", "Point", "Morphism", "Pointed", "QQ", "CInfReal",
+  ["Scheme", "CInfScheme", "Point", "Morphism", "Pointed", "CInfReal",
     "Affine", "Base", "origin", "id", "compose", "apply", "dim"].contains name
 
 def declarationName (kind : Kind) (name : String) (span : Span) : Result Unit :=

@@ -15,7 +15,7 @@ def bounded : Value → Bool
   | .natural n => n.log2 < maxBits | .integer n => n.natAbs.log2 < maxBits
   | .pairNat a b => a.log2 < maxBits && b.log2 < maxBits
   | .pairInt a b => a.natAbs.log2 < maxBits && b.natAbs.log2 < maxBits
-  | .boolean _ | .unit | .real .. => true
+  | .boolean _ | .unit | .real .. | .complex .. => true
   -- The work of the call that made the value bounds its size.
   | .object _ | .indexed _ | .package .. => true
   | _ => false
@@ -48,7 +48,8 @@ def primitiveOperands (table : Array PrimitiveCall) (vs : Array Value) (index : 
 
 /-- The value of an instruction. A finite value is its ordinal here. -/
 def evalOp {m : Type → Type} [Monad m] [MonadLiftT Option m] (call : Nat → List Value → m Value)
-    (vs : Array Value) (op : Op) (table : Array PrimitiveCall := #[]) (tables : Array FiniteTable := #[]) :
+    (vs : Array Value) (op : Op) (table : Array PrimitiveCall := #[]) (tables : Array FiniteTable := #[])
+    (cells : Evaluation.Cells := Evaluation.noCells) :
     m Value :=
   match op with
   | .exact (.nat n) => pure (.natural n)
@@ -58,6 +59,7 @@ def evalOp {m : Type → Type} [Monad m] [MonadLiftT Option m] (call : Nat → L
     liftM (do Evaluation.compareValues op (pairScalar k) (← vs[a]?) (← vs[b]?))
   | .invoke i args => do call i (← liftM (args.mapM (vs[·]?)))
   | .unit => pure .unit
+  | .transfer s slot src => liftM (do Evaluation.transfer cells s slot src.isNone (← src.toList.mapM (vs[·]?)))
   | .real f bits => pure (.real f bits)
   | .realOp f op args => liftM (do Evaluation.realResult f op (← args.mapM (vs[·]?)))
   | .realCompare f k a b =>
@@ -125,23 +127,24 @@ def payPrimitive (table : Array PrimitiveCall) (values : Array Value) : Op → E
 
 /-- Run one operation within the limits and append its value. -/
 def runOp (call : Nat → List Value → Eval Value) (table : Array PrimitiveCall) (tables : Array FiniteTable)
-    (values : Array Value) (op : Op) : Eval (Array Value) := do
+    (values : Array Value) (op : Op) (cells : Evaluation.Cells := Evaluation.noCells) : Eval (Array Value) := do
   payPrimitive table values op
-  let v ← evalOp call values op table tables
+  let v ← evalOp call values op table tables cells
   unless bounded v do throw .bits
   return values.push v
 
 def runBlocks (call : Nat → List Value → Eval Value)
-    (table : Array PrimitiveCall) (tables : Array FiniteTable) (f : Func) : Nat → Nat → List Value → Eval Value
-  | 0, _, _ => throw .invalid
-  | depth+1, i, args => do
+    (table : Array PrimitiveCall) (tables : Array FiniteTable) (f : Func) :
+    Nat → Nat → List Value → optParam Evaluation.Cells Evaluation.noCells → Eval Value
+  | 0, _, _, _ => throw .invalid
+  | depth+1, i, args, cells => do
     let b ← liftM (f.blocks[i]?)
     unless args.length == b.params.length do throw .invalid
     let fuel ← get
     let cost := 1 + args.length + b.ops.length
     unless cost ≤ fuel do throw .work
     set (fuel - cost)
-    let values ← b.ops.foldlM (runOp call table tables) args.toArray
+    let values ← b.ops.foldlM (fun vs op => runOp call table tables vs op cells) args.toArray
     let edge ← match b.exit with
       | .ret r => return ← liftM (values[r]?)
       -- The value of a program is the one of a run in which each storage call succeeds.
@@ -151,13 +154,22 @@ def runBlocks (call : Nat → List Value → Eval Value)
         pure e
       | .branch r yes no => liftM (branchEdge values r yes no)
       | .fail _ => throw .stopped
-    runBlocks call table tables f depth edge.dest (← liftM (edge.args.mapM (values[·]?)))
+    runBlocks call table tables f depth edge.dest (← liftM (edge.args.mapM (values[·]?))) cells
 
 def invoke (c : Code) : Nat → Nat → List Value → Eval Value
   | 0, _, _ => throw .invalid
   | depth+1, i, args => do
     let f ← liftM (c.functions[i]?)
     runBlocks (invoke c depth) c.primitives c.tables f f.steps 0 args
+
+/-- A transfer in a pure callee still fails. Only the resource entry can
+exchange values with its private stack buffer. -/
+def Code.evaluateCells (c : Code) (cells : Evaluation.Cells) : Except EvalError Int := do
+  let entry ← liftM c.entry
+  let f ← liftM (c.functions[entry]?)
+  let .integer n ← (runBlocks (invoke c (c.functions.size - 1)) c.primitives c.tables f f.steps 0 [] cells).run' maxWork
+    | throw .invalid
+  return n
 
 def Code.evaluate (c : Code) : Except EvalError Int := do
   let entry ← liftM c.entry

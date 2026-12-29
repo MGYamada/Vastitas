@@ -121,7 +121,16 @@ theorem valid (n : Nat) (lo : 0 < n) (hi : n ≤ 5000) : (observed n).valid = tr
   have ac : (observed n).callsEnd = true := by
     simp [Code.callsEnd,observed,calls]
   have st : (observed n).validStorage = true := by
-    simp [Code.validStorage,observed,calls,maxBytes]
+    have noTransfer : (chain n).blocks.toList.any Block.usesTransfer = false := by
+      simp only [chain,List.toList_toArray,List.any_eq_false, List.forall_mem_map]
+      intro i _
+      unfold block
+      repeat' split
+      all_goals intro impossible; cases impossible
+    have exactCells : (chain n).exchangesMatch = true := by
+      rw [Func.exchangesMatch,noTransfer]
+      rfl
+    simp [Code.validStorage,observed,calls,maxBytes,exactCells]
   have frame : (observed n).validFrame = true := by
     simp only [Code.validFrame,st,ac,show (observed n).entry = some 0 from rfl,entry]
     rfl

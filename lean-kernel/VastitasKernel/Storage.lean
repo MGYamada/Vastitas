@@ -499,6 +499,18 @@ structure DiagonalPair where
   policy : NumericalPolicy
   deriving Repr, BEq, DecidableEq, Inhabited
 
+/-- A synchronous exchange with a scalar slot. Coordinates are logical
+indices of the checked loan. A fill touches the whole view. -/
+inductive CellAccess where
+  | fill
+  | store (row column : Nat)
+  | load (row column : Nat)
+  deriving Repr, BEq, DecidableEq, Inhabited
+
+def CellAccess.reads : CellAccess → Bool
+  | .load .. => true
+  | _ => false
+
 inductive Action where
   | allocate (owner : Symbol) (scalar : Scalar) (elements : Nat)
   | move (source target : Symbol)
@@ -509,6 +521,7 @@ inductive Action where
   | fill (loan : Symbol) (value : Literal)
   | store (loan row column : Nat) (value : Literal)
   | expect (loan row column : Nat) (value : Literal)
+  | exchange (loan : Symbol) (access : CellAccess) (scalar : Scalar) (slot : Symbol)
   | copy (source target : Symbol)
   | pack3 (source target : Symbol) (i k j : Nat)
   | regroup3 (source target : Symbol) (dimensions : List Nat) (input output : Tensor.Grouping)
@@ -889,6 +902,25 @@ def diagonalPairTransition (state : State) (request : DiagonalPair) : Except Err
     pure after
   else reject "E_RESOURCE_DIAGONAL" "compound diagonal dependency or temporary-name history changed"
 
+/-- Literals and computed scalars have the same loan, representation,
+range and initialization obligations. A read leaves storage untouched. -/
+def cellTransition (state : State) (name : Symbol) (access : CellAccess) (scalar : Scalar) :
+    Except Error State := do
+  let (loan, allocation) ← usable state name (!access.reads)
+  if scalar != allocation.scalar then
+    reject "E_RESOURCE_TYPE" (if access.reads then "read scalar representation differs from allocation"
+      else "stored scalar representation differs from allocation")
+  match access with
+  | .fill => return state.markWritten allocation.identity loan.layout
+  | .store row column | .load row column =>
+    if !decide (loan.layout.InDomain row column) then reject "E_RESOURCE_BOUNDS" "cell index is outside the view"
+    let layout := cellLayout loan.layout allocation.scalar row column
+    if access.reads then
+      if !allocation.initialization.covers allocation.scalar layout then
+        reject "E_RESOURCE_INIT" "read cell is not initialized"
+      return state
+    return state.markWritten allocation.identity layout
+
 def executeAction (state : State) : Action → Except Error State
   | .allocate owner scalar elements => do
     freshName state owner
@@ -923,22 +955,10 @@ def executeAction (state : State) : Action → Except Error State
     if state.suspended name then reject "E_RESOURCE_LOAN" "cannot change a suspended parent view"
     return { state with loans := state.loans.map fun current =>
       if current.name == name then { loan with layout := loan.layout.transpose } else current }
-  | .fill name value => do
-    let (loan, allocation) ← usable state name true
-    if value.scalar != allocation.scalar then reject "E_RESOURCE_TYPE" "stored scalar representation differs from allocation"
-    return state.markWritten allocation.identity loan.layout
-  | .store name row column value => do
-    let (loan, allocation) ← usable state name true
-    if value.scalar != allocation.scalar then reject "E_RESOURCE_TYPE" "stored scalar representation differs from allocation"
-    if !decide (loan.layout.InDomain row column) then reject "E_RESOURCE_BOUNDS" "cell index is outside the view"
-    return state.markWritten allocation.identity (cellLayout loan.layout allocation.scalar row column)
-  | .expect name row column value => do
-    let (loan, allocation) ← usable state name false
-    if value.scalar != allocation.scalar then reject "E_RESOURCE_TYPE" "read scalar representation differs from allocation"
-    if !decide (loan.layout.InDomain row column) then reject "E_RESOURCE_BOUNDS" "cell index is outside the view"
-    if !allocation.initialization.covers allocation.scalar (cellLayout loan.layout allocation.scalar row column) then
-      reject "E_RESOURCE_INIT" "read cell is not initialized"
-    return state
+  | .fill name value => cellTransition state name .fill value.scalar
+  | .store name row column value => cellTransition state name (.store row column) value.scalar
+  | .expect name row column value => cellTransition state name (.load row column) value.scalar
+  | .exchange name access scalar _ => cellTransition state name access scalar
   | .copy source target => do
     let (input, sourceAllocation) ← usable state source false
     let (output, targetAllocation) ← usable state target true

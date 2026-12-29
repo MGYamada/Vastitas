@@ -1,0 +1,42 @@
+// Endomorphisms form a monoid. Inverses need separate evidence.
+pub indexed schema Model = finite_category;
+
+pub fn one<C: Model, X: Obj<C>>() -> Hom<C, X, X> {
+    finite::lookup::<C::identities>(X)
+}
+
+// In mul(g, f), f acts first.
+pub fn mul<C: Model, X: Obj<C>>(
+    g: Hom<C, X, X>, f: Hom<C, X, X>
+) -> Hom<C, X, X> {
+    finite::lookup::<C::composition>(g, f)
+}
+
+pub fn is_inverse<C: Model, X: Obj<C>>(
+    g: Hom<C, X, X>, h: Hom<C, X, X>
+) -> Bool {
+    let e = finite::lookup::<C::identities>(X);
+    if finite::lookup::<C::composition>(g, h) == e {
+        finite::lookup::<C::composition>(h, g) == e
+    } else { false }
+}
+
+pub fn commutes<C: Model, X: Obj<C>>(
+    g: Hom<C, X, X>, h: Hom<C, X, X>
+) -> Bool {
+    finite::lookup::<C::composition>(g, h) == finite::lookup::<C::composition>(h, g)
+}
+
+pub fn conjugates<C: Model, X: Obj<C>>(
+    g: Hom<C, X, X>, x: Hom<C, X, X>, y: Hom<C, X, X>
+) -> Bool {
+    finite::lookup::<C::composition>(g, x) == finite::lookup::<C::composition>(y, g)
+}
+
+// For units g and h, z h g = g h gives their commutator z.
+pub fn is_commutator<C: Model, X: Obj<C>>(
+    g: Hom<C, X, X>, h: Hom<C, X, X>, z: Hom<C, X, X>
+) -> Bool {
+    let hg = finite::lookup::<C::composition>(h, g);
+    finite::lookup::<C::composition>(z, hg) == finite::lookup::<C::composition>(g, h)
+}

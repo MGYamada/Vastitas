@@ -191,6 +191,29 @@ is an error (`E_PARSE`).
 {{#include ../../examples/packages/newmath/src/main.vast:choices}}
 ```
 
+## Conversions and complex components
+
+Inside a [`float NativeFast` block](#floating-point-blocks-with-float),
+`f32_of_int(n)` and `f64_of_int(n)` round the `Int` value `n` once to the
+nearest number of the named width. A tie goes to the number with an even
+last bit. Overflow gives the infinity of the same sign. Convert a `Nat` to
+`Int` explicitly first.
+
+For a finite represented real `x`, `floor_int(x)` returns the greatest
+`Int` less than or equal to `x`, even outside the range of a machine word.
+For instance, `floor_int(-2.5)` is `-3`. Both zeros, both infinities and
+every NaN give 0.
+
+`complex(a, b)` takes two represented reals of one width. It returns the
+complex number with real part `a` and imaginary part `b`. `real_part(z)`
+and `imag_part(z)` return those components. These three operations preserve
+the component bits and need no `float` block. An expected complex type
+selects the width of the two literals in `complex(0.0, 1.0)`.
+
+```vast
+{{#include ../../examples/packages/float/src/main.vast:components}}
+```
+
 ## Floating-point blocks with `float`
 
 > **Syntax**
@@ -201,9 +224,13 @@ is an error (`E_PARSE`).
 
 In manifest mode, `use monad::float;` brings the
 [floating-point library](https://github.com/MGYamada/Vastitas/blob/main/monad/docs/float.md)
-into scope. The block selects the profile `NativeFast`, and its value is the
-value of the block. Inside the block these operators accept two operands of
-one [represented scalar type](types.md#represented-scalar-types) `T`:
+into scope. The name `float::native_fast` must resolve to the marker
+`fn native_fast() -> Unit` of the module `float` in the package
+`vastitas_monad`. Import aliases preserve this identity. A local module
+of the same name in another package cannot select the profile (`E_TYPE`).
+
+The value of the `NativeFast` block is its block result. Inside the block
+the binary operators below accept two operands of one [represented real type](types.md#represented-scalar-types) `T`.
 
 | Operator | Result | Value |
 | --- | --- | --- |
@@ -215,6 +242,17 @@ one [represented scalar type](types.md#represented-scalar-types) `T`:
 
 The two zeros are equal. `1.0 / 0.0` is `0.0`, as `1 / 0` is 0. An infinity
 divided by zero is a NaN.
+
+For two complex operands of one width, `+`, `-` and unary `-` work component
+by component. Equality requires equality of both components. Inequality
+holds when either component differs, including an unordered comparison.
+There is no order on complex numbers. Multiplication rounds each of the
+four products before the difference and sum. Division scales both operands
+by the rounded reciprocal of the sum of the absolute values of the
+divisor's components. The remaining real operations follow the
+[complex quotient](../adr/0003-scalar-float-execution.md#1-a-scalar-is-a-value-of-its-representation)
+in order. Both operands are evaluated once. To print a complex number,
+print its two components.
 
 ```vast
 {{#include ../../examples/packages/float/src/main.vast:functions}}
@@ -239,11 +277,15 @@ Rules:
 - Another word in place of `NativeFast` is an error (`E_UNSUPPORTED`).
 - A `newmath` block inside a `float` block, and the reverse, is an error
   (`E_UNSUPPORTED`), because each selects its own division by zero.
-- A represented scalar cannot be an argument to `show_or_exit` or `write_line_or_exit` (`E_TYPE`).
-  Neither `std::operator::add` nor another family of `std::operator` accepts
-  one (`E_OPERATOR`).
+- A [floating-point statement](statements.md#floating-point-statements)
+  may update a mutable variable and write to an authorized stream. Both
+  [stream methods](programs.md#showing-values-with-show) and
+  [output macros](macros-and-io.md#output-macros) display represented
+  reals in hexadecimal.
+- The families of `std::operator` reject represented scalars (`E_OPERATOR`).
 - `float` is no reserved name. The word begins a block only before a name
-  and `{`. In flat mode the block form is an error (`E_PARSE`).
+  and `{`. An IO program can use the module from a flat file with the
+  `monad` package dependency.
 
 The exact result of each operation is the one of the
 [reference definitions](https://github.com/MGYamada/Vastitas/blob/main/lean-kernel/VastitasKernel/BinaryFloat.lean).

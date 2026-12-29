@@ -105,6 +105,7 @@ def El : PureType → Type
   | .pair .nat => Nat × Nat
   | .pair .int => Int × Int
   | .real format => BinaryFloat.Scalar format
+  | .complex format => BinaryFloat.Scalar format × BinaryFloat.Scalar format
 
 def encode : (type : PureType) → El type → Value
   | .nat, x => .natural x
@@ -114,6 +115,7 @@ def encode : (type : PureType) → El type → Value
   | .pair .nat, x => .pairNat x.1 x.2
   | .pair .int, x => .pairInt x.1 x.2
   | .real format, x => .real format x.bits.toNat
+  | .complex format, x => .complex format x.1.bits.toNat x.2.bits.toNat
 
 def decode : (type : PureType) → Value → EvalOutcome (El type)
   | .nat, .natural x => .success x
@@ -124,6 +126,10 @@ def decode : (type : PureType) → Value → EvalOutcome (El type)
   | .pair .int, .pairInt x y => .success (x, y)
   | .real format, .real actual bits =>
     if actual = format ∧ bits < 2 ^ format.width then .success (BinaryFloat.fromBits format bits)
+    else .failure .invalidOperand
+  | .complex format, .complex actual re im =>
+    if actual = format ∧ re < 2 ^ format.width ∧ im < 2 ^ format.width then
+      .success (BinaryFloat.fromBits format re, BinaryFloat.fromBits format im)
     else .failure .invalidOperand
   | _, _ => .failure .invalidOperand
 

@@ -30,6 +30,8 @@ structure Context where
   decl : Function
   program : Program
   prior : Array (Option Procedure)
+  native : Bool := false
+  loopEntry : Option State := none
 
 abbrev M := StateT State Check
 abbrev Infer := Expr → Option Ty → M Value
@@ -122,7 +124,8 @@ def introduce (name : Tok) (v : Value) (mutable := false) : M (Option Nat × Ter
     dropAllowed v.ty name.span
     requireAt (!mutable) name.span "a wildcard cannot be mutable"
     return (none, v.term)
-  requireAt (!mutable || v.ty == .string) name.span "only a String destination can be mutable" "E_TYPE"
+  requireAt (!mutable || v.ty == .string || v.ty.integer || v.ty == .bool || (v.ty matches .real _ | .complex _))
+    name.span "only scalar variables and String destinations can be mutable" "E_TYPE"
   let slot ← fresh name.span
   add { name, slot, ty := v.ty, mutable, loan := v.loan, effects := v.effects }
   return (some slot, if mutable then .op (.box 0) #[v.term] else v.term)
@@ -135,7 +138,7 @@ def lookup (name : Tok) : M Value := do
     "an earlier argument holds this mutable borrow" "E_BORROW"
   let readCell := l.mutable || l.ty == .mutString
   let term := Term.localVar l.slot
-  let v : Value := { ty := if readCell then .string else l.ty
+  let v : Value := { ty := if l.ty == .mutString then .string else l.ty
                      term := if readCell then .op .unbox #[term] else term
                      effects := l.effects, loan := l.loan }
   valid v name.span
@@ -169,7 +172,7 @@ def destination (ctx : Context) (e : Expr) (write : Bool) : M Local := do
   requireAt (!(← get).reserved.contains (.cell l.slot)) name.span
     "an earlier argument holds this mutable borrow" "E_BORROW"
   let explicit := match e with | .call .. => true | _ => false
-  requireAt ((l.mutable && explicit) || l.ty == .mutString) name.span "expected &mut String" "E_BORROW"
+  requireAt ((l.mutable && l.ty == .string && explicit) || l.ty == .mutString) name.span "expected &mut String" "E_BORROW"
   if write && !l.mutable then
     requireAt (ctx.decl.contract.writes.contains name.text)
       name.span "missing mutation::write effect for the destination" "E_EFFECT"

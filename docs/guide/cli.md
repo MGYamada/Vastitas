@@ -234,10 +234,12 @@ is false even though both integers give exit status zero.
 A nullary table has one row. For two or more inputs,
 each coordinate must be in range before the helper computes a row-major index. For example, the closure Monad
 program calls all four functions in the optional `monad::kleisli` module.
-The checker retains every concrete root function, all callees and all emitted
-specializations of a retained family. The linker also keeps an otherwise unused
-family explicitly sealed with `assemble` and its applied implementations,
-including methods written in a dependency.
+The checker checks every body. The linker starts at `main` or the calls of
+a resource schedule. It follows calls and static function arguments, keeping
+all emitted specializations of each family it reaches. A library keeps all
+root functions and the families that the root edits or seals with `assemble`.
+For each retained reverse site the linker keeps the generated backward
+function and checks its address after linking against that of its caller.
 Repeated calls each count toward the entry's table lookup work limit.
 [Source fixtures and retained LLVM assembly](https://github.com/MGYamada/Vastitas/tree/main/llvm/docs)
 
@@ -334,18 +336,19 @@ Rules:
   checks the lines of a program or a library in parts, and one function is in
   one part. The entry of a `resource fn main` is one such function, with every
   call of a storage, numerical or tensor operation. A module beyond this bound is an
-  error (`E_VERIFY`) before any proof starts. So is a program that calls an
-  indexed primitive: no certificate covers those runtime calls yet
-  ([#1176](https://github.com/MGYamada/Vastitas/issues/1176)), and a program
-  whose module has a backward edge
+  error (`E_VERIFY`) before any proof starts. A program or a library that calls an indexed
+  primitive also fails before the driver locates the proof oracle
+  ([#1176](https://github.com/MGYamada/Vastitas/issues/1176)).
+  Both modes reject a module with a backward edge
   ([#1200](https://github.com/MGYamada/Vastitas/issues/1200)). A
   [loop](control-flow-and-pairs.md#loops) that can repeat makes one in every
-  function that the module keeps. The module keeps each function of the root
-  package, even one that nothing calls, and a function of a dependency only
-  when a function that it keeps calls it. A program whose run stops at
+  function that the module keeps. A loop in a function outside the entry's
+  reach therefore need not prevent verification of a program. A program whose run stops at
   a test of a [runtime extent](../storage/resource-programs.md#runtime-extents)
-  is an error (`E_VERIFY`) too, because no certificate covers such a run. A
-  program beyond a limit of the LLVM preview is an error (`E_LIMIT`) before any
+  is an error (`E_VERIFY`) too, because no certificate covers such a run.
+  A [cell read](../storage/resource-programs.md#cells-and-expressions)
+  that needs a numerical runtime result can run natively. It has no closed
+  result certificate, so both modes give `E_VERIFY`. A program beyond a limit of the LLVM preview is an error (`E_LIMIT`) before any
   proof starts.
 - Both modes read the versioned Fast coverage ledger
   `config/fast-coverage.json`, which is compiled into `vastitas`. Version 1
@@ -379,12 +382,15 @@ Rules:
   still replays the whole sealed export in a single process
   ([#1061](https://github.com/MGYamada/Vastitas/issues/1061)).
 - The [capacity tests](../development/validation.md) cover flat programs
-  with 520 and 780 one-line functions (18,015 and 27,115 source bytes),
-  22 functions with 48 consecutive additions each (20,352 bytes), and one
-  function with 256 additions. Each program also has a `main`. The reference
-  target on a 24 GiB Apple silicon Mac is 120 seconds and 6 GiB per worker
-  in both modes. These measurements depend on program shape. A different
-  mix of expressions and calls can reach a limit sooner
+  with 520 and 780 one-line functions (19,572 and 29,472 source bytes),
+  22 functions with 48 consecutive additions each (20,448 bytes), and one
+  function with 256 additions. A separate `main` calls all the functions
+  directly or transitively so the proof covers the whole module. The
+  780-function case runs 390 calls on success. The other 390 belong to
+  the error path. The reference target on a 24 GiB Apple silicon Mac is
+  120 seconds and 6 GiB per worker in both modes. These measurements depend
+  on program shape. A different mix of expressions and calls can reach a
+  limit sooner
   ([#1068](https://github.com/MGYamada/Vastitas/issues/1068),
   [#1069](https://github.com/MGYamada/Vastitas/issues/1069)).
 - A failure in either mode is an error (`E_VERIFY`). The command never retries

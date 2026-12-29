@@ -1,5 +1,6 @@
 import VastitasKernel.SourceText
 import VastitasKernel.Keywords
+import VastitasKernel.JsonDecode
 import VastitasKernel.IndexedFunctionSource
 
 set_option autoImplicit false
@@ -140,7 +141,10 @@ private def decimal (expected : String) : Parser Unit := do
 
 private def rawIndex : RawIndex → Parser Unit
   | .name name => identifier name
-  | .base ring => spell ["Base", "(", ring, ")"]
+  | .base ring => do
+    spell ["Base", "("]
+    path (JsonDecode.splitPath ring)
+    takeText ")"
 
 private def twoArgs (name : String) (a b : Parser Unit) : Parser Unit := do
   spell [name, "<"]
@@ -157,10 +161,11 @@ private def dataType : Source.DataType → Parser Unit
   | .pure (.pair elem) => do
     spell ["Pair", "<", (match elem with | .nat => "Nat" | .int => "Int"), ">"]
   | .pure (.real format) => spell [format.label, "<", "RR", ">"]
+  | .pure (.complex format) => spell [format.label, "<", "CC", ">"]
   | .legacy (.named name) => identifier name
   | .legacy (.point a b) => twoArgs "Point" (rawIndex a) (rawIndex b)
   | .legacy (.morphism a b) => twoArgs "Morphism" (rawIndex a) (rawIndex b)
-  | .legacy (.pointed setting base) => twoArgs "Pointed" (identifier setting) (identifier base)
+  | .legacy (.pointed setting base) => twoArgs "Pointed" (identifier setting) (path (JsonDecode.splitPath base))
   | .object obj => twoArgs "Object" (reference obj.domain) (reference obj.marker)
   | .finiteHom cat src dst => do
     spell ["Hom", "<"]
@@ -337,6 +342,7 @@ private def valuedArm : Stmt → Bool
 result of the block, not its last statement. -/
 private def resultForm : Stmt → Bool
   | .loopE .. => true
+  | .ifE c yes no span => floatStatement c yes no || complete (.ifE c yes no span)
   | s => complete s
 
 /-- Match the transfer of each saved action exactly once. Reversing the
@@ -588,9 +594,14 @@ mutual
           expr fuel 0 value
           takeText ";"
         | .ifE condition yes no _ => do
-          takeText "if"
-          expr fuel 0 condition
-          block [] fuel yes
+          if floatStatement condition yes no then
+            let .mk (header :: rest) result span := yes | throw "missing float block"
+            floatHeader header
+            block [] fuel (.mk rest result span)
+          else
+            takeText "if"
+            expr fuel 0 condition
+            block [] fuel yes
           if let some no := no then
             takeText "else"
             if (← peek) == "if" then
@@ -790,5 +801,32 @@ def check (f : File) (opening : Span) (body : Block) : Except Diagnostic Token :
   | .error message state =>
     let token := state.ahead.map Prod.snd |>.getD state.last
     throw (errorAt token.span message)
+
+/-- In a storage payload the original, explicitly sized constructors
+take precedence. In particular the two literal arguments of `complex`
+have the exact decimal contract of `ResourceLiteralText`. -/
+private def explicitPayload : Parser Bool := do
+  let head ← peek
+  takeText head
+  unless ← optional "(" do return false
+  if head != "complex" then
+    return ["f32", "f64", "f32_bits", "f64_bits", "complex32", "complex_bits", "complex32_bits"].contains head
+  for stop in [",", ")"] do
+    unless ← optional "-" do discard (optional "+")
+    let text ← peek
+    unless text.toList.head?.any Char.isDigit do return false
+    takeText text
+    unless ← optional stop do return false
+  return (← peek) == ")"
+
+/-- One expression at its actual place after the last argument separator.
+The caller must consume the closing parenthesis and statement terminator. -/
+def checkPayload (file : File) (before : Cursor) (value : Expr) : Except String Cursor := do
+  let start : Stream := {last := ⟨.symbol ',', {}, before⟩}
+  if let .ok true _ := explicitPayload.run file start then
+    throw "a literal cell payload cannot be reinterpreted as an expression"
+  match (expr Limits.sourceNesting 0 value).run file start with
+  | .ok _ state => return state.last.after
+  | .error message _ => throw message
 
 end VastitasKernel.MethodBodyText

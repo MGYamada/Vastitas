@@ -5,6 +5,11 @@ unresolved paths, not trusted declaration IDs. This record grants no new
 primitive, mathematical fact, dispatch key or edit authority. -/
 namespace VastitasKernel.Indexed
 
+/-- The identity of the profile package. It is independent of display
+filenames, and the original namespace of a request validates before the
+profile is added. -/
+def CompatibilityProfile.profileId : Namespace.PackageId := ⟨"vastitas:compat:2-6", "legacy_geometry", "1.0.0"⟩
+
 structure GeometrySetting (α : Type) where
   domain : α
   marker : α

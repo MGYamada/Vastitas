@@ -81,7 +81,7 @@ For example, splicing `left` next to `right` gives `"left right"`.
 > EffectSignature -> `(` ( EffectParameter ( `,` EffectParameter )* `,`? )? `)`
 >     `->` EffectType EffectContract?
 > EffectParameter -> IDENTIFIER `:` EffectType
-> EffectType -> ScalarType | PairType | `I64` | `String` | `IOError` | `UTF8Error`
+> EffectType -> ScalarType | PairType | RepresentedType | `I64` | `String` | `IOError` | `UTF8Error`
 >     | `&` `String` | `&` `mut` ( `String` | `StdIn` | `StdOut` | `StdErr` )
 >     | ( `Option` | `StdIO` ) `<` EffectType `>`
 >     | `Vec` `<` ( `Int` | `I64` ) `>`
@@ -137,15 +137,20 @@ during one operation. The binding determines the target of a macro.
 > ```text
 > EffectBlock -> `{` EffectStatement* EffectExpression? `}`
 > EffectStatement -> ( `let` `mut`? IDENTIFIER ( `:` EffectType )? `=` )? EffectExpression `;`
+>     | IDENTIFIER `=` EffectExpression `;` | ( `break` | `continue` ) `;`
+>     | EffectConditional | EffectFloat
+>     | `for` IDENTIFIER `in` EffectExpression ( `..` | `..=` ) EffectExpression EffectBlock
+> EffectFloat -> `float` `NativeFast` EffectBlock
 > EffectExpression -> EffectOperand ( BinaryOperator EffectOperand )*
 > EffectOperand -> ( `-` | `!` | `&` `mut`? )* EffectPrimary EffectSuffix*
-> EffectPrimary -> INTEGER_LITERAL | TEXT_LITERAL | `true` | `false` | Path | MacroCall
+> EffectPrimary -> INTEGER_LITERAL | FLOAT_LITERAL | TEXT_LITERAL | `true` | `false` | Path | MacroCall
 >     | `(` EffectExpression? `)` | `[` EffectArguments? `]` | EffectBlock
 >     | Path ( `::` `<` EffectType `>` )? `(` EffectArguments? `)`
->     | `fn` EffectSignature EffectBlock | EffectConditional
+>     | `fn` EffectSignature EffectBlock | EffectConditional | EffectFloat
 >     | `match` EffectExpression `{` MatchArm ( `,` MatchArm )* `,`? `}`
 > EffectArguments -> EffectExpression ( `,` EffectExpression )* `,`?
-> EffectConditional -> `if` EffectExpression EffectBlock `else` ( EffectBlock | EffectConditional )
+> EffectConditional -> `if` EffectExpression `{` EffectStatement* `}`
+>     | `if` EffectExpression EffectBlock `else` ( EffectBlock | EffectConditional )
 > EffectSuffix -> `?` | `[` EffectExpression `]` | `.` IDENTIFIER ( `(` EffectArguments? `)` )?
 > MatchArm -> EffectPattern `=>` EffectExpression
 > EffectPattern -> `true` | `false` | Path ( `(` EffectPattern `)` )?
@@ -157,9 +162,22 @@ Use `match` with exhaustive, reachable arms for `Bool`, `Option`,
 `Result` and `IOError`. For example, `Ok(Some(token))` binds the token
 on a successful read.
 
+- `let mut` permits reassignment of integer, Boolean and represented real
+  variables. A mutable string is a destination for the input functions.
+  Import `monad::float` to do arithmetic on `F32<RR>` and `F64<RR>` inside a
+  [floating-point block](expressions.md#floating-point-blocks-with-float).
+- A range evaluates both bounds once, in order. The index has their
+  common type, `Int` or `Nat`. An `if` without `else` has type `Unit`.
+  `break;` and `continue;` affect the nearest loop. Both preserve
+  outstanding outer obligations, and each iteration must consume its own
+  results and actions. A repeated read must not invalidate an outer loan.
 - A vector literal such as `[1, 2]` or `[]` has type `Vec<Int>` by
   default. When the context expects `Vec<I64>`, the compiler checks
   each element as an `I64`. The expression `xs.len()` returns a `Nat`.
+  After a conditional or floating-point block, `[i]` indexes the block
+  result. To start a vector there, write `[i,]`, `[]` or a list with
+  several elements. A `for` loop is a statement, so `[i]` after it
+  starts a vector.
 - Only a `Unit` expression can stand alone as a statement. Use
   `let _ = show!(x);` to discard an ordinary displayed value.
 - `expr?` extracts an `Ok` value and returns an `Err` immediately from
@@ -191,6 +209,10 @@ names. They expand an internal `?`. Both therefore require a matching
   (`{:05}` or `{x:08b}`). The width includes the sign. For example, −5
   with `{:08b}` gives `-0000101`. The maximum width is 1,000,000.
   Strings, booleans, `Unit` and integer pairs use their default display.
+  A represented real prints its bits as `0x` and 8 or 16 lowercase
+  hexadecimal digits. For example, a binary64 `-0.0` prints as
+  `0x8000000000000000`. The sign and payload of a computed NaN can
+  depend on the host.
 - The host buffers up to 64 KiB of standard output and flushes a terminal
   at each line. Before writing standard error it tries to flush standard
   output. The host keeps any failure on standard output until the next

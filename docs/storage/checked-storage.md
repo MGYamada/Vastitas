@@ -113,6 +113,14 @@ record the previous 512-deep timeout. The
 [chain comparison](https://github.com/MGYamada/Vastitas/blob/main/experiments/compiler_scaling/results/2026-11-03-macos-reborrow-chains/RESULTS.md)
 records the later outcomes and controls.
 
+For scalar transfers, run
+`python3 scripts/check_storage_scaling.py --shapes cell_transfers --sizes 1 64 128 256 512 815`.
+Each step reads the last cell of a 100-million-element view and writes
+the first. The preview checks the emitted calls without allocating the
+800 MB buffer. The source work limit admits 815 steps and two further
+literal stores. The compiler test in `tests/scalar_float.lean` also checks
+the refusal at 816 steps.
+
 ### Resources and operations
 
 | Operation | Checked transition |
@@ -125,6 +133,8 @@ records the later outcomes and controls.
 | `release` | Live loan with no children; return loans inside out |
 | `transpose` | Swap logical axes, preserving physical allocation and byte footprint; reject suspended parent changes |
 | `fill`, `store` | Writable active loan, exact scalar representation; record the whole view or the one addressed cell |
+| `load` | Readable active loan, valid index and initialized cell. Bind a fresh scalar of the exact representation |
+| `load` | Readable active loan and initialized cell at a valid index. Preserve the width and bits of each component in the returned value |
 | `expect` | Readable active loan, valid index and initialized cell; native execution asserts the supplied bit pattern |
 | `copy` | Active readable source and writable destination with equal scalar representation and logical shape; initialized source. The same loan is an explicit no-op after all access checks; distinct loans require byte separation through the state audit |
 | Internal `pack3` | Explicit `[i | k,j]` to `[i,j | k]` permutation into an existing writable rectangle; initialized readable input, matching scalar, bounded dimensions and byte separation; no allocation |
@@ -174,15 +184,16 @@ This does not implement residual retention, snapshots, recomputation or AD.
 
 The admitted layout is a column-major physical rectangle with an explicit
 logical transpose. Offset and capacity are bytes; leading dimension is elements.
-`f64` uses 8 bytes and `complex_f64` uses 16 bytes. A nonempty view's offset
-must be a multiple of its element width relative to the allocation origin:
-8 for real and 16 for complex storage. An offset of 8 into complex storage is
+Binary32 and binary64 components occupy 4 and 8 bytes respectively. A
+complex cell holds two components of equal width. A nonempty view's
+offset must be a multiple of its element width relative to the allocation
+origin. An offset of 8 into complex binary64 storage is
 rejected; it cannot pair one element's imaginary component with the next real
 component. This typed-element rule is separate from the native ABI's 8-byte
 binary64 component alignment.
-Scalar literals are raw IEEE payloads, not a public floating-point type or a
-claim about floating-point arithmetic. The native adapter checks its matching
-representation, base alignment and allocator contract separately.
+Literal payloads and [scalar values](resource-programs.md#cells-and-expressions)
+share the same raw IEEE bits in storage. The native adapter checks its
+matching representation, base alignment and allocator contract separately.
 
 Rows, columns and leading dimension fit nonnegative LP64 dimensions. Leading
 dimension is at least `max(1, rows)`, including empty layouts. Capacities and
@@ -278,12 +289,13 @@ Failure skips the remaining operations and returns status 1. The runtime
 preserves earlier completed writes.
 
 [`check_resource_cleanup.py`](https://github.com/MGYamada/Vastitas/blob/main/scripts/check_resource_cleanup.py)
-checks and builds five public programs, then runs them with a private copy
-of the generated runtime that observes acquisition, allocation, fill, drop
-and deletion. The 30 observed executions include one pass without injection
+checks and builds seven public programs, then runs them with a private copy
+of the generated runtime that observes acquisition, allocation, fill, scalar
+transfers, drop and deletion. The 45 observed executions include one pass without injection
 per program and a failure at each call before deletion. They check the call
 order, diagnostics, exit status and zero live data bytes after cleanup.
-Two programs also test a negative extent and a cell outside the view.
+Three programs exercise a failed extent or bounds check. One still has a
+live allocation after a branch that read and wrote complex cells.
 
 The [generated storage runtime](../internals/driver.md#the-generated-runtime)
 uses binary32 or binary64 components, with interleaved pairs for complex

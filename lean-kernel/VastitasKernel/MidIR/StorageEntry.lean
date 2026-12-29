@@ -111,6 +111,19 @@ def build (names : Names) : Nat → Nat → List (Nat × Bool) → Nat → List 
     | .value name fragment arguments :: rest => do
       let op : Op .optimization := ⟨← names.value fragment, ← arguments.mapM fun x => (slots.lookup x).map (·.1)⟩
       build names fuel start path offset ((name, ⟨start, ops.size⟩, op.code.result) :: slots) shaping (ops.push op) rest
+    | .action action@(.exchange _ access s slot) :: rest => do
+      guard here.isEmpty
+      let call := effect [action] none
+      if access.reads then
+        let reading := marked.push call
+        let loaded := (slot, ⟨start, reading.size⟩, Ty.cell s)
+        build names fuel start path (offset + 1) (loaded :: slots) shaping
+          (reading.push ⟨.transfer s slot true, []⟩) rest
+      else
+        let (value, ty) ← slots.lookup slot
+        guard (ty == Ty.cell s)
+        build names fuel start path (offset + 1) slots shaping
+          ((marked.push ⟨.transfer s slot false, [value]⟩).push call) rest
     | .action action :: rest => match here with
       | [] => build names fuel start path (offset + 1) slots shaping (marked.push (effect [action] none)) rest
       | [meaning] => do
@@ -146,6 +159,7 @@ mutual
 /-- The values that a statement reads. The guards of an event read extents that
 this event or an earlier one names. -/
 def reads : ValueFlow.Statement → List Symbol
+  | .action (.exchange _ access _ slot) => if access.reads then [] else [slot]
   | .action _ => []
   | .runtime e => e.references
   | .value _ _ arguments => arguments
@@ -223,6 +237,7 @@ def callee? : Action → Option Callee
   | .fill .. => some .fill
   | .store .. => some .store
   | .expect .. => some .expect
+  | .exchange .. => some .exchange
   | .copy source target => if source == target then none else some .copy
   | .pack3 .. => some .pack3
   | .regroup3 .. => some .regroup3

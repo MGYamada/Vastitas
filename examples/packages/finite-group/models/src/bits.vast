@@ -1,0 +1,62 @@
+// The two categories share all the tags and endpoints. Only the selected
+// model determines the multiplication, the unit and the type of an element.
+use std::algebra::group;
+use std::category::Functor;
+use std::category::Iso;
+
+pub indexed finite Obj { o; }
+indexed finite Bit { zero; one; }
+indexed table atObject(Bit) -> Obj { (zero) => o; (one) => o; }
+indexed table unitXor(Obj) -> Bit { (o) => zero; }
+indexed table unitXnor(Obj) -> Bit { (o) => one; }
+
+indexed table xorTable(Bit, Bit) -> Bit where composable(atObject, atObject) {
+    (zero, zero) => zero; (zero, one) => one;
+    (one, zero) => one;   (one, one) => zero;
+}
+indexed table xnorTable(Bit, Bit) -> Bit where composable(atObject, atObject) {
+    (zero, zero) => one;  (zero, one) => zero;
+    (one, zero) => zero;  (one, one) => one;
+}
+pub indexed instance Xor : group::Model =
+    finite_graph(Obj, Bit, atObject, atObject, unitXor, xorTable);
+pub indexed instance Xnor : group::Model =
+    finite_graph(Obj, Bit, atObject, atObject, unitXnor, xnorTable);
+
+indexed table point() -> Obj { () => o; }
+indexed table pickZero() -> Bit { () => zero; }
+indexed table pickOne() -> Bit { () => one; }
+indexed instance X0 : Iso = finite_iso(Xor, point, point, pickZero, pickZero);
+indexed instance X1 : Iso = finite_iso(Xor, point, point, pickOne, pickOne);
+indexed instance N0 : Iso = finite_iso(Xnor, point, point, pickZero, pickZero);
+indexed instance N1 : Iso = finite_iso(Xnor, point, point, pickOne, pickOne);
+
+pub fn inv_xor(x: Hom<Xor, Obj::o, Obj::o>) -> Hom<Xor, Obj::o, Obj::o> {
+    if x == finite::lookup::<X0::forward>() {
+        finite::lookup::<X0::inverse>()
+    } else {
+        finite::lookup::<X1::inverse>()
+    }
+}
+
+pub fn inv_xnor(x: Hom<Xnor, Obj::o, Obj::o>) -> Hom<Xnor, Obj::o, Obj::o> {
+    if x == finite::lookup::<N0::forward>() {
+        finite::lookup::<N0::inverse>()
+    } else {
+        finite::lookup::<N1::inverse>()
+    }
+}
+
+// Each direction must preserve the selected unit and the product.
+indexed table onObjects(Obj) -> Obj { (o) => o; }
+indexed table flip(Bit) -> Bit { (zero) => one; (one) => zero; }
+indexed instance Forward : Functor = finite_functor(Xor, Xnor, onObjects, flip);
+indexed instance Backward : Functor = finite_functor(Xnor, Xor, onObjects, flip);
+
+pub fn to_xnor(x: Hom<Xor, Obj::o, Obj::o>) -> Hom<Xnor, Obj::o, Obj::o> {
+    finite::lookup::<Forward::arrows>(x)
+}
+
+pub fn to_xor(x: Hom<Xnor, Obj::o, Obj::o>) -> Hom<Xor, Obj::o, Obj::o> {
+    finite::lookup::<Backward::arrows>(x)
+}

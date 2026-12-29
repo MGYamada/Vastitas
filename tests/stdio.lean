@@ -280,6 +280,77 @@ fn main() -> StdIO<Int> { pass(pure(9)) }"#
   let user ← s.write "main.vast" "macro println($x: expr) -> expr { quote { $x } }\nfn main() -> Int { println!(42) }"
   run (← compile s #[user.toString]) .empty (exits 42)
 
+@[test] def explicit_conversions_and_complex_registers_in_result_callbacks : IO Unit := do
+  let s ← Scratch.empty "converted"
+  let program := application r#"
+    let n = read::<Int>(input)?;
+    float NativeFast {
+        let x = show!(f64_of_int(n));
+        let small = f32_of_int(16777217);
+        let mut a: F32<CC> = complex(3.0, 4.0);
+        let b: F32<CC> = complex(0.0, 2.0);
+        let product = a * b;
+        a = a / b;
+        let projected = floor_int(imag_part(a));
+        let ok = -(-a) == a && product != a && real_part(product) == -8.0;
+        println!("{x} {small} {projected} {ok} {}", real_part(a));
+    }
+    Ok(42)"# "use monad::float;"
+  run (← build s program) "9007199254740993\n".toUTF8 {
+    status := 42
+    stdout := "0x4340000000000000 0x4b800000 -2 true 0x40000000\n"
+    stderr := "f64_of_int(n) = 0x4340000000000000\n" }
+
+@[test] def native_float_statements_with_explicit_streams : IO Unit := do
+  let s ← Scratch.empty "io scalar loop"
+  let program := application r#"
+    let mut y: F64<RR> = 1.0;
+    let mut steps = 0;
+    for i in 0..60 {
+        float NativeFast {
+            y = y * 0.5;
+            if y < 1e-3 { println!("{i}"); break; }
+        }
+        steps = steps + 1;
+        continue;
+    }
+    float NativeFast { y = y * 0.5; }
+    let small = float NativeFast { y < 0.0005 };
+    let z: F32<RR> = -0.0;
+    let same = show!(y);
+    println!("{small} {same} {z} {}", float NativeFast { 1.0 / z });
+    Ok(steps)"# "use monad::float;"
+  run (← build s program) .empty {
+    status := 9
+    stdout := "9\ntrue 0x3f40000000000000 0x80000000 0x80000000\n"
+    stderr := "y = 0x3f40000000000000\n" }
+  let early := application r#"
+    let mut sum = 0;
+    for i in 1..=2 {
+        for j in 0..3 {
+            let x = read::<Int>(input)?;
+            if j == 0 { continue; }
+            if x == 0 { break; }
+            sum = sum + x;
+        }
+    }
+    Ok(sum)"#
+  let exe ← build s early
+  run exe "10 2 0 10 3 4".toUTF8 (exits 9)
+  run exe "10 2".toUTF8 (exits 1)
+  for (body, code) in #[
+      ("let x = float NativeFast { 1.0 }; let y = x + x; Ok(0)", "E_OPERATOR"),
+      ("let a: F32<RR> = 1.0; let b: F64<RR> = 2.0; let y = float NativeFast { a + b }; Ok(0)", "E_TYPE"),
+      ("let x = 0; x = 1; Ok(0)", "E_MUTABILITY"),
+      ("let mut x = 0; read_token_into(input, &mut x)?; Ok(0)", "E_BORROW"),
+      ("for i in 0..2 { let p = pure(1); break; } Ok(0)", "E_UNUSED"),
+      ("let a = read_token(input)?; for i in 0..2 { println!(\"{a}\"); let _ = read_token(input)?; } Ok(0)", "E_BORROW"),
+      ("break; Ok(0)", "E_LOOP")] do
+    let file ← s.write "bad.vast" (application body "use monad::float;")
+    discard <| expectCode (← ((← cli).args (#["check", file.toString] ++ (← dependency))).output) code
+  let fake ← s.write "fake.vast" (program.replace "use monad::float;" "use monad::io as float;")
+  discard <| expectCode (← ((← cli).args (#["check", fake.toString] ++ (← dependency))).output) "E_TYPE"
+
 @[test] def formatting_evaluates_explicit_values_once_and_in_source_order : IO Unit := do
   let s ← Scratch.empty "format order"
   let exe ← build s (application r#"
@@ -636,6 +707,7 @@ fn escaping() -> Option<&String> {
     (application "let t = read_token(input)?; let _ = read_vec::<Int>(input, 1)?; let _ = t; Ok(0)", "E_BORROW"),
     (application "Ok(0)" "fn unused() -> Result<Int, IOError> { Ok(show!(42)) }", "E_EFFECT"),
     (application "Ok(0)" "pub fn action() -> StdIO<Int> { pure(0) }", "E_EFFECT"),
+    (application "Ok(0)" "fn action() -> StdIO<Int> !{result(io.stdout, io.stdout)} { loop {} pure(0) }", "E_EFFECT"),
     (application "Ok(0)" "fn unused(x: &mut StdErr) -> Int !{io.stderr(x)} { show!(1) }", "E_RESULT"),
     (application "Ok(0)" "fn unused(r: Result<Int, IOError>) -> Int { match r { Ok(x) => x } }", "E_MATCH"),
     (application "Ok(0)" "fn unused() -> StdIO<Int> { let m = pure(1); let n = bind(m, pure); bind(m, pure) }", "E_MOVE"),
@@ -660,6 +732,20 @@ macro both($a: expr, $b: literal) -> expr { quote { 1 } }"#, "E_MACRO")]
       Harness.fail here% s!"expected {code}, got {checked.err} for {source}"
     discard <| expectCode (← ((((← cli).arg "build").args args).arg "-o" |>.arg out).output) code
     expect! (← read out) == "keep me"
+
+@[test] def vector_literals_after_blocks_and_indices_on_block_results : IO Unit := do
+  let s ← Scratch.empty "block and vector"
+  let program := application r#"
+    let xs = { if true {} else {} [38,] };
+    let ys = { float NativeFast {} [] };
+    let zs = { float NativeFast {} [1, 2] };
+    let mut count = 0;
+    for i in float NativeFast { 0 }..float NativeFast { 1 } { count = count + 1; }
+    let ws = { for i in 0..1 {} [0] };
+    let chosen = { if true { xs } else { ys } [0] };
+    let n = match chosen { Some(x) => x, None => 0 };
+    Ok(n + count + int(zs.len()) + int(ws.len()))"# "use monad::float;"
+  run (← build s program) .empty (exits 42)
 
 @[test] def vector_literals_infer_int_elements_without_a_macro_or_dependency : IO Unit := do
   let s ← Scratch.empty "inferred vectors"

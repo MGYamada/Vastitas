@@ -100,6 +100,7 @@ import tests.stdlib
 import tests.stdlib_differential
 import tests.stdlib_frames
 import tests.stdlib_geometry
+import tests.stdlib_group
 import tests.stdlib_spectral
 import tests.storage
 import tests.storage_reports

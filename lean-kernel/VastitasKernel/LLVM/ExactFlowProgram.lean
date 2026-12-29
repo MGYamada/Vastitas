@@ -1,10 +1,11 @@
 import VastitasKernel.MidIR.OperatorSites
 import VastitasKernel.MidIR.PackageObservation
-import VastitasKernel.MidIR.StorageEntry
+import VastitasKernel.MidIR.CellReplay
 import VastitasKernel.MidIR.StraightLine
 import VastitasKernel.LLVM.ExactFlowExecution
 import VastitasKernel.LLVM.ExactFlowParse
 import VastitasKernel.LLVM.FiniteCost
+import VastitasKernel.LLVM.WorkLimit
 
 set_option autoImplicit false
 
@@ -143,21 +144,41 @@ structure Stopped {json : Lean.Json} {main : Bool} {req : Request json main} {li
 /-- A program whose loop runs past the limits of one compilation. Structural
 checks connect its stages: the lowering of the checked Core, the translation of
 the exact MidIR module and the validity of each. No check compares a value of
-the entry, and no theorem states that the stages agree on it. A loop-free
-program and one that calls an indexed primitive keep the limits. The limit on
+the entry, and no theorem states that the stages agree on it. A program
+with primitives must discharge the bounded prefix check. The limit on
 expanded Core work counts the body of a loop once and holds for every program. -/
 structure Exhausted {json : Lean.Json} {main : Bool} {req : Request json main} {linked : Linked req}
     (assembled : Assembled linked) (model : Code) : Prop where
   bounded : assembled.cost.isSome = true
   looping : model.looping = true
-  noPrimitives : model.primitives = #[]
+  prefixChecked : WorkLimit.canDefer model = true
   exhausted : model.exhausted = true
+
+def cellResult (model : Code) (cells : Evaluation.Cells) : Option (Option Int) :=
+  match model.evaluateCells cells with
+  | .ok n => some (some n)
+  | .error .stopped => some none
+  | _ => none
+
+/-- A run that exchanges computed scalars with memory. Foreign numerical
+writes determine explicit host inputs to this reference run. No witness is
+embedded in the emitted text or substituted for a native load. -/
+structure Exchanged {json : Lean.Json} {main : Bool} {req : Request json main} {linked : Linked req}
+    (assembled : Assembled linked) (model : Code) where
+  schedule : StorageEntry.Checked linked
+  same : assembled = .entry schedule
+  fuel : Nat
+  cost : assembled.cost = some fuel
+  value : Option Int
+  stages : StorageEntry.CellReplay.Performed schedule fuel StorageEntry.CellReplay.zeroInput value
+  modeled : cellResult model stages.log.cells = some value
 
 inductive Run {json : Lean.Json} {main : Bool} {req : Request json main} {linked : Linked req}
     (assembled : Assembled linked) (model : Code) where
   | evaluated (run : Evaluated assembled model)
   | stopped (run : Stopped assembled model)
   | exhausted (run : Exhausted assembled model)
+  | exchanged (run : Exchanged assembled model)
 
 /-- The module of an executable request and what one compilation knows of its run. -/
 structure Program {json : Lean.Json} {main : Bool} (req : Request json main) (header : TargetHeader)
@@ -199,10 +220,37 @@ private def stop {json : Lean.Json} {main : Bool} {req : Request json main} {lin
 private def exhaust {json : Lean.Json} {main : Bool} {req : Request json main} {linked : Linked req}
     (assembled : Assembled linked) (model : Code) : Option (PLift (Exhausted assembled model)) := do
   let ⟨looping⟩ ← certify (model.looping = true)
-  let ⟨noPrimitives⟩ ← certify (model.primitives = #[])
   let ⟨bounded⟩ ← certify (assembled.cost.isSome = true)
   let ⟨exhausted⟩ ← certify (model.exhausted = true)
-  return ⟨{bounded, looping, noPrimitives, exhausted}⟩
+  let ⟨prefixChecked⟩ ← certify (WorkLimit.canDefer model = true)
+  return ⟨{bounded, looping, prefixChecked, exhausted}⟩
+
+/-- Determine the observations before evaluating the source fragments.
+All called functions share the model's work and integer limits, including
+when one fragment calls the same function many times. -/
+private def boundedFragment {json main} {req : Request json main} (linked : Linked req)
+    (model : Code) : StorageEntry.CellReplay.CallValue := fun budget fragment args => do
+  guard (budget > 0)
+  let code ← StorageEntry.valueOf linked fragment
+  match code with
+  | .call t => ((invoke model model.functions.size t.symbol args).run (budget - 1)).toOption
+  | _ =>
+    let v ← Evaluation.denote linked.opt.env code args
+    guard (bounded v)
+    return (v, budget - 1)
+
+private def exchange {json main} {req : Request json main} {linked : Linked req} :
+    (assembled : Assembled linked) → (model : Code) → Option (Exchanged assembled model)
+  | .functions _, _ => none
+  | .entry s, model => do
+    guard (s.scheduled.any (·.target == .exchange))
+    let ⟨fuel,cost⟩ ← takeChecked (Assembled.entry s).cost
+    let (_, _, log) ← StorageEntry.CellReplay.execute s (boundedFragment linked model)
+      maxWork StorageEntry.CellReplay.zeroInput
+    let _ ← cellResult model log.cells
+    let ⟨value, stages⟩ ← StorageEntry.CellReplay.Performed.check s fuel StorageEntry.CellReplay.zeroInput
+    let ⟨modeled⟩ ← certify (cellResult model stages.log.cells = some value)
+    return ⟨s, rfl, fuel, cost, value, stages, modeled⟩
 
 /-- Translate the functions of a request. -/
 def emit {json : Lean.Json} {main : Bool} (req : Request json main) (header : TargetHeader) :
@@ -220,6 +268,7 @@ def compile {json : Lean.Json} {main : Bool} (req : Request json main) (header :
     Option (Program req header) := do
   let a ← emit req header
   let run ← (.evaluated <$> evaluate a.assembled a.model) <|> (.stopped <$> stop a.assembled a.model) <|>
+    (.exchanged <$> exchange a.assembled a.model) <|>
     ((exhaust a.assembled a.model).map fun h => .exhausted h.down)
   return {toArtifact := a, run}
 

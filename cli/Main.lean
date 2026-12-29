@@ -199,21 +199,25 @@ def main : IO UInt32 := do
   try
     let version := (← Embedded.identity).version
     match parse (← arguments) with
-    | .ok .help => IO.print (usage version)
-    | .ok .version => IO.println s!"vastitas {version} (wire protocol {Vastitas.Frontend.Wire.protocol})"
+    | .ok .help => return ← act (say (usage version).toUTF8 "cannot write help")
+    | .ok .version =>
+      let text := s!"vastitas {version} (wire protocol {Vastitas.Frontend.Wire.protocol})\n"
+      return ← act (say text.toUTF8 "cannot write the version")
     | .ok .vdtsHelp =>
-      IO.println "vastitas vdts prove INPUT.vdts > Proof.lean\nvastitas vdts replay INPUT.vdts Proof.lean\nvastitas vdts compile INPUT.vdts --target-triple TRIPLE --data-layout LAYOUT [--emit-proof]"
+      let text := "vastitas vdts prove INPUT.vdts > Proof.lean\n" ++
+        "vastitas vdts replay INPUT.vdts Proof.lean\n" ++
+        "vastitas vdts compile INPUT.vdts --target-triple TRIPLE --data-layout LAYOUT [--emit-proof]\n"
+      return ← act (say text.toUTF8 "cannot write help")
     | .ok (.vdts path proof) => return ← act (Vastitas.VDTS.run path proof)
     | .ok (.vdtsCompile path target emitProof) =>
       return ← act (Vastitas.VDTS.run path none (some target) emitProof)
     | .ok .contractHelp =>
-      IO.println "vastitas contract check SPEC\nvastitas contract compare A B  (does A refine B?)"
+      let text := "vastitas contract check SPEC\nvastitas contract compare A B  (does A refine B?)\n"
+      return ← act (say text.toUTF8 "cannot write help")
     | .ok (.contract a b) => return ← act (Vastitas.Contract.run a b)
     | .ok (.audit path) => return ← act (Audit.audit path)
     | .ok (.run request) => return ← act (run request)
     | .error reason =>
       IO.eprintln (reason.render version)
       return 1
-    (← IO.getStdout).flush
-    return 0
   catch _ => return 1

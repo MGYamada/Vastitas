@@ -15,6 +15,8 @@ structure Project where
   publicModules : Std.HashMap Scope Bool := {}
   dependencies : Std.HashMap (String × String) String := {}
   packages : Std.HashMap String String := {}
+  /-- Physical modules that declare the public NativeFast marker. -/
+  profiles : Std.HashSet Scope := {}
 
 end VastitasKernel.Effects
 
@@ -247,6 +249,14 @@ def surface (j : Json) : Effects.Check SurfaceInput := do
     throw (protocolError "flat application label disagrees with its entry mode")
   if flat then readEffects (appFiles layout decoded)
   let mut project : Project := { root, sources := #[] }
+  for pkg in decoded.packages do
+    if pkg.id.name != "vastitas_monad" then continue
+    for m in pkg.modules do
+      let p := m.pureModule
+      if p.module.path == ["float"] && p.functions.any (fun f =>
+          f.isPublic && f.name == "native_fast" && !f.stdio && f.params.isEmpty &&
+          f.finiteBinders.isEmpty && (f.result matches .data (.pure .unit))) then
+        project := {project with profiles := project.profiles.insert ⟨pkg.id.source, p.module.path⟩}
   let mut modules : Std.HashMap Scope Json := {}
   -- The ordinary checker binds each root span to the first token of
   -- its package root. Derive the directory once per physical package.

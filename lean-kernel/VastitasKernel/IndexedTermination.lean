@@ -176,7 +176,7 @@ def Index.of (facts : List Fact) : Index :=
   facts.foldr (fun fact index => fact.atoms.foldl (·.insert fact) index) {}
 
 /-- The most facts that one proof reads. -/
-def premises : Nat := 16
+def premises : Nat := 24
 
 /-- Add the facts of `found` that say more than those of `kept`. -/
 def gather (kept : List Fact) : List Fact → List Fact
@@ -192,6 +192,10 @@ def near : Nat → Index → List Atom → List Fact → List Fact
   | 0, _, _, kept => kept
   | fuel + 1, index, atoms, kept =>
     let found := atoms.flatMap index.about
+    -- Keep comparisons of header variables and the signs of natural
+    -- arguments ahead of the conditional facts of a difference or quotient.
+    let kept := gather kept (found.filter fun fact => fact.premises.isEmpty &&
+      fact.conclusion.terms.all (fun term => term.1 matches .header _))
     let kept := gather (gather kept (found.filter fun fact => fact.atoms.all (atoms.contains ·))) found
     near fuel index (kept.flatMap Fact.atoms).eraseDups kept
 
@@ -223,6 +227,10 @@ abbrev Bindings := Std.TreeMap Nat Item
 at the header. A quotient is a result with its dividend and its divisor. -/
 structure State where
   known : Bindings
+  /-- When present, only joins carrying one of these symbols split paths.
+  This is a search policy. Every other join still checks all incoming paths. -/
+  focus : Option (Std.TreeSet Nat) := none
+  merged : Bool := false
   facts : List Fact := []
   quotients : Std.TreeMap Nat (Form × Form) := {}
   /-- The number of results so far. -/
@@ -405,7 +413,8 @@ def merge (s : State) (parameters : List Parameter) (jumps : List Exit) : State 
     | first :: rest => (last first).filter fun fact =>
         fact.conclusion.below s.fresh && fact.premises.all (·.below s.fresh) && rest.all fun jump => (last jump).contains fact
     | [] => []
-  bindCommon s.fresh parameters (jumps.map Exit.items) { s with facts := facts ++ s.facts, size := s.size + facts.length }
+  bindCommon s.fresh parameters (jumps.map Exit.items)
+    { s with facts := facts ++ s.facts, size := s.size + facts.length, merged := true }
 
 /-- Every jump out of a piece of the loop body, before the exits in `found`. The
 analysis follows the jumps to a join one by one as long as `paths` allows it, so
@@ -425,7 +434,8 @@ def exits (paths : Nat) (s : State) (flow : Flow) (found : List Exit) : List Exi
   | .join label parameters body rest =>
       let (here, others) := (exits paths s rest []).partition (·.label == label)
       let found := others ++ found
-      if here.length ≤ paths then
+      if here.length ≤ paths && (here.length ≤ 1 || s.focus.all fun used =>
+          parameters.any (fun p => used.contains p.symbol)) then
         here.foldl (fun found jump =>
           exits (paths / here.length) { jump.state with known := bindItems parameters jump.items s.known } body found) found
       else exits paths (merge s parameters here) body found
@@ -448,6 +458,38 @@ def Flow.uses : Flow → Std.TreeSet Nat → Std.TreeSet Nat
   | .letE _ value body, found => uses body (Term.uses value found)
   | .join _ _ body rest, found => uses body (uses rest found)
   | .loop _ _ _ _ body, found => uses body found
+
+/-- Follow the values carried to selected header positions backwards. A
+join binds fresh symbols, so visit its continuation before its incoming
+jumps. A missing dependency can only make the search merge more paths. -/
+private def demanded (targets : Std.TreeMap Nat (List Bool)) :
+    Flow → Std.TreeSet Nat → Std.TreeSet Nat
+  | .jump label arguments, used =>
+    (arguments.zip (targets[label]?.getD [])).foldl (fun out (t, needed) =>
+      if needed then Term.uses t out else out) used
+  | .branch _ yes no, used => demanded targets no (demanded targets yes used)
+  | .letE symbol value body, used =>
+    let used := demanded targets body used
+    if used.contains symbol then Term.uses value used else used
+  | .join label parameters body rest, used =>
+    let used := demanded targets body used
+    let mask := parameters.map (fun p => used.contains p.symbol)
+    demanded (targets.insert label mask) rest used
+  | .loop _ _ _ _ body, used => demanded targets body used
+
+/-- Try a common path first. For a loop with a guard, reserve the path
+budget for the updates of its counters. Retain the general search for
+measures discovered elsewhere in the body. -/
+def searches (labels : List Nat) (parameters : List Parameter) (body : Flow) :
+    List (Nat × Option (Std.TreeSet Nat)) := Id.run do
+  let ordinary := [(1, none), (limit, none)]
+  let .branch condition _ _ := body | return ordinary
+  let guardVars := Term.uses condition {}
+  let mask := parameters.map (fun p => guardVars.contains p.symbol)
+  if !mask.contains true || !mask.contains false then return ordinary
+  let targets := labels.foldl (fun targets label => targets.insert label mask)
+    ({} : Std.TreeMap Nat (List Bool))
+  return [(1, none), (limit, some (demanded targets body {})), (limit, none)]
 
 /-- The variables whose types the analysis of a loop starts with: the parameters
 and what the body uses of the context outside. -/
@@ -497,7 +539,8 @@ def advances (rank : List Measure) (parameters : List Parameter) (exit : Exit) :
 needs no measure. Most loops pass without telling their paths apart. -/
 def repeats (rank : List Measure) (label : Nat) (ctx parameters : List Parameter) (body : Flow) : Bool :=
   let start := header (variables ctx parameters body)
-  [1, limit].any fun paths => (exits paths start body []).all fun exit =>
+  (searches [label] parameters body).any fun (paths, focus) =>
+    (exits paths { start with focus } body []).all fun exit =>
     exit.label != label || !rank.isEmpty && advances rank parameters exit
 
 end VastitasKernel.Indexed.Core.Termination

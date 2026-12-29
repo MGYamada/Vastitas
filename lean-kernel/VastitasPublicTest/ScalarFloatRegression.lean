@@ -3,7 +3,7 @@ import VastitasKernel.RegressionSupport
 
 set_option autoImplicit false
 
-/-! Scalars `F32<RR>` and `F64<RR>` written directly in Core. Each program
+/-! Real and complex scalars of both widths written directly in Core. Each program
 passes the type audit, has one value in Core, in both MidIR phases and in the
 model of its LLVM text, and the reader accepts that text. The rejected variants
 change one type, literal or instruction (ADR 0003). -/
@@ -171,5 +171,31 @@ private def exchange (instruction source : String) : String :=
   foreign f s!"{one f}" s!"{one f + 1}" && foreign f s!"{three f}" s!"{three f - 1}")
 #eval check "one width does not stand for the other" (
   unread .binary64 "fadd double" "fadd float" && unread .binary32 "fadd float" "fadd double")
+
+/-! ## Explicit conversions and complex components -/
+
+private def complex (f : Format) : Result := ⟨.pure (.complex f), none⟩
+private def composed (f : Format) : Module :=
+  let x := Term.unary (.scalar f .ofInt) (.integer (-3)) (real f)
+  let z := Term.binary (.complex f) (.real f (one f)) x (complex f)
+  let y := Term.unary (.scalar f (.component true)) z (real f)
+  program (.unary (.scalar f .floor) y int)
+
+#eval check "the imaginary component retains its sign through both conversions" (formats.all fun f =>
+  agrees (composed f) (-3))
+#eval check "complex construction and projection require exactly the component type" (
+  let z := Term.binary (.complex .binary32) (f32 0) (f64 0) (complex .binary32)
+  let re := UnaryOp.scalar .binary32 (.component false)
+  refused (test .eq (f32 0) (.unary re z (real .binary32))) &&
+  refused (test .eq (f32 0) (.unary re (f32 0) (real .binary32))) &&
+  refused (test .eq (f32 0) (.unary (.scalar .binary32 .ofInt) (.natural 2) (real .binary32))))
+#eval check "annotations cannot justify a different call, component or operand" (formats.all fun f =>
+  (code (composed f)).any fun model =>
+    (String.fromUTF8? ⟨model.print.toArray⟩).any fun source =>
+      let changes := [("@vastitas_floor_", "@vastitas_trunc_"), (", 1 ; scalar.", ", 0 ; scalar."),
+        ("_imag_part ", "_real_part "), ("_complex ", "_complex 0,")]
+      changes.all fun (a,b) =>
+        let changed := source.replace a b
+        changed != source && (reread changed).isNone)
 
 end ScalarFloatRegression

@@ -19,7 +19,8 @@ theorem unary_total_and_typed (world : World) (op : UnaryOp)
     (rule : Typing.UnaryTyping op argTy resultTy)
     (typed : ValueHasType world operand argTy) :
     ∃ value, evalUnary op operand = some value ∧ ValueHasType world value resultTy := by
-  cases op <;> obtain ⟨rfl, rfl⟩ := rule <;>
+  cases op <;> try contradiction
+  all_goals obtain ⟨rfl, rfl⟩ := rule <;>
     cases operand <;> simp_all [ValueHasType, evalUnary]
 
 theorem binary_total_and_typed (world : World) (op : BinaryOp)

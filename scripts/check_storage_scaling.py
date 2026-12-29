@@ -2,7 +2,7 @@
 """Check growing actual resource programs with a bounded observation deadline.
 
 These are compiler scaling observations, not controlled-host runtime performance
-acceptance. Build the kernel and Rust CLI first. Run the same generated sources
+acceptance. Build the kernel and CLI first. Run the same generated sources
 against each kernel root for a before/after comparison.
 """
 
@@ -19,13 +19,21 @@ import tempfile
 import time
 
 ROOT = Path(__file__).resolve().parents[1]
-SHAPES = ("allocate_drop", "read_loans", "write_children", "reborrow_chain", "wrapped_reads")
+SHAPES = ("allocate_drop", "read_loans", "write_children", "reborrow_chain", "wrapped_reads", "cell_transfers")
 RUNTIME_SHAPES = ("allocate_drop", "read_loans", "write_roots", "reborrow_chain", "wrapped_reads")
 
 
 def source(shape, size, profile="static", wrapper_depth=10):
     if profile == "runtime":
         body = runtime_body(shape, size)
+    elif shape == "cell_transfers":
+        # Each read looks past every later store to the original fill.
+        # A checked replay should never materialize the 800 MB view.
+        view = "layout(0,100000000,1,100000000,false)"
+        body = ["allocate d: F64<RR>[100000000];", f"borrow w = write(d, {view});",
+                "fill(w, 1.5); release(w);", f"borrow r = read_write(d, {view});"]
+        body += [f"let x{i}: F64<RR> = load(r,99999999,0); store(r,0,0,x{i});" for i in range(size)]
+        body += ["release(r); drop(d);"]
     elif shape == "allocate_drop":
         body = [f"allocate d{i}: F64<RR>[1]; drop(d{i});" for i in range(size)]
     elif shape in ("read_loans", "wrapped_reads"):
@@ -136,7 +144,7 @@ def main():
         parser.error(f"{args.profile} profile supports: {', '.join(allowed)}")
     if (any(size < 1 or size > 1000 for size in args.sizes)
             or not math.isfinite(args.timeout) or args.timeout <= 0):
-        parser.error("sizes must be 1..1000 (inside the source work budget); timeout must be positive")
+        parser.error("sizes must be 1..1000 and timeout must be positive")
     if not 0 <= args.wrapper_depth <= 4094:
         parser.error("wrapper depth must be 0..4094 (main and leaf each take one function)")
     compiler = args.compiler.resolve(strict=True)
@@ -157,7 +165,16 @@ def main():
             for size in args.sizes:
                 program = source(shape, size, args.profile, args.wrapper_depth)
                 manifest = write_package(directory, f"{shape}-{size}", program)
-                result = observe([str(compiler), "check", "--manifest-path", str(manifest)], env, args.timeout)
+                command = [str(compiler), "check", "--manifest-path", str(manifest)]
+                if shape == "cell_transfers":
+                    command += ["--llvm-preview", "--target-triple", "x86_64-unknown-linux-gnu",
+                                "--data-layout", "e-p:64:64"]
+                result = observe(command, env, args.timeout)
+                if shape == "cell_transfers" and result["exit_code"] == 0:
+                    ir = result.pop("stdout")
+                    if ir.count("call i32 @vq_storage_exchange(") != 2 * size + 1:
+                        raise RuntimeError("the preview omitted a scalar transfer")
+                    result.update(llvm_bytes=len(ir.encode()), llvm_sha256=hashlib.sha256(ir.encode()).hexdigest())
                 result.update(shape=shape, size=size, source_sha256=hashlib.sha256(program.encode()).hexdigest())
                 report["results"].append(result)
                 status = "timeout" if result["timed_out"] else f"exit {result['exit_code']}"

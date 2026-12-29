@@ -18,7 +18,8 @@ def reports (f : Func) : List Line :=
 def note (f : Func) : List Line := f.exported.toList.map fun s => ["; public ",s]
 
 def defineLine (fn : Nat) (f : Func) : Line :=
-  let arena : List Line := if f.effects then [["ptr %arena"]] else []
+  let arena : List Line :=
+    if f.exchanges then [["ptr %arena"], ["ptr %xfer"]] else if f.effects then [["ptr %arena"]] else []
   let params := arena ++ (f.params.getD []).zipIdx.map fun (k,j) => k.abi :: " " :: reg 0 j
   [if f.exported.isSome then "define " else "define internal ", f.result.abi, " "] ++
     fnName fn ++ "(" :: separated ", " params ++ [") {"]
@@ -100,7 +101,7 @@ theorem first_split (fn : Nat) (f : Func) (hs : Single (heading fn f)) :
   apply rendered _ _ hs
   cases f.result with
   | pair k => cases k <;> decide
-  | real fmt => cases fmt <;> decide
+  | real fmt | complex fmt => cases fmt <;> decide
   | _ => decide
 
 theorem part_split (c : Code) (fn : Nat) (f : Func) (v : Item)

@@ -1,5 +1,6 @@
 import cli.Artifact
 import cli.Checker
+import cli.Driver
 import cli.Verification
 import cli.VDTSTemplate
 
@@ -156,7 +157,8 @@ def run (path : Host.Path) (replay : Option Host.Path) (target : Option Host.Tar
   let confirmed := if target.isSome then acceptedLLVMReport report else acceptedReport report
   unless out.status == 0 && confirmed do
     Host.fail s!"E_UNPROVED: Lean did not confirm the proof\n{report}{Host.lossy out.stderr}"
-  if replay.isNone then Host.Files.writeAll 1 (if emitProof then checkedProgram.toUTF8 else output)
+  if replay.isNone then
+    CLI.say (if emitProof then checkedProgram.toUTF8 else output) "cannot write the VDTS output"
   IO.eprintln (if target.isSome then "VDTS accepted (Core and modeled LLVM IR, by grind)"
     else "VDTS accepted (Core, by grind)")
 

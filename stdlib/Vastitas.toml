@@ -5,6 +5,7 @@ version = "0.1.0"
 root = "target/package/lib.vast"
 
 [dependencies]
+algebra_library = { path = "src/algebra" }
 category_library = { path = "src/category" }
 geometry_library = { path = "src/geometry" }
 differential_library = { path = "src/differential" }

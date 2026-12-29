@@ -119,8 +119,9 @@ use, apart from the exceptions that the rules give. These names are reserved:
 | --- | --- |
 | `Nat`, `Int`, `Bool`, `Unit`, `Pair`, `Fn`, `Any`, `Number` | [Types](types.md) and [dispatch selectors](../stage1a.md#method-declarations) |
 | `Scheme`, `CInfScheme`, `Point`, `Morphism`, `Pointed` | [Geometric types](geometric-types.md) |
-| `QQ`, `CInfReal` | [Coefficient markers](geometric-types.md#settings-and-markers) |
+| `CInfReal` | [Coefficient markers](geometric-types.md#settings-and-markers) |
 | `int`, `pair`, `pair_first`, `pair_second` | [Built-in functions](expressions.md#built-in-functions) |
+| `f32_of_int`, `f64_of_int`, `floor_int`, `complex`, `real_part`, `imag_part` | [Floating-point operations](expressions.md#conversions-and-complex-components) |
 | `Affine`, `Base`, `origin`, `id`, `compose`, `apply`, `dim` | [Geometric operations](geometric-types.md#operations) |
 | Every name that begins with `__vastitas_` | Names that the compiler generates |
 | `mod`, `use`, `pub`, `self`, `super` | [Modules](modules.md) and [paths](names-and-paths.md). The names are reserved in flat mode too |
@@ -130,15 +131,16 @@ Rules:
 
 - A reserved name as the name of a declaration or of a binding, or as a name
   that `use` binds, is an error (`E_RESERVED`).
-- An `indexed` declaration may use one of the fourteen names of the geometric
-  core: the names of the geometric types, the two markers and the seven
+- An `indexed` declaration may use one of the thirteen reserved names of the geometric
+  core: the names of the geometric types, `CInfReal` and the seven
   geometric operations. A `use` without `as` that imports such a declaration
   binds that name too. This is how a package declares its own `Point` or
   `origin`, as [Indexed declarations](../indexed-source.md) describes.
 - A function with [finite binders](functions.md) may use the name
   `compose`. A `use` that imports this function may keep its name.
 - A [module](modules.md) may take the name of one of the seven geometric
-  operations, as in `mod dim;`. A [dependency alias](../packages.md#manifests)
+  operations or the name `complex`. Both `mod dim;` and `mod complex;` are
+  valid. A [dependency alias](../packages.md#manifests)
   must use a different name. A `use` of such a module
   therefore needs `as`, as in `use units::dim as measure;`. A path through
   the module names its items, and the bare name in a call stays the

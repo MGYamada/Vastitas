@@ -305,7 +305,7 @@ def packages : VastitasOracle.CertificatePackages.Graph := {graph}
 def header : TargetHeader := {target}
 {definition}
 def subject : Subject := ⟨wire, revision, sources, packages, header, code,
-  {bytes}, {result}⟩
+  {bytes}, {result}, {← flowTransfers model}⟩
 {proof.evidence}
 {header.theorem_}
 theorem sourceDecoded : (ResourceSource.Wire.sourceCandidate wire).isOk = true := by
@@ -325,7 +325,8 @@ def helperModules (model : Json) : Gen (Array Module) := do
       -- scalars, whose rounding uses divisions that the elaborator does not
       -- unfold.
       let value ← decimal (← model.field "value")
-      pure s!"theorem evaluated : code.entryValue = some ({value} : Int) := by decide +kernel"
+      let target := if model.get "transfers" == .null then "code.entryValue" else "subject.modelValue"
+      pure s!"theorem evaluated : {target} = some ({value} : Int) := by decide +kernel"
     | .library => pure "theorem evaluated : code.entry = none := rfl"
   return #[(lastModule, s!"import Authority
 set_option autoImplicit false

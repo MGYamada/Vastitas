@@ -1,3 +1,4 @@
+import cli.Driver
 import cli.Frontend.Declarations
 import cli.Frontend.Inputs
 
@@ -152,10 +153,10 @@ def compareSpecs (a b : Spec) : String := Id.run do
 def run (left : Host.Path) (right : Option Host.Path) : IO Unit := do
   let a ← readSpec left
   match right with
-  | none => IO.println s!"{a.name}: well-typed specification"
+  | none => CLI.say s!"{a.name}: well-typed specification\n".toUTF8 "cannot write the contract result"
   | some path =>
     let b ← readSpec path
     unless a.name == b.name do Host.fail "E_TYPE: expected the same operation"
-    IO.println s!"{a.name}: A refines B: {compareSpecs a b}"
+    CLI.say s!"{a.name}: A refines B: {compareSpecs a b}\n".toUTF8 "cannot write the contract result"
 
 end Vastitas.Contract

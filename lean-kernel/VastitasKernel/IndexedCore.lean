@@ -138,6 +138,8 @@ inductive PureType where
   /-- `F32<RR>` or `F64<RR>`. The constructor is the exact model `RR` and the
   argument is the width. -/
   | real (format : BinaryFloat.Format)
+  /-- Two represented scalars of one width. This is not an integer pair. -/
+  | complex (format : BinaryFloat.Format)
   deriving Repr, Inhabited, DecidableEq, BEq, ReflBEq, LawfulBEq
 
 inductive DataType where
@@ -168,6 +170,19 @@ def _root_.VastitasKernel.Indexed.PrimitiveBinding.argumentHint (binding : Primi
 def DataType.represented : DataType → Bool
   | .pure (.real _) => true
   | _ => false
+
+def DataType.scalar : DataType → Bool
+  | .pure (.real _) | .pure (.complex _) => true
+  | _ => false
+
+def scalarOperand (f : BinaryFloat.Format) : ScalarMap → DataType
+  | .ofInt => .pure .int
+  | .component _ => .pure (.complex f)
+  | .abs | .floor => .pure (.real f)
+
+def scalarResult (f : BinaryFloat.Format) : ScalarMap → DataType
+  | .floor => .pure .int
+  | _ => .pure (.real f)
 
 def DataType.Valid (env : Declarations) : DataType → Prop
   | .finite id => (FiniteSort.tags env.indexed id).isSome = true

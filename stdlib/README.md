@@ -4,7 +4,8 @@ The standard library `std` consists of ordinary `.vast` source files. Its
 functions pass through the same frontend and independent Lean checker
 as application code, and they do not require the proof oracle during
 compilation. It holds exact arithmetic on `Int` and `Nat`, Unicode scalar
-predicates and UTF-8 widths, the finite affine
+predicates and UTF-8 widths, finite categories, operations on group models,
+ring predicates, rational arithmetic, the finite affine
 geometry of the two settings `Scheme` and `CInfScheme`, presented affine
 geometry over the rational numbers, smooth affine geometry with metrics and
 frames, metric-free differentiation, and the exact spectral pairs and simple
@@ -32,6 +33,12 @@ exports of its module.
 | `std` | `vastitas_std` | [The package root](docs/README.md#the-package-root) |
 | `std::utf8` | `vastitas_std` | [`utf8.md`](docs/utf8.md) |
 | `std::arithmetic` | `vastitas_std` | [`arithmetic.md`](docs/arithmetic.md) |
+| `std::algebra` | `vastitas_algebra` | [`algebra.md`](docs/algebra.md) |
+| `std::algebra::group` | `vastitas_algebra` | [`group.md`](docs/algebra/group.md) |
+| `std::algebra::ring` | `vastitas_algebra` | [`ring.md`](docs/algebra/ring.md) |
+| `std::algebra::ring::ZZ` | `vastitas_algebra` | [`ZZ.md`](docs/algebra/ring/ZZ.md) |
+| `std::algebra::field` | `vastitas_algebra` | [`field.md`](docs/algebra/field.md) |
+| `std::algebra::field::QQ` | `vastitas_algebra` | [`QQ.md`](docs/algebra/field/QQ.md) |
 | `std::category` | `vastitas_category` | [`category.md`](docs/category.md) |
 | `std::geometry` | `vastitas_geometry` | [`geometry.md`](docs/geometry.md) |
 | `std::geometry::scheme` | `vastitas_geometry` | [`geometry/scheme.md`](docs/geometry/scheme.md) |
@@ -52,10 +59,18 @@ stdlib/
 ├── docs/                  the API reference
 └── src/
     ├── arithmetic/        flat sources of std::arithmetic
-    ├── category/          the package vastitas_category, std::category
     │   ├── int.vast
     │   ├── nat.vast
     │   └── generic.vast
+    ├── algebra/           the package vastitas_algebra, std::algebra
+    │   ├── Vastitas.toml
+    │   ├── mod.vast
+    │   ├── group/mod.vast
+    │   ├── ring/
+    │   └── field/
+    ├── category/          the package vastitas_category, std::category
+    │   ├── Vastitas.toml
+    │   └── mod.vast
     ├── geometry/          the package vastitas_geometry, std::geometry
     │   ├── Vastitas.toml
     │   ├── README.md
@@ -78,10 +93,11 @@ move between supported layouts. The flat arithmetic sources and their
 generator remain a compatibility path; their layout is not the template for
 further modules of the library.
 
-The root module of `vastitas_std` re-exports the category, geometry,
-differential and linalg packages under their module names. Category and
-geometry have no dependencies. Differential and linalg each depend on
-geometry alone. The script `scripts/check_boundaries.py` checks these edges. The
+The root module of `vastitas_std` re-exports the algebra, category, geometry,
+differential and linalg packages under their module names. Algebra and
+category each have no package dependencies. Geometry depends only on
+algebra. Differential and linalg each depend only on geometry.
+The script `scripts/check_boundaries.py` checks these edges. The
 [geometry README](src/geometry/README.md) describes the geometry package and
 its manifest.
 
@@ -102,8 +118,8 @@ rewriting a body. Rerun it after you edit the flat sources, and use
 checkout needs this step before the library is used in manifest mode; flat
 mode with `--lib` needs no generation. Tests and CI prepare the package
 automatically. The compiler loads the fixed manifest inputs and has no
-special generation or resolver path for the library. The category, geometry,
-differential and linalg packages load their canonical sources directly.
+special generation or resolver path for the library. The algebra, category,
+geometry, differential and linalg packages load their canonical sources directly.
 
 Then add a path dependency on this directory's `Vastitas.toml`, adjusting
 the path for the application:

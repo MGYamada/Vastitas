@@ -79,6 +79,7 @@ private def close (header : Nat) (params : Array Ty) (jumps : List Pending) : Bu
 /-- The static operand types choose an instruction only after literal folding. -/
 def binaryCode {phase : Phase} (op : BinaryOp) (left right : Core.DataType) : Option (Opcode phase) :=
   match op with
+  | .complex f => some (.realOp f .complex)
   | .and => some Opcode.boolAnd
   | .or => some Opcode.boolOr
   | .eq => (Ty.ofCore left).map (.compare .eq ·)
@@ -97,6 +98,7 @@ def binaryCode {phase : Phase} (op : BinaryOp) (left right : Core.DataType) : Op
 def unaryCode (phase : Phase) (op : UnaryOp) (operand : Core.DataType) : Opcode phase :=
   match op, operand with
   | .not, _ => .boolNot
+  | .scalar f k, _ => .realOp f (.scalar k)
   | .neg, .pure (.real f) => .realOp f .neg
   | .neg, _ => .exactOp .neg
 
@@ -205,6 +207,7 @@ private def lowerTerm (resolve : Links) (ctx : List (Nat × Ref)) : Core.Term �
   | .unit => emit .unit []
   | .boolean b => emit (.boolean b) []
   | .real f bits => emit (.real f bits) []
+  | .unary (.scalar f k) arg _ => do emit (.realOp f (.scalar k)) [← lowerTerm resolve ctx arg]
   | .unary .not arg _ => do emit .boolNot [← lowerTerm resolve ctx arg]
   | .natural n => emit (.natural n) []
   | .integer n => emit (.integer n) []
@@ -483,14 +486,28 @@ theorem lowers_binary (op : BinaryOp) (left right : Core.Term) (result : Core.Re
 def unaryType : UnaryOp → VastitasKernel.MidIR.Ty
   | .not => .bool
   | .neg => .int
+  | .scalar _ .ofInt => .int
+  | .scalar f (.component _) => .complex f
+  | .scalar f _ => .real f
 
 def unaryParameter (op : UnaryOp) : Core.Result :=
-  ⟨match op with | .not => .pure .bool | .neg => .pure .int, none⟩
+  ⟨match op with
+    | .not => .pure .bool | .neg => .pure .int
+    | .scalar f k => Core.scalarOperand f k, none⟩
+
+def unaryOutput : UnaryOp → Ty
+  | .scalar f k => RealOp.result f (.scalar k)
+  | op => unaryType op
+
+def unaryResult : UnaryOp → Core.Result
+  | .scalar f k => ⟨Core.scalarResult f k, none⟩
+  | op => unaryParameter op
 
 /-- Boolean negation always lowers its operand. Integer negation has an
 additional path for an exact signed literal with the required Core result. -/
 def LowersUnary (op : UnaryOp) (arg : Core.Term) (result : Core.Result) : Prop :=
   match op with
+  | .scalar f k => AppendsOperand (.unary op arg result) arg (.realOp f (.scalar k))
   | .not => AppendsOperand (.unary .not arg result) arg .boolNot
   | .neg =>
     match IntLiteral.inspect (.unary .neg arg result) with
@@ -499,6 +516,7 @@ def LowersUnary (op : UnaryOp) (arg : Core.Term) (result : Core.Result) : Prop :
 
 theorem lowers_unary (op : UnaryOp) (arg : Core.Term) (result : Core.Result) : LowersUnary op arg result := by
   cases op with
+  | scalar f k => exact appends_operand (fun _ _ => rfl)
   | not => exact appends_operand (fun _ _ => rfl)
   | neg =>
     unfold LowersUnary
@@ -1005,8 +1023,9 @@ def lowerObservedEntry (env : Environment) (origin : FunctionSource.Compiler.Key
   let (_, drafts) ← (finishBlock last (.ret ⟨last⟩ result)).run drafts
   let blocks ← drafts.mapM fun d => do return (⟨d.params, d.ops, ← d.terminator⟩ : Block .optimization)
   let written := drafts.toList.zipIdx.filterMap fun (d, i) => d.output.map (i, ·)
-  -- Every output is written at one place, and the reader takes 4096 of them.
-  guard (written.all (·.1 < 4096) && written.length == outputs.length && labels.size == outputs.length &&
+  -- Each output has one place. Its block index is independent of the
+  -- descriptor count, which the link checks over the complete module.
+  guard (written.length == outputs.length && labels.size == outputs.length &&
     (Std.HashSet.ofList (written.map (·.2.symbol))).size == outputs.length)
   let out : Function .optimization := ⟨⟨f.definition⟩, f.id, origin, #[], .int, blocks⟩
   guard (validFunction env out)
@@ -1341,15 +1360,15 @@ theorem lower_project_parameter (env : Environment) (key : FunctionSource.Compil
   set_option maxRecDepth 8192 in
     cases e <;> cases first <;> with_unfolding_all rfl
 
-/-- A checked one-parameter Boolean or integer negation keeps its dense target
+/-- A checked one-parameter unary operation keeps its dense target
 and specialization. The operand is a parameter, so it always remains a runtime operation. -/
 theorem lower_unary_parameter (env : Environment) (key : FunctionSource.Compiler.Key)
     (id : Nat) (owner : Namespace.Owner) (symbol : Nat) (span : Span) (resolve : Links)
     (op : UnaryOp) :
     let ann := unaryParameter op
-    let body := Core.Term.unary op (.variable symbol ann) ann
-    lowerLinkedFunction env key ⟨id, owner, [⟨symbol, ann⟩], ann.type, .scope body, span⟩ resolve =
-      some ⟨⟨owner⟩, id, key, #[unaryType op], unaryType op,
+    let body := Core.Term.unary op (.variable symbol ann) (unaryResult op)
+    lowerLinkedFunction env key ⟨id, owner, [⟨symbol, ann⟩], (unaryResult op).type, .scope body, span⟩ resolve =
+      some ⟨⟨owner⟩, id, key, #[unaryType op], unaryOutput op,
         #[⟨#[unaryType op], #[⟨unaryCode .optimization op ann.type, [⟨0,0⟩]⟩], .ret ⟨0⟩ ⟨0,1⟩⟩]⟩ := by
   dsimp only
   let ann := unaryParameter op
@@ -1358,18 +1377,24 @@ theorem lower_unary_parameter (env : Environment) (key : FunctionSource.Compiler
   have arg : (lowerTerm resolve ctx (.variable symbol ann)).run start = some (⟨0,0⟩, start) := by
     rw [reads_variable symbol ann resolve ctx start]
     simp [ctx]
-  have append : AppendsOperand (.unary op (.variable symbol ann) ann) (.variable symbol ann)
+  have append : AppendsOperand (.unary op (.variable symbol ann) (unaryResult op)) (.variable symbol ann)
       (unaryCode .optimization op ann.type) := by
     cases op with
     | neg => exact lowers_unary .neg (.variable symbol ann) ann
     | not => exact lowers_unary .not (.variable symbol ann) ann
+    | scalar f k => exact lowers_unary (.scalar f k) (.variable symbol ann) (unaryResult (.scalar f k))
   have step := (append resolve ctx start).2 ⟨0,0⟩ #[] #[unaryType op] none #[] arg
-  have type : Ty.ofCore (unaryParameter op).type = some (unaryType op) := by cases op <;> rfl
-  have named : Ty.ofResult (unaryParameter op) = some (unaryType op) := by cases op <;> rfl
+  have type : Ty.ofCore (unaryResult op).type = some (unaryOutput op) := by
+    cases op <;> try rfl
+    case scalar f k => cases k <;> rfl
+  have named : Ty.ofResult (unaryParameter op) = some (unaryType op) := by
+    cases op <;> try rfl
+    case scalar f k => cases k <;> rfl
   simp [lowerLinkedFunction, type, named]
   rw [forwards_scope, step]
   set_option maxRecDepth 8192 in
-    cases op <;> with_unfolding_all rfl
+    cases op <;> try with_unfolding_all rfl
+    case scalar f k => cases f <;> cases k <;> with_unfolding_all rfl
 
 /-- The incoming integer on each edge is a different entry slot, even though
 the two parameters have identical types. Both jump to one typed join. -/

@@ -277,7 +277,7 @@ gives the entries.
 ## Vectors and pairings
 
 A [*vector*](../appendix/glossary.md#vector) presents a loan as the column of
-coordinates of a vector in a basis. `fill`, `store`, `expect` and `copy` may
+coordinates of a vector in a basis. `fill`, `store`, `load`, `expect` and `copy` may
 name a vector in place of its loan. These functions of
 [`examples/packages/numerical/vector-cells`](https://github.com/MGYamada/Vastitas/tree/main/examples/packages/numerical/vector-cells)
 write the cells of a vector and copy them to another vector:

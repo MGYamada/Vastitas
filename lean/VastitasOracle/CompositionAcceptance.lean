@@ -66,7 +66,8 @@ compilation, the bytes refine the source entry, the source returns the value at
 every larger fuel, and the process status is its low byte. An entry that stops
 at a guard has no value: its source run and both phases perform the same calls
 and stop there. Past the limits, the Core of a checked `main` still returns an
-integer. -/
+integer. A run that exchanges scalars with storage keeps the same typed cell
+observations and return value for the specified numerical inputs. -/
 def Observed {json : Lean.Json} {main : Bool} {header : TargetHeader} {req : ResourceSource.Wire.CheckedInput json main}
     (a : LLVM.ExactFlow.Program req header) (bytes : List UInt8) : Prop :=
   match a.run with
@@ -81,6 +82,11 @@ def Observed {json : Lean.Json} {main : Bool} {header : TargetHeader} {req : Res
   | .stopped r => a.model.stopped = true ∧ StageValidation.Effects a.toArtifact ∧
     ∃ (s : Checked a.linked) (p : Performed s r.fuel none), a.assembled = .entry s ∧
       storageSource.Behaves (sourceOf s) (p.calls, none)
+  | .exchanged r =>
+    a.assembled = .entry r.schedule ∧
+    (∀ n ≥ r.fuel, MidIR.StorageEntry.CellReplay.source r.schedule n MidIR.StorageEntry.CellReplay.zeroInput =
+      some (r.value.map .integer, r.stages.plan, r.stages.log)) ∧
+    (LLVM.ExactFlow.parse bytes).bind (LLVM.ExactFlow.cellResult · r.stages.log.cells) = some r.value
   | .exhausted _ =>
     (main && req.input.entry.isNone) = true → ∃ (value : Int) (bound : Nat), ∀ fuel ≥ bound,
       FiniteCost.coreEntry (MidIR.PackageLink.core req) fuel = some (.integer value)
@@ -122,6 +128,16 @@ structure Scheduled {json : Lean.Json} {main : Bool} {header : TargetHeader}
         ResourceProgram.process a.model (fuel - 1) host none = some ([], .unavailable) ∧
         ∀ state, ∃ calls exit, ResourceProgram.process a.model (fuel - 1) host (some state) = some (calls, exit) ∧
           calls <+: r.calls ∧ exit.releases = true)
+  /-- For any supplied numerical observations that pass the three stage checks,
+  every possible first failure still causes an exit that releases the arena. -/
+  cells : ∀ {fuel value inputs} (r : MidIR.StorageEntry.CellReplay.Performed s fuel inputs value),
+    (∀ k ≥ fuel, MidIR.StorageEntry.CellReplay.source s k inputs =
+      some (value.map .integer, r.plan, r.log)) ∧
+    ∃ f, a.model.functions[a.linked.exe.functions.size]? = some f ∧ f.effects = true ∧
+      ∀ {σ : Type} (host : HostRun.Host σ),
+        ResourceProgram.process a.model (fuel - 1) host none r.log.cells = some ([], .unavailable) ∧
+        ∀ state, ∃ calls exit, ResourceProgram.process a.model (fuel - 1) host (some state) r.log.cells =
+          some (calls, exit) ∧ calls <+: r.calls ∧ exit.releases = true
   runs : ∀ {fuel : Nat} {value : Option Int} (r : Performed s fuel value),
     storageSource.Behaves (sourceOf s) (r.calls, value) ∧
     (StageValidation.Effects a → ∀ (σ : Type) (state : σ) (host : HostRun.Host σ),
@@ -141,8 +157,13 @@ theorem scheduled {json : Lean.Json} {main : Bool} {header : TargetHeader}
   obtain ⟨f', found', process⟩ := ResourceProgram.entry_process s translated
   cases Option.some.inj (found'.symm.trans found)
   refine ⟨lowered, resolved, placed, static, located, unchanged, ⟨f, entry, found, calls, fun r σ host => ⟨(process r host).1, fun effects => ?_⟩⟩,
-    fun r => ⟨StageValidation.published_source r, fun stored σ state host => ?_⟩⟩
+    ?_, fun r => ⟨StageValidation.published_source r, fun stored σ state host => ?_⟩⟩
   · exact ⟨((process r host).2 effects).1, ResourceProgram.selected_cleanup s translated r found effects host⟩
+  · intro fuel value inputs r
+    obtain ⟨fn, fnFound, effects, exchange⟩ := ResourceProgram.cell_process s translated r
+    refine ⟨StorageEntry.cell_stable r.ran, fn, fnFound, effects, fun host =>
+      ⟨(exchange host).1, fun state => ?_⟩⟩
+    exact ⟨_, _, (exchange host).2 state, ResourceProgram.acquired_run host (value.map exitStatus) state r.calls⟩
   · exact ((StageValidation.published_validated resource r bytes read stored).2.2.2.2 state host).2.2.2.2.1
 
 /-- What each function of a published program or library gives, at the bytes of
@@ -246,6 +267,8 @@ theorem composed {json : Lean.Json} {header : TargetHeader} (o : LLVM.Emission.O
       obtain ⟨s, performed, resource⟩ := refused_entry r.stages
       exact ⟨r.modeled, StageValidation.effects_of_stop resource performed, s, performed, resource,
         StageValidation.published_source performed⟩
+    next r _ =>
+      exact ⟨r.same, StorageEntry.cell_stable r.stages.ran, by rw [parsed, Option.bind_some]; exact r.modeled⟩
     next =>
       intro closed
       have pure := Option.isNone_iff_eq_none.mp (Bool.and_eq_true_iff.mp closed).2

@@ -11,13 +11,13 @@ namespace Parser
 /-- Reserved spellings that can name actual indexed declarations, as in
 `pub use super::Point;`. The kernel validates such imports. -/
 private def indexedSpellings : List String :=
-  ["Scheme", "CInfScheme", "Point", "Morphism", "Pointed", "QQ", "CInfReal",
+  ["Scheme", "CInfScheme", "Point", "Morphism", "Pointed", "CInfReal",
    "Affine", "Base", "origin", "id", "compose", "apply", "dim"]
 
-/-- A module may take the name of a geometric operation, as in `mod dim;`. Every
-other declaration and binding may not. -/
-private def geometricOperations : List String :=
-  ["Affine", "Base", "origin", "id", "compose", "apply", "dim"]
+/-- A path through `dim` or `complex` names a module item. A bare call
+retains the built-in operation. -/
+private def moduleSpellings : List String :=
+  ["Affine", "Base", "origin", "id", "compose", "apply", "dim", "complex"]
 
 private def reservedPackage (what : String) (span : Span) : Diagnostic :=
   ⟨"E_RESERVED", s!"`package` is reserved as a path prefix and cannot be {what}", span⟩
@@ -25,7 +25,7 @@ private def reservedPackage (what : String) (span : Span) : Diagnostic :=
 private def moduleName : Parser String := do
   if ← atToken "generic" then return (← advance).value
   let t ← identifier
-  unless geometricOperations.contains t.value do ofExcept (checkBinding t.value t.span)
+  unless moduleSpellings.contains t.value do ofExcept (checkBinding t.value t.span)
   -- The kernel refuses this name too, but only at the span of the module.
   if t.value == "package" then throw (reservedPackage "the name of a module" t.span)
   return t.value

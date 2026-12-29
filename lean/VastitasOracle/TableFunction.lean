@@ -47,6 +47,11 @@ private theorem simple_freeze : ∀ (operands : List (Nat × Nat × Core.Result)
   | [], _ => rfl
   | (_, _, _) :: rest, body => by simp [freeze, StraightLine.simple, simple_freeze rest body]
 
+private theorem returned_freeze : ∀ (operands : List (Nat × Nat × Core.Result)) (body : Core.Term),
+    StraightLine.returned (freeze operands body) = StraightLine.returned body
+  | [], _ => rfl
+  | (_, _, _) :: rest, body => returned_freeze rest body
+
 private theorem calls_freeze : ∀ (operands : List (Nat × Nat × Core.Result)) (body : Core.Term),
     (freeze operands body).callIds = body.callIds
   | [], _ => rfl
@@ -150,6 +155,7 @@ private theorem applied (a : LLVM.ExactFlow.Artifact req header) {i id : Nat} {f
     (straight : Straight (PackageLink.functions req) (LLVM.ExactFlow.observedEntry req) id)
     {operands : List (Nat × Nat × Core.Result)} (fresh : Fresh operands) {last : Core.Term}
     (body : fn.body = .scope (freeze operands last)) (literal : ExactFold.integer fn.body = none)
+    (noView : StraightLine.returned last = none)
     {code : Opcode .optimization}
     (final : ∀ (ctx : List (Nat × Nat)) (slots : List Nat) (s s' : StraightLine.State) (r : Nat),
       operands.mapM (fun o => ctx.lookup o.1) = some slots →
@@ -162,7 +168,7 @@ private theorem applied (a : LLVM.ExactFlow.Artifact req header) {i id : Nat} {f
   simp only [StraightLine.validateWith, StraightLine.folded, literal, Bool.and_false, Bool.false_and, Bool.or_false,
     decide_eq_true_eq] at valid
   obtain ⟨b, token, r, s, blocks, term, params, size, walked, empty, -⟩ := matchedWith_spec valid
-  rw [body] at walked
+  simp only [body, StraightLine.walkResult, StraightLine.returned, returned_freeze, noView] at walked
   obtain ⟨slots, ctx, lets, places, temps, -, walked⟩ := walk_freeze fresh (by simpa only [StraightLine.walk] using walked)
   obtain ⟨ops, rfl, -⟩ := expect_some (final ctx slots _ _ _ temps walked)
   refine ⟨slots, places, ⟨token, ?_⟩, by rw [← params, size]⟩
@@ -336,7 +342,7 @@ theorem lookup_words (a : LLVM.ExactFlow.Artifact req header) {i id : Nat} {fn :
   have literal : ExactFold.integer fn.body = none := by rw [body]; exact integer_freeze operands fun _ _ h => nomatch h
   obtain ⟨f, atSlot⟩ : ∃ f, a.linked.exe.functions[i]? = some f := linked_slot a.linked atId
   obtain ⟨g, atOpt, step, -, params, -⟩ := linked_function a.linked atSlot
-  obtain ⟨slots, places, block, arity⟩ := applied a atId atOpt found straight fresh body literal
+  obtain ⟨slots, places, block, arity⟩ := applied a atId atOpt found straight fresh body literal rfl
     (code := .lookupTag site) fun ctx slots s s' r temps walked => by
       simp only [StraightLine.walk, List.mapM_map, Function.comp_def, temps, Option.bind_eq_bind, Option.bind_some] at walked
       exact walked
@@ -377,13 +383,13 @@ theorem forward_words (a : LLVM.ExactFlow.Artifact req header) {i id callee : Na
     simp only [StraightLine.validateWith, StraightLine.folded, literal, Bool.and_false, Bool.false_and, Bool.or_false,
       decide_eq_true_eq] at valid
     obtain ⟨_, _, _, _, _, _, _, _, walked, -⟩ := matchedWith_spec valid
-    rw [body] at walked
+    simp only [body, forwardBody, StraightLine.walkResult, StraightLine.returned, returned_freeze] at walked
     obtain ⟨_, _, _, _, _, _, walked⟩ := walk_freeze fresh (by simpa only [forwardBody, StraightLine.walk] using walked)
     simp only [StraightLine.walk, Option.bind_eq_bind, Option.bind_eq_some_iff] at walked
     obtain ⟨t, resolved, -⟩ := walked
     exact ⟨t, resolved⟩
   obtain ⟨j, h, atCallee, atTarget, rfl⟩ := resolver_some resolved
-  obtain ⟨slots, places, block, arity⟩ := applied a atId atOpt found straight fresh body literal
+  obtain ⟨slots, places, block, arity⟩ := applied a atId atOpt found straight fresh body literal rfl
     (code := .call h.target) fun ctx slots s s' r temps walked => by
       simp only [StraightLine.walk, resolved, Option.bind_eq_bind, Option.bind_some, Option.bind_eq_some_iff] at walked
       obtain ⟨⟨refs, s₁⟩, args, walked⟩ := walked

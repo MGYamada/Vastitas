@@ -192,6 +192,18 @@ private def cellLoan (frame : Frame) (localName : Symbol) (reads : Bool) : M Sym
     return view.loan.name
   | _ => return name
 
+/-- A computed payload is a checked pure call, evaluated once. The temporary
+slot is private to this expansion and has no name in the caller's frame. -/
+def writeCell (frame : Frame) (loan : Symbol) (indices : Option (Nat × Nat))
+    (scalar : Scalar) (fragment : Nat) (arguments : List Symbol) : M Frame := do
+  let destination ← cellLoan frame loan false
+  let slots ← (arguments.mapM (resolve frame) : Except Error (List Symbol))
+  let temp ← fresh
+  scalarCall temp fragment slots (ValueFlow.representation scalar)
+  let access := match indices with | none => CellAccess.fill | some (r,c) => .store r c
+  step (.exchange destination access scalar temp)
+  return frame
+
 def operation (frame : Frame) : Action → M Frame
   | .allocate name scalar elements => do
     let (frame, global) ← bindName frame name
@@ -221,6 +233,14 @@ def operation (frame : Frame) : Action → M Frame
     step (.release loan)
     return frame
   | .transpose name => do step (.transpose (← resolve frame name)); return frame
+  | .exchange name access scalar slot => do
+    unless access.reads do
+      throw {code := "E_RESOURCE_VALUE", message := "cell writes require a checked payload expression"}
+    let source ← cellLoan frame name true
+    let (frame, global) ← bindName frame slot
+    step (.exchange source access scalar global)
+    modify fun context => {context with scalarSlots := (global, ValueFlow.representation scalar) :: context.scalarSlots}
+    return frame
   | .fill name value => do step (.fill (← cellLoan frame name false) value); return frame
   | .store name row column value => do step (.store (← cellLoan frame name false) row column value); return frame
   | .expect name row column value => do step (.expect (← cellLoan frame name true) row column value); return frame

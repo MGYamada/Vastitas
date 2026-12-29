@@ -1,0 +1,85 @@
+pub indexed marker Coeff;
+
+pub fn zero() -> Pair<Int> { pair(0, 1) }
+pub fn one() -> Pair<Int> { pair(1, 1) }
+
+pub fn fraction(n: Int, d: Int) -> Pair<Int> {
+    if n == 0 || d == 0 {
+        zero()
+    } else {
+        let mut a = if n < 0 { -n } else { n };
+        let mut b = if d < 0 { -d } else { d };
+        while b != 0 {
+            let r = a - a / b * b;
+            a = b;
+            b = r;
+        }
+        let g = if d < 0 { -a } else { a };
+        pair(n / g, d / g)
+    }
+}
+
+// Interpret n/0 as 0/1 before cross multiplication.
+fn representative(x: Pair<Int>) -> Pair<Int> {
+    if pair_second(x) == 0 { zero() } else { x }
+}
+
+pub fn eq(x: Pair<Int>, y: Pair<Int>) -> Bool {
+    let a = representative(x);
+    let b = representative(y);
+    pair_first(a) * pair_second(b) == pair_first(b) * pair_second(a)
+}
+
+pub fn neg(x: Pair<Int>) -> Pair<Int> {
+    fraction(-pair_first(x), pair_second(x))
+}
+
+pub fn add(x: Pair<Int>, y: Pair<Int>) -> Pair<Int> {
+    let a = representative(x);
+    let b = representative(y);
+    fraction(pair_first(a) * pair_second(b) + pair_first(b) * pair_second(a),
+             pair_second(a) * pair_second(b))
+}
+
+pub fn mul(x: Pair<Int>, y: Pair<Int>) -> Pair<Int> {
+    fraction(pair_first(x) * pair_first(y), pair_second(x) * pair_second(y))
+}
+
+pub fn inv(x: Pair<Int>) -> Pair<Int> {
+    fraction(pair_second(x), pair_first(x))
+}
+
+pub fn div(x: Pair<Int>, y: Pair<Int>) -> Pair<Int> {
+    self::mul(x, inv(y))
+}
+
+fn comm_ring(x: Pair<Int>, y: Pair<Int>, z: Pair<Int>) -> Bool {
+    let nx = self::neg(x);
+    let xy = self::mul(x, y);
+    let xz = self::mul(x, z);
+    let yz = self::mul(y, z);
+    let sum_xy = self::add(x, y);
+    let sum_yz = self::add(y, z);
+    eq(self::add(zero(), x), x) && eq(self::add(x, zero()), x)
+        && eq(self::add(nx, x), zero()) && eq(self::add(x, nx), zero())
+        && eq(self::mul(one(), x), x) && eq(self::mul(x, one()), x)
+        && eq(self::add(sum_xy, z), self::add(x, sum_yz))
+        && eq(self::mul(xy, z), self::mul(x, yz))
+        && eq(self::mul(x, sum_yz), self::add(xy, xz))
+        && eq(self::mul(sum_xy, z), self::add(xz, yz))
+        && eq(xy, self::mul(y, x))
+}
+
+pub fn Meadow(x: Pair<Int>, y: Pair<Int>, z: Pair<Int>) -> Bool {
+    let ix = inv(x);
+    comm_ring(x, y, z) && eq(inv(ix), x) && eq(self::mul(x, self::mul(x, ix)), x)
+}
+
+// Rational equality gives every representation of zero the same inverse.
+pub fn inv_with_zero(k: Int, x: Pair<Int>) -> Pair<Int> {
+    if eq(x, zero()) { fraction(k, 1) } else { inv(x) }
+}
+
+pub fn div_with_zero(k: Int, x: Pair<Int>, y: Pair<Int>) -> Pair<Int> {
+    self::mul(x, inv_with_zero(k, y))
+}

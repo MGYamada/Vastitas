@@ -331,8 +331,10 @@ def check(args):
                 raise ValueError(f"Lean did not produce {name}.olean")
             phases.append(result)
             return result["status"] == "passed"
-        if not build("Current") or not build("Inputs"):
-            raise RuntimeError("could not compile the generic proof or concrete input declarations")
+        # Retain these workers' diagnostics in the report. As for any other
+        # failed import, build skips the modules that depend on them.
+        build("Current")
+        build("Inputs")
         modules = ([(name, "VastitasQualification.ExitAdmission." + theorem) for name, theorem in STAGED]
                    if args.staged else ENDPOINTS)
         if args.declarations:

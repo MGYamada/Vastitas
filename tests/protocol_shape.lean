@@ -244,7 +244,7 @@ accepts every request. -/
         ("resource", "resource fn main() -> Int { value { 0 } }", "", false),
         ("app", "pub fn g(x) domain((Int));\npub grant spare : g to app::a { domain (Int); }\npub mod a {}\ncontribution c : g { fn g(x: Int) -> Int { x } }\nassemble g {\n  apply c;\n}\nfn main() -> Int { g(42) }", "", false),
         ("indexed", "pub indexed marker Tag;\nfn main() -> Int { 0 }", "", false),
-        ("library", "fn main() -> Int {\n    let X = Affine(QQ, 2);\n    int(dim(X)) - 2\n}", "std = { path = '../stdlib' }", false)
+        ("library", "use std::algebra::field::QQ;\nfn main() -> Int {\n    let X = Affine(QQ, 2);\n    int(dim(X)) - 2\n}", "std = { path = '../stdlib' }", false)
       ]
   s.copyStdlib stdlibPackages #[]
   for (name, source, dependencies, flagged) in packages do

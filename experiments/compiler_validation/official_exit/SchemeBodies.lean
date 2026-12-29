@@ -6,8 +6,9 @@ set_option autoImplicit false
 set_option maxRecDepth 30000
 set_option maxHeartbeats 8000000
 
-attribute [local cbv_opaque] Source.resolveId idx Indexed.CompatibilityProfile.profileId fallbackId
-attribute [local cbv_eval] shortcut
+attribute [local cbv_opaque] Source.resolveId Source.resolveMarker idx Indexed.CompatibilityProfile.profileId
+  fallbackId fallbackMarker
+attribute [local cbv_eval] shortcut markerShortcut
 
 private theorem row0 : matched 0 := by
   intro env refs

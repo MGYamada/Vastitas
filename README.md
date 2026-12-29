@@ -52,8 +52,8 @@ echo $?
 
 The executable returns 42 without writing to a stream.
 
-The following example requires the v0.1.7 source build. For input and
-output, return `StdIO<Int>` and name the `monad` dependency. The program
+For input and output, return `StdIO<Int>` and name the `monad` dependency.
+The following example uses the compiler and libraries from the checkout. It
 reads an integer, shows its value on standard error and writes its binary
 representation to standard output.
 
@@ -85,10 +85,10 @@ executable. Cargo builds the pinned `llvm-sys` only. If you previously installed
 `VASTITAS_KERNEL_ROOT` and `VASTITAS_KERNEL` and use the path above.
 [Upgrade instructions](https://github.com/MGYamada/Vastitas/blob/main/docs/guide/installation.md#upgrading-from-v010)
 
-The examples above use the source tree. For the previous syntax, see the
-[v0.1.6 release](https://github.com/MGYamada/Vastitas/releases/tag/v0.1.6).
-It has a Linux x86-64 archive, tested on Ubuntu 24.04 with glibc 2.39, and a
-macOS arm64 archive, tested on macOS 15.
+The [v0.1.7 release](https://github.com/MGYamada/Vastitas/releases/tag/v0.1.7)
+includes prebuilt archives for Linux x86-64 (Ubuntu 24.04 with glibc 2.39)
+and macOS arm64 (macOS 15). Each archive includes `monad`, `stdlib` and
+`nature` under `vastitas/share/vastitas/`.
 [Install a release archive](https://github.com/MGYamada/Vastitas/blob/main/docs/guide/installation.md#install-a-release-archive)
 gives the commands.
 

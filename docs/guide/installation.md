@@ -12,25 +12,23 @@ for every check and every build, and it accepts no program without it.
 
 ## Install a release archive
 
-The [v0.1.6 release](https://github.com/MGYamada/Vastitas/releases/tag/v0.1.6)
-has an archive for each of two hosts. For the v0.1.7 examples with
-`--dep`, [macros and standard IO](../language/macros-and-io.md), use the
-[source build](#build-from-a-checkout). The v0.1.6 archives use the
-earlier output syntax.
+The [v0.1.7 release](https://github.com/MGYamada/Vastitas/releases/tag/v0.1.7)
+has an archive for each of two hosts. Keep a C toolchain installed for
+linking. On other hosts, [build from a checkout](#build-from-a-checkout).
 
 | Host | Archive | Tested on |
 | --- | --- | --- |
-| Linux x86-64 | `vastitas-0.1.6-linux-x64.tar.gz` | [Ubuntu 24.04 LTS with glibc 2.39](https://documentation.ubuntu.com/release-notes/24.04/) |
-| macOS arm64 | `vastitas-0.1.6-macos-arm64.tar.gz` | macOS 15 |
+| Linux x86-64 | `vastitas-0.1.7-linux-x64.tar.gz` | [Ubuntu 24.04 LTS with glibc 2.39](https://documentation.ubuntu.com/release-notes/24.04/) |
+| macOS arm64 | `vastitas-0.1.7-macos-arm64.tar.gz` | macOS 15 |
 
 Download the archive and the list of checksums, `SHA256SUMS`. Verify the
 archive before you extract it into a writable directory. On Linux:
 
 ```sh
-base=https://github.com/MGYamada/Vastitas/releases/download/v0.1.6
-curl -fLO "$base/vastitas-0.1.6-linux-x64.tar.gz" -O "$base/SHA256SUMS"
-grep -F vastitas-0.1.6-linux-x64.tar.gz SHA256SUMS | sha256sum -c -
-tar -xzf vastitas-0.1.6-linux-x64.tar.gz
+base=https://github.com/MGYamada/Vastitas/releases/download/v0.1.7
+curl -fLO "$base/vastitas-0.1.7-linux-x64.tar.gz" -O "$base/SHA256SUMS"
+grep -F vastitas-0.1.7-linux-x64.tar.gz SHA256SUMS | sha256sum -c -
+tar -xzf vastitas-0.1.7-linux-x64.tar.gz
 export PATH="$PWD/vastitas/bin:$PATH"
 vastitas --version
 ```
@@ -38,17 +36,29 @@ vastitas --version
 On macOS:
 
 ```sh
-base=https://github.com/MGYamada/Vastitas/releases/download/v0.1.6
-curl -fLO "$base/vastitas-0.1.6-macos-arm64.tar.gz" -O "$base/SHA256SUMS"
-grep -F vastitas-0.1.6-macos-arm64.tar.gz SHA256SUMS | shasum -a 256 -c -
-tar -xzf vastitas-0.1.6-macos-arm64.tar.gz
+base=https://github.com/MGYamada/Vastitas/releases/download/v0.1.7
+curl -fLO "$base/vastitas-0.1.7-macos-arm64.tar.gz" -O "$base/SHA256SUMS"
+grep -F vastitas-0.1.7-macos-arm64.tar.gz SHA256SUMS | shasum -a 256 -c -
+tar -xzf vastitas-0.1.7-macos-arm64.tar.gz
 export PATH="$PWD/vastitas/bin:$PATH"
 vastitas --version
 ```
 
-The version line reads `vastitas 0.1.6 (wire protocol 10)`. Write `vastitas`
+The version line reads `vastitas 0.1.7 (wire protocol 10)`. Write `vastitas`
 where the book writes `target/lake/release/vastitas`. The book runs its
 commands from the root of a checkout, which holds the examples.
+
+You can also use [macros and standard IO](../language/macros-and-io.md)
+with the bundled libraries. Save the [printing example](hello-vastitas.md#printing-a-value)
+as `hello.vast` beside the extracted `vastitas` directory and run these commands.
+
+```sh
+vastitas build hello.vast --dep monad=./vastitas/share/vastitas/monad -o hello
+./hello
+```
+
+The program writes `40 + 2 = 42` to standard error and `42` to standard output.
+
 [The contents of an archive](#the-contents-of-an-archive) lists what an
 archive holds. The macOS archive of the v0.1.2 release needs macOS 26,
 because it imports a function that macOS 15 lacks. The archives of later

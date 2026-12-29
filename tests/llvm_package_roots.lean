@@ -49,6 +49,12 @@ def preview (project : Scratch) : IO Output := do
   expect! ir.count "; flow -> Bool\n" == 2, ir
   expect! ir.contains "and i32" && ir.contains "or i32 0, 0", ir
 
+@[test] def uncalled_operator_matches_the_retained_llvm_module : IO Unit := do
+  let output ← (← cli).args #["check", "--manifest-path", "llvm/fixtures/uncalled-operator/Vastitas.toml",
+      "--llvm-preview", "--target-triple", llvmTriple, "--data-layout", llvmLayout] |>.output
+  success output
+  expect! output.stdout == (← IO.FS.readBinFile "llvm/src/uncalled-operator.ll")
+
 @[test] def uninvoked_borrowed_integer_family_stays_in_the_revision : IO Unit := do
   let entry ← read "llvm/fixtures/uncalled-operator/main.vast"
   let project ← examplePackage "uncalled boxed methods" "examples/packages/authority/edit-borrow"

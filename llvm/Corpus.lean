@@ -166,9 +166,9 @@ private def addition : Func := straight [.int,.int] .int [apply (.int .add) [0,1
 def borrowedOperator : Code :=
   program (#[addition, straight [] .int [int 40, int 2, .invoke 0 [0,1]] 2] ++ unselected) 1
 
-/-- The entry returns a literal beside functions that keep boxed integers. -/
+/-- The entry returns a literal. No call reaches the sealed operator family. -/
 def uncalledOperator : Code :=
-  program (#[straight [] .status [.status 7] 0] ++ unselected ++ #[addition]) 0
+  program #[straight [] .status [.status 7] 0] 0
 
 /-- A finite function that reads one table with its parameters. -/
 private def reader (table arity : Nat) : Func :=

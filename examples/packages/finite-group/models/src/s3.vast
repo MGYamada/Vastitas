@@ -1,8 +1,7 @@
 // pABC denotes the permutation 0 -> A, 1 -> B, 2 -> C.
 // The row is the outer permutation. The column acts first.
-use std::category::Category;
-use std::category::Iso;
 use std::algebra::group;
+use std::category::Iso;
 
 pub indexed finite Obj { o; }
 indexed finite Arr { p012; p021; p102; p120; p201; p210; }
@@ -30,7 +29,7 @@ indexed table product(Arr, Arr) -> Arr where composable(atObject, atObject) {
     (p210, p012) => p210; (p210, p021) => p201; (p210, p102) => p120;
     (p210, p120) => p102; (p210, p201) => p021; (p210, p210) => p012;
 }
-pub indexed instance S3 : Category =
+pub indexed instance S3 : group::Model =
     finite_graph(Obj, Arr, atObject, atObject, unit, product);
 
 indexed table point() -> Obj { () => o; }

@@ -1,4 +1,4 @@
-use std::category::Category;
+use std::algebra::group;
 use std::category::Iso;
 
 pub indexed finite Obj { o; }
@@ -8,7 +8,7 @@ indexed table unit(Obj) -> Arr { (o) => e; }
 indexed table product(Arr, Arr) -> Arr where composable(atObject, atObject) {
     (e, e) => e;
 }
-pub indexed instance Trivial : Category =
+pub indexed instance Trivial : group::Model =
     finite_graph(Obj, Arr, atObject, atObject, unit, product);
 
 indexed table point() -> Obj { () => o; }

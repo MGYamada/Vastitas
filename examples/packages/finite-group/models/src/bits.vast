@@ -1,6 +1,6 @@
 // The two categories share all the tags and endpoints. Only the selected
 // model determines the multiplication, the unit and the type of an element.
-use std::category::Category;
+use std::algebra::group;
 use std::category::Functor;
 use std::category::Iso;
 
@@ -18,9 +18,9 @@ indexed table xnorTable(Bit, Bit) -> Bit where composable(atObject, atObject) {
     (zero, zero) => one;  (zero, one) => zero;
     (one, zero) => zero;  (one, one) => one;
 }
-pub indexed instance Xor : Category =
+pub indexed instance Xor : group::Model =
     finite_graph(Obj, Bit, atObject, atObject, unitXor, xorTable);
-pub indexed instance Xnor : Category =
+pub indexed instance Xnor : group::Model =
     finite_graph(Obj, Bit, atObject, atObject, unitXnor, xnorTable);
 
 indexed table point() -> Obj { () => o; }

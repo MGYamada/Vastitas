@@ -94,11 +94,10 @@ generator remain a compatibility path; their layout is not the template for
 further modules of the library.
 
 The root module of `vastitas_std` re-exports the algebra, category, geometry,
-differential and linalg packages under their module names. Category has
-no dependencies. Algebra depends only on category, and geometry depends
-only on algebra.
-Differential and linalg each depend on
-geometry alone. The script `scripts/check_boundaries.py` checks these edges. The
+differential and linalg packages under their module names. Algebra and
+category each have no package dependencies. Geometry depends only on
+algebra. Differential and linalg each depend only on geometry.
+The script `scripts/check_boundaries.py` checks these edges. The
 [geometry README](src/geometry/README.md) describes the geometry package and
 its manifest.
 

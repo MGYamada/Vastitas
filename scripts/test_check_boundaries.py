@@ -647,16 +647,19 @@ name = "VastitasBridge"
                                       'nature = { path = ".." }\n')
         self.assertEqual(check_boundaries(self.root), [])
 
-    def test_algebra_may_only_depend_on_category(self):
+    def test_algebra_and_category_are_independent(self):
         self.library_packages()
         self.manifest("stdlib/src/category")
-        self.manifest("stdlib/src/algebra", 'category = { path = "../category" }\n')
-        self.assertEqual(check_boundaries(self.root), [])
-        self.manifest("stdlib/src/algebra", 'geometry = { path = "../geometry" }\n')
-        self.assert_boundary_error("it may depend on stdlib/src/category/")
         self.manifest("stdlib/src/algebra")
-        self.manifest("stdlib/src/category", 'algebra = { path = "../algebra" }\n')
-        self.assert_boundary_error("dependency `algebra` on ../algebra is not a package that it may depend on")
+        self.manifest("stdlib/src/geometry", 'algebra = { path = "../algebra" }\n')
+        self.assertEqual(check_boundaries(self.root), [])
+        for owner, target in [("algebra", "category"), ("category", "algebra"), ("algebra", "geometry")]:
+            with self.subTest(owner=owner, target=target):
+                self.manifest(f"stdlib/src/{owner}", f'other = {{ path = "../{target}" }}\n')
+                self.assert_boundary_error(
+                    f"stdlib/src/{owner}/Vastitas.toml: dependency `other` on ../{target} "
+                    "is not a package that it may depend on; it may depend on no package")
+                self.manifest(f"stdlib/src/{owner}")
 
     def test_optional_monad_may_consume_category_without_std_loading_monad(self):
         self.library_packages()

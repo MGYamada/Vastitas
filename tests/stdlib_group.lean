@@ -14,6 +14,22 @@ private def fixture : IO Scratch := do
   s.copySources ((← root) / base) base #[]
   return s
 
+@[test] def algebra_builds_without_the_std_root_or_category : IO Unit := do
+  let s ← Scratch.empty "standalone algebra"
+  s.copySources ((← root) / "stdlib/src/algebra") "algebra" #[]
+  success (← s.checkManifest "algebra/Vastitas.toml")
+  let source ← read "tests/fixtures/finite-group/standalone.vast"
+  s.writePackage "app" source "algebra = { path = '../algebra' }"
+  expect! (← s.checkBuildAndRun "app/Vastitas.toml") == exits 0
+  -- Adding the category package preserves the selected model. Its own
+  -- schema cannot replace group::Model even with the same tables.
+  s.copySources ((← root) / "stdlib/src/category") "category" #[]
+  s.writePackage "app" source "algebra = { path = '../algebra' }\ncategory = { path = '../category' }"
+  success (← s.checkManifest "app/Vastitas.toml")
+  let other ← checkedReplace source "Two : group::Model" "Two : category::Category"
+  discard <| s.write "app/main.vast" other
+  discard <| expectCode (← s.checkManifest "app/Vastitas.toml") "E_TYPE"
+
 @[test] def finite_group_examples_execute_through_std : IO Unit := do
   let s ← fixture
   expect! (← s.checkBuildAndRun demo) == exits 0

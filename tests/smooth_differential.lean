@@ -603,7 +603,6 @@ def exceeds (s : Scratch) (limit : String) : IO Unit := do
 @[test] def function_body_affine_spellings_still_use_the_geometry_compatibility_export : IO Unit := do
   let s ← Scratch.empty "smooth geometry compat"
   s.copySources ((← root) / "stdlib/src/algebra") "algebra" #[]
-  s.copySources ((← root) / "stdlib/src/category") "category" #[]
   let library := (← root) / "stdlib/src/geometry"
   for name in #[
     "Vastitas.toml",

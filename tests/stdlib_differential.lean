@@ -413,6 +413,8 @@ and an indexed primitive remain direct-call only. -/
   expect! algebra.size == 1
   expect! (← algebra[0]?.must)["alias"] == "algebra"
   expect! (← algebra[0]?.must)["target"] == "vastitas_algebra@0.1.0/Vastitas.toml"
+  expect! (← package wire "vastitas_algebra")["dependencies"] == json% []
+  expect! (← package wire "vastitas_category")["dependencies"] == json% []
   let dependencies ← (← package wire "vastitas_differential")["dependencies"].items
   expect! dependencies.size == 1
   expect! (← dependencies[0]?.must)["alias"] == "geometry"

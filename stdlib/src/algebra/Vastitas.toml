@@ -3,6 +3,3 @@ edition = "2026"
 name = "vastitas_algebra"
 version = "0.1.0"
 root = "mod.vast"
-
-[dependencies]
-category = { path = "../category" }

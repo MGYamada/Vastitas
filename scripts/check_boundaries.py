@@ -426,14 +426,14 @@ LIBRARY_DEPENDENCIES = {
 }
 
 # The library packages of stdlib/src/, and the packages of stdlib/src/ that the
-# manifest of each may depend on (ADR 0001 §10 to §12). Geometry imports
-# algebra for its coefficients. Differential and linalg depend on the
-# geometry package alone, so the geometry package depends on neither. A
+# manifest of each may depend on (ADR 0001 §10 to §12). Algebra and category
+# are independent. Geometry imports algebra for its coefficients.
+# Differential and linalg each depend only on geometry. A
 # manifest under stdlib/src/ that is not the manifest of a listed package
 # fails the check, so a new package needs an entry here.
 STDLIB_PACKAGES = {
     "category": (),
-    "algebra": ("category",),
+    "algebra": (),
     "geometry": ("algebra",),
     "differential": ("geometry",),
     "linalg": ("geometry",),

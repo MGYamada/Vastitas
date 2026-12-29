@@ -93,8 +93,9 @@ class PackageGenerationTests(unittest.TestCase):
             manifest["dependencies"],
             {alias: {"path": f"src/{name}"} for alias, name in generator.LIBRARIES},
         )
-        algebra = tomllib.loads((stdlib / "src/algebra/Vastitas.toml").read_text())
-        self.assertEqual(algebra["dependencies"], {"category": {"path": "../category"}})
+        for name in ("algebra", "category"):
+            library = tomllib.loads((stdlib / f"src/{name}/Vastitas.toml").read_text())
+            self.assertEqual(library.get("dependencies", {}), {}, name)
         # Differential and linalg depend on geometry, which imports algebra.
         geometry = tomllib.loads((stdlib / "src/geometry/Vastitas.toml").read_text())
         self.assertEqual(geometry["dependencies"], {"algebra": {"path": "../algebra"}})

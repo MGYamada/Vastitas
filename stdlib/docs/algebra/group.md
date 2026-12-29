@@ -1,16 +1,19 @@
 # `std::algebra::group`
 
-The [module](../../src/algebra/group/mod.vast) uses
-[`std::category`](../category.md). A group gives a category with one object
-and an invertible arrow for each element. In the other direction, the
-endomorphisms of any object form a monoid. Its invertible elements form a group.
+The [module](../../src/algebra/group/mod.vast) declares its own
+`finite_category` schema, `group::Model`. A group gives a category with one
+object and an invertible arrow for each element. The endomorphisms of any
+object form a monoid. Its invertible elements form a group.
 
-The functions take endomorphisms of one object `X` in one named category
-`C`. All arrow arguments have type `Hom<C, X, X>`. Two models on the same
-carrier have distinct arrow types. Equality compares arrows in that type.
+The functions take endomorphisms of one object `X` in an instance `C` of
+`group::Model`. All arrow arguments have type `Hom<C, X, X>`. Two models
+on the same carrier have distinct arrow types. Equality compares arrows
+in that type. The schema is nominal. A model declared with
+[`std::category::Category`](../category.md) cannot fill this parameter.
 
 | Name | Kind | Contract |
 | --- | --- | --- |
+| `Model` | finite schema | Supply objects, arrows, endpoints, identities and composition. Invertibility requires separate evidence. |
 | `one()` | function | Return the identity of the selected object. Supply both indices with `group::one::<C, X>()`. |
 | `mul(g, f)` | function | Return the composite that applies `f` first and `g` second. |
 | `is_inverse(g, h)` | function | Check that both `gh` and `hg` equal the identity. |
@@ -34,6 +37,10 @@ vastitas check --manifest-path examples/packages/finite-group/Vastitas.toml
 vastitas build --manifest-path examples/packages/finite-group/laws/Vastitas.toml -o target/group-laws
 ./target/group-laws
 ```
+
+The [standalone test](../../../tests/fixtures/finite-group/standalone.vast)
+uses only the algebra package. The examples also import `Iso` and `Functor`
+from [`std::category`](../category.md) to check inverse pairs and maps.
 
 The [law tests](../../../examples/packages/finite-group/laws/main.vast)
 exit with 0 when all checks pass. They enumerate the trivial group, the

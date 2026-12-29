@@ -148,3 +148,34 @@ private def envelope (version : Nat) (ok : Bool) : Bool :=
   if ← Process.maySignal (pure true) (pure false) then throw (IO.userError "empty group")
   unless ← Process.maySignal (pure true) members do throw (IO.userError "descendant missed")
   unless ← checked.get do throw (IO.userError "missing group lookup")
+
+section
+open Vastitas.Contract
+private def dupEnv : Slot → List Int
+  | .input => [1, 0, 0]
+  | .output => [0, 1, 1]
+
+#guard !(Formula.permutation .input .output).eval dupEnv
+#guard (Formula.permutation .input .output).eval (fun s => match s with
+  | .input => [1, 0, 0]
+  | .output => [0, 0, 1])
+#guard rejects #["contract", "compare", "only-one.spec"]
+end
+
+section
+open Vastitas.VDTS
+#guard acceptedReport "'VDTS.certified' does not depend on any axioms\nVDTS_CORE_OK\n"
+#guard acceptedReport "'VDTS.certified' depends on axioms: [Quot.sound, propext]\nVDTS_CORE_OK\n"
+#guard !acceptedReport "'VDTS.certified' depends on axioms: [sorryAx]\nVDTS_CORE_OK\n"
+#guard !acceptedReport "'VDTS.correct' depends on axioms: [propext]\nVDTS_CORE_OK\n"
+#guard !acceptedReport "'VDTS.certified' depends on axioms: [propext]\n"
+#guard !acceptedReport "'VDTS.certified' depends on axioms: [propext]\nVDTS_CORE_OK\nextra"
+private def coreReport := "'VDTS.certified' depends on axioms: [propext]\nVDTS_CORE_OK\n"
+#guard acceptedLLVMReport (coreReport ++
+  "'VDTS.llvmCertified' depends on axioms: [Classical.choice, Quot.sound]\nVDTS_LLVM_OK\n")
+#guard !acceptedLLVMReport (coreReport ++
+  "'VDTS.llvmCertified' depends on axioms: [sorryAx]\nVDTS_LLVM_OK\n")
+#guard !acceptedLLVMReport coreReport
+#guard rejects #["vdts", "compile", "input.vdts"]
+#guard rejects #["vdts", "compile", "input.vdts", "--target-triple", "t", "--data-layout", "l", "--extra"]
+end

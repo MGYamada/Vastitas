@@ -1,5 +1,7 @@
 import cli.Audit
 import cli.Driver
+import cli.Contract
+import cli.VDTS
 
 /-! The commands of the compiler and their arguments. -/
 namespace Vastitas.CLI
@@ -37,6 +39,11 @@ Build from source: lake build
 inductive Command where
   | help
   | version
+  | vdtsHelp
+  | vdts (path : Path) (replay : Option Path)
+  | vdtsCompile (path : Path) (target : Target) (emitProof : Bool)
+  | contractHelp
+  | contract (left : Path) (right : Option Path)
   | audit (path : Path)
   | run (request : Request)
   deriving BEq
@@ -62,6 +69,30 @@ def parse (args : Array ByteArray) : Except UsageError Command := do
   if args.size == 1 && cmd == "--version" then return .version
   if (args.size == 1 || (args.size == 2 && #["check", "build", "audit-lean"].contains cmd)) &&
       #["--help", "-h"].contains (text args.back!) then return .help
+  if cmd == "vdts" then
+    if args.size == 2 && #["--help", "-h"].contains (text args.back!) then
+      return .vdtsHelp
+    if h : args.size = 3 then
+      if text args[1] == "prove" then return .vdts args[2] none
+    if h : args.size = 4 then
+      if text args[1] == "replay" then return .vdts args[2] (some args[3])
+    if h : 7 ≤ args.size then
+      if text args[1] == "compile" && text args[3] == "--target-triple" &&
+          text args[5] == "--data-layout" && (args.size == 7 ||
+            (args.size == 8 && text args.back! == "--emit-proof")) then
+        let triple := text args[4]
+        let layout := text args[6]
+        if triple.isEmpty || layout.isEmpty then throw .invalid
+        return .vdtsCompile args[2] ⟨triple,layout⟩ (args.size == 8)
+    throw .invalid
+  if cmd == "contract" then
+    if args.size == 2 && #["--help", "-h"].contains (text args.back!) then
+      return .contractHelp
+    if h : args.size = 3 then
+      if text args[1] == "check" then return .contract args[2] none
+    if h : args.size = 4 then
+      if text args[1] == "compare" then return .contract args[2] (some args[3])
+    throw .invalid
   if cmd == "audit-lean" then
     if h : args.size = 2 then return .audit args[1]
     throw .audit
@@ -172,6 +203,18 @@ def main : IO UInt32 := do
     | .ok .version =>
       let text := s!"vastitas {version} (wire protocol {Vastitas.Frontend.Wire.protocol})\n"
       return ← act (say text.toUTF8 "cannot write the version")
+    | .ok .vdtsHelp =>
+      let text := "vastitas vdts prove INPUT.vdts > Proof.lean\n" ++
+        "vastitas vdts replay INPUT.vdts Proof.lean\n" ++
+        "vastitas vdts compile INPUT.vdts --target-triple TRIPLE --data-layout LAYOUT [--emit-proof]\n"
+      return ← act (say text.toUTF8 "cannot write help")
+    | .ok (.vdts path proof) => return ← act (Vastitas.VDTS.run path proof)
+    | .ok (.vdtsCompile path target emitProof) =>
+      return ← act (Vastitas.VDTS.run path none (some target) emitProof)
+    | .ok .contractHelp =>
+      let text := "vastitas contract check SPEC\nvastitas contract compare A B  (does A refine B?)\n"
+      return ← act (say text.toUTF8 "cannot write help")
+    | .ok (.contract a b) => return ← act (Vastitas.Contract.run a b)
     | .ok (.audit path) => return ← act (Audit.audit path)
     | .ok (.run request) => return ← act (run request)
     | .error reason =>

@@ -61,13 +61,15 @@ def traceGroups (sizes : Array Nat) : Array (Array Nat) := Id.run do
 
 /-- Whether the `#print axioms` report of the certificate names only standard
 axioms. -/
-def certifiedAxioms (output : String) : Bool :=
+def axiomsFor (declName output : String) : Bool :=
   let report := output.trimAsciiEnd.toString
-  let subject := s!"'{theorem_}' "
+  let subject := s!"'{declName}' "
   report == subject ++ "does not depend on any axioms" ||
     ((report.dropPrefix? (subject ++ "depends on axioms: [")).bind (·.dropSuffix? "]")).any
       fun names => (names.toString.splitOn ", ").all fun name =>
-        name.isEmpty || Toolchain.axioms.contains name
+        Toolchain.axioms.contains name
+
+def certifiedAxioms (output : String) : Bool := axiomsFor theorem_ output
 
 /-- The endpoint of a certificate and the runtime interface that it assumes. A
 module without a boxed value or a storage call calls no runtime. -/

@@ -630,6 +630,12 @@ jobs:
             lake -d lean build VastitasOracle
           fi
           lake build vastitas-check
+      - name: Check contract comparison, VDTS proofs and emitted LLVM libraries
+        run: |
+          lake build cli.Tests
+          python3 scripts/check_contract_compare.py
+          python3 scripts/check_vdts.py
+          python3 scripts/check_vdts_llvm.py
       - name: Prove the finite S3 and closure Monad programs in both modes
         run: lake test -- --file verification_modes finite_category_programs_prove_their_modules_in_both_modes --ignored --exact
       - name: Prove a large finite table in both modes

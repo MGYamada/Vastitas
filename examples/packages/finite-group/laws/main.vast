@@ -1,0 +1,18 @@
+mod trivial;
+mod cyclic;
+mod xor_group;
+mod xnor_group;
+mod symmetric;
+mod morphisms;
+
+fn main() -> Int {
+    if !trivial::run() { 1 }
+    else if !cyclic::run() { 2 }
+    else if !xor_group::run() { 3 }
+    else if !xnor_group::run() { 4 }
+    else if !symmetric::run() { 5 }
+    else if !morphisms::check_flip() { 6 }
+    else if !morphisms::check_sequence() { 7 }
+    else if !morphisms::check_nonabelian() { 8 }
+    else { 0 }
+}

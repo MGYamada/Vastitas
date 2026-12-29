@@ -1,0 +1,24 @@
+use std::algebra::group;
+use std::algebra::group::one;
+use std::algebra::group::is_inverse;
+use std::algebra::group::commutes;
+use models::bits::Xor;
+use models::bits::Xnor;
+use models::bits::Obj as BitObj;
+use models::bits::to_xnor;
+use models::s3::S3;
+use models::s3::inv;
+
+fn main() -> Int {
+    let e = one::<Xor, BitObj::o>();
+    let u = one::<Xnor, BitObj::o>();
+    let x = S3::p021;
+    let y = S3::p102;
+    let xy = group::mul(x, y);
+    let yx = group::mul(y, x);
+    if e == Xor::zero && u == Xnor::one && to_xnor(e) == u {
+        if xy == S3::p201 && yx == S3::p120 && inv(xy) == yx {
+            if is_inverse(xy, yx) && !commutes(x, y) { 0 } else { 3 }
+        } else { 2 }
+    } else { 1 }
+}

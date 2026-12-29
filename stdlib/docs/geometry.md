@@ -11,7 +11,7 @@ settings of descriptor objects share: the families of points and morphisms,
 the existential packages of an object and a point, and composition and
 application. Its modules [`scheme`](geometry/scheme.md) and
 [`smooth`](geometry/smooth.md) declare the two settings, `Scheme` over the
-marker `QQ` and `CInfScheme` over the marker `CInfReal`, as siblings. The
+coefficient module `QQ` and `CInfScheme` over the marker `CInfReal`, as siblings. The
 modules [`metric`](geometry/metric.md) and [`frame`](geometry/frame.md)
 declare the families of metric forms and of frames of the smooth affine
 objects of [`smooth::affine`](geometry/smooth/affine.md).
@@ -25,9 +25,9 @@ hierarchy, and the module does not export it.
 The manifest of the package holds the export `[geometry_compat]`, with the
 subtables `scheme` and `smooth`. It maps the core syntax of geometry, such as
 `Point<X, Base(QQ)>`, `Affine(QQ, n)` and `origin(X)`, to the declarations of
-this module and of its two settings. The geometry package has no
-dependencies; in particular it does not depend on
-[`std::differential`](differential.md).
+this module and of its two settings. The geometry package depends only on
+algebra. Import [`std::algebra::field::QQ`](algebra/field/QQ.md) to use
+the rational coefficient module in these expressions.
 
 ## Exports
 
@@ -39,7 +39,7 @@ dependencies; in particular it does not depend on
 | `frame` | module | The families of the frames of smooth affine objects ([page](geometry/frame.md)) |
 | `Point<X, S>` | family | `point`, over `Objects` and `Objects`, with `same_base(0, 1)`: the points of `X` with the test object `S` |
 | `Morphism<X, Y>` | family | `morphism`, over `Objects` and `Objects`, with `same_base(0, 1)`: the morphisms from `X` to `Y` |
-| `Pointed<D, K>` | package | Two cases, each with one field: `(scheme::Scheme, scheme::QQ)` with `Point(witness, global(scheme::BaseQQ))`, and `(smooth::CInfScheme, smooth::CInfReal)` with `Point(witness, global(smooth::BaseSmooth))`; a value hides an object together with a point of it over the base object of its setting |
+| `Pointed<D, K>` | package | Two cases, each with one field: `(scheme::Scheme, QQ)` with `Point(witness, global(scheme::BaseQQ))`, and `(smooth::CInfScheme, smooth::CInfReal)` with `Point(witness, global(smooth::BaseSmooth))`; a value hides an object together with a point of it over the base object of its setting |
 | `compose(after, before)` | primitive | `compose(Morphism)`: the morphism `after` after the morphism `before` |
 | `apply(map, point)` | primitive | `apply(Morphism, Point)`: the image of `point` under `map`, with the test object of `point` |
 

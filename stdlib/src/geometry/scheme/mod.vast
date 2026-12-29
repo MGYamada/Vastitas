@@ -1,6 +1,6 @@
 // Ordinary affine geometry over QQ. These are finite implementation contracts.
 pub mod affine;
-pub indexed marker QQ;
+use algebra::field::QQ;
 pub indexed implementation GridQQ(QQ, affine_descriptor) capabilities(origin, dim);
 pub indexed classification Scheme { parents(super::Objects); domain(GridQQ); };
 pub indexed global BaseQQ(GridQQ);

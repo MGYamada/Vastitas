@@ -1,0 +1,33 @@
+// C3 = <r | r^3 = e>.
+use std::category::Category;
+use std::category::Iso;
+
+pub indexed finite Obj { o; }
+indexed finite Arr { e; r; rr; }
+indexed table atObject(Arr) -> Obj { (e) => o; (r) => o; (rr) => o; }
+indexed table unit(Obj) -> Arr { (o) => e; }
+indexed table product(Arr, Arr) -> Arr where composable(atObject, atObject) {
+    (e, e) => e;   (e, r) => r;   (e, rr) => rr;
+    (r, e) => r;   (r, r) => rr;  (r, rr) => e;
+    (rr, e) => rr; (rr, r) => e;  (rr, rr) => r;
+}
+pub indexed instance C3 : Category =
+    finite_graph(Obj, Arr, atObject, atObject, unit, product);
+
+indexed table point() -> Obj { () => o; }
+indexed table pickE() -> Arr { () => e; }
+indexed table pickR() -> Arr { () => r; }
+indexed table pickRR() -> Arr { () => rr; }
+indexed instance E : Iso = finite_iso(C3, point, point, pickE, pickE);
+indexed instance R : Iso = finite_iso(C3, point, point, pickR, pickRR);
+indexed instance RR : Iso = finite_iso(C3, point, point, pickRR, pickR);
+
+pub fn inv(x: Hom<C3, Obj::o, Obj::o>) -> Hom<C3, Obj::o, Obj::o> {
+    if x == finite::lookup::<R::forward>() {
+        finite::lookup::<R::inverse>()
+    } else if x == finite::lookup::<RR::forward>() {
+        finite::lookup::<RR::inverse>()
+    } else {
+        finite::lookup::<E::inverse>()
+    }
+}

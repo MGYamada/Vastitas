@@ -1,0 +1,5 @@
+pub mod trivial;
+pub mod cyclic3;
+pub mod bits;
+pub mod s3;
+pub mod maps;

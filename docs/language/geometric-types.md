@@ -18,7 +18,7 @@ never used as a point of another.
 > MorphismType -> `Morphism` `<` Endpoint `,` Endpoint `>`
 > PointedType -> `Pointed` `<` SettingType `,` Marker `>`
 > Endpoint -> IDENTIFIER except `Base` | `Base` `(` Marker `)`
-> Marker -> `QQ` | `CInfReal`
+> Marker -> Path
 > ```
 
 | Type | Values |
@@ -40,9 +40,8 @@ Rules:
   manifest mode). A binding that is not an object, and a reserved name other
   than `Base`, are errors (`E_TYPE`). `Base` alone begins no endpoint:
   `Point<Base, X>` is an error (`E_PARSE`).
-- The argument of `Base` in a type must be `QQ` or `CInfReal`, and the
-  arguments of `Pointed` must be a setting and then a marker. Another name
-  there is an error (`E_TYPE`).
+- The argument of `Base` in a type must select a marker. The arguments of
+  `Pointed` must be a setting and then a path that selects its marker.
 
 In manifest mode, [Geometry compatibility exports](../packages.md#geometry-compatibility-exports)
 says which programs use the types and operations of this chapter.
@@ -57,13 +56,14 @@ marker is a static name, and the base object is distinct from it.
 
 Rules:
 
-- The first argument of `Affine` and of `Base` must be the name `QQ` or
-  `CInfReal`. A call without arguments, or another expression there, is an
-  error (`E_RING`). A name there that nothing declares, such as `ZZ`, is an
-  error with the code `E_NAME` in flat mode and `E_RING` in manifest mode.
-- A marker is not a value. A marker in any other place is an error (`E_RING`
-  in flat mode, `E_NAME` in manifest mode), and a call of a marker is an error
-  (`E_NAME`).
+- The first argument of `Affine` and of `Base` must select the marker of
+  a setting. A value or a different marker there is an error (`E_RING`).
+- With the standard library, write `use std::algebra::field::QQ;` to use
+  `QQ`. A module path `K` in a coefficient position selects its public
+  [marker](../indexed-source.md#markers) `K::Coeff`. An alias for the
+  module selects the same marker. An unknown name is an error (`E_NAME`).
+- Programs that use the built-in geometry profile can still write `QQ`
+  without an import. A marker has no run-time value.
 - The two endpoints of a point type or of a morphism type must be objects over
   the same marker. Other endpoints are an error (`E_BASE`).
 - No conversion exists between the two settings. An object of one setting

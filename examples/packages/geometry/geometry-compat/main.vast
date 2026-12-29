@@ -1,3 +1,4 @@
+use std::algebra::field::QQ;
 use std::geometry::scheme as scheme;
 
 fn make(n: Nat) -> Pointed<Scheme, QQ> {

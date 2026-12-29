@@ -1,0 +1,8 @@
+use std::algebra::group;
+use models::bits::Xor;
+use models::bits::Xnor;
+
+// Same Bit tags, different Hom owners.
+fn main() -> Int {
+    if group::mul(Xor::one, Xnor::one) == Xor::one { 0 } else { 1 }
+}

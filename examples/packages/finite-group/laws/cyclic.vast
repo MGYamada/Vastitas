@@ -1,0 +1,42 @@
+use std::algebra::group;
+use models::cyclic3::C3;
+use models::cyclic3::Obj;
+use models::cyclic3::inv;
+
+fn associative(x: Hom<C3, Obj::o, Obj::o>, y: Hom<C3, Obj::o, Obj::o>, z: Hom<C3, Obj::o, Obj::o>) -> Bool {
+    group::mul(group::mul(x, y), z) == group::mul(x, group::mul(y, z))
+}
+
+fn check_pair(x: Hom<C3, Obj::o, Obj::o>, y: Hom<C3, Obj::o, Obj::o>) -> Bool {
+    let xy = group::mul(x, y);
+    (group::is_inverse(x, y) == (inv(x) == y)) &&
+    inv(xy) == group::mul(inv(y), inv(x)) &&
+    group::commutes(x, y)
+}
+
+fn check_element(x: Hom<C3, Obj::o, Obj::o>) -> Bool {
+    let e = group::one::<C3, Obj::o>();
+    let y = inv(x);
+    group::mul(e, x) == x && group::mul(x, e) == x &&
+    group::is_inverse(x, y) && inv(y) == x &&
+    group::mul(x, y) == e && group::mul(y, x) == e
+}
+
+fn element(i: Int) -> Hom<C3, Obj::o, Obj::o> {
+    if i == 0 { C3::e } else if i == 1 { C3::r } else { C3::rr }
+}
+
+pub fn run() -> Bool {
+    let mut ok = true;
+    for i in 0..3 {
+        ok = ok && check_element(element(i));
+        for j in 0..3 {
+            ok = ok && check_pair(element(i), element(j));
+            for k in 0..3 {
+                ok = ok && associative(element(i), element(j), element(k));
+            }
+        }
+    }
+    ok && element(0) == C3::e && element(1) == C3::r && element(2) == C3::rr &&
+    group::one::<C3, Obj::o>() == C3::e && group::mul(C3::r, C3::r) == C3::rr
+}

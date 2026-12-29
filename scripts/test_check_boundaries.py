@@ -647,6 +647,17 @@ name = "VastitasBridge"
                                       'nature = { path = ".." }\n')
         self.assertEqual(check_boundaries(self.root), [])
 
+    def test_algebra_may_only_depend_on_category(self):
+        self.library_packages()
+        self.manifest("stdlib/src/category")
+        self.manifest("stdlib/src/algebra", 'category = { path = "../category" }\n')
+        self.assertEqual(check_boundaries(self.root), [])
+        self.manifest("stdlib/src/algebra", 'geometry = { path = "../geometry" }\n')
+        self.assert_boundary_error("it may depend on stdlib/src/category/")
+        self.manifest("stdlib/src/algebra")
+        self.manifest("stdlib/src/category", 'algebra = { path = "../algebra" }\n')
+        self.assert_boundary_error("dependency `algebra` on ../algebra is not a package that it may depend on")
+
     def test_optional_monad_may_consume_category_without_std_loading_monad(self):
         self.library_packages()
         self.manifest("stdlib/src/category")
@@ -672,13 +683,13 @@ name = "VastitasBridge"
 
     def test_std_packages_depend_only_on_the_listed_packages(self):
         self.library_packages()
-        # Geometry depends on no package of stdlib/src/, and differential and
+        # Geometry depends on algebra alone, and differential and
         # linalg on geometry alone: no edge from geometry to linalg, none
         # between differential and linalg, and none to the std root.
         for directory, dependencies, expected in [
             ("stdlib/src/geometry", 'linalg = { path = "../linalg" }\n',
              "dependency `linalg` on ../linalg is not a package that it may depend on; "
-             "it may depend on no package"),
+             "it may depend on stdlib/src/algebra/"),
             ("stdlib/src/linalg", 'geometry = { path = "../geometry" }\ndifferential = { path = "../differential" }\n',
              "dependency `differential` on ../differential is not a package that it may depend on; "
              "it may depend on stdlib/src/geometry/"),

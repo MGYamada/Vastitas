@@ -8,8 +8,10 @@ request and every diagnostic that the test suite of that compiler had,
 each with the SHA-256 of its request or with its diagnostics. One of them
 declares every primitive, and others call each primitive with a missing, an
 additional or an unnamed argument. A diagnostic that depends on the file
-system of the host is not among them. The v0.1.7 overlay lists the exact
-rejections of retired output forms and pins the equivalent callback inputs. -/
+system of the host is not among them. The two reserved-marker diagnostics
+use CInfReal because ordinary coefficient module names are legal. The v0.1.7
+overlay lists the exact rejections of retired output forms and pins the
+equivalent callback inputs. -/
 namespace Vastitas.Test.PackageFrontend
 
 open Lean (Json toJson)

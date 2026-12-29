@@ -745,7 +745,7 @@ by the body checker. The entry carries its physical package and module owner. -/
 def definitionEntry? (index : Namespace.Indexed) (owner : Indexed.DeclId) :
     Indexed.Source.Body → Option (Indexed.Source.ResolveM Indexed.Entry)
   | .implementation marker repr caps => some (do
-    let markerId ← Indexed.Source.resolveId index owner.scope marker
+    let markerId ← Indexed.Source.resolveMarker index owner.scope marker
     let representation ← Indexed.Source.resolveRepresentation index owner.scope repr
     return ⟨owner, .implementation markerId representation caps⟩)
   | .classification parents domain => some (do

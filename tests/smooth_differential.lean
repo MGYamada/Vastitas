@@ -602,6 +602,8 @@ def exceeds (s : Scratch) (limit : String) : IO Unit := do
 
 @[test] def function_body_affine_spellings_still_use_the_geometry_compatibility_export : IO Unit := do
   let s ← Scratch.empty "smooth geometry compat"
+  s.copySources ((← root) / "stdlib/src/algebra") "algebra" #[]
+  s.copySources ((← root) / "stdlib/src/category") "category" #[]
   let library := (← root) / "stdlib/src/geometry"
   for name in #[
     "Vastitas.toml",
@@ -614,8 +616,8 @@ def exceeds (s : Scratch) (limit : String) : IO Unit := do
     "frame/mod.vast"] do
     discard <| s.write s!"geo/{name}" (← read (library / name))
   discard <| s.write "app/Vastitas.toml"
-      "[package]\nedition = \"2026\"\nname='app'\nversion='0.1.0'\nroot='main.vast'\n[dependencies]\ngeo={path='../geo'}\n"
-  discard <| s.write "app/main.vast" "indexed marker Reals;
+      "[package]\nedition = \"2026\"\nname='app'\nversion='0.1.0'\nroot='main.vast'\n[dependencies]\ngeo={path='../geo'}\nalgebra={path='../algebra'}\n"
+  discard <| s.write "app/main.vast" "use algebra::field::QQ;\nindexed marker Reals;
 indexed implementation SmoothR(Reals, smooth_affine) capabilities();
 indexed classification CInfAffine { parents(); domain(SmoothR); };
 indexed family Smooth(object(CInfAffine), object(CInfAffine)) = smooth constraints(canonical(0), canonical(1));

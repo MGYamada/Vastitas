@@ -176,6 +176,18 @@ def functions (request : Place) : Place := (flatModule request)["functions"]
   native s!"{header} fn main() -> Int \{ let a: Nat = 0; let b: Nat = 1; int(first(pair(a, b))) }"
       (exits 0)
 
+@[test] def division_of_a_nat_by_an_integer_literal_names_the_divisor : IO Unit := do
+  for expr in #["n / 2", "n - n / 2 * 2"] do
+    let source := s!"fn half(n: Nat) -> Nat \{ {expr} }"
+    let message ← reject source "E_TYPE"
+    let column := (← (source.offset? "2").must) + 1
+    expect! message.contains s!":1:{column}: note: help: `2` is an `Int` in a division" &&
+        message.contains "let divisor: Nat = 2;", message
+  for expr in #["n / -2", "int(n) / 2"] do
+    let message ← reject s!"fn half(n: Nat) -> Nat \{ {expr} }" "E_TYPE"
+    expect! !message.contains "let divisor", message
+  native "fn half(n: Nat) -> Nat { let two: Nat = 2; n / two } fn main() -> Int { int(half(84)) }" (exits 42)
+
 /-- A literal is an `Int` without an annotation. No conversion from `Int` to
 `Nat` exists, so only the binding of a natural literal gets advice. -/
 @[test] def a_binding_of_a_natural_literal_gets_advice_to_annotate_it : IO Unit := do

@@ -62,6 +62,7 @@ def fresh : CheckM Nat := do
 
 def reserved : List String :=
   ["Affine", "Base", "origin", "id", "compose", "apply", "dim", "int", "pair", "pair_first", "pair_second", "Pair",
+   "f32_of_int", "f64_of_int", "floor_int", "complex", "real_part", "imag_part",
    "QQ", "CInfReal", "Nat", "Int", "Bool", "Unit", "Scheme", "CInfScheme",
    "Point", "Morphism", "Pointed", "Fn", "fn", "let", "if", "else", "pack", "unpack", "as", "true", "false",
    "return", "while", "for", "loop", "mut"]

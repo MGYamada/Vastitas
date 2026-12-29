@@ -29,9 +29,9 @@ private def tailText :=
 private theorem body (xs : List UInt64) :
     String.intercalate "\n" ((vector xs).bodyLines.map Line.text) =
       DiagonalConstant.line 0 xs ++ "\n" ++ tailText := by
-  change String.intercalate "\n" (DiagonalConstant.line 0 xs :: "declare ptr @vq_storage_new(i64)" ::
-    (((vector []).bodyLines.map Line.text).drop 2)) = _
-  rw [String.intercalate_cons_cons]
+  have lines : (vector xs).bodyLines = [DiagonalConstant.line 0 xs] ::
+      ["declare ptr @vq_storage_new(i64)"] :: (vector []).bodyLines.drop 2 := by rfl
+  rw [lines, List.map_cons, List.map_cons, String.intercalate_cons_cons]
   rfl
 
 theorem vector_size (xs : List UInt64) (h : xs.length ≤ 8192) :

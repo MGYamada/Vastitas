@@ -1,5 +1,6 @@
 import VastitasKernel.LLVM.ExactFlowParse
 import VastitasKernel.LLVM.ExactFlowExecution
+import VastitasKernel.MidIR.CellReplay
 import VastitasKernel.MidIR.StorageEffects
 import VastitasKernel.MidIR.StoragePlaces
 import VastitasKernel.RegressionSupport
@@ -47,6 +48,31 @@ private def regroup : Call := ⟨.regroup3, pack.arguments ++ [21,42], []⟩
 #guard resolveInstruction {} (.pack3 4 sourceView 7 packedView 2 3 4) == some pack
 #guard resolveInstruction {} (.regroup3 4 sourceView 7 packedView [2,3,4] ⟨[0,1,2],1⟩ ⟨[0,2,1],2⟩) == some regroup
 #guard pack.valid && regroup.valid
+
+-- A read of a packed cell follows only older writes to its source. At
+-- (5,1) both packings read (1,7) of the original padded matrix.
+section
+open MidIR.StorageEntry.CellReplay
+
+private def packedOrigin (op : Native.Instruction) : Bool :=
+  let history := [Native.Instruction.fill 4 sourceView (.f64 17), op,
+    .store 4 sourceView 1 7 (.f64 42), .fill 4 sourceView (.f64 0)]
+  lookupCell .f64 7 (packedView.address .f64 5 1) history == some (.stored (.f64 42)) &&
+  lookupCell .f64 7 (packedView.address .f64 4 1) history == some (.stored (.f64 0)) &&
+  (lookupCell .f64 7 (packedView.address .f64 8 1) history).isNone
+
+#guard packedOrigin (.pack3 4 sourceView 7 packedView 2 3 4)
+#guard packedOrigin (.regroup3 4 sourceView 7 packedView [2,3,4] ⟨[0,1,2],1⟩ ⟨[0,2,1],2⟩)
+#guard (coordinate sourceView .f64 9).isNone
+#guard (lookupCell .f64 0 0 [.allocate 0 .f64 1, .drop 0, .fill 0 one (.f64 1)]).isNone
+#guard let target : Layout := ⟨0,12,2,13,true⟩
+  lookupCell .f64 3 (target.address .f64 1 7)
+    [.copy 4 sourceView 3 target, .store 4 sourceView 1 7 (.f64 42)] == some (.stored (.f64 42))
+#guard lookupCell .f64 2 0
+    [.gemm 0 one false 1 one false 2 one .overwrite .nativeFast, .fill 2 one (.f64 1)] ==
+  some (.numerical ⟨1, 2, 0, .f64⟩)
+end
+
 #guard !(Call.mk .pack3 (pack.arguments.set 5 1) []).valid
 #guard !(Call.mk .pack3 (pack.arguments.set 11 1) []).valid
 #guard !(Call.mk .pack3 (pack.arguments.set 3 6) []).valid
@@ -138,6 +164,35 @@ private def model : Code := linear [stored alloc, stored drop] 42
   unless !{ model with entry := none }.valid do return false
   let caller : Func := ⟨.status, #[⟨[], [.invoke 0 []], .ret 0⟩], none⟩
   return !{ model with functions := #[f, caller], entry := some 1 }.valid)
+
+/-- Only the successful successor may take a cell supplied by a call. The
+entry allocates a single private temporary and reuses it for both calls. -/
+private def exchanged (readSlot := 7) (tag := 2) (next := 3) : Code :=
+  let xfer (mode : Nat) := stored ⟨.exchange, [0,0,1,1,1,0,0,0,tag,mode], []⟩
+  let fail := to 5
+  ⟨header, #[⟨.status, #[
+    ⟨[], [], .invoke (stored alloc) (to 1) fail⟩,
+    ⟨[], [.real .binary32 2147483648, .transfer .f32 4 (some 0)], .invoke (xfer 1) (to 2) fail⟩,
+    ⟨[], [], .invoke (xfer 2) (to next) fail⟩,
+    ⟨[], [.transfer .f32 readSlot none], .invoke (stored drop) (to 4) fail⟩,
+    ⟨[], [.status 42], .ret 0⟩,
+    ⟨[], [], .fail⟩], none⟩], some 0, #[], #[], #[], #[]⟩
+
+-- The certificate uses kernel reduction, including the duplicate check.
+example : (exchanged).validFrame = true := by decide +kernel
+example : (exchanged 4).validFrame = false := by decide +kernel
+
+#eval RegressionSupport.check "storage transfer" "one consumer and one representation per slot" (Id.run do
+  let c := exchanged
+  let cells : MidIR.Evaluation.Cells := fun _ => some (.f32 2147483648)
+  unless parse c.print == some c && (c.evaluateCells cells).toOption == some 42 do return false
+  unless c.entryValue.isNone && (c.evaluateCells (fun _ => some (.f32 0))).toOption.isNone do return false
+  for bad in [exchanged 4, exchanged 100000, exchanged 7 0, exchanged 7 2 4] do
+    unless !bad.valid && (parse bad.print).isNone do return false
+  return refuses c [("alloca [16 x i8]", "alloca [8 x i8]"),
+    ("store float %b1v0", "store float 0.0"), ("align 16 ; transfer.read", "align 4 ; transfer.read"),
+    ("transfer.write f32 4 0", "transfer.write f32 4 1"), ("transfer.read f32 7", "transfer.read f64 7"),
+    ("load float, ptr %xfer", "load float, ptr %arena")])
 
 private def packing : Code := linear [stored pack, stored regroup] 0
 private def adjointCall : StorageCall := stored adjoint [(0, false), (1, true)]

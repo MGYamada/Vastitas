@@ -981,6 +981,45 @@ evidence = ["VastitasOracle.ResourceProgram.acquired_run", "VastitasOracle.Resou
 premises = ["The modeled entry acquired its arena. Each external storage call supplies its status and successor state."]
 note = "For every foreign response, execution follows a prefix of the calls of the source run. The first failed call prevents later effects, releases the arena and returns 1. The normal exit also releases the arena. A program without a storage call on any path creates no arena."
 
+[property."compiler-ir.storage".claim.cell-addresses]
+status = "proved-oracle"
+evidence = [
+  "VastitasOracle.StorageEntry.coordinate_iff",
+  "VastitasOracle.StorageEntry.cell_fill",
+  "VastitasOracle.StorageEntry.cell_store",
+  "VastitasOracle.StorageEntry.cell_copy",
+]
+premises = ["The queried layout passes checkLayout. Each queried or written index is in its logical domain. For the copy equation these are checks of the destination."]
+note = "Address decoding succeeds exactly at a cell start and recovers its logical row and column, including after a transpose. A fill supplies every cell of a view. A store changes only the addressed cell in that view. A copy resolves a read in its destination by looking up the same logical indices in the source before the copy. These equations concern the checked replay log."
+
+[property."compiler-ir.storage".claim.cell-transfers]
+status = "proved-oracle"
+evidence = [
+  "VastitasOracle.ResourceProgram.exchange_operands",
+  "VastitasOracle.StorageEntry.cell_returns",
+  "VastitasOracle.StorageEntry.cell_stable",
+  "VastitasOracle.ResourceProgram.cell_run",
+  "VastitasOracle.ResourceProgram.cell_process",
+  "VastitasOracle.Constitution.storage_safe",
+]
+premises = ["The public checker accepted the resource entry. The selected run passes the plan and trace checks under the given responses of numerical operations. A storage call supplies its status and successor state."]
+assumes = ["rust-frontend"]
+note = "For the scalar transcript of the checked run, source and both MidIR phases agree on the return value and ordered calls. A run with static extents selects arms of the original plan and reaches a result. Every checked plan preserves owner linearity on completion. The modeled process stops at the first failed call and releases its arena. Numerical results are parameters of the run. The proof does not give native numerical correctness or prove the memory implementation of a transfer."
+
+[property."compiler-ir.storage".claim.cell-transfer-tests]
+status = "tested"
+evidence = [
+  "tests/scalar_float.lean::loaded_values_preserve_each_bit_across_a_copy_and_a_reborrow",
+  "tests/scalar_float.lean::a_cell_uses_the_selected_write_and_survives_release",
+  "tests/scalar_float.lean::cell_exchanges_need_the_exact_loan_range_and_representation",
+  "tests/scalar_float.lean::transfer_replay_depends_on_the_schedule_and_stops_at_its_limit",
+  "tests/resource_value_source.lean::scalar_positions_report_other_types_at_the_type",
+  "tests/scalar_float.lean::physical_source_pins_each_coordinate_and_payload_expression",
+  "VastitasPublicTest.LLVM.StorageRegression",
+]
+assumes = ["rust-frontend", "lean-to-c"]
+note = "Reads and writes preserve NaN payloads and signed zeros in both domains at both widths. Tests change the indices, expression, loan, temporary, component tag and successful successor independently."
+
 [property."compiler-ir.storage".claim.runtime-extents]
 status = "proved-oracle"
 evidence = [
@@ -1082,8 +1121,9 @@ component width, component count, element byte size and realization identity.
 Allocation, literals, maps, vectors, tensors, packing, receipts and ABI
 arguments retain that identity; the coefficient alone does not choose a
 precision. Accepted pure Core has one value type for each representation, whose
-operators take two operands of that type. The two RR types come before the two
-CC types. Core gains no heterogeneous product or sum for this feature. Float and SafeFloat laws are Lean reference-model
+operators take two operands of that type. Complex values contain two components of one
+width. Core gains no heterogeneous product or sum for this feature.
+Float and SafeFloat laws are Lean reference-model
 statements. A public Float Monad instance, executable SafeFloat, its lift and
 Result-based safediv wait for the separately admitted ADT profile. F64-first
 is an implementation order, not permission to omit either F32 representation.
@@ -1105,15 +1145,27 @@ note = "Both precisions of RR and CC have typed buffers and exact component payl
 status = "tested"
 evidence = [
   "tests/scalar_float.lean::operators_need_the_block_and_operands_of_one_type",
+  "tests/scalar_float.lean::native_fast_belongs_to_the_resolved_float_module",
+  "tests/scalar_float.lean::statement_float_blocks_update_only_outer_mutable_bindings",
+  "tests/stdio.lean::native_float_statements_with_explicit_streams",
   "tests/scalar_float.lean::a_changed_literal_operator_or_block_does_not_match_its_source",
   "tests/scalar_float.lean::an_integer_of_the_source_is_no_floating_point_literal",
   "VastitasPublicTest.ScalarFloatRegression",
 ]
-note = "Functions compute with F32<RR> and F64<RR> inside a `float NativeFast` block. Mixed widths, integers and operators outside the block are rejected in the source and in Core. A literal is rounded once when the program is checked, and the kernel reads it again from the source text. The two CC types remain buffer types only."
+note = "Functions compute with F32<RR> and F64<RR> inside a `float NativeFast` block. Mixed widths, integers and operators outside the block are rejected in the source and in Core. A literal is rounded once when the program is checked, and the kernel reads it again from the source text. The selected profile belongs to the resolved float module of the monad package."
 
 [property."compiler-ir.float-carrier".claim.complex-scalars]
-status = "planned"
-issue = 749
+status = "tested"
+evidence = [
+  "tests/scalar_float.lean::complex_components_keep_width_sign_and_operation_order",
+  "tests/scalar_float.lean::the_module_holds_only_the_admitted_floating_instructions",
+  "tests/scalar_float.lean::complex_products_and_quotients_follow_the_host_at_each_step",
+  "tests/stdio.lean::explicit_conversions_and_complex_registers_in_result_callbacks",
+  "tests/packages.lean::complex_has_distinct_module_and_call_uses",
+  "tests/scalar_float.lean::a_cell_uses_the_selected_write_and_survives_release",
+]
+assumes = ["rust-frontend", "scalar-float-instructions"]
+note = "Pure functions and stream callbacks construct, project and compute with F32<CC> and F64<CC>. The native tests compare products and scaled quotients on 48 input pairs at each width in both paths. They compare all component bits to real operations of the host in the specified order, except that arithmetic NaNs need only be NaNs. The examples also check equality, division by zero, a mutable value, result propagation and a transfer to storage. This evidence establishes no error bound relative to CC."
 
 [property."compiler-ir.float-carrier".claim.reference-laws]
 status = "proved-oracle"
@@ -1338,8 +1390,8 @@ The native numerical profile is NativeFast. Emitted LLVM contains no
 floating-point operation other than fadd, fsub, fmul, fdiv and fcmp, and these
 carry no fast-math flag, contract included. It contains no floating-point
 intrinsic, constrained operation or attribute that relaxes floating-point
-semantics. Scalars cross it as float and double values, and buffers as
-pointers and adapter-call arguments. Class (i) holds the scalar instructions
+semantics. Real values cross it as float and double, complex values as
+pairs of equal width and buffers as pointers and adapter-call arguments. Class (i) holds the scalar instructions
 and the adapters that execute a fixed-order graph. Their operations are rounded
 separately in source order and are compared with the binary32 or binary64
 reference; an arithmetic NaN is specified as a NaN without a fixed sign or
@@ -1361,6 +1413,9 @@ evidence = [
   "tests/scalar_float.lean::binary64_operations_equal_the_host_on_every_sampled_pair",
   "tests/scalar_float.lean::binary32_operations_equal_the_host_on_every_sampled_pair",
   "tests/scalar_float.lean::a_product_is_rounded_before_the_sum",
+  "tests/scalar_float.lean::explicit_conversions_round_once_and_floor_without_a_word_cutoff",
+  "tests/scalar_float.lean::complex_components_keep_width_sign_and_operation_order",
+  "tests/scalar_float.lean::break_values_use_the_profile_at_the_jump",
   "tests/scalar_float.lean::the_module_holds_only_the_admitted_floating_instructions",
   "VastitasPublicTest.ScalarFloatRegression",
 ]
@@ -2266,8 +2321,8 @@ note = "The claim covers the finite values of every program, beside integers and
 
 [property."compiler-ir.llvm-bytes".claim.finite-package-source]
 status = "tested"
-evidence = ["tests/llvm_preview.lean::linked_closure_program_preserves_kleisli_calls_and_both_exit_edges", "tests/finite_monads.lean::kleisli_bind_and_compose_preserve_noncommuting_s3_order", "tests/llvm_preview.lean::repeated_direct_calls_pay_for_each_finite_table_lookup", "tests/llvm_package_roots.lean::uncalled_root_contribution_and_its_foreign_family_sibling_are_linked", "tests/llvm_package_roots.lean::a_unit_comparison_beside_a_pair_reaches_the_preview_from_either_side", "tests/llvm_package_roots.lean::root_borrow_and_apply_retains_a_wholly_foreign_family_and_implementation", "tests/llvm_package_roots.lean::explicit_seal_without_a_concrete_specialization_adds_no_function", "tests/llvm_package_roots.lean::assembled_predicate_and_nominal_multi_axis_lookup_share_the_checked_module", "tests/llvm_package_roots.lean::all_admitted_lookup_arities_reach_llvm_in_declared_axis_order"]
-note = "The complete closure Monad program checks four named operations against its revision. Changing the compared arrow relation exercises the other exit edge. The S3 program distinguishes both operand orders using independently computed permutation products. Independent changes to a three-axis table row and its assembled predicate change the result and invalidate the saved revision. Source fixtures exercise all seven admitted arities with reversed row declarations."
+evidence = ["tests/llvm_preview.lean::linked_closure_program_preserves_kleisli_calls_and_both_exit_edges", "tests/finite_monads.lean::kleisli_bind_and_compose_preserve_noncommuting_s3_order", "tests/llvm_preview.lean::repeated_direct_calls_pay_for_each_finite_table_lookup", "tests/llvm_package_roots.lean::uncalled_root_contribution_and_its_foreign_sibling_are_audited_only", "tests/llvm_package_roots.lean::uninvoked_borrowed_integer_family_stays_in_the_revision", "tests/llvm_preview.lean::native_record_preserves_excluded_roots", "tests/llvm_package_roots.lean::a_unit_comparison_beside_a_pair_reaches_the_preview_from_either_side", "tests/llvm_package_roots.lean::root_borrow_and_apply_keeps_a_reached_wholly_foreign_family", "tests/llvm_package_roots.lean::explicit_seal_without_a_concrete_specialization_adds_no_function", "tests/llvm_package_roots.lean::assembled_predicate_and_nominal_multi_axis_lookup_share_the_checked_module", "tests/llvm_package_roots.lean::all_admitted_lookup_arities_reach_llvm_in_declared_axis_order"]
+note = "The complete closure Monad program checks four named operations against its revision. Changing the compared arrow relation exercises the other exit edge. The S3 program distinguishes both operand orders using independently computed permutation products. Independent changes to a three-axis table row and its assembled predicate change the result and invalidate the saved revision. Source fixtures exercise all seven admitted arities with reversed row declarations. Executables keep the original revision for audited but unreachable families. A reached family retains its checked siblings."
 
 [property."compiler-ir.llvm-bytes".claim.mixed-values]
 status = "tested"
@@ -2403,6 +2458,8 @@ evidence = [
   "tests/verification_modes.lean::library_programs_prove_their_modules_in_both_modes",
   "tests/verification_modes.lean::longer_libraries_prove_within_the_worker_limits",
   "tests/verification_modes.lean::storage_programs_prove_their_modules_in_both_modes",
+  "tests/verification_modes.lean::storage_replays_transferred_scalars_in_both_modes",
+  "tests/verification_modes.lean::both_modes_replay_an_entry_without_its_uncalled_loop",
   "tests/verification_modes.lean::numerical_identity_programs_prove_their_modules_in_both_modes",
   "tests/verification_modes.lean::source_requests_prove_up_to_the_scan_budget",
   "tests/verification_modes.lean::an_unbuilt_oracle_is_rejected_before_any_proof_worker",
@@ -2936,7 +2993,7 @@ support.
 """
 specified_in = "[LLVM compiler path](development/architecture.md#llvm-compiler-path)"
 example = "A complex GEMM lowers to the selected adapter symbol with the original layouts and arguments, while the receipt records flags as unavailable."
-example_not_executed = "Public LLVM builds execute all four identity copies and fixed-layout matrix products. Scalar arithmetic runs for the two RR types. The CC types and the complete four native realization rows remain pending."
+example_not_executed = "Public LLVM builds execute all four identity copies and fixed-layout matrix products. Pure arithmetic runs for the real and complex types at both widths. The complete four native realization rows remain pending."
 
 [property."compiler-ir.native.contract".claim.operations]
 status = "planned"

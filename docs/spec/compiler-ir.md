@@ -16,9 +16,9 @@ This specification is the source of the adopted finite compiler-IR v1 contract. 
 | [One phase-indexed typed MidIR](#compiler-ir.midir) | Tested, Tested, Tested, Proved (oracle) |
 | [Closed opcodes have independent meanings](#compiler-ir.registry) | Tested, Proved (oracle), Tested, Proved (oracle), Proved (oracle), Proved (oracle), Proved (oracle) |
 | [Semantics are independent of validators](#compiler-ir.semantics) | Planned |
-| [Storage safety comes from checked refinement](#compiler-ir.storage) | Planned, Proved (oracle), Proved (oracle), Proved (oracle), Proved (oracle), Tested, Tested, Tested, Proved (oracle), Proved (oracle), Proved (oracle), Tested |
+| [Storage safety comes from checked refinement](#compiler-ir.storage) | Planned, Proved (oracle), Proved (oracle), Proved (oracle), Proved (oracle), Proved (oracle), Tested, Proved (oracle), Tested, Tested, Tested, Proved (oracle), Proved (oracle), Proved (oracle), Tested |
 | [One foreign Lean runtime preserves exact arithmetic](#compiler-ir.runtime) | Planned |
-| [Each representation has its own values and buffers](#compiler-ir.float-carrier) | Planned, Tested, Tested, Planned, Proved (oracle), Proved (oracle) |
+| [Each representation has its own values and buffers](#compiler-ir.float-carrier) | Planned, Tested, Tested, Tested, Proved (oracle), Proved (oracle) |
 | [Realization binds mathematical and numerical identities](#compiler-ir.realization) | Planned, Tested, Proved (oracle), Proved (oracle), Proved (oracle), Proved (bridge), Proved (oracle), Planned, Tested, Proved (oracle), Tested, Tested, Proved (oracle) |
 | [NativeFast preserves calls and reports unavailable flags](#compiler-ir.native-fast) | Tested, Planned, Tested |
 | [Floating observation does not permit a compiler quotient](#compiler-ir.numeric-order) | Proved (oracle), Proved (oracle), Proved (oracle), Proved (oracle), Proved (oracle), Planned |
@@ -776,6 +776,32 @@ Claims:
   - Premises:
     - The modeled entry acquired its arena. Each external storage call supplies its status and successor state.
   - Note: For every foreign response, execution follows a prefix of the calls of the source run. The first failed call prevents later effects, releases the arena and returns 1. The normal exit also releases the arena. A program without a storage call on any path creates no arena.
+- `cell-addresses`: [Proved (oracle)](../specifications.md#proved-oracle)
+  - Evidence:
+    - [`VastitasOracle.StorageEntry`](https://github.com/MGYamada/Vastitas/blob/main/lean/VastitasOracle/StorageEntry.lean): `VastitasOracle.StorageEntry.coordinate_iff`, `VastitasOracle.StorageEntry.cell_fill`, `VastitasOracle.StorageEntry.cell_store`, `VastitasOracle.StorageEntry.cell_copy`
+  - Premises:
+    - The queried layout passes checkLayout. Each queried or written index is in its logical domain. For the copy equation these are checks of the destination.
+  - Note: Address decoding succeeds exactly at a cell start and recovers its logical row and column, including after a transpose. A fill supplies every cell of a view. A store changes only the addressed cell in that view. A copy resolves a read in its destination by looking up the same logical indices in the source before the copy. These equations concern the checked replay log.
+- `cell-transfers`: [Proved (oracle)](../specifications.md#proved-oracle)
+  - Evidence:
+    - [`VastitasOracle.ResourceProgram`](https://github.com/MGYamada/Vastitas/blob/main/lean/VastitasOracle/ResourceProgram.lean): `VastitasOracle.ResourceProgram.exchange_operands`, `VastitasOracle.ResourceProgram.cell_run`, `VastitasOracle.ResourceProgram.cell_process`
+    - [`VastitasOracle.StorageEntry`](https://github.com/MGYamada/Vastitas/blob/main/lean/VastitasOracle/StorageEntry.lean): `VastitasOracle.StorageEntry.cell_returns`, `VastitasOracle.StorageEntry.cell_stable`
+    - [`VastitasOracle.ConstitutionStorage`](https://github.com/MGYamada/Vastitas/blob/main/lean/VastitasOracle/ConstitutionStorage.lean): `VastitasOracle.Constitution.storage_safe`
+  - Premises:
+    - The public checker accepted the resource entry. The selected run passes the plan and trace checks under the given responses of numerical operations. A storage call supplies its status and successor state.
+  - Assumes: [Source parsing](assumptions.md#assumption.rust-frontend)
+  - Note: For the scalar transcript of the checked run, source and both MidIR phases agree on the return value and ordered calls. A run with static extents selects arms of the original plan and reaches a result. Every checked plan preserves owner linearity on completion. The modeled process stops at the first failed call and releases its arena. Numerical results are parameters of the run. The proof does not give native numerical correctness or prove the memory implementation of a transfer.
+- `cell-transfer-tests`: [Tested](../specifications.md#tested)
+  - Evidence:
+    - `loaded_values_preserve_each_bit_across_a_copy_and_a_reborrow` in [`tests/scalar_float.lean`](https://github.com/MGYamada/Vastitas/blob/main/tests/scalar_float.lean)
+    - `a_cell_uses_the_selected_write_and_survives_release` in [`tests/scalar_float.lean`](https://github.com/MGYamada/Vastitas/blob/main/tests/scalar_float.lean)
+    - `cell_exchanges_need_the_exact_loan_range_and_representation` in [`tests/scalar_float.lean`](https://github.com/MGYamada/Vastitas/blob/main/tests/scalar_float.lean)
+    - `transfer_replay_depends_on_the_schedule_and_stops_at_its_limit` in [`tests/scalar_float.lean`](https://github.com/MGYamada/Vastitas/blob/main/tests/scalar_float.lean)
+    - `scalar_positions_report_other_types_at_the_type` in [`tests/resource_value_source.lean`](https://github.com/MGYamada/Vastitas/blob/main/tests/resource_value_source.lean)
+    - `physical_source_pins_each_coordinate_and_payload_expression` in [`tests/scalar_float.lean`](https://github.com/MGYamada/Vastitas/blob/main/tests/scalar_float.lean)
+    - [`VastitasPublicTest.LLVM.StorageRegression`](https://github.com/MGYamada/Vastitas/blob/main/lean-kernel/VastitasPublicTest/LLVM/StorageRegression.lean), built by [`scripts/check_kernel_regressions.sh`](https://github.com/MGYamada/Vastitas/blob/main/scripts/check_kernel_regressions.sh)
+  - Assumes: [Source parsing](assumptions.md#assumption.rust-frontend), [Lean-to-C toolchain and C compiler](assumptions.md#assumption.lean-to-c)
+  - Note: Reads and writes preserve NaN payloads and signed zeros in both domains at both widths. Tests change the indices, expression, loan, temporary, component tag and successful successor independently.
 - `runtime-extents`: [Proved (oracle)](../specifications.md#proved-oracle)
   - Evidence:
     - [`VastitasOracle.StorageShaped`](https://github.com/MGYamada/Vastitas/blob/main/lean/VastitasOracle/StorageShaped.lean): `VastitasOracle.StorageShaped.range_tests`, `VastitasOracle.StorageShaped.guard_tests`, `VastitasOracle.StorageShaped.condition_eval`, `VastitasOracle.StorageShaped.effect_action`
@@ -870,7 +896,7 @@ Claims:
 - Subject: `numerical representations`
 - Rule: [Compiler IR v1](../spec/compiler-ir.md#compiler-ir.float-carrier)
 
-The four admitted representations are F32&lt;RR&gt;, F64&lt;RR&gt;, F32&lt;CC&gt; and F64&lt;CC&gt;. Each stored value is a resource-layer buffer with an explicit representation, component width, component count, element byte size and realization identity. Allocation, literals, maps, vectors, tensors, packing, receipts and ABI arguments retain that identity; the coefficient alone does not choose a precision. Accepted pure Core has one value type for each representation, whose operators take two operands of that type. The two RR types come before the two CC types. Core gains no heterogeneous product or sum for this feature. Float and SafeFloat laws are Lean reference-model statements. A public Float Monad instance, executable SafeFloat, its lift and Result-based safediv wait for the separately admitted ADT profile. F64-first is an implementation order, not permission to omit either F32 representation.
+The four admitted representations are F32&lt;RR&gt;, F64&lt;RR&gt;, F32&lt;CC&gt; and F64&lt;CC&gt;. Each stored value is a resource-layer buffer with an explicit representation, component width, component count, element byte size and realization identity. Allocation, literals, maps, vectors, tensors, packing, receipts and ABI arguments retain that identity; the coefficient alone does not choose a precision. Accepted pure Core has one value type for each representation, whose operators take two operands of that type. Complex values contain two components of one width. Core gains no heterogeneous product or sum for this feature. Float and SafeFloat laws are Lean reference-model statements. A public Float Monad instance, executable SafeFloat, its lift and Result-based safediv wait for the separately admitted ADT profile. F64-first is an implementation order, not permission to omit either F32 representation.
 
 - Example: A real F32 buffer cannot be used as a real F64 buffer even when the mathematical base and dimension match.
 - Not executed: The public checker and native storage tests cover all four physical representations. Full realization and profile correspondence is pending.
@@ -887,12 +913,23 @@ Claims:
 - `scalar-values`: [Tested](../specifications.md#tested)
   - Evidence:
     - `operators_need_the_block_and_operands_of_one_type` in [`tests/scalar_float.lean`](https://github.com/MGYamada/Vastitas/blob/main/tests/scalar_float.lean)
+    - `native_fast_belongs_to_the_resolved_float_module` in [`tests/scalar_float.lean`](https://github.com/MGYamada/Vastitas/blob/main/tests/scalar_float.lean)
+    - `statement_float_blocks_update_only_outer_mutable_bindings` in [`tests/scalar_float.lean`](https://github.com/MGYamada/Vastitas/blob/main/tests/scalar_float.lean)
+    - `native_float_statements_with_explicit_streams` in [`tests/stdio.lean`](https://github.com/MGYamada/Vastitas/blob/main/tests/stdio.lean)
     - `a_changed_literal_operator_or_block_does_not_match_its_source` in [`tests/scalar_float.lean`](https://github.com/MGYamada/Vastitas/blob/main/tests/scalar_float.lean)
     - `an_integer_of_the_source_is_no_floating_point_literal` in [`tests/scalar_float.lean`](https://github.com/MGYamada/Vastitas/blob/main/tests/scalar_float.lean)
     - [`VastitasPublicTest.ScalarFloatRegression`](https://github.com/MGYamada/Vastitas/blob/main/lean-kernel/VastitasPublicTest/ScalarFloatRegression.lean), built by [`scripts/check_kernel_regressions.sh`](https://github.com/MGYamada/Vastitas/blob/main/scripts/check_kernel_regressions.sh)
-  - Note: Functions compute with F32&lt;RR&gt; and F64&lt;RR&gt; inside a `float NativeFast` block. Mixed widths, integers and operators outside the block are rejected in the source and in Core. A literal is rounded once when the program is checked, and the kernel reads it again from the source text. The two CC types remain buffer types only.
-- `complex-scalars`: [Planned](../specifications.md#planned)
-  - Issue: [#749](https://github.com/MGYamada/Vastitas/issues/749)
+  - Note: Functions compute with F32&lt;RR&gt; and F64&lt;RR&gt; inside a `float NativeFast` block. Mixed widths, integers and operators outside the block are rejected in the source and in Core. A literal is rounded once when the program is checked, and the kernel reads it again from the source text. The selected profile belongs to the resolved float module of the monad package.
+- `complex-scalars`: [Tested](../specifications.md#tested)
+  - Evidence:
+    - `complex_components_keep_width_sign_and_operation_order` in [`tests/scalar_float.lean`](https://github.com/MGYamada/Vastitas/blob/main/tests/scalar_float.lean)
+    - `the_module_holds_only_the_admitted_floating_instructions` in [`tests/scalar_float.lean`](https://github.com/MGYamada/Vastitas/blob/main/tests/scalar_float.lean)
+    - `complex_products_and_quotients_follow_the_host_at_each_step` in [`tests/scalar_float.lean`](https://github.com/MGYamada/Vastitas/blob/main/tests/scalar_float.lean)
+    - `explicit_conversions_and_complex_registers_in_result_callbacks` in [`tests/stdio.lean`](https://github.com/MGYamada/Vastitas/blob/main/tests/stdio.lean)
+    - `complex_has_distinct_module_and_call_uses` in [`tests/packages.lean`](https://github.com/MGYamada/Vastitas/blob/main/tests/packages.lean)
+    - `a_cell_uses_the_selected_write_and_survives_release` in [`tests/scalar_float.lean`](https://github.com/MGYamada/Vastitas/blob/main/tests/scalar_float.lean)
+  - Assumes: [Source parsing](assumptions.md#assumption.rust-frontend), [Scalar floating-point instructions](assumptions.md#assumption.scalar-float-instructions)
+  - Note: Pure functions and stream callbacks construct, project and compute with F32&lt;CC&gt; and F64&lt;CC&gt;. The native tests compare products and scaled quotients on 48 input pairs at each width in both paths. They compare all component bits to real operations of the host in the specified order, except that arithmetic NaNs need only be NaNs. The examples also check equality, division by zero, a mutable value, result propagation and a transfer to storage. This evidence establishes no error bound relative to CC.
 - `reference-laws`: [Proved (oracle)](../specifications.md#proved-oracle)
   - Evidence:
     - [`VastitasOracle.SafeFloat`](https://github.com/MGYamada/Vastitas/blob/main/lean/VastitasOracle/SafeFloat.lean): `VastitasOracle.SafeFloat.flags_left_unit`, `VastitasOracle.SafeFloat.flags_right_unit`, `VastitasOracle.SafeFloat.flags_assoc`, `VastitasOracle.SafeFloat.raw_left_unit`, `VastitasOracle.SafeFloat.raw_right_unit`, `VastitasOracle.SafeFloat.raw_assoc`, `VastitasOracle.SafeFloat.safe_left_unit`, `VastitasOracle.SafeFloat.safe_right_unit`, `VastitasOracle.SafeFloat.safe_assoc`, `VastitasOracle.SafeFloat.lift_pure`, `VastitasOracle.SafeFloat.lift_bind`, `VastitasOracle.SafeFloat.raw_projection`, `VastitasOracle.SafeFloat.safe_projection`, `VastitasOracle.SafeFloat.raw_congr`, `VastitasOracle.SafeFloat.safe_congr`, `VastitasOracle.SafeFloat.zero_patterns`, `VastitasOracle.SafeFloat.guard_fail`, `VastitasOracle.SafeFloat.guard_pass`, `VastitasOracle.SafeFloat.recover_checked_real_div`, `VastitasOracle.SafeFloat.first_error`, `VastitasOracle.SafeFloat.divide_order`
@@ -1012,7 +1049,7 @@ Claims:
 - Subject: `native floating profile`
 - Rule: [Compiler IR v1](../spec/compiler-ir.md#compiler-ir.native-fast)
 
-The native numerical profile is NativeFast. Emitted LLVM contains no floating-point operation other than fadd, fsub, fmul, fdiv and fcmp, and these carry no fast-math flag, contract included. It contains no floating-point intrinsic, constrained operation or attribute that relaxes floating-point semantics. Scalars cross it as float and double values, and buffers as pointers and adapter-call arguments. Class (i) holds the scalar instructions and the adapters that execute a fixed-order graph. Their operations are rounded separately in source order and are compared with the binary32 or binary64 reference; an arithmetic NaN is specified as a NaN without a fixed sign or payload. Class (ii) OpenBLAS calls are deterministic for one pinned build on one host under a foreign premise. No ideal tensor accuracy or error bound follows. Native flags are Unavailable, never empty. NativeFast does not specify the sign of a class (ii) zero or the sign and payload of a NaN from either class. Programs selecting a strict or LLVM-default floating profile reject. NativeFast is distinct from an opt-in fastfloat profile.
+The native numerical profile is NativeFast. Emitted LLVM contains no floating-point operation other than fadd, fsub, fmul, fdiv and fcmp, and these carry no fast-math flag, contract included. It contains no floating-point intrinsic, constrained operation or attribute that relaxes floating-point semantics. Real values cross it as float and double, complex values as pairs of equal width and buffers as pointers and adapter-call arguments. Class (i) holds the scalar instructions and the adapters that execute a fixed-order graph. Their operations are rounded separately in source order and are compared with the binary32 or binary64 reference; an arithmetic NaN is specified as a NaN without a fixed sign or payload. Class (ii) OpenBLAS calls are deterministic for one pinned build on one host under a foreign premise. No ideal tensor accuracy or error bound follows. Native flags are Unavailable, never empty. NativeFast does not specify the sign of a class (ii) zero or the sign and payload of a NaN from either class. Programs selecting a strict or LLVM-default floating profile reject. NativeFast is distinct from an opt-in fastfloat profile.
 
 - Example: A program requesting observable hardware IEEE flags is rejected instead of receiving fabricated empty flags.
 - Not executed: All four identity representations have public rejection, flags and storage evidence. Arithmetic adapter calls remain pending on the LLVM path.
@@ -1024,6 +1061,9 @@ Claims:
     - `binary64_operations_equal_the_host_on_every_sampled_pair` in [`tests/scalar_float.lean`](https://github.com/MGYamada/Vastitas/blob/main/tests/scalar_float.lean)
     - `binary32_operations_equal_the_host_on_every_sampled_pair` in [`tests/scalar_float.lean`](https://github.com/MGYamada/Vastitas/blob/main/tests/scalar_float.lean)
     - `a_product_is_rounded_before_the_sum` in [`tests/scalar_float.lean`](https://github.com/MGYamada/Vastitas/blob/main/tests/scalar_float.lean)
+    - `explicit_conversions_round_once_and_floor_without_a_word_cutoff` in [`tests/scalar_float.lean`](https://github.com/MGYamada/Vastitas/blob/main/tests/scalar_float.lean)
+    - `complex_components_keep_width_sign_and_operation_order` in [`tests/scalar_float.lean`](https://github.com/MGYamada/Vastitas/blob/main/tests/scalar_float.lean)
+    - `break_values_use_the_profile_at_the_jump` in [`tests/scalar_float.lean`](https://github.com/MGYamada/Vastitas/blob/main/tests/scalar_float.lean)
     - `the_module_holds_only_the_admitted_floating_instructions` in [`tests/scalar_float.lean`](https://github.com/MGYamada/Vastitas/blob/main/tests/scalar_float.lean)
     - [`VastitasPublicTest.ScalarFloatRegression`](https://github.com/MGYamada/Vastitas/blob/main/lean-kernel/VastitasPublicTest/ScalarFloatRegression.lean), built by [`scripts/check_kernel_regressions.sh`](https://github.com/MGYamada/Vastitas/blob/main/scripts/check_kernel_regressions.sh)
   - Assumes: [Source parsing](assumptions.md#assumption.rust-frontend), [Scalar floating-point instructions](assumptions.md#assumption.scalar-float-instructions)
@@ -1608,13 +1648,15 @@ Claims:
     - `linked_closure_program_preserves_kleisli_calls_and_both_exit_edges` in [`tests/llvm_preview.lean`](https://github.com/MGYamada/Vastitas/blob/main/tests/llvm_preview.lean)
     - `kleisli_bind_and_compose_preserve_noncommuting_s3_order` in [`tests/finite_monads.lean`](https://github.com/MGYamada/Vastitas/blob/main/tests/finite_monads.lean)
     - `repeated_direct_calls_pay_for_each_finite_table_lookup` in [`tests/llvm_preview.lean`](https://github.com/MGYamada/Vastitas/blob/main/tests/llvm_preview.lean)
-    - `uncalled_root_contribution_and_its_foreign_family_sibling_are_linked` in [`tests/llvm_package_roots.lean`](https://github.com/MGYamada/Vastitas/blob/main/tests/llvm_package_roots.lean)
+    - `uncalled_root_contribution_and_its_foreign_sibling_are_audited_only` in [`tests/llvm_package_roots.lean`](https://github.com/MGYamada/Vastitas/blob/main/tests/llvm_package_roots.lean)
+    - `uninvoked_borrowed_integer_family_stays_in_the_revision` in [`tests/llvm_package_roots.lean`](https://github.com/MGYamada/Vastitas/blob/main/tests/llvm_package_roots.lean)
+    - `native_record_preserves_excluded_roots` in [`tests/llvm_preview.lean`](https://github.com/MGYamada/Vastitas/blob/main/tests/llvm_preview.lean)
     - `a_unit_comparison_beside_a_pair_reaches_the_preview_from_either_side` in [`tests/llvm_package_roots.lean`](https://github.com/MGYamada/Vastitas/blob/main/tests/llvm_package_roots.lean)
-    - `root_borrow_and_apply_retains_a_wholly_foreign_family_and_implementation` in [`tests/llvm_package_roots.lean`](https://github.com/MGYamada/Vastitas/blob/main/tests/llvm_package_roots.lean)
+    - `root_borrow_and_apply_keeps_a_reached_wholly_foreign_family` in [`tests/llvm_package_roots.lean`](https://github.com/MGYamada/Vastitas/blob/main/tests/llvm_package_roots.lean)
     - `explicit_seal_without_a_concrete_specialization_adds_no_function` in [`tests/llvm_package_roots.lean`](https://github.com/MGYamada/Vastitas/blob/main/tests/llvm_package_roots.lean)
     - `assembled_predicate_and_nominal_multi_axis_lookup_share_the_checked_module` in [`tests/llvm_package_roots.lean`](https://github.com/MGYamada/Vastitas/blob/main/tests/llvm_package_roots.lean)
     - `all_admitted_lookup_arities_reach_llvm_in_declared_axis_order` in [`tests/llvm_package_roots.lean`](https://github.com/MGYamada/Vastitas/blob/main/tests/llvm_package_roots.lean)
-  - Note: The complete closure Monad program checks four named operations against its revision. Changing the compared arrow relation exercises the other exit edge. The S3 program distinguishes both operand orders using independently computed permutation products. Independent changes to a three-axis table row and its assembled predicate change the result and invalidate the saved revision. Source fixtures exercise all seven admitted arities with reversed row declarations.
+  - Note: The complete closure Monad program checks four named operations against its revision. Changing the compared arrow relation exercises the other exit edge. The S3 program distinguishes both operand orders using independently computed permutation products. Independent changes to a three-axis table row and its assembled predicate change the result and invalidate the saved revision. Source fixtures exercise all seven admitted arities with reversed row declarations. Executables keep the original revision for audited but unreachable families. A reached family retains its checked siblings.
 - `mixed-values`: [Tested](../specifications.md#tested)
   - Evidence:
     - `finite_values_meet_integers_in_arguments_results_and_branches` in [`tests/mixed_values.lean`](https://github.com/MGYamada/Vastitas/blob/main/tests/mixed_values.lean)
@@ -1744,6 +1786,8 @@ Claims:
     - `library_programs_prove_their_modules_in_both_modes` in [`tests/verification_modes.lean`](https://github.com/MGYamada/Vastitas/blob/main/tests/verification_modes.lean)
     - `longer_libraries_prove_within_the_worker_limits` in [`tests/verification_modes.lean`](https://github.com/MGYamada/Vastitas/blob/main/tests/verification_modes.lean)
     - `storage_programs_prove_their_modules_in_both_modes` in [`tests/verification_modes.lean`](https://github.com/MGYamada/Vastitas/blob/main/tests/verification_modes.lean)
+    - `storage_replays_transferred_scalars_in_both_modes` in [`tests/verification_modes.lean`](https://github.com/MGYamada/Vastitas/blob/main/tests/verification_modes.lean)
+    - `both_modes_replay_an_entry_without_its_uncalled_loop` in [`tests/verification_modes.lean`](https://github.com/MGYamada/Vastitas/blob/main/tests/verification_modes.lean)
     - `numerical_identity_programs_prove_their_modules_in_both_modes` in [`tests/verification_modes.lean`](https://github.com/MGYamada/Vastitas/blob/main/tests/verification_modes.lean)
     - `source_requests_prove_up_to_the_scan_budget` in [`tests/verification_modes.lean`](https://github.com/MGYamada/Vastitas/blob/main/tests/verification_modes.lean)
     - `an_unbuilt_oracle_is_rejected_before_any_proof_worker` in [`tests/verification_modes.lean`](https://github.com/MGYamada/Vastitas/blob/main/tests/verification_modes.lean)
@@ -2072,7 +2116,7 @@ Claims:
 Indexed primitives and arbitrary-precision Nat and Int use the generated runtime object under a labeled foreign premise. That object calls the pinned Lean runtime and, for indexed primitives, the compiled primitive archive. Each admitted Nat or Int operation is a call in this profile. Represented scalars are values of pure functions and cross LLVM as float and double. Represented buffers stay in the resource layer and cross LLVM as pointers and arguments to adapter calls. All four F32/RR, F64/RR, F32/CC and F64/CC representations are required. GEMM uses the pinned sequential LP64 OpenBLAS 0.3.34 adapter for sgemm, dgemm, cgemm and zgemm under a labeled host/build-specific premise, with the corresponding real or interleaved complex layout. A program that needs no numerical runtime requires no OpenBLAS. Fixed-order adapter results follow the reference result bits, with a NaN class where the reference does not specify the sign or payload. OpenBLAS results have the stated determinism premise on one pinned build and host. Error bounds and numerical correctness claims need their own evidence. The NativeFast flags observation is unavailable. Its storage expectation uses IEEE equality and a NaN expectation tests for NaN. Preserve foreign-call identity, argument bits and order even where an observation abstracts the result. The modeled LLVM subset emits the floating-point instructions fadd, fsub, fmul, fdiv and fcmp without flags and no other one. It rejects strict, LLVM-default and unadmitted sign-observing profiles. Admitted division is totalized. The ordered same-precision scaled complex quotient uses totalized real divisions and fixes the order and effects of the graph, with inverse through the same graph. Emit no fallback, FMA or raw CUDA division substitution. A scalar division tests its divisor with fcmp and selects the product for a zero. SafeFloat and the Result forms of safe division wait for the Result language support.
 
 - Example: A complex GEMM lowers to the selected adapter symbol with the original layouts and arguments, while the receipt records flags as unavailable.
-- Not executed: Public LLVM builds execute all four identity copies and fixed-layout matrix products. Scalar arithmetic runs for the two RR types. The CC types and the complete four native realization rows remain pending.
+- Not executed: Public LLVM builds execute all four identity copies and fixed-layout matrix products. Pure arithmetic runs for the real and complex types at both widths. The complete four native realization rows remain pending.
 
 Claims:
 

@@ -175,10 +175,11 @@ Rules:
 >     | `drop` `(` IDENTIFIER `)`
 >     | `release` `(` IDENTIFIER `)`
 >     | `transpose` `(` IDENTIFIER `)`
->     | `fill` `(` IDENTIFIER `,` Payload `)`
->     | `store` `(` IDENTIFIER `,` INTEGER_LITERAL `,` INTEGER_LITERAL `,` Payload `)`
+>     | `fill` `(` IDENTIFIER `,` CellValue `)`
+>     | `store` `(` IDENTIFIER `,` INTEGER_LITERAL `,` INTEGER_LITERAL `,` CellValue `)`
 >     | `expect` `(` IDENTIFIER `,` INTEGER_LITERAL `,` INTEGER_LITERAL `,` Payload `)`
 >     | `copy` `(` IDENTIFIER `,` IDENTIFIER `)`
+> CellValue -> Payload | Expression
 > BorrowStatement -> `borrow` IDENTIFIER `=` AccessMode `(` IDENTIFIER ( `,` Layout )? `)` `;`
 > AccessMode -> `read` | `write` | `read_write`
 > ```
@@ -198,7 +199,8 @@ these words begin the final block and two other statements. See [Identity maps o
 | `borrow v = read(d, layout(…));` | Lend a view of the owner or loan `d` as the loan `v`; also `write` and `read_write` |
 | `release(v);` | End the loan `v` |
 | `transpose(v);` | Swap the rows and columns of `v`, without copying or conjugating |
-| `fill(v, p);` | Write the payload `p` to every cell of `v` |
+| `fill(v, p);` | Write the value `p` to every cell of `v` |
+| `let x: T = load(v, i, j);` | Read one initialized cell into a fresh scalar of the exact element type |
 | `store(v, i, j, p);` | Write `p` to the cell in row `i` and column `j` of `v` |
 | `expect(v, i, j, p);` | At run time, fail unless that cell holds the bits of `p` |
 | `copy(a, b);` | Copy every cell of the view `a` to the view `b` |
@@ -228,12 +230,12 @@ Rules:
   call.
 - No loan of the allocation may be live at a `move`, at a `drop` or when a
   call takes the owner (`E_RESOURCE_LOAN`).
-- `release`, `transpose`, `fill`, `store`, `expect` and `copy` must name live
+- `release`, `transpose`, `fill`, `store`, `load`, `expect` and `copy` must name live
   loans. An owner or a released loan there is an error (`E_RESOURCE_LOAN`),
   and so is a `borrow` from a released loan. `release` may also name a
   [map](../linalg/maps-and-gemm.md#maps) or a
   [vector](../linalg/transforms-and-metrics.md#vectors) in place of its loan.
-- `fill`, `store`, `expect` and `copy` may name a vector in place of its
+- `fill`, `store`, `load`, `expect` and `copy` may name a vector in place of its
   loan. [Vectors](../linalg/transforms-and-metrics.md#vectors) gives the
   rules of a vector there. The rules of this section then hold for the loan
   of the vector.
@@ -275,8 +277,8 @@ Rules:
   while a child is live is an error (`E_RESOURCE_ALIAS`). Releasing a loan
   twice is an error (`E_RESOURCE_LOAN`).
 - The loan of `fill` and of `store` and the target of `copy` must permit
-  writing, and the loan of `expect` and the source of `copy` must permit
-  reading (`E_RESOURCE_ACCESS`). The cell of `store` and `expect` must lie in
+  writing. `load`, `expect` and the source of `copy` require read access
+  (`E_RESOURCE_ACCESS`). The cell of `store`, `load` or `expect` must lie in
   the view (`E_RESOURCE_BOUNDS`).
 - A payload must have the element type of its view, and the two views of
   `copy` must have the same element type and shape (`E_RESOURCE_TYPE`).
@@ -344,8 +346,8 @@ Rules:
   [Other literals](../language/lexical-structure.md#other-literals) describes,
   is an error in a payload (`E_RESOURCE_LITERAL`), and so is a string literal
   in place of a real or complex component.
-- A number or a string literal in place of a payload, as in `fill(v, 1.5);`,
-  is an error (`E_TYPE`).
+- `expect` requires a payload. A bare number such as `1.5` there is an
+  error (`E_TYPE`). A write may also take an expression.
 
 [`examples/packages/storage/payloads`](https://github.com/MGYamada/Vastitas/tree/main/examples/packages/storage/payloads)
 writes three payloads as numbers:
@@ -362,12 +364,43 @@ It then reads the cells back and expects the bits of the same numbers:
 
 The executable writes no line and exits with status 0.
 
+## Cells and expressions
+
+The last argument of `fill` or `store` may be an ordinary expression.
+It sees the scalar bindings of the current function, just like a `value`
+block. The compiler checks it against the element type of the view.
+A floating literal such as `1.5` takes the precision of that type.
+The expression is evaluated once, even for a fill. The write takes its
+result without changing any bits. A write of the wrong type is an error
+(`E_TYPE`).
+
+The literal payloads above keep their exact spelling and exactness checks.
+In particular, `complex(1.0, 2.0)` as the entire argument is a binary64
+payload. To construct a complex value at the precision of the view,
+use `complex(x, y)` with scalar bindings or enclose the expression in
+parentheses, as in `(complex(1.0, 2.0))`.
+
+`let x: T = load(v, i, j);` reads the cell at zero-based logical indices
+`i` and `j`, after any transpose. Both indices are integer literals.
+`T` must be exactly the element type (`E_RESOURCE_TYPE`). The result
+retains signed zeros and NaN payloads. It holds no loan and remains
+available after `release` and `drop`.
+
+The [scalar cells example](https://github.com/MGYamada/Vastitas/tree/main/examples/packages/storage/scalar-cells)
+stores the result of an ordinary function in a padded view and reads it
+through a transposed view. It exits with status 0.
+
+```vast
+{{#include ../../examples/packages/storage/scalar-cells/src/main.vast}}
+```
+
 ## Scalar values and calls
 
 > **Syntax**
 >
 > ```text
 > ValueStatement -> `let` IDENTIFIER `:` Type `=` `value` BlockExpression `;`
+>     | `let` IDENTIFIER `:` Type `=` `load` `(` IDENTIFIER `,` INTEGER_LITERAL `,` INTEGER_LITERAL `)` `;`
 >     | `let` IDENTIFIER `:` Type `=` ResourceCall
 > ResourceCall -> `call` Path `(` ResourceArguments? `)` `->` `(` ResourceArguments? `)` `;`
 > ResourceArguments -> IDENTIFIER ( `,` IDENTIFIER )* `,`?
@@ -387,7 +420,8 @@ binding `c`.
 
 Rules:
 
-- The type of a scalar binding must be `Nat`, `Int`, `Bool` or `Unit`.
+- A scalar binding may have type `Nat`, `Int`, `Bool`, `Unit`, `F32<RR>`,
+  `F64<RR>`, `F32<CC>` or `F64<CC>`.
   Otherwise it is an error (`E_RESOURCE_VALUE`), even when it is a pair type.
   The `value` block must have the type of the binding (`E_TYPE`).
 - A `value` block sees the scalar parameters and the earlier scalar bindings

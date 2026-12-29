@@ -11,8 +11,7 @@ private def errno (host : Host) := if host == .darwin then "__error" else "__err
 def imports (host : Host) : List Sig := [
   foreignFn (errno host) [] (.ptr .read 4), foreignFn "isatty" [.i32] .i32,
   -- Both the signal handler and SIG_IGN have the opaque pointer ABI.
-  foreignFn "signal" [.i32,obj] obj, foreignFn "_Exit" [.i32] .void,
-  foreignFn "lean_nat_log2" [obj] obj, foreignFn "lean_big_int_to_nat" [obj] obj]
+  foreignFn "signal" [.i32,obj] obj, foreignFn "_Exit" [.i32] .void]
 
 private def used := E.stream .used
 private def pending := E.stream .buffer
@@ -62,21 +61,6 @@ private def buffered := helper "vs_buffer_line" [ro,.i64] .void do
   put used (off + size)
   whenE ((terminal.get 0).eq 2) (checkIO (.call "vs_drain" []))
   done
-
-/-- Consume the magnitude only. A large Int can become a scalar Nat on
-conversion, even though the two heap representations agree. -/
-private def magnitude := helper "vs_magnitude" [obj,.bit] obj do
-  let a := p 0
-  whenE (p 1) do
-    keep a
-    ret a
-  whenE ((E.call (v "int_lt") [a,.box 0]).ne (n32 0)) do
-    let abs ← save (.call (v "int_neg") [a])
-    reject (scalar abs) abs
-    ret (.call "lean_big_int_to_nat" [abs])
-  reject (scalar a) a
-  keep a
-  ret (.call "lean_big_int_to_nat" [a])
 
 private def width := helper "vs_width" [obj,.bit] .i64 do
   reject (scalar (p 0)) 21
@@ -132,9 +116,10 @@ private def size := helper "vs_line_size" [.i32,obj] .i64 do
     let a ← save (.call "vs_width" [.field value false,natural])
     let b ← save (.call "vs_width" [.field value true,natural])
     ret (8+a+b)
+  reject (tag.ge (n32 7)) 24
   ret 8
 
-private def sendLine := helper "vs_line" [rw,.i64,.bit,.i32,obj,.i32] .void do
+private def sendLine := helper "vs_line" [rw,.i64,.bit,.i32,obj,.i64] .void do
   let buf := p 0
   let pos ← save (.stack 8)
   put pos (p 1)
@@ -148,10 +133,14 @@ private def sendLine := helper "vs_line" [rw,.i64,.bit,.i32,obj,.i32] .void do
   char '\n'
   whenE (tag.le (n32 1)) (number value 1)
   whenE (tag.eq (n32 2)) do
-    branch ((p 5).eq (n32 0)) (text "false") (text "true")
+    branch ((p 5).eq 0) (text "false") (text "true")
   whenE (tag.eq (n32 3)) (text "()")
-  whenE (tag.ge (n32 4)) do
-    whenE (tag.gt (n32 5)) terminate
+  whenE (tag.ge (n32 7)) do
+    each (.mux (tag.eq (n32 7)) 8 16) fun i => do
+      let digit ← save (((p 5) >>> (4 * i)) &&& 15)
+      push buf pos (digit + E.mux (digit.lt 10) 48 87).byte
+    text "0x"
+  whenE (tag.eq (n32 4) ||| tag.eq (n32 5)) do
     char ')'
     number (.field value true) 5
     text ", "
@@ -165,7 +154,7 @@ private def sendLine := helper "vs_line" [rw,.i64,.bit,.i32,obj,.i32] .void do
     (invoke "vs_buffer_line" [.addr buf start,bytes])
   done
 
-private def printValue := fn (v "print") [ro,.i64,.i32,obj,.i32] .void do
+private def printLine := helper "vs_print" [ro,.i64,.i32,obj,.i64] .void do
   whenE ((terminal.get 0).eq 0) do
     discard <| save (.call "signal" [n32 13,.box 0])
     put terminal (.mux ((E.call "isatty" [n32 1]).eq (n32 1)) 2 1)
@@ -184,6 +173,17 @@ private def printValue := fn (v "print") [ro,.i64,.i32,obj,.i32] .void do
     invoke "free" [buf]
   done
 
-def functions := [writeBytes,drain,finish,buffered,magnitude,width,digits,size,sendLine,printValue]
+private def printValue := fn (v "print") [ro,.i64,.i32,obj,.i32] .void do
+  invoke "vs_print" [p 0,p 1,p 2,p 3,(p 4).word]
+  done
+
+private def printReal (wide : Bool) :=
+  fn (v (if wide then "print_f64" else "print_f32")) [ro,.i64,if wide then .f64 else .f32] .void do
+    let bits := if wide then E.cast .bits .i64 (p 2) else (E.cast .bits .i32 (p 2)).word
+    invoke "vs_print" [p 0,p 1,n32 (if wide then 8 else 7),.box 0,bits]
+    done
+
+def functions := [writeBytes,drain,finish,buffered,width,digits,size,sendLine,printLine,
+  printValue,printReal false,printReal true]
 
 end Vastitas.Runtime.Output

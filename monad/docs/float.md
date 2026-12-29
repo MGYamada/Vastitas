@@ -31,9 +31,11 @@ exercises `F32<RR>`, a loop, a NaN and the Reader–Writer interface.
 
 The functions take and return `F64<RR>`. The
 [block syntax](../../docs/language/expressions.md#floating-point-blocks-with-float)
-serves `F32<RR>` as well. Inside a block the operators and the comparisons on
-these two types need no call: each operator becomes its own instruction, in
-source order. Outside a block they are errors. The block changes no operator
+also serves `F32<RR>`, `F32<CC>` and `F64<CC>`. Inside a block the compiler
+emits real arithmetic steps in source order, including each step of a
+complex product or quotient. Use
+[explicit conversions](../../docs/language/expressions.md#conversions-and-complex-components)
+for `Int` and the represented reals. The block changes no operator
 on `Nat` or `Int`, and it converts no number implicitly. A division by zero has
 no failure value: `1.0 / 0.0` is zero, as `1 / 0` is in `Int`. The
 [safe division adapter](safediv.md) continues to report division by zero.

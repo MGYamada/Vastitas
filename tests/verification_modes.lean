@@ -19,18 +19,42 @@ def SCANNED_BYTES : Nat := 24576
 
 def SCAN_SEGMENT_BYTES : Nat := 8192
 
-/-- Reserve enough time to replay the same finite export on a runner that
-takes 20% longer (#1073). The worker kill limits remain unchanged. -/
-def finiteReplayMargin (label : String) (receipt : Json) : IO Unit := do
+private def replaySeconds (name : String) (receipt : Json) : IO Float := do
+  let replay ← ((← receipt["phases"].items).find?
+      (fun (p : Json) => p["phase"] == name)).mustOr s!"missing {name}"
+  replay["wall_seconds"].number
+
+/-- On a slow runner compare the closure proof with the S3 proof from
+the same job. Never excuse a timeout or a missed S3 target. -/
+private def withinReference (elapsed s3 : Float) : Bool :=
+  0 < s3 && s3 ≤ 100 && elapsed < 120 && elapsed ≤ 1.5 * s3
+
+@[test] def replay_margin_distinguishes_runner_speed_from_relative_cost : IO Unit := do
+  expect! withinReference 113.63 77.13
+  expect! !withinReference 113.63 58.23
+  expect! !withinReference 120 90 && !withinReference 105 101
+  expect! withinReference 105 70 && !withinReference 105.01 70
+
+/-- Keep the 20% margin (#1073) as the absolute target. Only the Fast
+closure proof has a same-job reference (#1252). -/
+def finiteReplayMargin (label : String) (receipt : Json) (s3 : Option Float := none) : IO Unit := do
   let (name, limit) ← match ← receipt["mode"].text with
     | "fast" => pure ("nanoda", 120.0)
     | "official" => pure ("official_export", 240.0)
     | mode => throw <| IO.userError s!"{label}: unexpected proof mode {mode}"
-  let replay ← ((← receipt["phases"].items).find?
-      (fun (p : Json) => p["phase"] == name)).mustOr s!"{label}: missing {name}"
-  let elapsed ← replay["wall_seconds"].number
+  let elapsed ← replaySeconds name receipt
   let target := limit / 1.2
   IO.eprintln s!"{label} {name}: {elapsed.decimals 2} s of {limit.decimals 0} s, {(limit - elapsed).decimals 2} s left, target <= {target.decimals 0} s"
+  if name == "nanoda" then
+    if let some reference := s3 then
+      expect! reference > 0, "missing Fast S3 timing"
+      let ratio := (elapsed / reference).decimals 3
+      IO.eprintln s!"{label} relative to S3 ({reference.decimals 2} s): {ratio}x"
+      if elapsed > target then
+        expect! withinReference elapsed reference,
+          s!"{label}: closure replay cost grew relative to S3 ({ratio}x, limit 1.50x) or the worker deadline was reached"
+        IO.eprintln s!"{label}: slow runner, above the wall target but within 1.50x of S3"
+        return
   expect! elapsed <= target,
     s!"{label} {name}: this run took {elapsed.decimals 2} s, above the {target.decimals 0} s needed \
          to tolerate a 20% slowdown within {limit.decimals 0} s. Check runner load and replay cost."
@@ -94,6 +118,51 @@ def largeTable (linux : Nat) : Nat := if System.Platform.isOSX then 16 else linu
 
 /-- `text` followed by `x` up to `size` bytes. -/
 def padded (text : String) (size : Nat) : String := s!"{text}{"x".times (size - text.utf8ByteSize)}"
+
+@[test] def primitive_runtime_is_refused_before_oracle_lookup : IO Unit := do
+  let s ← Scratch.empty "primitive runtime"
+  let unsupported := "no certificate covers the runtime calls of indexed primitives"
+  for (name, source, diagnostic) in #[
+      ("library", "pub fn space() -> Scheme { Affine(QQ, 2) }", unsupported),
+      ("program", "fn main() -> Int { let x = Affine(QQ, 2); 0 }", unsupported),
+      ("control", "pub fn answer() -> Int { 42 }", "cannot locate the proof oracle")] do
+    s.writePackage name source ""
+    for mode in #["--mode=fast", "--mode=official"] do
+      let output ← (← s.cli).args #["check", "--manifest-path", s!"{name}/Vastitas.toml", mode]
+        |>.args TARGET |>.env "VASTITAS_ORACLE_ROOT" (s.path / "absent") |>.output
+      let stderr ← expectCode output "E_VERIFY"
+      expect! stderr.contains diagnostic, stderr
+
+/-- The numerical host supplies the cell. The compiled program must use its
+actual value, and the proof modes cannot publish the reference response. -/
+@[test] def a_numerical_read_is_executed_but_has_no_closed_certificate : IO Unit := do
+  let s ← Scratch.empty "verification numerical cell"
+  let root ← root
+  s.copySources (root / "monad") "monad" #[]
+  s.copyStdlib #["src/category"] #[]
+  s.writePackage "app" "mod profiles; mod real;
+use monad::float;
+resource fn main() -> Int {
+    let x: F64<RR> = call real::exercise() -> ();
+    value { float NativeFast { if x == 1.5 { 42 } else { 0 } } }
+}" r#"monad = { path = "../monad" }"#
+  let diagonal := root / "examples/packages/numerical/diagonal-metrics/src"
+  s.copySources (diagonal / "profiles") "app/profiles" #[]
+  let body ← adjointOnly (← read (diagonal / "real/mod.vast"))
+  discard <| s.write "app/real/mod.vast" <|
+    ((body.replace "-> Unit" "-> F64<RR>").replace "release(ro);" "let x: F64<RR> = load(ro,0,0); release(ro);").replace
+      "value { () }" "value { x }"
+  let manifest := "app/Vastitas.toml"
+  expect! (← s.buildAndRun manifest) == exits 42
+  let publication ← (← s.command "check" manifest).arg "--llvm-proof-input" |>.args TARGET |>.output
+  success publication
+  let proof ← parseBytes publication.stdout
+  expect! proof["llvm"]["external_cells"] == true
+  for mode in #["--mode=fast", "--mode=official"] do
+    let output ← (← s.command "check" manifest).arg mode |>.args TARGET
+      |>.env "VASTITAS_ORACLE_ROOT" (s.path / "absent") |>.output
+    let stderr ← expectCode output "E_VERIFY"
+    expect! stderr.contains "no certificate covers a cell read", stderr
 
 @[test] def build_modes_install_nothing_outside_the_certified_fragment : IO Unit := do
   let s ← Scratch.empty "verification mode native fragment"
@@ -205,6 +274,11 @@ def replayFlow (source : String) : IO Unit := do
   discard <| s.write "main.vast" source
   replay s #["main.vast"]
 
+@[test ignore "needs the pinned Lean toolchain and the built proof oracle" limit 1800]
+def both_modes_replay_an_entry_without_its_uncalled_loop : IO Unit := do
+  replayFlow "fn unused() -> Int { for _ in 0..9 { } 0 }
+fn main() -> Int { 42 }"
+
 /-- Every LLVM publication of the preview is certified; a program the preview
 does not lower fails in both modes before any proof. -/
 @[test ignore "needs the pinned Lean toolchain and the built proof oracle" limit 1800]
@@ -229,6 +303,29 @@ fn third(x: F64<RR>) -> F64<RR> { float NativeFast { x / 3.0 } }
 fn main() -> Int {
     let single: F32<RR> = 16777216.0;
     float NativeFast { if third(1.0) == 0x1.5555555555555p-2 && single + 1.0 == single { 42 } else { 0 } }
+}"
+      r#"monad = { path = "../monad" }"#
+  replay s #["--manifest-path", "app/Vastitas.toml"] true
+
+/-- A pair of binary32 words goes through a storage cell, survives release
+and is projected into arithmetic. Both workers must check the same bytes. -/
+@[test ignore "needs the pinned Lean toolchain and the built proof oracle" limit 1800]
+def storage_replays_transferred_scalars_in_both_modes : IO Unit := do
+  let s ← Scratch.empty "verification cells"
+  s.copySources ((← root) / "monad") "monad" #[]
+  s.copyStdlib #["src/category"] #[]
+  s.writePackage "app" "use monad::float;
+resource fn main() -> Int {
+    let x: F32<RR> = value { 20.5 };
+    allocate data: F32<CC>[1];
+    borrow w = write(data, layout(0, 1, 1, 1, false));
+    store(w, 0, 0, complex(x, 21.5));
+    release(w);
+    borrow r = read(data, layout(0, 1, 1, 1, false));
+    let z: F32<CC> = load(r, 0, 0);
+    release(r);
+    drop(data);
+    value { float NativeFast { floor_int(real_part(z) + imag_part(z)) } }
 }"
       r#"monad = { path = "../monad" }"#
   replay s #["--manifest-path", "app/Vastitas.toml"] true
@@ -293,6 +390,7 @@ def finite_category_programs_prove_their_modules_in_both_modes : IO Unit := do
       "std = { path = \"../stdlib\" }"
   s.writePackage "closure" (← read "examples/packages/finite-kleisli/src/main.vast")
       "std = { path = \"../stdlib\" }\nmonad = { path = \"../monad\" }"
+  let mut reference := none
   for (package, value) in #[("s3", "42"), ("closure", "0")] do
     let manifest := s!"{package}/Vastitas.toml"
     let receipt := fun mode => do
@@ -310,9 +408,10 @@ def finite_category_programs_prove_their_modules_in_both_modes : IO Unit := do
       expect! receipt["integer_result"] == value
       let label := s!"{package} {mode}"
       printWorkers label seconds receipt
-      finiteReplayMargin label receipt
+      finiteReplayMargin label receipt reference
       return receipt
     let fast ← receipt "--mode=fast"
+    if package == "s3" then reference := some (← replaySeconds "nanoda" fast)
     let official ← receipt "--mode=official"
     expect! official["official_replay"] == true
     for field in #[
@@ -915,26 +1014,53 @@ def scanned_texts_prove_in_segments_up_to_the_scan_budget : IO Unit := do
     expect! stderr.contains s!"scans at most {SCAN_SEGMENT_BYTES} bytes in one segment", stderr
     expect! output.stdout.isEmpty
 
-/-- Flat programs of `functions` one-line functions, whose `main` returns 0. -/
-def oneLineFunctions (functions : Nat) : String := Id.run do
+/-- A tree of consecutive functions. Internal nodes compose calls to both
+children. Return the expected result of passing 1 to the root. -/
+private def callTree (first functions : Nat) : String × Nat := Id.run do
   let mut source := ""
+  let mut sum := 1
   for i in [0:functions] do
-    source := source ++ s!"fn f{i}(x: Int) -> Int \{ x + {i} }\n"
-  source := source ++ s!"fn main() -> Int \{ f{functions - 1}(1) - {functions} }\n"
-  return source
+    let left := 2 * i + 1
+    let right := left + 1
+    let body ←
+      if right < functions then
+        pure s!"f{first + left}(f{first + right}(x))"
+      else if left < functions then
+        pure s!"f{first + left}(x)"
+      else do
+        sum := sum + first + i
+        pure s!"x + {first + i}"
+    source := source ++ s!"fn f{first + i}(x: Int) -> Int \{ {body} }\n"
+  return (source, sum)
 
-/-- Each function has `bindings` consecutive additions. The entry calls
-the last one and subtracts its value. The proof checks all the bodies. -/
+/-- The run visits every node in this tree. -/
+def oneLineFunctions (functions : Nat) : String :=
+  let (source, sum) := callTree 0 functions
+  source ++ s!"fn main() -> Int \{ f0(1) - {sum} }\n"
+
+/-- Increase the size of the module separately from the length of one
+execution. Both trees must be in the module. A wrong sum selects the
+second tree, whose result is strictly positive. -/
+private def twoTrees (functions : Nat) : String :=
+  let half := functions / 2
+  let (left, sum) := callTree 0 half
+  let (right, _) := callTree half (functions - half)
+  left ++ right ++ s!"fn main() -> Int \{ if f0(1) == {sum} \{ 0 } else \{ f{half}(1) } }\n"
+
+/-- Each function has `bindings` consecutive additions. The entry passes
+the result of each call to the next and subtracts the expected sum. -/
 def letBindings (functions : Nat) (bindings : Nat) : String := Id.run do
   let mut body := ""
-  let mut sum := 1
+  let mut sum := 0
   for i in [0:bindings] do
     body := body ++ s!"let a{i + 1} = a{i} + {i % 10}; "
     sum := sum + i % 10
   let mut source := ""
+  let mut calls := "1"
   for i in [0:functions] do
     source := source ++ s!"fn f{i}(a0: Int) -> Int \{ {body}a{bindings} }\n"
-  source := source ++ s!"fn main() -> Int \{ f{functions - 1}(1) - {sum} }\n"
+    calls := s!"f{i}({calls})"
+  source := source ++ s!"fn main() -> Int \{ {calls} - {1 + functions * sum} }\n"
   return source
 
 def checkFlatCapacity (programs : Array (String × String × Nat)) (officialSeconds : Float)
@@ -993,15 +1119,16 @@ def flat_programs_prove_within_the_worker_limits_as_code_grows : IO Unit := do
 sizes. The whole sealed export must fit the same time and space budget. -/
 @[test ignore "needs the pinned proof tools and a reference capacity run" limit 5400]
 def flat_programs_prove_beyond_the_original_module_capacity : IO Unit := do
-  let mut programs := #[]
-  for functions in #[520, 780] do
-    programs :=
-        programs.push (s!"functions{functions}.vast", oneLineFunctions functions, functions + 1)
-  -- This shorter source took more memory than 780 one-line functions
-  -- on the reference Mac before the Fast worker change (#1069).
+  let straight := oneLineFunctions 520
+  let branched := twoTrees 780
   let repeated := letBindings 22 48
-  expect! repeated.utf8ByteSize == 20352
-  programs := programs.push ("long22.vast", repeated, 23)
+  expect! straight.utf8ByteSize == 19572
+  expect! branched.utf8ByteSize == 29472
+  expect! repeated.utf8ByteSize == 20448
+  let programs := #[
+    ("functions520.vast", straight, 521),
+    ("functions780.vast", branched, 781),
+    ("long22.vast", repeated, 23)]
   -- The reference measurements target 120 s even for the replay that has
   -- a longer CLI kill limit (#1073).
   checkFlatCapacity programs 120.0

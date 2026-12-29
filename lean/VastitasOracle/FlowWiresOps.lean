@@ -12,7 +12,7 @@ def dispatch (c : Scanned) (fn i dst : Nat) (w : PhiInputs) (ops : Array Op)
     Option (ForInStep Frame) := do
   if rhs.startsWith "select " then
     return next (ops.push (← quotient)) none none read table none none none w
-  if rhs.startsWith "load " then
+  if rhs.startsWith "load i32" then
     return next (ops.push (.lookup (← table) read.toList)) none quotient #[] none none none none w
   if rhs.startsWith "call i32 @vq_t" then
     let id :: _ := (← strip rhs "call i32 @vq_t" "").splitOn "(" | none
@@ -71,12 +71,12 @@ theorem assign_step (c : Scanned) (fn i dst : Nat) (params : List Kind) (w : Phi
     (ops : Array Op) (op : Op) (line rhs : String)
     (hd : dst = params.length + ops.size) (bound : dst < 4096)
     (eq : line = "  " ++ (reg i dst).text ++ " = " ++ rhs) (safe : '=' ∉ rhs.toList)
-    (normal : ∀ p ∈ ["phi ","select ","load ","call i32 @vq_t"], rhs.startsWith p = false)
+    (normal : ∀ p ∈ ["phi ","select ","load i32","call i32 @vq_t"], rhs.startsWith p = false)
     (read : readOp (c.1.getD i {}) fn i dst line rhs = some op) :
     row c fn i params line (running w ops) = some (.yield (running w (ops.push op))) := by
   change row c fn i params line (writing w ops none #[] none) = _
   rw [assign_row _ _ _ _ _ _ _ _ _ _ _ _ hd bound eq safe (normal _ (by simp))]
-  simp only [dispatch,normal "select " (by simp),normal "load " (by simp),
+  simp only [dispatch,normal "select " (by simp),normal "load i32" (by simp),
     normal "call i32 @vq_t" (by simp),Bool.false_eq_true,↓reduceIte,read]
   rfl
 end VastitasOracle.FlowWires

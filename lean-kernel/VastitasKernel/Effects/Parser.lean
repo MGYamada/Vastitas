@@ -73,7 +73,8 @@ private def precedence : String → Nat
   | _ => 0
 
 private def control (ts : Tokens) (i : Nat) : Bool :=
-  ["if", "fn"].contains (ts.val i) ||
+  ["if", "fn", "for"].contains (ts.val i) ||
+    (ts.val i == "float" && ts.val (i+1) == "NativeFast") ||
     (ts.val i == "match" && ts.val (i+1) != "::" && (i == 0 || ts.val (i-1) != "::"))
 
 private def prefixPosition (s : String) : Bool :=
@@ -96,13 +97,15 @@ private def bounds (ts : Tokens) : Nat → Nat → Check (Nat × Nat)
         if s == "{" && ts.val (i-1) != "!" then return (i, after)
         continue
       if s == "{" && !operand then
-        if kind == "match" then return (i, after)
-        ts.expect after "else"
+        if kind != "if" || ts.val after != "else" then return (i, after)
         if ts.val (after+1) == "if" then
           return (i, (← bounds ts fuel (after+1)).2)
         ts.expect (after+1) "{"
         return (i, ts.after (after+1))
-      if operand && control ts i then
+      if kind == "for" && ["in", "..", "..="].contains s then
+        -- Either bound can itself begin with a block or a conditional.
+        operand := true
+      else if operand && control ts i then
         after := (← bounds ts fuel i).2
         operand := false
       else operand := prefixPosition s
@@ -141,6 +144,16 @@ private def infixAt (ts : Tokens) (fuel : Nat) : Check (Option Nat) := do
     unary := prefixPosition s
   requireAt (depth == 0) ts.site "unclosed type arguments"
   return best
+
+/-- A nonempty, single expression inside brackets indexes the preceding
+result. Empty brackets or an argument separator start a vector instead.
+Commas inside calls and explicit type arguments belong to the expression. -/
+private def continuesControl (ts : Tokens) (stop : Nat) : Check Bool := do
+  let next := ts.val stop
+  if next != "[" then return precedence next > 0 || [".", "?"].contains next
+  let inside := ts.inside stop
+  if inside.isEmpty || inside.val (inside.size - 1) == "," then return false
+  return (← inside.comma).size == 1
 
 private def binder (ts : Tokens) : Check Binder := do
   let mutable := ts.val 1 == "mut"
@@ -182,20 +195,48 @@ def expr : Nat → Tokens → Check Expr
       let mut start := 0
       let mut items := #[]
       for i in body.top do
+        if i < start then continue
+        if i == start && control body i && body.val i != "fn" then
+          let (_, stop) ← bounds body fuel i
+          -- Only a statement can start with a range loop. The other
+          -- blocks can also be operands, including before an index.
+          if stop < body.size && body.val stop != ";" &&
+              (body.val i == "for" || !(← continuesControl body stop)) then
+            items := items.push (none, ← expr fuel (body.slice i stop))
+            start := stop
+            continue
         if body.val i != ";" then continue
         let stmt := body.slice start i
         start := i+1
         if stmt.val 0 == "let" then
           let some eq := stmt.find "=" | throw (problem "E_PARSE" "expected '=' after a binding" stmt.site)
           items := items.push (some (← binder (stmt.slice 0 eq)), ← expr fuel (stmt.rest (eq+1)))
+        else if stmt.size == 1 && ["break", "continue"].contains (stmt.val 0) then
+          items := items.push (none, .call {stmt.token 0 with text := "@" ++ stmt.val 0} #[])
+        else if stmt.val 1 == "=" then
+          let name ← stmt.name 0
+          items := items.push (none, .call {name with text := "@set"} #[.atom name, ← expr fuel (stmt.rest 2)])
         else items := items.push (none, ← expr fuel stmt)
       let tail ← if start == body.size then pure (Expr.atom { first with text := "()" })
         else expr fuel (body.rest start)
       return .block first items tail
     if let some (start, _) := ctl.filter (·.2 == ts.size) then
+      if first.text == "float" then
+        ts.expect 2 "{"
+        return .call {first with text := "@float"} #[← expr fuel (ts.rest 2)]
+      if first.text == "for" then
+        let index ← ts.name 1 true
+        ts.expect 2 "in"
+        let some pos := ts.top.find? (fun i => i < start && ["..", "..="].contains (ts.val i))
+          | throw (problem "E_PARSE" "expected a bounded range after 'in'" first.span)
+        let op := if ts.val pos == ".." then "@range" else "@rangeClosed"
+        return .call {first with text := op} #[.atom index, ← expr fuel (ts.slice 3 pos),
+          ← expr fuel (ts.slice (pos+1) start), ← expr fuel (ts.rest start)]
       let value ← expr fuel (ts.slice 1 start)
       if first.text == "if" then
         let stop := ts.after start
+        if stop == ts.size then
+          return .call first #[value, ← expr fuel (ts.rest start), .atom {first with text := "()"}]
         ts.expect stop "else"
         requireAt (["{", "if"].contains (ts.val (stop+1))) first.span "expected an else body"
         return .call first #[value, ← expr fuel (ts.slice start stop), ← expr fuel (ts.rest (stop+1))]

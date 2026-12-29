@@ -445,6 +445,18 @@ private def statements : Nat → List Json → Except String (List Statement)
       | "numerical" =>
         fields first ["kind", "operation", "span"]
         pure (.numerical (← numericalOperation (← field first "operation")) span)
+      | "fill_value" =>
+        fields first ["kind", "loan", "value", "span"]
+        pure (.write (← str first "loan") none
+          (← Indexed.Wire.expression Limits.sourceNesting (← field first "value")) span)
+      | "store_value" =>
+        fields first ["kind", "loan", "row", "column", "value", "span"]
+        pure (.write (← str first "loan") (some (← size first "row", ← size first "column"))
+          (← Indexed.Wire.expression Limits.sourceNesting (← field first "value")) span)
+      | "load" =>
+        fields first ["kind", "name", "type", "loan", "row", "column", "span"]
+        pure (.load (← str first "name") (← Indexed.Wire.pureType (← field first "type"))
+          (← str first "loan") (← size first "row") (← size first "column") span)
       | "value" =>
         fields first ["kind", "name", "type", "body", "span"]
         pure (.value (← str first "name") (← Indexed.Wire.pureType (← field first "type"))

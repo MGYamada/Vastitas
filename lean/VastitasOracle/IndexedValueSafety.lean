@@ -53,6 +53,24 @@ theorem unary_total {env : Declarations} {world : World} {operator : UnaryOp}
     · obtain ⟨format, rfl⟩ := represented_format represented
       obtain ⟨bits, rfl⟩ := real_value typed
       exact ⟨_, rfl, realValue_typed env world _⟩
+  case scalar f k =>
+    obtain ⟨rfl, rfl⟩ := rule
+    cases k with
+    | ofInt =>
+      cases value <;> simp only [scalarOperand, ValueHasType] at typed
+      exact ⟨_, rfl, realValue_typed env world _⟩
+    | floor =>
+      obtain ⟨bits,rfl⟩ := real_value typed
+      simp [evalUnary, evalScalar, scalarResult, ValueHasType]
+    | abs =>
+      obtain ⟨bits,rfl⟩ := real_value typed
+      let a := VastitasKernel.BinaryFloat.absolute (VastitasKernel.BinaryFloat.fromBits f bits)
+      refine ⟨.real f a.bits.toNat, ?_, rfl, a.bits.isLt⟩
+      simp [evalUnary, evalScalar, a]
+    | component im =>
+      cases value <;> simp only [scalarOperand, ValueHasType] at typed
+      obtain ⟨rfl, hr, hi⟩ := typed
+      cases im <;> simp [evalUnary, evalScalar, scalarResult, ValueHasType, hr, hi]
   case not =>
     obtain ⟨rfl, rfl⟩ := rule
     cases value <;> simp_all [ValueHasType, evalUnary]
@@ -73,6 +91,13 @@ theorem real_binary_total (env : Declarations) (world : World) {operator : Binar
       | exact ⟨_, rfl, realValue_typed env world _⟩
   case eq | ne | lt | le | gt | ge => obtain ⟨_, _, rfl⟩ := rule; exact ⟨_, rfl, trivial⟩
   case and | or => cases rule.2.1
+  case complex f =>
+    obtain ⟨h, _, rfl⟩ := rule
+    cases h
+    simp only [evalRealBinary, beq_self_eq_true, ite_true]
+    exact ⟨_, rfl, rfl, (VastitasKernel.BinaryFloat.fromBits format left).bits.isLt,
+      (VastitasKernel.BinaryFloat.fromBits format right).bits.isLt⟩
+
 theorem binary_total {env : Declarations} {world : World} {operator : BinaryOp}
     {left right result : DataType} {lhs rhs : Value}
     (rule : BinaryTyping operator left right result)
@@ -83,6 +108,7 @@ theorem binary_total {env : Declarations} {world : World} {operator : BinaryOp}
     have same : right = .pure (.real format) := by
       cases operator <;> simp only [BinaryTyping] at rule
       case div => rcases rule with ⟨h, _⟩ | ⟨h, _⟩ | ⟨h, _⟩ | ⟨h, _⟩ | ⟨_, h, _⟩ <;> first | exact h | cases h
+      case complex => exact rule.2.1.trans rule.1.symm
       all_goals exact rule.1.symm
     subst same
     obtain ⟨a, rfl⟩ := real_value leftTyped
@@ -90,6 +116,9 @@ theorem binary_total {env : Declarations} {world : World} {operator : BinaryOp}
     exact real_binary_total env world a b rule
   else
   cases operator
+  case complex f =>
+    obtain ⟨rfl, _, _⟩ := rule
+    exact absurd rfl represented
   case div =>
     have divRefl : (BinaryOp.div == BinaryOp.div) = true := rfl
     rcases rule with ⟨rfl,rfl,rfl⟩ | ⟨rfl,rfl,rfl⟩ | ⟨rfl,rfl,rfl⟩ | ⟨rfl,rfl,rfl⟩ | ⟨h,_⟩ <;>
@@ -275,6 +304,8 @@ theorem unary_not_object {operator : UnaryOp} {argument result : DataType}
   cases operator <;> simp only [UnaryTyping] at rule
   · obtain ⟨h | h, same⟩ := rule <;> rw [← same] at h <;> cases h
   · cases rule.2
+  · rename_i f k
+    cases k <;> cases rule.2
 
 theorem binary_not_object {operator : BinaryOp} {left right result : DataType}
     (rule : BinaryTyping operator left right result) : ∀ type, result ≠ .object type := by

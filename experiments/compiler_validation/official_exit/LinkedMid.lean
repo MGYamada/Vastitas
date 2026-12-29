@@ -30,26 +30,20 @@ theorem exe : (middle .optimization).execute = some (middle .execution) := by cb
 /-- The program has no resource entry. -/
 theorem pure (a receipt) : (request a receipt).input.entry = none := by cbv
 
-/-! Without a resource entry, a family is a declaration, no function belongs to
-the body of a resource function and no schedule calls a function. -/
+/-! Without a resource entry, a family is a declaration. The pure program
+starts at main and has no resource schedule. -/
 private theorem families (a receipt) :
     PackageLink.family (request a receipt) = fun f => (f.definition, none) :=
   funext (PackageLink.family_pure (pure a receipt))
-private theorem bodyless (a receipt) : PackageLink.resourceBody (request a receipt) = fun _ => false :=
-  funext (PackageLink.resourceBody_pure (pure a receipt))
-private theorem unscheduled (a receipt) : PackageLink.scheduled (request a receipt) = [] := by
-  unfold PackageLink.scheduled
-  split
-  · rfl
-  · rename_i id entry
-    cases (pure a receipt).symm.trans entry
+private theorem unscheduled (a receipt) : PackageLink.entrySchedule (request a receipt) = none := by
+  simp [PackageLink.entrySchedule, pure]
 
 def linked (a receipt) : PackageLink.Linked (request a receipt) := {
   originals := #[0], dispositions := #[⟨0,owner,owner.scope,⟨0,[]⟩,[],some 0⟩]
   opt := middle .optimization, exe := middle .execution, outputs := #[]
   entered := by cbv
   accounted := by cbv
-  allRoots := by rw [bodyless]; cbv
+  allRoots := by rw [unscheduled]; cbv
   omitted := []
   rootSources := by cbv
   rootMethods := by cbv
@@ -71,7 +65,7 @@ private theorem closureMain (declarations : Core.Declarations) :
       .scope (.unary .neg (.integer 340282366920938463463374607431768211457) ⟨.pure .int,none⟩),
       {start := 64, «end» := 125, line := 2}⟩],some 0⟩
       "vastitas:compat:flat" Std.HashSet.emptyWithCapacity #[⟨0,[]⟩] Std.HashMap.emptyWithCapacity
-      (fun f => (f.definition, none)) [] =
+      (fun f => (f.definition, none)) none =
       (Std.HashSet.emptyWithCapacity : Std.HashSet Nat).insert 0 := by
   unfold PackageLink.closure
   simp [Id.run, Core.Term.callIds]

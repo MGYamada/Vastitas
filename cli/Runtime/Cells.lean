@@ -45,11 +45,10 @@ private def typed (scalar real imag : E) (cell : Bool) : M View := do
   reject (single scalar &&& (real.gt maxId ||| (complex scalar &&& imag.gt maxId))) scalarError
   return v
 
-private def fill := fn "vstorage_fill" [arenaPtr,.i32,.layout,.i8,.i64,.i64] .i32 do
-  let v ← typed (p 3).word (p 4) (p 5) false
+private def fillView (v : View) (buffer : M E) : M Unit := do
   writeBudget (p 0) v.bytes
   reject (v.bytes.eq 0) ok
-  let buf ← payload v.scalar (p 4) (p 5)
+  let buf ← buffer
   let rows ← save ((p 2).get 8)
   let runs ← save (.mux (rows.eq v.ld) 1 ((p 2).get 16))
   let w ← save (width v.scalar)
@@ -59,16 +58,38 @@ private def fill := fn "vstorage_fill" [arenaPtr,.i32,.layout,.i8,.i64,.i64] .i3
     each runs fun j => invoke s!"vs_fill_{size}" [.addr v.data (j * stride),buf,bytes]
   written (p 0) v.bytes
 
+private def fill := fn "vstorage_fill" [arenaPtr,.i32,.layout,.i8,.i64,.i64] .i32 do
+  let v ← typed (p 3).word (p 4) (p 5) false
+  fillView v (payload v.scalar (p 4) (p 5))
+
 private def cellArgs : List Ty := [arenaPtr,.i32,.layout,.i64,.i64,.i8,.i64,.i64]
 
-private def store := fn "vstorage_store" cellArgs .i32 do
-  let v ← typed (p 5).word (p 6) (p 7) true
+private def storeCell (v : View) (buffer : M E) : M Unit := do
   let w ← save (width v.scalar)
   writeBudget (p 0) w
-  let buf ← payload v.scalar (p 6) (p 7)
+  let buf ← buffer
   let dst ← save (v.address (p 3) (p 4))
   byWidth w fun size => memcpy dst buf (n size)
   written (p 0) w
+
+private def store := fn "vstorage_store" cellArgs .i32 do
+  let v ← typed (p 5).word (p 6) (p 7) true
+  storeCell v (payload v.scalar (p 6) (p 7))
+
+/-- One private 16-byte stack slot per resource entry. Only the bytes
+of this representation cross the boundary, in real, imaginary order.
+Check the full view and logical indices before touching either buffer. -/
+private def exchange := helper "vs_exchange" [arenaPtr,.i32,.layout,.i64,.i64,.i8,.i8,.ptr .modify 16] .i32 do
+  let buf := p 7
+  reject buf.isNull operation
+  let v ← checkedView (p 0) (p 1) (p 2)
+  reject (v.scalar.ne (p 5).word) scalarError
+  whenE ((p 6).word.eq 0) (fillView v (pure buf))
+  reject ((p 3).ge v.rows ||| (p 4).ge v.cols) bounds
+  whenE ((p 6).word.eq 1) (storeCell v (pure buf))
+  let src ← save (v.address (p 3) (p 4))
+  byWidth (width v.scalar) fun size => memcpy buf src (n size)
+  ret ok
 
 private def expectObserved := fn "vstorage_expect_observed" (cellArgs ++ [.ptr .write 16]) .i32 do
   let v ← typed (p 5).word (p 6) (p 7) true
@@ -126,6 +147,6 @@ private def copy := fn "vstorage_copy" [arenaPtr,.i32,.layout,.i32,.layout] .i32
           (.addr a.data ((j * srcCol + i * srcRow) * n size)) (n size)
   written (p 0) b.bytes true
 
-def cellFunctions := [fillRun 4,fillRun 8,fillRun 16,fill,store,expectObserved,expectCell,columns,copy]
+def cellFunctions := [fillRun 4,fillRun 8,fillRun 16,fill,store,exchange,expectObserved,expectCell,columns,copy]
 
 end Vastitas.Runtime.Storage

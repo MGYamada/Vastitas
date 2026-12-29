@@ -1,5 +1,6 @@
 import Std
 import VastitasKernel.Limits
+import VastitasKernel.BinaryFloat
 
 namespace VastitasKernel
 
@@ -257,12 +258,24 @@ structure RawModule where
   functions : List RawFunction
   deriving Repr, Inhabited
 
+/-- Explicit unary operations at a fixed representation. Components and
+absolute value are bit operations. Conversion is always named. -/
+inductive ScalarMap where
+  | ofInt | floor | abs | component (imaginary : Bool)
+  deriving Repr, DecidableEq, BEq, Inhabited
+
+def ScalarMap.name : ScalarMap → String
+  | .ofInt => "of_int" | .floor => "floor_int" | .abs => "abs"
+  | .component false => "real_part" | .component true => "imag_part"
+
 inductive UnaryOp where
   | neg | not
+  | scalar (format : BinaryFloat.Format) (op : ScalarMap)
   deriving Repr, DecidableEq, BEq, Inhabited
 
 inductive BinaryOp where
   | add | sub | mul | div | eq | ne | lt | le | gt | ge | and | or
+  | complex (format : BinaryFloat.Format)
   deriving Repr, DecidableEq, BEq, Inhabited
 
 def BinaryOp.ofString? : String → Option BinaryOp
@@ -275,6 +288,7 @@ def BinaryOp.ofString? : String → Option BinaryOp
 def BinaryOp.symbol : BinaryOp → String
   | .add => "+" | .sub => "-" | .mul => "*" | .div => "/" | .eq => "==" | .ne => "!="
   | .lt => "<" | .le => "<=" | .gt => ">" | .ge => ">=" | .and => "&&" | .or => "||"
+  | .complex _ => "complex"
 
 inductive BuiltinOp where
   | affine (base : BaseKind)

@@ -28,7 +28,7 @@ private theorem declarations_ok (fn : Nat) (f : Func) (placed : FlowReports.Plac
   · simp only [defineLine,fnName,reg]
     safeParts
     all_goals split <;> safeParts
-    all_goals change OK "define "; decide +kernel
+    all_goals first | (change OK "define "; decide +kernel) | (split <;> safeParts)
 
 /-- Public comments only need the actual delimiter exclusions. Ordinary
 declarations satisfy the stronger alphabet invariant of the printer. -/

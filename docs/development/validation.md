@@ -485,7 +485,7 @@ workflow has no name, so the table gives its identifier.
 | CI, `ci.yml` | Native compiler (ubuntu-latest, no mathlib) | Linux | The root Lake build, `check_boundaries.py` with the directory `lean/` absent, the four isolated 20,000-function watchdog cases, the boxed LLVM integer libraries and hosted executables against Lean-generated controls, the three regression scripts, `lake test`, `audit-lean`, `check_resource_cleanup.py` and the diagnostics model against the built compiler |
 | CI, `ci.yml` | Native compiler (macos-latest, no mathlib) | macOS | The root Lake build, the dependency boundary with `lean/` absent, the same four watchdog cases, flat request replay and scope scaling, and the tests of processes, proof workers, the file system and the build identity. Both native jobs retain the 1,000-operation reduction measurements. |
 | CI, `ci.yml` | Optional GEMM adapter (host, OpenBLAS 0.3.34) | Linux and macOS | Both hosts run the full public numerical suite, the adapters, checked schedules and native cleanup. Linux also runs the standalone C baselines and numerical experiment harness on every pull request. macOS runs those two steps on main pushes and manual runs. [Numerical adapters](#numerical-adapters) |
-| CI, `ci.yml` | Compiler proofs (Linux, suite) | Linux | Five suites prove in Official and Fast mode on every pull request. `assembly` runs the selected and default Boolean methods, the signed literal and the code-size capacity test. `inputs` runs the boxed-program substitutions, one boxed program through the public CLI, manifest tracing, packages at two locations, trigger scans, a std-dependent package and the scan budget. `finite` runs the S3 and closure Monad programs, a large finite table and forged finite subjects. `storage` runs the storage programs and forged storage subjects. `numerical` runs the four identity realizations with the standard library and a request that fills the scan budget. Pushes to main and manual runs add the full assembly suite, the LLVM corpus, library and manifest revisions, and the 16 MiB and 64 MiB input limits. |
+| CI, `ci.yml` | Compiler proofs (Linux, suite) | Linux | Five suites prove in Official and Fast mode on every pull request. `assembly` runs the selected and default Boolean methods, the signed literal and the code-size capacity test. `inputs` runs the boxed-program substitutions, one boxed program through the public CLI, manifest tracing, packages at two locations, trigger scans, a std-dependent package and the scan budget. `finite` runs the S3 and closure Monad programs, a large finite table and forged finite subjects. `storage` runs the storage programs, a complex cell transfer and forged storage subjects. `numerical` runs the four identity realizations with the standard library and a request that fills the scan budget. Pushes to main and manual runs add the full assembly suite, the LLVM corpus, library and manifest revisions, and the 16 MiB and 64 MiB input limits. |
 | CI, `ci.yml` | Public compiler proof qualification (ubuntu-latest) | Linux | Combines the logs of the Linux proof suites and fails unless every suite passed |
 | macOS compiler proofs, `proofs-macos.yml` | Public compiler proof qualification (macos-latest), Storage compiler proofs (macos-latest) and Numerical compiler proofs (macos-latest) | macOS | Every Monday and on manual runs, not on pull requests: both Boolean methods, the public CLI, manifest, location and trigger-scan tests, the std-dependent package, the scan budget, the finite and storage programs, the four identity realizations and a request that fills the scan budget in both modes. The large finite tables have 16 × 16 rows there and up to 22 × 22 on Linux, because the macOS runner has 7 GB of memory |
 | CI, `ci.yml` | Lean proofs and axiom audit | Linux | The commands of [Proof oracle and axiom audit](#proof-oracle-and-axiom-audit), without Mathlib |
@@ -536,17 +536,30 @@ The boxed proof regression creates its first certificate once. Each verifier reb
 and checks the entire export. The regression removes intermediate exports after their last consumer.
 
 For S3 and the closure Monad, the Linux `finite` suite records each replay
-in the test log. A run must leave room for a 20% slowdown.
+in the test log. The absolute targets leave room for a 20% slowdown.
 That gives `nanoda` 100 seconds against its 120-second deadline and
 `leanchecker` 200 seconds against its 240-second deadline. The test reports
 the program, worker, elapsed time and margin ([#1073](https://github.com/MGYamada/Vastitas/issues/1073)).
+For a Fast closure replay above 100 seconds, the suite also checks the
+ratio to the Fast S3 replay in that job. The three runs compared in
+[#1252](https://github.com/MGYamada/Vastitas/issues/1252) had ratios from
+1.33 to 1.47. A ratio up to 1.50 with S3 within its target gives a slow
+runner message. A larger ratio fails the test. This comparison detects
+growth relative to S3 and cannot separate costs shared by both proofs.
+The 120-second worker deadline still applies.
 
 The `assembly` suite grows flat programs through 256 functions and a
 single function through 256 additions. Run the larger reference test with
 `lake test -- --file verification_modes flat_programs_prove_beyond_the_original_module_capacity --ignored --exact --test-threads 1`.
 It measures 520 and 780 one-line functions and 22 functions of 48 additions
-each, all with a separate `main`. Every worker, including both whole-export
-replays, must stay within 120 seconds and 6 GiB on the reference host.
+each. A separate `main` reaches every function. One run visits all 520
+functions in one tree. The 780-function module has two trees of 390
+functions. Both appear in the checked LLVM, and the entry runs the second
+only on a wrong sum. Running all 780 functions in a single composition
+exceeded the memory limit in the Lean proof of the entry result on macOS
+arm64. The 22-function case uses a chain of calls. Every worker, including
+both whole-export replays, must stay within 120 seconds and 6 GiB on the
+reference host.
 The test compares the certificate, LLVM and revision hashes between modes.
 These are measured cases. The source size alone cannot predict proof cost.
 

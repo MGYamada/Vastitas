@@ -1,6 +1,6 @@
 import tests.common
 
-/-! Scalars `F32<RR>` and `F64<RR>` at the public commands (ADR 0003): results
+/-! Real and complex scalars at the public commands (ADR 0003). Results
 against the IEEE 754 arithmetic of the host, the instructions of the module
 and of the executable, rejected programs and changed requests. The Lean
 regression `VastitasPublicTest.ScalarFloatRegression` changes the Core and
@@ -217,9 +217,16 @@ intrinsic or attribute on them. -/
       expect! words[2]? matches some "float" | some "double", line
       seen := seen.insert name
     | "bitcast" | "select" | "phi" | "ret" | "define" => pure ()
-    | "call" => expect! operation.contains " @vq_f", line
+    | "type" => expect! line == "%z32 = type { float, float }" || line == "%z64 = type { double, double }", line
+    | "insertvalue" => expect! next == "%z32" || next == "%z64", line
+    | "declare" | "call" =>
+      expect! (name == "call" && operation.contains " @vq_f") ||
+        #["f32_of_int","f64_of_int","floor_f32","floor_f64"].any (fun fn => operation.contains s!" @vastitas_{fn}_v1("), line
     | _ => throw <| IO.userError line
   expect! seen.size == 5, s!"{repr seen}"
+  for opcode in #["insertvalue %z32", "extractvalue %z64", "scalar.f32_abs", "scalar.f64_complex",
+      "call ptr @vastitas_floor_f32_v1", "call double @vastitas_f64_of_int_v1"] do
+    expect! text.contains opcode, opcode
   for word in #[
     "fast",
     "contract",
@@ -231,10 +238,187 @@ intrinsic or attribute on them. -/
     "frem"] do
     expect! !text.contains word, word
 
+@[test] def native_fast_belongs_to_the_resolved_float_module : IO Unit := do
+  let body := "fn main() -> Int { float NativeFast { if 2.0 + 2.0 == 4.0 { 42 } else { 0 } } }"
+  let s ← project ("use monad::float;\n" ++ body)
+  expect! (← s.buildAndRun MANIFEST) == exits 42
+  -- The defining module also selects its own marker in neg, add, sub, mul and div.
+  success (← s.checkManifest "monad/Vastitas.toml")
+  for header in #[
+      "mod float { pub fn native_fast() -> Unit { () } }",
+      "mod other { pub fn native_fast() -> Unit { () } } use other as float;"] do
+    discard <| s.write "app/main.vast" (header ++ "\n" ++ body)
+    for args in #[#[], #["--native"]] do
+      let rejected ← (← s.command "check" MANIFEST).args args |>.output
+      expect! (← expectCode rejected "E_TYPE").contains "monad::float::native_fast", rejected.err
+
+@[test] def break_values_use_the_profile_at_the_jump : IO Unit := do
+  for jump in #["break 1.0 == 1.0;", "let b = 1.0 == 1.0; break b;",
+      "if true { break 1.0 == 1.0; } else { break false; }"] do
+    let s ← project s!"use monad::float;
+fn main() -> Int \{
+    let ok: Bool = loop \{ float NativeFast \{ {jump} } };
+    if ok \{ 42 } else \{ 0 }
+}"
+    expect! (← s.buildAndRun MANIFEST) == exits 42
+  for body in #["let b = loop { break 1.0 == 1.0; };",
+      "let b = loop { float NativeFast { break true; } }; let c = 1.0 == 1.0;"] do
+    let s ← project s!"use monad::float; fn main() -> Int \{ {body} 0 }"
+    discard <| expectCode (← s.checkManifest MANIFEST) "E_OPERATOR"
+
+@[test] def statement_float_blocks_update_only_outer_mutable_bindings : IO Unit := do
+  let s ← project "use monad::float;
+fn main() -> StdIO<Int> {
+  StdIO::from_fn(fn(out: &mut StdOut) -> Int !{io.stdout(out)} {
+    let mut y: F64<RR> = 1.0;
+    for i in 0..60 {
+      float NativeFast {
+        y = y * 0.5;
+        if y < 1e-3 { out.write_line_or_exit(i); break; }
+      }
+    }
+    float NativeFast { y = y * 0.5; out.write_line_or_exit(y < 0.0005); }
+    let small = float NativeFast { y < 0.0005 };
+    if small { 42 } else { 0 }
+  })
+}"
+  expect! (← s.buildAndRun MANIFEST) == { exits 42 with stdout := "9\ntrue\n" }
+  for (body, code) in #[
+      ("float NativeFast { 1.0 } 0", "E_TYPE"),
+      ("float NativeFast { let u = 1.0; } let v = u; 0", "E_NAME"),
+      ("float NativeFast { y = y * 0.5; } let x = y * y; 0", "E_OPERATOR")] do
+    discard <| s.write "app/main.vast"
+      s!"use monad::float; fn main() -> Int \{ let mut y = 1.0; {body} }"
+    discard <| expectCode (← s.checkManifest MANIFEST) code
+
+@[test] def explicit_conversions_round_once_and_floor_without_a_word_cutoff : IO Unit := do
+  let huge := toString (2^1024 : Nat)
+  let s ← project <| "use monad::float;
+fn down(x: F64<RR>) -> Int { float NativeFast { floor_int(x) } }
+fn up(n: Int) -> F64<RR> { float NativeFast { f64_of_int(n) } }
+fn main() -> Int {
+  float NativeFast {
+    let infinity = up(" ++ huge ++ ");
+    let nan = infinity - infinity;
+    let beyond = -1267650600228229401496703205376;
+    let zeroes = down(infinity) == 0 && down(-infinity) == 0 && down(nan) == 0 && down(-0.0) == 0;
+    let ties = down(up(9007199254740993)) == 9007199254740992 && down(up(-9007199254740995)) == -9007199254740996;
+    let narrow = floor_int(f32_of_int(16777217)) == 16777216 && floor_int(f32_of_int(-16777219)) == -16777220;
+    if ties && narrow && zeroes && down(up(beyond)) == beyond && down(-1e-300) == -1 && down(-5.5) == -6 { 42 } else { 1 }
+  }
+}"
+  success (← s.checkManifest MANIFEST)
+  expect! (← s.buildAndRun MANIFEST) == exits 42
+
+@[test] def complex_components_keep_width_sign_and_operation_order : IO Unit := do
+  for width in #["32","64"] do
+    let s ← project <| ("use monad::float;
+fn product(a: Z, b: Z) -> Z { float NativeFast { a * b } }
+fn quotient(a: Z, b: Z) -> Z { float NativeFast { a / b } }
+fn main() -> StdIO<Int> {
+  StdIO::from_fn(fn(out: &mut StdOut) -> Int !{io.stdout(out)} {
+    let a: Z = complex(3.0, 4.0);
+    let b: Z = complex(0.0, 2.0);
+    let zero: Z = complex(0.0, -0.0);
+    out.write_line_or_exit(imag_part(zero));
+    float NativeFast {
+      let q = quotient(a, b);
+      let p = product(a, b);
+      let mut z = -a;
+      for i in 0..2 { z = z + a; }
+      let divisor = quotient(a, zero);
+      let good = real_part(q) == 2.0 && imag_part(q) == -1.5 && real_part(p) == -8.0 && imag_part(p) == 6.0;
+      if good && z == a && p != q && (p - p) == zero && divisor == zero { 42 } else { 1 }
+    }
+  })
+}").replace "Z" ("F" ++ width ++ "<CC>")
+    success (← s.checkManifest MANIFEST)
+    let bits := if width == "32" then "0x80000000" else "0x8000000000000000"
+    expect! (← s.buildAndRun MANIFEST) == {exits 42 with stdout := bits ++ "\n"}
+
+/-- Compute each step on the host at the chosen precision. The intermediates
+cross the interface as bits, so a product cannot fuse with a later sum. -/
+private def components (t : Binary) (a b c d : UInt64) : Array UInt64 :=
+  let op := fun (k : Nat) x y => (t.compute x y).1[k]!
+  let add := op 0
+  let sub := op 1
+  let mul := op 2
+  let div := op 3
+  let mask := ((1 : UInt64) <<< (t.width - 1).toUInt64) - 1
+  let one := (((1 : UInt64) <<< (t.width - t.fraction - 2).toUInt64) - 1) <<< t.fraction.toUInt64
+  let scale := div one (add (c &&& mask) (d &&& mask))
+  let (x, y, u, v) := (mul a scale, mul b scale, mul c scale, mul d scale)
+  let inv := div one (add (mul u u) (mul v v))
+  #[sub (mul a c) (mul b d), add (mul a d) (mul b c),
+    mul (add (mul x u) (mul y v)) inv, mul (sub (mul y u) (mul x v)) inv]
+
+/-- Compare all bits including the sign of zero. Only the NaN class is
+specified for an arithmetic NaN. -/
+private def componentBits (t : Binary) (line : String) (expected : UInt64) : Bool := Id.run do
+  if !line.startsWith "0x" || line.length != 2 + t.width / 4 then return false
+  let mut actual := 0
+  for c in line.toList.drop 2 do
+    let digit := "0123456789abcdef".toList.idxOf c
+    if digit ≥ 16 then return false
+    actual := actual * 16 + digit
+  let sign := 2 ^ (t.width - 1)
+  let inf := (2 ^ (t.width - t.fraction - 1) - 1) * 2 ^ t.fraction
+  return actual == expected.toNat || (actual % sign > inf && expected.toNat % sign > inf)
+
+@[test] def complex_products_and_quotients_follow_the_host_at_each_step : IO Unit := do
+  for t in #[binary32, binary64] do
+    let values := samples t.width.toUInt64 t.fraction.toUInt64
+    let sign := 2 ^ (t.width - 1)
+    let literals := values.map fun x =>
+      let text := decimal t.width t.fraction (x.toNat % sign)
+      if x.toNat ≥ sign then s!"(-{text})" else text
+    let z := s!"F{t.width}<CC>"
+    let functions := "use monad::float;\n" ++
+      s!"fn product(a: {z}, b: {z}) -> {z} \{ float NativeFast \{ a * b } }\n" ++
+      s!"fn quotient(a: {z}, b: {z}) -> {z} \{ float NativeFast \{ a / b } }\n"
+    for fallible in #[false, true] do
+      let mut source := functions ++ if fallible then
+        "use monad::io::println;\nuse monad::error::exit_status;\n" ++
+        "fn run(out: &mut StdOut) -> Result<Int, IOError> !{io.stdout(out)} {\n"
+      else
+        "fn main() -> StdIO<Int> { StdIO::from_fn(fn(out: &mut StdOut) -> Int !{io.stdout(out)} {\n"
+      let mut expected := #[]
+      for i in [:values.size] do
+        let j := (17 * i + 28) % values.size
+        let (k, l) := if i == 0 then (0,24) else if i == 1 then (8,32)
+          else ((7 * i + 1) % values.size, (13 * i + 31) % values.size)
+        let arg := fun (x y : Nat) => s!"complex({literals[x]!}, {literals[y]!})"
+        let args := s!"({arg i j}, {arg k l})"
+        source := source ++ s!"let p{i} = product{args}; let q{i} = quotient{args};\n"
+        for item in #[s!"p{i}", s!"q{i}"] do
+          for part in #["real_part", "imag_part"] do
+            let value := s!"{part}({item})"
+            source := source ++ if fallible then "println!(\"{}\", " ++ value ++ ");\n"
+              else s!"out.write_line_or_exit({value});\n"
+        expected := expected ++ components t values[i]! values[j]! values[k]! values[l]!
+      source := source ++ if fallible then
+        "Ok(0) }\nfn main() -> StdIO<Int> { bind(StdIO::from_fn(run), exit_status) }"
+      else "0 }) }"
+      let result ← (← project source).buildAndRun MANIFEST
+      let lines := result.stdout.textLines
+      expect! result.status == 0 && result.stderr.isEmpty && lines.size == expected.size, s!"{repr result}"
+      for i in [:expected.size] do
+        expect! componentBits t lines[i]! expected[i]!,
+          s!"{z} fallible={fallible} case {i/4} component {i%4}: {lines[i]!} vs {expected[i]!}"
+
 @[test] def operators_need_the_block_and_operands_of_one_type : IO Unit := do
   let outside := "write `float NativeFast { … }` around the expression"
+  let flat ← reject "fn f(x: F64<RR>) -> Int { 0 }" "E_UNSUPPORTED" "float.vast"
+  expect! flat.contains "--manifest-path", flat
   let cases :=
       #[
+        ("fn f() -> F64 { 0 }", "E_UNSUPPORTED", "write `F64<RR>`"),
+        ("fn f() -> Int { let y = float NativeFast { 2 * 1.5 }; 0 }", "E_TYPE",
+          "a floating-point literal has a point or an exponent"),
+        ("fn f(i: Int) -> Int { let y = float NativeFast { i * 1.5 }; 0 }", "E_TYPE",
+          "an integer is never converted implicitly"),
+        ("fn f(x: F64<RR>) -> F64<RR> { float NativeFast { let mut s = 0.0; while s < x { s = s + 1.0; } s } }",
+          "E_TERMINATION", "variable of type `Nat` or `Int`"),
         ("fn f(a: F64<RR>) -> F64<RR> { a + a }", "E_OPERATOR", outside),
         ("fn f(a: F32<RR>) -> Bool { a < a }", "E_OPERATOR", outside),
         ("fn f(a: F64<RR>) -> F64<RR> { -a }", "E_TYPE", outside),
@@ -257,7 +441,14 @@ intrinsic or attribute on them. -/
         ("fn f() -> F32<RR> { 1e39 }", "E_LITERAL", "too large for F32<RR>"),
         ("fn f() -> F64<RR> { 1.5f64 }", "E_LITERAL", "without a type suffix"),
         ("fn f() -> F64<RR> { .5 }", "E_LITERAL", "write `0.5`"),
-        ("fn f(a: F64<CC>) -> Int { 0 }", "E_UNSUPPORTED", "only in a resource buffer"),
+        ("fn f(a: F64<CC>) -> Bool { float NativeFast { a < a } }", "E_OPERATOR", "complex operands"),
+        ("fn f(a: F32<CC>) -> F64<RR> { real_part(a) }", "E_TYPE", "F32<CC>"),
+        ("fn f(a: F32<RR>) -> F32<CC> { a }", "E_TYPE", "F32<CC>"),
+        ("fn f(a: F64<RR>) -> F64<CC> { complex(a, 1) }", "E_TYPE", "F64<RR>"),
+        ("fn f(a: F64<CC>) -> F64<CC> { a + a }", "E_OPERATOR", outside),
+        ("fn f(a: Int) -> F64<RR> { f64_of_int(a) }", "E_OPERATOR", outside),
+        ("fn f(a: Nat) -> F64<RR> { float NativeFast { f64_of_int(a) } }", "E_TYPE", "Int"),
+        ("fn f(a: F64<CC>) -> Int { float NativeFast { floor_int(a) } }", "E_TYPE", "represented real"),
         ("fn f(a: F64<QQ>) -> Int { 0 }", "E_TYPE", "must be RR or CC"),
         ("fn f(a: F64<RR>) -> F64<RR> { float Strict { a } }",
          "E_UNSUPPORTED",
@@ -275,8 +466,15 @@ intrinsic or attribute on them. -/
     let message ← expectCode (← s.checkManifest MANIFEST) code
     expect! message.contains text, s!"{function}: {message}"
   discard <| s.write "app/main.vast" "fn main() -> StdIO<Int> { StdIO::from_fn(fn(out: &mut StdOut) -> Int !{io.stdout(out)} { out.write_line_or_exit(1.5); 0 }) }"
-  let message ← expectCode (← s.checkManifest MANIFEST) "E_TYPE"
-  expect! message.contains "cannot display a value of type F64<RR>", message
+  expect! (← s.buildAndRun MANIFEST) == {exits 0 with stdout := "0x3ff8000000000000\n"}
+  discard <| s.write "app/main.vast" "fn main() -> StdIO<Int> {
+    StdIO::from_fn(fn(log: &mut StdErr) -> Int !{io.stderr(log)} {
+      let x: F32<RR> = -0.0;
+      let y = log.show_or_exit(x);
+      0
+    })
+  }"
+  expect! (← s.buildAndRun MANIFEST) == {exits 0 with stderr := "x = 0x80000000\n"}
 
 /-- Set the fields of the first record that has the fields `found`. -/
 def change (value : Place) (found fields : Json) : IO Bool := do
@@ -318,7 +516,11 @@ def addMarker (value : Place) (marker : Json) : IO Bool := do
     (json% {"kind": "float"}, json% {"kind": "integer", "value": "15"}, "E_TYPE"),
     (json% {"kind": "binary", "op": "+"}, json% {"op": "-"}, "E_FUNCTION_SOURCE"),
     (json% {"kind": "representation"}, json% {"format": "F16"}, "E_PROTOCOL"),
-    (json% {"kind": "representation"}, json% {"target": "CC"}, "E_PROTOCOL"),
+    (json% {"kind": "representation"}, json% {"target": "CC"}, "E_TYPE"),
+    (json% {"name": "operand"},
+     json% {"ty": {"kind": "representation", "format": "F64", "target": "CC"}},
+     "E_FUNCTION_SOURCE"),
+    (json% {"kind": "representation"}, json% {"target": "QQ"}, "E_PROTOCOL"),
     (json% {"name": "operand"},
      json% {"ty": {"kind": "representation", "format": "F32", "target": "RR"}},
      "E_FUNCTION_SOURCE")] do
@@ -352,5 +554,147 @@ be rounded, and here change the result of a comparison. -/
     expect! (← change bad integer (json% {"kind": "float"}))
   for mode in #["check", "check-entry", "function-revision"] do
     assertWireRejected (← kernel (← bad.get) mode) "E_LITERAL"
+
+/-- Changes of representation would lose the payload of a NaN, its sign or
+the sign of a zero. The caller has a single reusable slot for all exchanges. -/
+@[test] def loaded_values_preserve_each_bit_across_a_copy_and_a_reborrow : IO Unit := do
+  for (ty, raw) in #[
+      ("F32<RR>", "f32_bits(2143294004)"),
+      ("F64<RR>", "f64_bits(9221120237041095220)"),
+      ("F32<CC>", "complex32_bits(2147483648, 2143294004)"),
+      ("F64<CC>", "complex_bits(9223372036854775808, 9221120237041095220)")] do
+    let src := "resource fn main() -> Int {
+    allocate data: TYPE[4];
+    allocate dest: TYPE[4];
+    borrow init = write(data, layout(0, 2, 2, 2, false));
+    fill(init, RAW);
+    release(init);
+    borrow input = read(data, layout(0, 2, 2, 2, true));
+    borrow output = write(dest, layout(0, 2, 2, 2, false));
+    copy(input, output);
+    release(input);
+    drop(data);
+    release(output);
+    borrow parent = read_write(dest, layout(0, 2, 2, 2, false));
+    borrow child = read(parent, layout(0, 2, 2, 2, false));
+    let x: TYPE = load(child, 1, 0);
+    release(child);
+    fill(parent, x);
+    store(parent, 0, 1, x);
+    expect(parent, 0, 1, RAW);
+    release(parent);
+    drop(dest);
+    value { 42 }
+}"
+    let s ← project <| (src.replace "TYPE" ty).replace "RAW" raw
+    let program ← lowered (← s.captured MANIFEST currentProtocol)
+    expect! program.ir.count "alloca [16 x i8], align 16" == 1
+    expect! program.ir.count "call i32 @vq_storage_exchange(" == 3
+    expect! (← s.buildAndRun MANIFEST) == exits 42
+
+/-- The last store fits at exactly 4096 units of expansion. These checks
+only print the program. They must never allocate the 800 MB matrix. -/
+@[test] def transfer_replay_depends_on_the_schedule_and_stops_at_its_limit : IO Unit := do
+  let single := "store(r, 0, 0, f64(2));"
+  let source (steps : Nat) (extra : String) :=
+    let transfers := String.join ((Array.range steps).map fun i =>
+      s!"let x{i}: F64<RR> = load(r,99999999,0); store(r,0,0,x{i});\n").toList
+    s!"resource fn main() -> Int \{
+      allocate data: F64<RR>[100000000];
+      borrow w = write(data, layout(0,100000000,1,100000000,false));
+      fill(w, 1.5); release(w);
+      borrow r = read_write(data, layout(0,100000000,1,100000000,false));
+      {transfers}{extra}
+      release(r); drop(data); value \{ 0 }
+    }"
+  let s ← Scratch.empty "cell expansion limit"
+  for (name, steps, extra, accepted) in #[
+      ("few", 8, "", true), ("many", 256, "", true), ("limit", 815, single ++ single, true),
+      ("over", 816, "", false)] do
+    s.writePackage name (source steps extra) ""
+    let output ← (← s.command "check" s!"{name}/Vastitas.toml").args
+      #["--llvm-preview", "--target-triple", "x86_64-unknown-linux-gnu", "--data-layout", "e-p:64:64"] |>.output
+    if accepted then
+      success output
+      let ir ← utf8 output.stdout
+      expect! ir.count "call i32 @vq_storage_exchange(" == 2 * steps + 1
+      expect! ir.count "alloca [16 x i8], align 16" == 1
+    else
+      let message ← expectCode output "E_RESOURCE_LIMIT"
+      expect! message.contains "expanded resource calls", message
+
+def cellBranch : String := "use monad::float;
+resource fn main() -> Int {
+    let a: F32<RR> = value { 10.5 };
+    let b: F32<RR> = value { 21.0 };
+    let test: Bool = value { true };
+    allocate data: F32<CC>[2];
+    borrow w = write(data, layout(0, 2, 1, 2, false));
+    if test {
+        fill(w, complex(b, a));
+        store(w, 1, 0, complex(a, b));
+    } else {
+        fill(w, complex(a, a));
+    }
+    release(w);
+    borrow r = read(data, layout(0, 2, 1, 2, false));
+    let z: F32<CC> = load(r, 1, 0);
+    release(r);
+    drop(data);
+    value { float NativeFast { floor_int(real_part(z) + imag_part(z)) } }
+}"
+
+@[test] def a_cell_uses_the_selected_write_and_survives_release : IO Unit := do
+  for (flag, status) in #[("true",31),("false",21)] do
+    let s ← project (cellBranch.replace "value { true }" ("value { " ++ flag ++ " }"))
+    success (← s.checkManifest MANIFEST)
+    expect! (← s.buildAndRun MANIFEST) == exits status
+
+def cellProgram : String := "resource fn main() -> Int {
+    let a: F32<RR> = value { 10.5 };
+    let b: F32<RR> = value { 21.0 };
+    allocate data: F32<RR>[2];
+    borrow w = write(data, layout(0, 2, 1, 2, false));
+    fill(w, a);
+    store(w, 1, 0, b);
+    release(w);
+    borrow r = read(data, layout(0, 2, 1, 2, false));
+    let x: F32<RR> = load(r, 0, 0);
+    release(r);
+    drop(data);
+    value { 42 }
+}"
+
+@[test] def cell_exchanges_need_the_exact_loan_range_and_representation : IO Unit := do
+  for (needle, replacement, code) in #[
+      ("fill(w, a);", "", "E_RESOURCE_INIT"),
+      ("fill(w, a);", "fill(w, 1);", "E_TYPE"),
+      ("fill(w, a);", "fill(w, complex(a, b));", "E_TYPE"),
+      ("a: F32<RR>", "a: F64<RR>", "E_TYPE"),
+      ("x: F32<RR>", "x: F64<RR>", "E_RESOURCE_TYPE"),
+      ("x: F32<RR>", "x: Int", "E_RESOURCE_TYPE"),
+      ("load(r, 0", "load(r, 2", "E_RESOURCE_BOUNDS"),
+      ("store(w, 1", "store(w, 2", "E_RESOURCE_BOUNDS"),
+      ("release(w);", "let y: F32<RR> = load(w, 0, 0); release(w);", "E_RESOURCE_ACCESS"),
+      ("release(r);", "fill(r, x); release(r);", "E_RESOURCE_ACCESS"),
+      ("release(r);", "release(r); let y: F32<RR> = load(r, 0, 0);", "E_RESOURCE_LOAN"),
+      ("let x:", "borrow child = read(r, layout(0, 1, 1, 1, false)); let x:", "E_RESOURCE_LOAN")] do
+    let s ← project (cellProgram.replace needle replacement)
+    discard <| expectCode (← s.checkManifest MANIFEST) code
+
+@[test] def physical_source_pins_each_coordinate_and_payload_expression : IO Unit := do
+  let s ← project cellProgram
+  let original ← s.captured MANIFEST currentProtocol
+  expect! (← kernel original "check")["ok"] == true
+  for (needle, fields) in #[
+      (json% {"kind": "load", "row": 0}, json% {"row": 1}),
+      (json% {"kind": "store_value", "row": 1}, json% {"row": 0})] do
+    let bad ← Place.of original
+    expect! (← change bad needle fields)
+    assertWireRejected (← kernel (← bad.get) "check") "E_RESOURCE_SOURCE"
+  let bad ← Place.of original
+  let fill ← (← bad.first? (·["kind"] == "fill_value")).must
+  expect! (← change fill["value"] (json% {"kind": "variable", "name": "a"}) (json% {"name": "b"}))
+  assertWireRejected (← kernel (← bad.get) "check") "E_RESOURCE_SOURCE"
 
 end Vastitas.Test.ScalarFloat

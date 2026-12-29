@@ -24,6 +24,7 @@ theorem encode_typed (type : PureType) (x : El type) (env : Declarations) (world
   | pair element => cases element <;> trivial
   | nat | int | bool | unit => trivial
   | real _ => exact ⟨rfl, x.bits.isLt⟩
+  | complex _ => exact ⟨rfl, x.1.bits.isLt, x.2.bits.isLt⟩
 
 theorem typed_encoded (type : PureType) (value : Value)
     (typed : ValueHasType env world value (.pure type)) :
@@ -40,6 +41,13 @@ theorem typed_encoded (type : PureType) (value : Value)
       exact ⟨VastitasKernel.BinaryFloat.fromBits format bits,
         congrArg (Value.real format) (Nat.mod_eq_of_lt bound).symm⟩
 
+  | complex format =>
+      cases value <;> simp only [ValueHasType] at typed
+      obtain ⟨rfl, r, i⟩ := typed
+      rename_i f re im
+      refine ⟨(VastitasKernel.BinaryFloat.fromBits f re, VastitasKernel.BinaryFloat.fromBits f im), ?_⟩
+      simp [encode, VastitasKernel.BinaryFloat.fromBits, Nat.mod_eq_of_lt r, Nat.mod_eq_of_lt i]
+
 @[simp] theorem decode_encode (type : PureType) (x : El type) :
     decode type (encode type x) = .success x := by
   cases type with
@@ -48,6 +56,10 @@ theorem typed_encoded (type : PureType) (value : Value)
   | nat | int | bool => rfl
   | real format =>
       cases x
+      simp [encode, decode, VastitasKernel.BinaryFloat.fromBits, BitVec.isLt]
+
+  | complex format =>
+      obtain ⟨⟨r⟩,⟨i⟩⟩ := x
       simp [encode, decode, VastitasKernel.BinaryFloat.fromBits, BitVec.isLt]
 
 theorem decode_success (type : PureType) (value : Value) (x : El type)
@@ -66,6 +78,15 @@ theorem decode_success (type : PureType) (value : Value) (x : El type)
         obtain ⟨rfl, bound⟩ := accepted
         cases EvalOutcome.success.inj decoded
         simp [encode, VastitasKernel.BinaryFloat.fromBits, Nat.mod_eq_of_lt bound]
+      next => cases decoded
+
+  | complex format =>
+      cases value <;> simp only [decode, reduceCtorEq] at decoded
+      split at decoded
+      next accepted =>
+        obtain ⟨rfl, re, im⟩ := accepted
+        cases EvalOutcome.success.inj decoded
+        simp [encode, VastitasKernel.BinaryFloat.fromBits, Nat.mod_eq_of_lt re, Nat.mod_eq_of_lt im]
       next => cases decoded
 
 theorem evalAccepted_extends (f : AcceptedHom a b) (x : El a)

@@ -11,12 +11,15 @@ structure Lowered where
   ir : String
   /-- The parts of the runtime that the program links. -/
   runtime : Array String
+  /-- Original Core symbol of each retained pure function, in link order. -/
+  originals : Array Nat := #[]
 
 /-- Lower `request` in the kernel mode that a build uses. -/
 def lowered (request : Json) (place : String := by exact here%) : IO Lowered := do
   let response ← kernelWithArgs request #["llvm-build", llvmTriple, llvmLayout] place
   unless response["ok"] == true do Harness.fail place response.compress
   return { ir := ← response["llvm"]["ir"].text place,
+           originals := ← (← response["llvm"]["originals"].items place).mapM (·.nat),
            runtime := ← (← response["llvm"]["runtime"].items place).mapM (·.text) }
 
 /-- One call of the geometry runtime: the operation, its constant data, which

@@ -108,7 +108,8 @@ decide whether to make a change:
 These two `if`s are statements. They have no value, so they need no `else`,
 and their blocks end in an assignment and not in an expression.
 
-A mutable variable holds a `Bool`, a `Nat`, an `Int` or a pair. A parameter
+A mutable variable holds a `Bool`, a `Nat`, an `Int`, an integer pair or a
+[represented scalar](../language/types.md#represented-scalar-types). A parameter
 does not change. `clamp` copies `x` into the variable `result` for that
 reason.
 

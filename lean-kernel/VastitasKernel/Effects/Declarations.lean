@@ -139,9 +139,9 @@ private def contract (ts : Tokens) (params : Array Param) (result : Ty) (isPubli
     requireAt c.borrow.isSome name.span "declare the returned loan with borrow(source)" "E_BORROW"
   return c
 
-/-- Named and inline callbacks use the same signature, effect contracts
-and body parser. An inline callback has no binding in the module. -/
-def functionBody (name : Tok) (ts : Tokens) (body : Expr) (isPublic : Bool) : Check Function := do
+/-- Check the header before reading a named function's body. An inline
+callback attaches the expression fragment already parsed in its caller. -/
+def functionSignature (name : Tok) (ts : Tokens) (isPublic : Bool) : Check (Expr → Function) := do
   ts.expect 0 "("
   let params ← parameters (ts.inside 0)
   let arrow := ts.after 0
@@ -156,7 +156,7 @@ def functionBody (name : Tok) (ts : Tokens) (body : Expr) (isPublic : Bool) : Ch
   requireAt (!result.capability) name.span "a function cannot return a capability" "E_EFFECT"
   let effects := if annotated then ts.inside openPos else #[]
   let c ← contract effects params result isPublic name
-  return ⟨name, isPublic, params, result, c, body⟩
+  return fun body => ⟨name, isPublic, params, result, c, body⟩
 
 private def useItem (ts : Tokens) (isPublic : Bool) : Check Use := do
   let splitAt := (ts.find "as").getD ts.size
@@ -205,9 +205,9 @@ def source (ts : Tokens) (scope : Scope) : Check Source := do
       start := ts.after openPos
       if item.text == "fn" then
         let name ← ts.name (j+1)
+        let signature ← functionSignature name (ts.slice (j+2) openPos) isPublic
         let body ← expr maxDepth (ts.slice openPos start)
-        let fn ← functionBody name (ts.slice (j+2) openPos) body isPublic
-        out := { out with functions := out.functions.push fn }
+        out := { out with functions := out.functions.push (signature body) }
       else
         let d ← Macro.declare (ts.slice j start) isPublic
         Macro.audit d

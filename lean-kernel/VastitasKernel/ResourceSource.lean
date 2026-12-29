@@ -139,6 +139,8 @@ inductive Statement where
   | realization (callee : Indexed.Source.Path) (representation : Option FloatRepresentation)
       (arguments : List Indexed.Source.Path) (result : String) (into : Bool) (span : Span)
   | value (name : String) (type : Indexed.Core.PureType) (body : Indexed.FunctionSource.Block) (span : Span)
+  | load (name : String) (type : Indexed.Core.PureType) (loan : String) (row column : Nat) (span : Span)
+  | write (loan : String) (indices : Option (Nat × Nat)) (value : Indexed.FunctionSource.Expr) (span : Span)
   | runtime (operation : RuntimeAction) (span : Span)
   | runtimeNumerical (operation : RuntimeNumerical) (span : Span)
   | callValue (callee : Indexed.Source.Path) (arguments results : List String)
@@ -253,7 +255,8 @@ private def resourceValueUses (candidate : String → Bool) (bound : Indexed.Ope
   | stmt :: rest =>
     let (uses, after) := match stmt with
       | .value n _ b _ => (Indexed.OperatorProfile.blockValues candidate bound b, bound.insert n)
-      | .callValue _ _ _ n _ _ => ([], bound.insert n)
+      | .load n .. | .callValue _ _ _ n _ _ => ([], bound.insert n)
+      | .write _ _ v _ => (Indexed.OperatorProfile.blockValues candidate bound (.mk [] v v.span), bound)
       | .branch _ yes no _ | .branchValue _ yes no _ =>
           ((resourceValueUses candidate bound yes).1 ++ (resourceValueUses candidate bound no).1, bound)
       | _ => ([], bound)
@@ -348,6 +351,13 @@ structure RealizationSite where
 
 structure State where
   realizationSites : List RealizationSite := []
+  /-- Width hints select the expected type of a payload expression. The
+  storage checker separately validates it against the live allocation. -/
+  cells : Std.HashMap Symbol Scalar := {}
+  resultCells : Array (Array (Option Scalar)) := #[]
+  /-- The binary64 domain of an abstract vector parameter at its signature
+  probe. The actual argument is checked again on every application. -/
+  vectorCells : Std.HashMap Indexed.DeclId Scalar := {}
   fragments : ResourcePure.Fragments := []
   sites : List FragmentSite := []
   next : Nat := 0
@@ -373,6 +383,12 @@ private def bindName (index : Namespace.Indexed) (scope : Namespace.Scope) (fram
   let state ← get
   set {state with next := state.next + 1}
   return ((name, state.next, kind) :: frame, state.next)
+
+private def hint (name : Symbol) (scalar : Option Scalar) : M Unit := do
+  if let some s := scalar then modify fun st => {st with cells := st.cells.insert name s}
+
+private def inheritCell (name source : Symbol) : M Unit := do
+  hint name ((← get).cells[source]?)
 
 private def runtimeName (frame : Frame) (span : Span) (name : String) (expected : BindingKind) :
     Namespace.Result Symbol := do
@@ -453,15 +469,18 @@ private def lowerAction (index : Namespace.Indexed) (scope : Namespace.Scope) (f
   match operation with
   | .allocate owner scalar elements =>
     let (frame, owner) ← bindName index scope frame owner .owner span
+    hint owner (some scalar)
     return (frame, .allocate owner scalar elements)
   | .move source target =>
     let source ← name source
     let (frame, target) ← bindName index scope frame target .owner span
+    inheritCell target source
     return (frame, .move source target)
   | .drop owner => return (frame, .drop (← name owner))
   | .borrow loan source layout access =>
     let (source, kind) ← lookup frame source span
     let (frame, loan) ← bindName index scope frame loan .loan span
+    inheritCell loan source
     let source ← match kind with
       | .owner => pure (Storage.Source.owner source)
       | .loan => pure (.loan source)
@@ -533,12 +552,14 @@ private def lowerNumerical (index : Namespace.Indexed) (caller : Nat) (scope : N
     let loan ← name loan
     let basis ← name basis
     let (frame, output) ← bindName index scope frame output .numerical span
+    inheritCell output loan
     return (frame, .vector output loan basis)
   | .conjugateVector output parent basis selected =>
     let parent ← name parent
     let basis ← name basis
     let selected ← name selected
     let (frame, output) ← bindName index scope frame output .numerical span
+    inheritCell output parent
     return (frame, .conjugateVector output parent basis selected)
   | .adjointInto input output source target policy =>
     return (frame, .adjointInto (← name input) (← name output) (← name source) (← name target) policy)
@@ -556,16 +577,19 @@ private def lowerNumerical (index : Namespace.Indexed) (caller : Nat) (scope : N
     let source ← name source
     let target ← name target
     let (frame, output) ← bindName index scope frame output .owner span
+    inheritCell output owner
     return (frame, .ownedMap output owner layout source target)
   | .packMap output owner =>
     let owner ← name owner
     let (frame, output) ← bindName index scope frame output .owner span
+    inheritCell output owner
     return (frame, .packMap output owner)
   | .unpackMap package space basis owner =>
     let package ← name package
     let (frame, space) ← bindName index scope frame space .numerical span
     let (frame, basis) ← bindName index scope frame basis .numerical span
     let (frame, owner) ← bindName index scope frame owner .owner span
+    inheritCell owner package
     return (frame, .unpackMap package space basis owner)
   | .ownedView output loan owner =>
     let loan ← name loan
@@ -575,6 +599,7 @@ private def lowerNumerical (index : Namespace.Indexed) (caller : Nat) (scope : N
   | .borrowOwned output owner access =>
     let owner ← name owner
     let (frame, output) ← bindName index scope frame output .loan span
+    inheritCell output owner
     return (frame, .borrowOwned output owner access)
   | .gemm left right output mode policy alpha beta =>
     return (frame, .gemm (← name left) (← name right) (← name output) mode policy
@@ -591,7 +616,7 @@ private def fragment (index : Namespace.Indexed) (owner : Indexed.DeclId) (posit
     (frame : Frame) (type : Indexed.Core.PureType) (body : Indexed.FunctionSource.Block)
     (span : Span) (terminal : Bool := false) : M (Nat × List Symbol) := do
   unless terminal || ValueFlow.scalar type do
-    throw {code := "E_RESOURCE_VALUE", message := "resource values require Nat, Int, Bool or Unit", span}
+    throw {code := "E_RESOURCE_VALUE", message := "resource values require a scalar type", span}
   if let some place := (Indexed.FunctionSource.blockControl body).head? then
     throw {code := "E_UNSUPPORTED", message := "a resource function has no loops, assignments or `let mut`; call a function that has them", span := place}
   if (Indexed.FunctionSource.blockBindings body).any (fun binding => frame.any (·.1 == binding.1)) then
@@ -752,6 +777,24 @@ private def lowerStatements (index : Namespace.Indexed) (owners : List Indexed.D
       let (fragment, arguments) ← fragment index owner (path ++ [position]) frame type body span
       let (frame, symbol) ← bindName index scope frame name (.scalar type) span
       pure (frame, .value symbol fragment arguments type)
+    | .load name type loan row column span => do
+      let (source, _) ← lookup frame loan span
+      let some scalar := ValueFlow.element type
+        | throw {code := "E_RESOURCE_TYPE", message := "load requires a represented real or complex result", span}
+      let (frame, result) ← bindName index scope frame name (.scalar type) span
+      pure (frame, .action (.exchange source (.load row column) scalar result))
+    | .write loan indices value span => do
+      let (destination, _) ← lookup frame loan span
+      let namedType := match value with
+        | .variable name _ => (frame.lookup name).bind fun
+          | (_, .scalar t) => ValueFlow.element t
+          | _ => none
+        | _ => none
+      let some scalar := (← get).cells[destination]? <|> namedType
+        | throw {code := "E_RESOURCE_TYPE", message := "a cell write needs a typed loan or a named represented scalar", span}
+      let (fragment, arguments) ← fragment index owner (path ++ [position]) frame
+        (ValueFlow.representation scalar) (.mk [] value value.span) span
+      pure (frame, .write destination indices scalar fragment arguments)
     | .runtime operation span => do
       let (frame, operation) ← lowerRuntimeAction index scope frame span operation
       pure (frame, .runtime operation)
@@ -807,8 +850,10 @@ private def lowerStatements (index : Namespace.Indexed) (owners : List Indexed.D
       let arguments ← arguments.mapM fun name => Prod.fst <$> lookup frame name span
       let mut frame := frame
       let mut results := []
+      let cells := (← get).resultCells[callee]?.getD #[]
       for output in outputs do
         let (next, symbol) ← bindName index scope frame output .owner span
+        hint symbol (cells[results.length]?.join)
         frame := next
         results := results ++ [symbol]
       modify fun state => {state with references := state.references ++ [⟨caller, scope, path, target, callee⟩]}
@@ -838,7 +883,7 @@ private def lowerFunction (index : Namespace.Indexed) (owners : List Indexed.Dec
     (owner : Indexed.DeclId) (function : Function) (id : Nat) : M Functions.Function := do
   if function.parameters.length > 64 || function.results.length > 64 then
     throw {code := "E_RESOURCE_LIMIT", message := "resource contract exceeds 64 inputs or outputs", span := function.span}
-  modify fun state => {state with next := 0}
+  modify fun state => {state with next := 0, cells := {}}
   let mut frame := []
   let mut parameters := []
   for parameter in function.parameters do
@@ -904,6 +949,13 @@ private def lowerFunction (index : Namespace.Indexed) (owners : List Indexed.Dec
       | .ownedMapTo _ source dimension span => do
         let (source, _) ← lookup frame source span
         pure (.ownedMapTo symbol source dimension)
+    match parameter with
+    | .owned _ t => hint symbol (some t.scalar)
+    | .borrowed _ scalar .. => hint symbol (some scalar)
+    | .space _ descriptor _ => hint symbol ((← get).vectorCells[descriptor]?)
+    | .dualSpace _ parent | .conjugateSpace _ parent _ | .basis _ parent
+    | .derivedBasis _ parent _ | .vector _ parent .. => inheritCell symbol parent
+    | _ => pure ()
     parameters := parameters ++ [parameter]
     frame := next
   let (resultFrame, body) ← lowerStatements index owners id owner.scope owner [] 4096 0 frame function.body
@@ -937,8 +989,16 @@ def lower (program : Program) : Namespace.Result Lowered := do
   if program.owned.length > 4096 then Namespace.problem {} "E_RESOURCE_LIMIT" "more than 4096 resource functions"
   let owners := program.owned.map Prod.fst
   let index := program.pureProgram.source.headers.indexed
+  let vectorCells := Std.HashMap.ofList <| program.pureProgram.source.headers.owned.filterMap fun (id,d) =>
+    match d.body with
+    | .implementation _ (.linearDescriptor _ coefficient) _ =>
+      some (id, Numerical.Precision.binary64.scalar coefficient)
+    | _ => none
+  let resultCells := program.owned.toArray.map fun (_,f) => f.results.toArray.map fun
+    | (_, .owned t) => some t.scalar
+    | _ => none
   let (functions, state) ← (program.owned.zipIdx.mapM fun ((owner, function), id) =>
-    lowerFunction index owners owner function id).run {}
+    lowerFunction index owners owner function id).run {resultCells, vectorCells}
   return ⟨state.fragments, state.sites, functions, owners, state.references, state.numericalReferences, state.realizationSites.reverse⟩
 
 /-- All pure fragments, including terminal results, come from the exact source
@@ -1064,6 +1124,7 @@ private def invalidResource : Nat → List Statement → Option (Span × String)
   | 0, _ => none
   | fuel + 1, statements => statements.findSome? fun
     | .value _ _ body _ => invalidBlock Limits.sourceNesting body
+    | .write _ _ v _ => invalidExpression Limits.sourceNesting v
     | .branchValue _ yes no _ | .branch _ yes no _ => invalidResource fuel yes <|> invalidResource fuel no
     | _ => none
 
@@ -1361,6 +1422,7 @@ structure Checked (program : Program) (requireMain : Bool) where
 /-- The position of a statement. -/
 def Statement.span : Statement → Span
   | .affineRealization _ site _ => site.span
+  | .load _ _ _ _ _ span | .write _ _ _ span
   | .value _ _ _ span | .runtime _ span | .runtimeNumerical _ span | .action _ span
   | .numerical _ span | .tensor _ span | .realization _ _ _ _ _ span => span
   | .callValue _ _ _ _ _ span | .branchValue _ _ _ span | .call _ _ _ span
@@ -1378,7 +1440,7 @@ private def statementAt : List Nat → List Statement → Option Statement
     | _ => none
 
 private def statementNames : Statement → List String
-  | .value name .. => [name]
+  | .value name .. | .load name .. => [name]
   | .action (.allocate name ..) _ | .action (.move _ name) _ | .action (.borrow name ..) _ => [name]
   | .runtime (.allocate name ..) _ | .runtime (.move _ name) _ | .runtime (.borrow name ..) _ => [name]
   | .runtimeNumerical (.space name ..) _ | .runtimeNumerical (.basis name ..) _
@@ -1397,7 +1459,7 @@ private def statementNames : Statement → List String
   | _ => []
 
 private def statementSymbols : Functions.Statement → List Symbol
-  | .value name .. => [name]
+  | .value name .. | .action (.exchange _ (.load ..) _ name) => [name]
   | .action (.allocate name ..) | .action (.move _ name) | .action (.borrow name ..) => [name]
   | .runtime (.allocate name ..) | .runtime (.move _ name) | .runtime (.borrow name ..) => [name]
   | .runtimeNumerical (.space name ..) | .runtimeNumerical (.basis name ..)

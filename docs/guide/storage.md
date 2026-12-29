@@ -246,9 +246,20 @@ unsigned integer. A program writes a negative zero, an infinity or a NaN in
 this form. `f64_bits(4613937818241073152)` in `make` and `f64(3)` are the
 same payload.
 
-Payloads exist only in resource statements. The
-[floating-point numbers of a function](values-and-functions.md#floating-point-numbers)
-are separate values, and no statement stores one in a cell.
+## Computing with a cell
+
+You can also pass the result of an ordinary function to `fill` or `store`.
+For example, `store(w, 1, 0, twice(seed));` evaluates `twice(seed)` once
+and writes it to the second row of the first column. The result type has
+to match the cell exactly. A bare floating-point literal is an expression
+and follows the [rounding rules for functions](values-and-functions.md#floating-point-numbers).
+The payload `f64(…)` keeps the exactness check above.
+
+Use `let x: F64<RR> = load(r, 0, 1);` to read the second column of the
+first row. In the [complete example](../storage/resource-programs.md#cells-and-expressions)
+`r` is transposed, so the two index pairs pick the same cell. The example
+checks `x` after releasing the loan and dropping the owner. The number
+keeps its own bits.
 
 ## Scalars, calls and branches
 

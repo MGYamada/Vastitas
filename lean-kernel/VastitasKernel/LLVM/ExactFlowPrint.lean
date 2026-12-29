@@ -36,8 +36,8 @@ def cmpReg (block slot : Nat) : Line := ["%cmp", toString block, "_", toString s
 /-- The tag of a value that a call passes to the runtime with its kind. -/
 def kindTag : Kind → Nat
   | .int => 0 | .nat => 1 | .bool => 2 | .unit => 3 | .pair .int => 4 | .pair .nat => 5 | .indexed => 6
-  -- No runtime call takes a represented scalar, an ordinal or a status.
-  | .real _ => 7 | .finite => 8 | .status => 9
+  -- Real output has its own typed ABI. No variadic call takes these kinds.
+  | .real _ => 7 | .finite => 8 | .status => 9 | .complex _ => 10
 
 def primitiveSymbol (result : Kind) : Line :=
   ["@vastitas_primitive_", (primitiveResults.lookup result).getD "", "_v1"]
@@ -52,10 +52,44 @@ only `une` holds. -/
 def realPredicate : Comparison → String
   | .eq => "oeq" | .ne => "une" | .lt => "olt" | .le => "ole" | .gt => "ogt" | .ge => "oge"
 
+def complexType (f : BinaryFloat.Format) : String := (Kind.complex f).abi
+
+/-- A scalar instruction group has a short tag on the defining instruction.
+The reader recovers its input slots, then reprints and compares every byte,
+including every temporary register and the runtime signature. -/
+def scalarLine (assign rhs : Line) (f : BinaryFloat.Format) (op : RealOp) (slots : String) : Line :=
+  assign ++ rhs ++ [" ; scalar.", op.name f, " ", slots]
+
+def scalarRhs (f : BinaryFloat.Format) (b dst : Nat) (r : Line) : ScalarMap → Line
+  | .ofInt => ["call ", realType f, " @vastitas_f", toString f.width, "_of_int_v1(ptr "] ++ r ++ [")"]
+  | .floor => ["call ptr @vastitas_floor_f", toString f.width, "_v1(", realType f, " "] ++ r ++ [")"]
+  | .abs => ["bitcast i", toString f.width, " %intabs", toString b, "_", toString dst, " to ", realType f]
+  | .component im => ["extractvalue ", complexType f, " "] ++ r ++ [", ", if im then "1" else "0"]
+
+def scalarTemps (f : BinaryFloat.Format) (b dst : Nat) (r : Line) : ScalarMap → List Line
+  | .abs =>
+    let place := [toString b, "_", toString dst]
+    ["  %integer" :: place ++ [" = bitcast ", realType f, " "] ++ r ++ [" to i", toString f.width],
+     "  %intabs" :: place ++ [" = and i", toString f.width, " %integer"] ++ place ++
+       [", ", toString (BinaryFloat.signBit f - 1)]]
+  | _ => []
+
+def insertReal (f : BinaryFloat.Format) (b dst : Nat) (r : Line) : Line :=
+  ["  %insert", toString b, "_", toString dst, " = insertvalue ", complexType f, " poison, ",
+   realType f, " "] ++ r ++ [", 0"]
+
+def insertImag (f : BinaryFloat.Format) (b dst : Nat) (r : Line) : Line :=
+  ["insertvalue ", complexType f, " %insert", toString b, "_", toString dst, ", ",
+   realType f, " "] ++ r ++ [", 1"]
+
 /-- The instructions of an operation carry no fast-math flag. A division tests
 its divisor and selects the product when the divisor is a zero. -/
 def realLines (f : BinaryFloat.Format) (assign : Line) (b dst : Nat) (reg : Nat → Line) :
     RealOp → List Nat → List Line
+  | .scalar k, [a] =>
+    scalarTemps f b dst (reg a) k ++ [scalarLine assign (scalarRhs f b dst (reg a) k) f (.scalar k) (toString a)]
+  | .complex, [a,c] =>
+    [insertReal f b dst (reg a), scalarLine assign (insertImag f b dst (reg c)) f .complex (toString a ++ "," ++ toString c)]
   | .neg, [a] => [assign ++ ["fsub ", realType f, " -0.0, "] ++ reg a]
   | .binary .div, [a,c] =>
     let place := [toString b, "_", toString dst]
@@ -150,6 +184,11 @@ def opLines (narrow : Bool) (fs : Array Signature) (tables : Array FiniteTable) 
     [assign ++ ["call ", ((fs[callee]?).map Signature.result |>.getD .int).abi, " "] ++ fnName callee ++
       "(" :: separated ", " (args.map (typedArg kinds b)) ++ [")"]]
   | .unit => [assign ++ ["add i32 0, 0"]]
+  | .transfer s slot none =>
+    [assign ++ ["load ", (cellKind s).abi, ", ptr %xfer, align 16 ; transfer.read ", cellName s, " ", toString slot]]
+  | .transfer s slot (some src) =>
+    [["  store ", (cellKind s).abi, " "] ++ reg b src ++ [", ptr %xfer, align 16"],
+     assign ++ ["add i32 0, 0 ; transfer.write ", cellName s, " ", toString slot, " ", toString src]]
   | .boolean bit => [assign ++ ["or i32 0, ", if bit then "1" else "0"]]
   | .boolNot a => [assign ++ "xor i32 " :: reg b a ++ [", 1"]]
   | .boolAnd a c => [assign ++ "and i32 " :: reg b a ++ ", " :: reg b c]
@@ -226,7 +265,10 @@ def outputCall (i : Nat) (k : Kind) (label : Option String) : Line :=
     | some s => ["ptr @show", toString i, ", i64 ", toString s.utf8ByteSize]
     | none => ["ptr null, i64 0"]
   let arg := if k.abi == "ptr" then "ptr " :: reg i 0 ++ [", i32 0"] else "ptr null, i32 " :: reg i 0
-  "  call void @vastitas_print_v1(" :: name ++ [", i32 ", toString (kindTag k), ", "] ++ arg ++ [")"]
+  "  call void @vastitas_print" :: match k with
+  | .real f =>
+    ["_f", toString f.width, "_v1("] ++ name ++ [", ", realType f, " "] ++ reg i 0 ++ [")"]
+  | _ => "_v1(" :: name ++ [", i32 ", toString (kindTag k), ", "] ++ arg ++ [")"]
 
 def storageSymbol (callee : StorageEffects.Callee) : Line := ["@vq_storage_", callee.name]
 
@@ -267,6 +309,7 @@ def storageLine (diagonals : Array (List UInt64)) (i : Nat) (call : StorageCall)
     | .extent slot => ", i64 " :: extentReg i slot
   ["  %status", toString i, " = call i32 "] ++ storageSymbol call.target ++ "(ptr %arena" ::
     call.arguments.flatMap argument ++ tables.flatMap (fun s => [", ", s]) ++
+    (if call.target == .exchange then [", ptr %xfer"] else []) ++
     (if call.target != .expect then [] else if call.places.isEmpty then [", ptr null"] else ", ptr " :: reportName i) ++
     [")"]
 
@@ -325,7 +368,8 @@ def functionLines (narrow : Bool) (fs : Array Signature) (tables : Array FiniteT
   let incoming := predecessors f
   let body := f.blocks.toList.zipIdx.flatMap fun (b,i) => blockLines narrow fs tables diagonals fn i f.result b
     (incoming[i]?.getD []) (outputs[i]?.join)
-  let arena : List Line := if f.effects then [["ptr %arena"]] else []
+  let arena : List Line :=
+    if f.exchanges then [["ptr %arena"], ["ptr %xfer"]] else if f.effects then [["ptr %arena"]] else []
   let params := arena ++ (f.params.getD []).zipIdx.map fun (k,j) => k.abi :: " " :: reg 0 j
   let (note, linkage) : List Line × String := match f.exported with
     | some name => ([["; public ", name]], "define ")
@@ -405,8 +449,9 @@ theorem tablesLines_append (narrow : Bool) (ys : List FiniteTable) : ∀ (xs : L
 
 /-- A module links the Lean runtime when a slot holds a value of it. -/
 def Code.boxed (c : Code) : Bool :=
+  let signatures := c.signatures
   !c.primitives.isEmpty || c.functions.toList.any fun f => f.result.abi == "ptr" || f.blocks.toList.any fun b =>
-    b.params.any (·.abi == "ptr") || b.ops.any fun op => (op.result c.signatures).any (·.abi == "ptr")
+    b.params.any (·.abi == "ptr") || b.ops.any fun op => (op.result signatures).any (·.abi == "ptr")
 
 /-- A module that calls primitives also initializes their linked runtime. -/
 def initializer (c : Code) : String :=
@@ -420,7 +465,7 @@ def Code.storageCalls (c : Code) : List StorageCall := c.functions.toList.flatMa
 
 def storagePrototype (callee : StorageEffects.Callee) : Line :=
   "declare i32 " :: storageSymbol callee ++ "(ptr" :: List.replicate callee.arity ", i64" ++
-    List.replicate callee.diagonalCount ", ptr, i64, i64" ++ (if callee == .expect then [", ptr"] else []) ++ [")"]
+    List.replicate callee.diagonalCount ", ptr, i64, i64" ++ (if callee == .expect || callee == .exchange then [", ptr"] else []) ++ [")"]
 
 /-- A function of the module takes the arena. -/
 def Code.effects (c : Code) : Bool := c.functions.toList.any Func.effects
@@ -439,6 +484,28 @@ def Code.storageLines (c : Code) : List Line :=
       (if c.refuses then [["declare void @vq_storage_refuse(i32)"]] else []) ++
       (StorageEffects.Callee.all.filter fun callee => calls.any (·.target == callee)).map storagePrototype
 
+/-- Each stream method observes the first parameter of its continuation. -/
+def Code.outputsReal (c : Code) (format : BinaryFloat.Format) : Bool := Id.run do
+  let some entry := c.entry.bind (c.functions[·]?) | return false
+  return c.outputs.toList.any fun (i,_) => (entry.blocks[i]?).any fun b => b.params.head? == some (.real format)
+
+/-- Named aggregates keep an operand type a single token, even in a
+comma-separated call. A call result also appears in its callee signature. -/
+def Code.usesComplex (c : Code) : Bool :=
+  c.functions.toList.any fun f => (f.result matches .complex _) || f.blocks.toList.any fun b =>
+    b.params.any (· matches .complex _) || b.ops.any (· matches .realOp _ .complex _ | .transfer .complexF32 .. | .transfer .complexF64 ..)
+
+def complexLines : List Line :=
+  [["%z32 = type { float, float }"], ["%z64 = type { double, double }"]]
+
+def Code.converts (c : Code) : Bool :=
+  c.functions.toList.any fun f => f.blocks.toList.any fun b =>
+    b.ops.any (· matches .realOp _ (.scalar .ofInt) _ | .realOp _ (.scalar .floor) _)
+
+def conversionLines : List Line :=
+  [["declare float @vastitas_f32_of_int_v1(ptr)"], ["declare double @vastitas_f64_of_int_v1(ptr)"],
+   ["declare ptr @vastitas_floor_f32_v1(float)"], ["declare ptr @vastitas_floor_f64_v1(double)"]]
+
 /-- The lines before the tables and the functions. -/
 def Code.preludeLines (c : Code) : List Line :=
   let ops := c.functions.toList.flatMap fun f => f.blocks.toList.flatMap fun b =>
@@ -451,7 +518,12 @@ def Code.preludeLines (c : Code) : List Line :=
   let status : List Line := if c.entry.all c.printsStatus then [] else [["declare i32 @vastitas_exit_status_v1(ptr)"]]
   let counts : List Line := if c.boxed then
     [["declare void @vastitas_retain_v1(ptr)"], ["declare void @vastitas_release_v1(ptr)"]] else []
-  outputs ++ start ++ status ++ counts ++ (ops.eraseDupsBy sameDeclaration).map declaration ++ primitiveLines c ++
+  let single := if c.outputsReal .binary32 then [["declare void @vastitas_print_f32_v1(ptr, i64, float)"]] else []
+  let double := if c.outputsReal .binary64 then [["declare void @vastitas_print_f64_v1(ptr, i64, double)"]] else []
+  let conversions := if c.converts then conversionLines else []
+  outputs ++ start ++ status ++ counts ++ single ++ double ++ conversions ++
+    (ops.eraseDupsBy sameDeclaration).map declaration ++ (if c.usesComplex then complexLines else []) ++
+    primitiveLines c ++
     c.storageLines
 
 /-- The process entry of a program. An entry with storage calls runs in one
@@ -460,6 +532,7 @@ refusal and an arena that is not available end the process with status 1. -/
 def Code.mainLines (c : Code) : List Line := (c.entry.map fun entry =>
   let start : List Line := if c.boxed || !c.outputs.isEmpty then [["  call void ", initializer c]] else []
   let effects := (c.functions[entry]?).any Func.effects
+  let exchanges := (c.functions[entry]?).any Func.exchanges
   let status := c.printsStatus entry
   let call (arguments : String) : Line :=
     (if status then "  %status = call i32 " else "  %result = call ptr ") :: fnName entry ++ [arguments]
@@ -471,8 +544,9 @@ def Code.mainLines (c : Code) : List Line := (c.entry.map fun entry =>
     [["  %final = call i32 @vastitas_output_finish_v1(i32 %status)"], ["  ret i32 %final"]])
   let body : List Line := if effects then
     [["  %arena = call ptr @vq_storage_new(i64 ", toString Storage.byteLimit, ")"],
-     ["  %created = icmp ne ptr %arena, null"], ["  br i1 %created, label %run, label %failed"], ["run:"],
-     call "(ptr %arena)", ["  call void @vstorage_delete(ptr %arena)"]] ++
+     ["  %created = icmp ne ptr %arena, null"], ["  br i1 %created, label %run, label %failed"], ["run:"]] ++
+      (if exchanges then [["  %xfer = alloca [16 x i8], align 16"], call "(ptr %arena, ptr %xfer)"]
+       else [call "(ptr %arena)"]) ++ [["  call void @vstorage_delete(ptr %arena)"]] ++
       (if status then [] else
         [["  %done = icmp ne ptr %result, null"], ["  br i1 %done, label %exit, label %failed"], ["exit:"]]) ++
       exit ++ [["failed:"], ["  ret i32 1"]]

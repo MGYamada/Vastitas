@@ -12,7 +12,7 @@ namespace Framing
 theorem readKind_name (k : Kind) : readKind k.name = some k := by
   cases k with
   | pair e => cases e <;> decide
-  | real f => cases f <;> decide
+  | real f | complex f => cases f <;> decide
   | _ => decide
 
 def publicName (ls : List String) :=

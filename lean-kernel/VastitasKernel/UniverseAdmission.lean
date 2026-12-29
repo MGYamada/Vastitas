@@ -22,6 +22,7 @@ def ScalarEl : PureType → Type
   | .pair .nat => Nat × Nat
   | .pair .int => Int × Int
   | .real format => BinaryFloat.Scalar format
+  | .complex format => BinaryFloat.Scalar format × BinaryFloat.Scalar format
 
 /-- The owned-map interpretation describes finite *bit-pattern coordinates*.
 It is neither RR/CC nor a claim about the contents of a native allocation.
@@ -42,6 +43,7 @@ def scalarValue : (type : PureType) → ScalarEl type → Semantics.Value
   | .pair .nat, value => .pairNat value.1 value.2
   | .pair .int, value => .pairInt value.1 value.2
   | .real format, value => .real format value.bits.toNat
+  | .complex format, value => .complex format value.1.bits.toNat value.2.bits.toNat
 
 /-- Only this small computational profile has pure arrows in the first model.
 There is intentionally no constructor taking an arbitrary Lean function.

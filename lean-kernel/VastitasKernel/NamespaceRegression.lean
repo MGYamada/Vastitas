@@ -104,6 +104,12 @@ private def ownerModule : Module := { mod [] with generics := [generic], methods
     (assembled (replaceRoot
       (mod [] [fn "main" (.call (name ++ "::value") [] {})])
       [mod [name] [fn "value" (.integer "42" {})]])).isOk)
+#eval check "complex remains a module path" ((assembled (replaceRoot
+  (mod [] [fn "main" (.call "complex::value" [] {})])
+  [mod ["complex"] [fn "value" (.integer "42" {})]])).isOk)
+#eval check "scalar operation names cannot bind a function" (
+  ["complex", "real_part", "imag_part", "f32_of_int", "f64_of_int", "floor_int"].all fun name =>
+    rejects "E_RESERVED" (replaceRoot (mod [] [fn name (.integer "0" {})])))
 #eval check "dim remains a reserved function name" (rejects "E_RESERVED" (replaceRoot
   (mod [] [fn "dim" (.integer "0" {})])))
 #eval check "a use cannot bind a geometric operation to a module" (rejects "E_RESERVED" (replaceRoot

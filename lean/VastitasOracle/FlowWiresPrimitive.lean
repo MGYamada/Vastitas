@@ -46,7 +46,7 @@ theorem word_safe (i idx n : Nat) (args : List (Kind × Nat))
     have mem := reg_type k
     generalize k.abi = a at *
     simp only [registerTypes,List.mem_cons,List.not_mem_nil,or_false] at mem
-    rcases mem with rfl|rfl|rfl|rfl <;> rcases hc with rfl|rfl|rfl|rfl|rfl <;> decide
+    rcases mem with rfl|rfl|rfl|rfl|rfl|rfl <;> rcases hc with rfl|rfl|rfl|rfl|rfl <;> decide
   have head : ch ∉ "i32 ".toList := by rcases hc with rfl|rfl|rfl|rfl|rfl <;> decide
   have space : ch ∉ " ".toList := by rcases hc with rfl|rfl|rfl|rfl|rfl <;> decide
   intro x hx
@@ -67,7 +67,7 @@ theorem result_back (k : Kind) (ok : (primitiveResults.lookup k).isSome) :
       ∀ ch ∈ ['=', ';', '_', 's'], ch ∉ (resultName k).toList := by
   cases k with
   | pair p => cases p <;> revert ok <;> decide
-  | real f => cases f <;> revert ok <;> decide
+  | real f | complex f => cases f <;> revert ok <;> decide
   | _ => revert ok; decide
 
 theorem primitive_back (i idx n : Nat) (r : Kind) (xs : List (Kind × Nat))
@@ -102,7 +102,7 @@ theorem prim_split (r : Kind) (tail : String) (h : 's' ∉ tail.toList) :
     have mem := reg_type r
     generalize r.abi = a at *
     simp only [registerTypes,List.mem_cons,List.not_mem_nil,or_false] at mem
-    rcases mem with rfl|rfl|rfl|rfl <;> decide
+    rcases mem with rfl|rfl|rfl|rfl|rfl|rfl <;> decide
   apply FlowSplit.splitOn_pair _ _ _ (by decide)
   · intro x y split ne pref
     have hm : primSep.toList = ' ' :: '(' :: "ptr, i32, ...) @vastitas_primitive_".toList := rfl
@@ -132,7 +132,7 @@ theorem simple_prim (i idx n : Nat) (r : Kind) (xs : List (Kind × Nat))
     have mem := reg_type r
     generalize r.abi = a at *
     simp only [registerTypes,List.mem_cons,List.not_mem_nil,or_false] at mem
-    rcases mem with rfl|rfl|rfl|rfl <;> decide
+    rcases mem with rfl|rfl|rfl|rfl|rfl|rfl <;> decide
   have other : ordinary (primRhs i idx n r xs) := by
     intro p hp
     simp at hp
@@ -142,7 +142,7 @@ theorem simple_prim (i idx n : Nat) (r : Kind) (xs : List (Kind × Nat))
       have mem := reg_type r
       generalize r.abi = a at *
       simp only [registerTypes,List.mem_cons,List.not_mem_nil,or_false] at mem h
-      rcases mem with rfl|rfl|rfl|rfl <;> rcases h with rfl|rfl <;> decide
+      rcases mem with rfl|rfl|rfl|rfl|rfl|rfl <;> rcases h with rfl|rfl <;> decide
     rw [primRhs,String.toList_append,List.mem_append]
     exact not_or.mpr ⟨head,prim_safe _ _ _ _ _ ri _ (by simp at h; rcases h with rfl|rfl <;> simp)⟩
   refine ⟨safe _ (by simp),other,?_⟩

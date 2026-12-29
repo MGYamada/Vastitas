@@ -137,7 +137,7 @@ EffectFunction -> `fn` IDENTIFIER EffectSignature EffectBlock
 EffectSignature -> `(` ( EffectParameter ( `,` EffectParameter )* `,`? )? `)`
     `->` EffectType EffectContract?
 EffectParameter -> IDENTIFIER `:` EffectType
-EffectType -> ScalarType | PairType | `I64` | `String` | `IOError` | `UTF8Error`
+EffectType -> ScalarType | PairType | RepresentedType | `I64` | `String` | `IOError` | `UTF8Error`
     | `&` `String` | `&` `mut` ( `String` | `StdIn` | `StdOut` | `StdErr` )
     | ( `Option` | `StdIO` ) `<` EffectType `>`
     | `Vec` `<` ( `Int` | `I64` ) `>`
@@ -156,15 +156,20 @@ EffectStream -> `io` `.` ( `stdin` | `stdout` | `stderr` )
 ```text
 EffectBlock -> `{` EffectStatement* EffectExpression? `}`
 EffectStatement -> ( `let` `mut`? IDENTIFIER ( `:` EffectType )? `=` )? EffectExpression `;`
+    | IDENTIFIER `=` EffectExpression `;` | ( `break` | `continue` ) `;`
+    | EffectConditional | EffectFloat
+    | `for` IDENTIFIER `in` EffectExpression ( `..` | `..=` ) EffectExpression EffectBlock
+EffectFloat -> `float` `NativeFast` EffectBlock
 EffectExpression -> EffectOperand ( BinaryOperator EffectOperand )*
 EffectOperand -> ( `-` | `!` | `&` `mut`? )* EffectPrimary EffectSuffix*
-EffectPrimary -> INTEGER_LITERAL | TEXT_LITERAL | `true` | `false` | Path | MacroCall
+EffectPrimary -> INTEGER_LITERAL | FLOAT_LITERAL | TEXT_LITERAL | `true` | `false` | Path | MacroCall
     | `(` EffectExpression? `)` | `[` EffectArguments? `]` | EffectBlock
     | Path ( `::` `<` EffectType `>` )? `(` EffectArguments? `)`
-    | `fn` EffectSignature EffectBlock | EffectConditional
+    | `fn` EffectSignature EffectBlock | EffectConditional | EffectFloat
     | `match` EffectExpression `{` MatchArm ( `,` MatchArm )* `,`? `}`
 EffectArguments -> EffectExpression ( `,` EffectExpression )* `,`?
-EffectConditional -> `if` EffectExpression EffectBlock `else` ( EffectBlock | EffectConditional )
+EffectConditional -> `if` EffectExpression `{` EffectStatement* `}`
+    | `if` EffectExpression EffectBlock `else` ( EffectBlock | EffectConditional )
 EffectSuffix -> `?` | `[` EffectExpression `]` | `.` IDENTIFIER ( `(` EffectArguments? `)` )?
 MatchArm -> EffectPattern `=>` EffectExpression
 EffectPattern -> `true` | `false` | Path ( `(` EffectPattern `)` )?
@@ -207,7 +212,7 @@ Chapter: [Statements](../language/statements.md).
 ```text
 Statement -> LetStatement | AssignmentStatement | IfStatement
     | ForStatement | WhileStatement | LoopStatement | BreakStatement | ContinueStatement
-    | UnpackStatement | ShowStatement | PrintlnStatement
+    | UnpackStatement | ShowStatement | PrintlnStatement | FloatExpression
 ```
 
 [`let` statements](../language/statements.md#let-statements):
@@ -370,7 +375,7 @@ ScalarType -> `Nat` | `Int` | `Bool` | `Unit`
 [Represented scalar types](../language/types.md#represented-scalar-types):
 
 ```text
-RepresentedType -> ( `F32` | `F64` ) `<` `RR` `>`
+RepresentedType -> ( `F32` | `F64` ) `<` ( `RR` | `CC` ) `>`
 ```
 
 [Pair types](../language/types.md#pair-types):
@@ -1192,10 +1197,11 @@ StorageStatement -> `allocate` IDENTIFIER `:` ElementType `[` INTEGER_LITERAL `]
     | `drop` `(` IDENTIFIER `)`
     | `release` `(` IDENTIFIER `)`
     | `transpose` `(` IDENTIFIER `)`
-    | `fill` `(` IDENTIFIER `,` Payload `)`
-    | `store` `(` IDENTIFIER `,` INTEGER_LITERAL `,` INTEGER_LITERAL `,` Payload `)`
+    | `fill` `(` IDENTIFIER `,` CellValue `)`
+    | `store` `(` IDENTIFIER `,` INTEGER_LITERAL `,` INTEGER_LITERAL `,` CellValue `)`
     | `expect` `(` IDENTIFIER `,` INTEGER_LITERAL `,` INTEGER_LITERAL `,` Payload `)`
     | `copy` `(` IDENTIFIER `,` IDENTIFIER `)`
+CellValue -> Payload | Expression
 BorrowStatement -> `borrow` IDENTIFIER `=` AccessMode `(` IDENTIFIER ( `,` Layout )? `)` `;`
 AccessMode -> `read` | `write` | `read_write`
 ```
@@ -1214,6 +1220,7 @@ Real -> ( `+` | `-` )? ( INTEGER_LITERAL | FLOAT_LITERAL )
 
 ```text
 ValueStatement -> `let` IDENTIFIER `:` Type `=` `value` BlockExpression `;`
+    | `let` IDENTIFIER `:` Type `=` `load` `(` IDENTIFIER `,` INTEGER_LITERAL `,` INTEGER_LITERAL `)` `;`
     | `let` IDENTIFIER `:` Type `=` ResourceCall
 ResourceCall -> `call` Path `(` ResourceArguments? `)` `->` `(` ResourceArguments? `)` `;`
 ResourceArguments -> IDENTIFIER ( `,` IDENTIFIER )* `,`?

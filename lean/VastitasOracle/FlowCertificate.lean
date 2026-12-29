@@ -16,16 +16,22 @@ the module returns: a program that runs within the limits of one compilation,
 or a library, which has no entry. -/
 inductive Returned (wire : Lean.Json) (header : TargetHeader) (requireMain : Bool) :
     {main : Bool} → {req : ResourceSource.Wire.CheckedInput wire main} →
-      LLVM.ExactFlow.Artifact req header → String → Option Int → Type
+      LLVM.ExactFlow.Artifact req header → String → Option Int → Option Transfers → Type
   | program {main : Bool} {req : ResourceSource.Wire.CheckedInput wire main} (a : LLVM.ExactFlow.Program req header)
       (text : String) (parsed : LLVM.ExactFlow.parse text.toUTF8.data.toList = some a.model)
       (run : LLVM.ExactFlow.Evaluated a.assembled a.model) (ran : a.run = .evaluated run)
       (returned : Emission.check wire header requireMain = .ok (.program a text parsed)) :
-      Returned wire header requireMain a.toArtifact text (some run.value)
+      Returned wire header requireMain a.toArtifact text (some run.value) none
+  | exchange {main : Bool} {req : ResourceSource.Wire.CheckedInput wire main} (a : LLVM.ExactFlow.Program req header)
+      (text : String) (parsed : LLVM.ExactFlow.parse text.toUTF8.data.toList = some a.model)
+      (run : LLVM.ExactFlow.Exchanged a.assembled a.model) (ran : a.run = .exchanged run)
+      (n : Int) (result : run.value = some n) (closed : run.stages.log.inputs = [])
+      (returned : Emission.check wire header requireMain = .ok (.program a text parsed)) :
+      Returned wire header requireMain a.toArtifact text (some n) (some run.stages.log.values.toList)
   | library {req : ResourceSource.Wire.CheckedInput wire false} (a : LLVM.ExactFlow.Library req header)
       (text : String) (parsed : LLVM.ExactFlow.parse text.toUTF8.data.toList = some a.model)
       (returned : Emission.check wire header requireMain = .ok (.library a text parsed)) :
-      Returned wire header requireMain a.toArtifact text none
+      Returned wire header requireMain a.toArtifact text none none
 
 /-- Witnesses that this particular subject came from the exact public result:
 a program that runs within the limits of one compilation, or a library. -/
@@ -35,7 +41,7 @@ structure Publication (s : Subject) (requireMain : Bool) where
   artifact : LLVM.ExactFlow.Artifact req s.header
   text : String
   parsed : LLVM.ExactFlow.parse text.toUTF8.data.toList = some artifact.model
-  returned : Returned s.wire s.header requireMain artifact text s.value
+  returned : Returned s.wire s.header requireMain artifact text s.value s.transfers
   revision : artifact.exe.revision = s.revision
   graph : artifact.model = s.code
   /-- No certificate covers a generated reverse function. -/
@@ -64,19 +70,26 @@ def captureAt (wire : Lean.Json) (header : TargetHeader) (requireMain : Bool) :
   let subject {main : Bool} {req : ResourceSource.Wire.CheckedInput wire main}
       (a : LLVM.ExactFlow.Artifact req header) (text : String)
       (parsed : LLVM.ExactFlow.parse text.toUTF8.data.toList = some a.model) {value : Option Int}
-      (returned : Returned wire header requireMain a text value) : Option (CaptureAt wire header requireMain) :=
+      {transfers : Option Transfers} (returned : Returned wire header requireMain a text value transfers) : Option (CaptureAt wire header requireMain) :=
     if plain : VastitasKernel.MidIR.PackageLink.reverseSites req = [] then
       match h : PhysicalSources.layout wire with
       | .error _ => none
       | .ok sources =>
         let s : Subject := ⟨wire, a.exe.revision, sources, CertificatePackages.ofProgram req.input, header,
-          a.model, text.toUTF8.data.toList, value⟩
+          a.model, text.toUTF8.data.toList, value, transfers⟩
         some ⟨s, ⟨main, req, a, text, parsed, returned, rfl, rfl, plain⟩, rfl, rfl, h, rfl⟩
     else none
   match h : Emission.check wire header requireMain with
   | .ok (.program a text parsed) =>
     match ran : a.run with
     | .evaluated run => subject a.toArtifact text parsed (.program a text parsed run ran h)
+    | .exchanged run =>
+      match result : run.value with
+      | none => none
+      | some n =>
+        if closed : run.stages.log.inputs = [] then
+          subject a.toArtifact text parsed (.exchange a text parsed run ran n result closed h)
+        else none
     -- No certificate covers a run that stops at a guard or passes the limits.
     | .stopped _ | .exhausted _ => none
   | .ok (.library a text parsed) => subject a.toArtifact text parsed (.library a text parsed h)
@@ -86,30 +99,77 @@ def capture (wire : Lean.Json) (header : TargetHeader) (requireMain : Bool) :
     Option ((s : Subject) × Publication s requireMain) :=
   (captureAt wire header requireMain).map fun c => ⟨c.subject, c.result⟩
 
-/-- What the entry of a published subject returns. The integer is the value of
-the source entry at every sufficient fuel and of both MidIR phases, and the
-process status is its low byte. For a resource entry it is the value of a run
-with checked storage calls. A library has no entry. -/
+/-- Reading a captured slot gives exactly the value used in both MidIR
+traces and in the model of the printed module. -/
+theorem read_log (log : MidIR.StorageEntry.CellReplay.Log) :
+    readCell log.values.toList = log.cells := by
+  funext k
+  unfold readCell MidIR.StorageEntry.CellReplay.Log.cells
+  cases found : log.values.toList.lookup k with
+  | none =>
+    have missing := List.lookup_eq_none_iff.mp found
+    cases v : log.values[k]? with
+    | none => rfl
+    | some x =>
+      have present := Std.HashMap.mem_toList_iff_getElem?_eq_some.mpr v
+      simpa using missing (k,x) present
+  | some x =>
+    obtain ⟨l,r,h,_⟩ := List.lookup_eq_some_iff.mp found
+    exact (Std.HashMap.mem_toList_iff_getElem?_eq_some.mp (by rw [h]; simp)).symm
+
+/-- A closed resource entry either has the usual scalar run or supplies
+the checked observations of its own storage, with no foreign result assumed. -/
+inductive ResourceRun {wire : Lean.Json} {main : Bool} {req : ResourceSource.Wire.CheckedInput wire main}
+    {linked : MidIR.PackageLink.Linked req} (c : MidIR.StorageEntry.Checked linked) (fuel : Nat) (n : Int) :
+    Option Transfers → Type
+  | regular (r : MidIR.StorageEntry.Performed c fuel (some n)) : ResourceRun c fuel n none
+  | exchanged (r : MidIR.StorageEntry.CellReplay.Performed c fuel MidIR.StorageEntry.CellReplay.zeroInput (some n))
+      (closed : r.log.inputs = []) : ResourceRun c fuel n (some r.log.values.toList)
+
+def ResourceRun.calls {wire : Lean.Json} {main : Bool} {req : ResourceSource.Wire.CheckedInput wire main}
+    {linked : MidIR.PackageLink.Linked req} {c : MidIR.StorageEntry.Checked linked} {fuel n xs} :
+    ResourceRun c fuel n xs → List MidIR.StorageEffects.Call
+  | .regular r => r.calls
+  | .exchanged r _ => r.calls
+
+/-- Both paths keep the source value for all larger fuel and the two
+phase values. The transfer path also fixes the complete cell log. -/
+def SourceRun {wire : Lean.Json} {header : TargetHeader} {main : Bool}
+    {req : ResourceSource.Wire.CheckedInput wire main} (a : LLVM.ExactFlow.Artifact req header)
+    (n : Int) : Option Transfers → Prop
+  | none => ∃ fuel,
+    (∀ k ≥ fuel, ExactFlow.sourceEntry a.assembled k = some (.integer n)) ∧
+    PackageLink.entry a.opt fuel = some (.integer n) ∧
+    PackageLink.entry a.exe fuel = some (.integer n) ∧
+    ∀ c, a.assembled = .entry c → Nonempty (MidIR.StorageEntry.Performed c fuel (some n))
+  | some xs => ∃ (c : MidIR.StorageEntry.Checked a.linked) (fuel : Nat)
+      (r : MidIR.StorageEntry.CellReplay.Performed c fuel MidIR.StorageEntry.CellReplay.zeroInput (some n)),
+    a.assembled = .entry c ∧ r.log.inputs = [] ∧ xs = r.log.values.toList ∧
+    ∀ k ≥ fuel, MidIR.StorageEntry.CellReplay.source c k MidIR.StorageEntry.CellReplay.zeroInput =
+      some (some (.integer n), r.plan, r.log)
+
+/-- The status of a closed entry is the low byte of its checked integer.
+A library has no entry. -/
 def Entry {s : Subject} {requireMain : Bool} (p : Publication s requireMain) : Option Int → Prop
-  | some n => ∃ fuel,
-    (∀ k ≥ fuel, ExactFlow.sourceEntry p.artifact.assembled k = some (.integer n)) ∧
-    PackageLink.entry p.artifact.opt fuel = some (.integer n) ∧
-    PackageLink.entry p.artifact.exe fuel = some (.integer n) ∧
-    s.code.entryValue.map (fun n => (exitStatus n).toNat) = some ((n % 256).toNat) ∧
-    ∀ c, p.artifact.assembled = .entry c → Nonempty (MidIR.StorageEntry.Performed c fuel (some n))
+  | some n => SourceRun p.artifact n s.transfers ∧
+    s.modelValue.map (fun n => (exitStatus n).toNat) = some ((n % 256).toNat)
   | none => s.code.entry = none
 
 private theorem returned_entry {wire : Lean.Json} {header : TargetHeader} {requireMain main : Bool}
-    {req : ResourceSource.Wire.CheckedInput wire main} {a : LLVM.ExactFlow.Artifact req header} {text : String} {n : Int} :
-    Returned wire header requireMain a text (some n) → ∃ fuel,
-      (∀ k ≥ fuel, ExactFlow.sourceEntry a.assembled k = some (.integer n)) ∧
-      PackageLink.entry a.opt fuel = some (.integer n) ∧
-      PackageLink.entry a.exe fuel = some (.integer n) ∧
-      ∀ c, a.assembled = .entry c → Nonempty (MidIR.StorageEntry.Performed c fuel (some n))
+    {req : ResourceSource.Wire.CheckedInput wire main} {a : LLVM.ExactFlow.Artifact req header}
+    {text : String} {n : Int} {xs : Option Transfers} :
+    Returned wire header requireMain a text (some n) xs → SourceRun a n xs
   | .program a _ _ run _ _ => by
     obtain ⟨source, opt, exe, _⟩ := ExactFlow.correspondence a run
     exact ⟨run.fuel, source, opt, exe, fun c resource =>
       ⟨cast (congrArg (·.Stages run.fuel run.value) resource) run.stages⟩⟩
+  | .exchange a _ _ run _ _ result closed _ => by
+    have witness : ∀ v, (r : MidIR.StorageEntry.CellReplay.Performed run.schedule run.fuel
+        MidIR.StorageEntry.CellReplay.zeroInput v) → v = some n → r.log.inputs = [] →
+        SourceRun a.toArtifact n (some r.log.values.toList) := by
+      rintro _ r rfl h
+      exact ⟨_,_,r,run.same,h,rfl,StorageEntry.cell_stable r.ran⟩
+    exact witness _ _ result closed
 
 /-- The executable stage needs evaluation, exact printing and the layout
 of its own request. A dependency replay can certify the original texts
@@ -136,8 +196,7 @@ theorem corresponds_at {s : Subject} (evaluated : s.Evaluated)
   | none => exact (by simpa only [value] using evaluated : s.code.entry = none)
   | some n =>
     simp only [value] at evaluated
-    obtain ⟨fuel, source, opt, exe, performed⟩ := returned_entry (value ▸ returned)
-    exact ⟨fuel, source, opt, exe, by simp [evaluated, exitStatus_exact], performed⟩
+    exact ⟨returned_entry (value ▸ returned), by simp [evaluated, exitStatus_exact]⟩
 
 /-- A valid subject with a publication has the published bytes and module, and
 its integer is the value of the entry. Every function of the module, called or
@@ -166,24 +225,37 @@ a storage call creates no arena. -/
 theorem published_cleanup {s : Subject} (valid : Valid s) {requireMain : Bool} (p : Publication s requireMain)
     {n : Int} (value : s.value = some n) {c : MidIR.StorageEntry.Checked p.artifact.linked}
     (resource : p.artifact.assembled = .entry c) :
-    ∃ (fuel : Nat) (r : MidIR.StorageEntry.Performed c fuel (some n)) (f : LLVM.ExactFlow.Func),
+    ∃ (fuel : Nat) (r : ResourceRun c fuel n s.transfers) (f : LLVM.ExactFlow.Func),
       s.code.functions[p.artifact.linked.exe.functions.size]? = some f ∧
       ∀ {σ : Type} (host : HostRun.Host σ),
         (f.effects = false → r.calls = [] ∧
-          ∀ arena, ResourceProgram.process s.code (fuel - 1) host arena = some ([], .immediate (exitStatus n))) ∧
+          ∀ arena, ResourceProgram.process s.code (fuel - 1) host arena (s.transfers.elim MidIR.Evaluation.noCells readCell) =
+            some ([], .immediate (exitStatus n))) ∧
         (f.effects = true → ∀ state, ∃ calls exit,
-          ResourceProgram.process s.code (fuel - 1) host (some state) = some (calls, exit) ∧
-            calls <+: r.calls ∧ exit.releases = true) := by
+          ResourceProgram.process s.code (fuel - 1) host (some state) (s.transfers.elim MidIR.Evaluation.noCells readCell) =
+            some (calls, exit) ∧ calls <+: r.calls ∧ exit.releases = true) := by
   obtain ⟨-, -, -, entry, -, scheduled, -⟩ := corresponds valid p
   rw [value] at entry
-  obtain ⟨fuel, -, -, -, -, performed⟩ := entry
-  obtain ⟨r⟩ := performed c resource
-  obtain ⟨f, -, found, -, runs⟩ := (scheduled c resource).schedule
-  rw [p.graph] at found runs
-  refine ⟨fuel, r, f, found, fun host => ⟨fun plain => ?_, fun effects => ((runs r host).2 effects).2⟩⟩
-  obtain ⟨none, _, same, ran⟩ := (runs r host).1 plain
-  cases same
-  exact ⟨none, ran⟩
+  have source := entry.1
+  generalize s.transfers = transfers at source ⊢
+  cases transfers with
+  | none =>
+    obtain ⟨fuel, -, -, -, performed⟩ := source
+    obtain ⟨r⟩ := performed c resource
+    obtain ⟨f, -, found, -, runs⟩ := (scheduled c resource).schedule
+    rw [p.graph] at found runs
+    refine ⟨fuel, .regular r, f, found, fun host => ⟨fun plain => ?_, fun effects => ((runs r host).2 effects).2⟩⟩
+    obtain ⟨none, _, same, ran⟩ := (runs r host).1 plain
+    cases same
+    exact ⟨none, ran⟩
+  | some xs =>
+    obtain ⟨other,fuel,r,selected,closed,rfl,_⟩ := source
+    cases LLVM.ExactFlow.Assembled.entry.inj (selected.symm.trans resource)
+    obtain ⟨_,f,found,effects,runs⟩ := (scheduled _ selected).cells r
+    rw [p.graph] at found runs
+    refine ⟨fuel, .exchanged r closed, f, found, fun host => ⟨by simp [effects], fun _ => ?_⟩⟩
+    simp only [Option.elim_some,read_log]
+    exact (runs host).2
 
 /-- The physical file of each package root belongs to the source layout of
 this published graph and its complete LLVM bytes. -/

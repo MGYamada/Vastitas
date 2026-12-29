@@ -58,6 +58,10 @@ def exactValue : ExactOp → List Value → Option Value
 
 /-- The reference operation of an instruction sequence. Division is totalized. -/
 def realResult (f : BinaryFloat.Format) : RealOp → List Value → Option Value
+  | .scalar k, [v] => evalScalar f k v
+  | .complex, [.real l a, .real r b] => do
+    guard (f == l && f == r)
+    return .complex f (BinaryFloat.fromBits f a).bits.toNat (BinaryFloat.fromBits f b).bits.toNat
   | .neg, [.real l a] => do
     guard (f == l)
     return realValue (BinaryFloat.neg (BinaryFloat.fromBits f a))
@@ -80,8 +84,29 @@ def indexedValue : Value → Option IndexedValue
   | .indexed value => some value
   | _ => none
 
+/-- The transcript of one entry run maps each unique exchange slot to
+the raw payload that crossed it. A plain function has no such inputs. -/
+abbrev Cells := Nat → Option Storage.Literal
+def noCells : Cells := fun _ => none
+
+def payload : Storage.Literal → Value
+  | .f32 x => .real .binary32 x.toNat
+  | .f64 x => .real .binary64 x.toNat
+  | .complexF32 r i => .complex .binary32 r.toNat i.toNat
+  | .complexF64 r i => .complex .binary64 r.toNat i.toNat
+
+def transfer (cells : Cells) (s : Storage.Scalar) (slot : Nat) (reading : Bool)
+    (args : List Value) : Option Value := do
+  let x ← cells slot
+  guard (x.scalar == s)
+  if reading then
+    guard args.isEmpty
+    return payload x
+  guard (args = [payload x])
+  return .unit
+
 def denote {p : Phase} (env : Environment) (op : Opcode p) (args : List Value)
-    (resolve : Resolver := ⟨fun _ _ => none, fun _ _ => none⟩) : Option Value :=
+    (resolve : Resolver := ⟨fun _ _ => none, fun _ _ => none⟩) (cells : Cells := noCells) : Option Value :=
   match op with
   | .unit => if args.isEmpty then some .unit else none
   | .boolean b => if args.isEmpty then some (.boolean b) else none
@@ -111,6 +136,7 @@ def denote {p : Phase} (env : Environment) (op : Opcode p) (args : List Value)
     compareValues k t a b
   -- The value of an effect is Unit. The visited blocks give the effects of a run.
   | .storage .. => if args.isEmpty then some .unit else none
+  | .transfer s slot reading => transfer cells s slot reading args
   | .shaped effect => do
     guard (args.length == effect.slots.length && args.all fun v => (extent? v).isSome)
     return .unit
@@ -228,6 +254,12 @@ def observeBlock {p : Phase} (resolve : Resolver) (env : Environment) (b : Block
 def runWith {p : Phase} (env : Environment) (f : MidIR.Function p) (resolve : Resolver)
     (args : List Value) : Option Value :=
   runGraph (f.blocks.map (observeBlock resolve env)) args
+
+/-- Only the checked resource entry can supply a cell transcript. -/
+def traceCells {p : Phase} (env : Environment) (f : MidIR.Function p) (resolve : Resolver)
+    (cells : Cells) : Option Trace :=
+  let observe (op : Op p) : SemanticOp := ⟨op.args, fun vs => denote env op.code vs resolve cells⟩
+  traceGraph (f.blocks.map fun b => ⟨b.params, b.ops.map observe, b.term, b.ops.toList.flatMap opExtents⟩) []
 
 /-- The run of a function. -/
 def traceWith {p : Phase} (env : Environment) (f : MidIR.Function p) (resolve : Resolver)

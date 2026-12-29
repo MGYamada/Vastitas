@@ -121,6 +121,7 @@ use, apart from the exceptions that the rules give. These names are reserved:
 | `Scheme`, `CInfScheme`, `Point`, `Morphism`, `Pointed` | [Geometric types](geometric-types.md) |
 | `QQ`, `CInfReal` | [Coefficient markers](geometric-types.md#settings-and-markers) |
 | `int`, `pair`, `pair_first`, `pair_second` | [Built-in functions](expressions.md#built-in-functions) |
+| `f32_of_int`, `f64_of_int`, `floor_int`, `complex`, `real_part`, `imag_part` | [Floating-point operations](expressions.md#conversions-and-complex-components) |
 | `Affine`, `Base`, `origin`, `id`, `compose`, `apply`, `dim` | [Geometric operations](geometric-types.md#operations) |
 | Every name that begins with `__vastitas_` | Names that the compiler generates |
 | `mod`, `use`, `pub`, `self`, `super` | [Modules](modules.md) and [paths](names-and-paths.md). The names are reserved in flat mode too |
@@ -138,7 +139,8 @@ Rules:
 - A function with [finite binders](functions.md) may use the name
   `compose`. A `use` that imports this function may keep its name.
 - A [module](modules.md) may take the name of one of the seven geometric
-  operations, as in `mod dim;`. A [dependency alias](../packages.md#manifests)
+  operations or the name `complex`. Both `mod dim;` and `mod complex;` are
+  valid. A [dependency alias](../packages.md#manifests)
   must use a different name. A `use` of such a module
   therefore needs `as`, as in `use units::dim as measure;`. A path through
   the module names its items, and the bare name in a call stays the

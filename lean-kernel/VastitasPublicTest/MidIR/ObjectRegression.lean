@@ -2,6 +2,7 @@ import VastitasKernel.IndexedPackageSemanticRegression
 import VastitasKernel.MidIR.Dump
 import VastitasKernel.MidIR.Evaluation
 import VastitasKernel.MidIR.PackageLink
+import VastitasKernel.MidIR.StraightLine
 import VastitasKernel.RegressionSupport
 
 set_option autoImplicit false
@@ -131,6 +132,26 @@ private def rejects (m : Core.Module) (change : MidIR.Module .optimization → M
 
 private def recode (change : Opcode .optimization → Opcode .optimization) (m : MidIR.Module .optimization) :=
   mapOps m fun op => { op with code := change op.code }
+
+/- The exit forgets the parameter's brand, after consuming the exact
+variable in the source. A view of a second parameter with the same type
+is a different computation even when it is well typed. -/
+#eval check "the view on return uses the original parameter" (Id.run do
+  let x := object abstractObject 5
+  let y := object abstractObject 6
+  let ident : Core.Function := ⟨0, id "ident", [⟨5, x⟩, ⟨6, y⟩], .object abstractObject,
+    .scope (.variable 5 x), {}⟩
+  let some opt := lower (moduleOf [ident]) | return false
+  let accepts (m : MidIR.Module .optimization) : Bool :=
+    m.functions[0]?.any (StraightLine.validateWith (fun _ => none) ident · [])
+  let other := mapOps opt fun op =>
+    { op with
+      code := .view abstractObject (some (.local abstractObject 6)) abstractObject none
+      args := [⟨0, 1⟩] }
+  let changed := recode (fun
+    | .view source before target _ => .view source before target before
+    | op => op) opt
+  return accepts opt && !accepts other && !accepts changed)
 
 #eval check "a module without its package declarations" (rejects reopened ({ · with packages := [] }))
 #eval check "two openings under one brand" (rejects reopened (recode fun

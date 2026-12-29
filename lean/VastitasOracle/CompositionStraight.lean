@@ -381,7 +381,7 @@ end Depth
 
 /-- A type whose model value is the value itself. -/
 def Scalar : VastitasKernel.MidIR.Ty → Bool
-  | .nat | .int | .bool | .pair _ => true
+  | .nat | .int | .bool | .pair _ | .object .. => true
   | _ => false
 
 /-- A value of a scalar type represents itself alone. -/
@@ -394,6 +394,13 @@ theorem represents_scalar {env : Environment} : ∀ {t : VastitasKernel.MidIR.Ty
   case pair e =>
     cases e <;> cases v <;>
       first | exact typed.elim | simp [FlowRefinement.Represents, FlowRefinement.Opaque, eq_comm]
+  case object =>
+    cases v <;> try exact typed.elim
+    rename_i o
+    obtain ⟨impl, descriptor⟩ := o
+    change impl = default at typed
+    subst impl
+    simp [FlowRefinement.Represents, FlowRefinement.Erased, erasePrimitiveValue, PrimitiveRuntimeValue.represent]
   all_goals cases scalar
 
 /-- A value of an admitted type has one representation. -/

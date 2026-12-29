@@ -34,7 +34,7 @@ theorem show_line (item : Nat × Option String) : L (outputGlobal item) := by
     safeParts
 
 theorem prelude (c : Code) : LS c.preludeLines := by
-  simp only [Code.preludeLines,primitiveLines,primitiveSymbol]
+  simp only [Code.preludeLines,primitiveLines,primitiveSymbol,conversionLines,complexLines]
   safeParts
   all_goals first
     | with_reducible apply storage
@@ -135,7 +135,7 @@ theorem function_tail (narrow : Bool) (fs : Array Signature) (tables : Array Fin
     simp only [fnName,reg]
     safeParts
     all_goals split <;> safeParts
-    all_goals change OK "define "; decide +kernel
+    all_goals first | (change OK "define "; decide +kernel) | (split <;> safeParts)
   · obtain ⟨_,_,h⟩ := List.mem_flatMap.mp h
     exact block_part _ _ _ _ _ _ _ _ _ _ f l h
   · rw [h]

@@ -6,7 +6,8 @@ expressions. The cursor never advances into a different physical file. -/
 namespace Vastitas.Frontend
 
 def builtins : List String :=
-  ["Affine", "Base", "origin", "id", "compose", "apply", "dim", "int", "pair", "pair_first", "pair_second"]
+  ["Affine", "Base", "origin", "id", "compose", "apply", "dim", "int", "pair", "pair_first", "pair_second",
+   "f32_of_int", "f64_of_int", "floor_int", "complex", "real_part", "imag_part"]
 
 def keywords : List String :=
   ["fn", "let", "unpack", "as", "pack", "if", "else", "true", "false", "return", "while",
@@ -149,6 +150,7 @@ def checkBinding (name : String) (span : Span) : Except Diagnostic Unit := do
     let reason := match name with
       | "int" => "Nat-to-Int conversion"
       | "pair" | "pair_first" | "pair_second" => "Pair construction or projection"
+      | "f32_of_int" | "f64_of_int" | "floor_int" | "complex" | "real_part" | "imag_part" => "scalar operations"
       | _ => "geometry operations"
     throw ⟨"E_RESERVED", s!"`{name}` is reserved for builtin {reason}; choose another declaration or binding name", span⟩
   if reserved name || ["mod", "use", "pub", "self", "super"].contains name then
@@ -232,7 +234,7 @@ private def index : Parser Index := do
 
 private def callable : Ty → Bool
   | .named name => scalar name
-  | .function .. | .finiteHom .. | .real _ => true
+  | .function .. | .finiteHom .. | .real _ | .complex _ => true
   | _ => false
 
 /-- One or more applications of a selected endofunctor to a static object.
@@ -276,13 +278,12 @@ private def indexedType (first : Token) : Parser Ty := do
   discard closeType
   return .indexedApply family args
 
-/-- `F32<RR>` or `F64<RR>` after its first word. Both words are contextual. -/
+/-- A represented scalar after its first word. Both words are contextual. -/
 private def represented (first : Token) : Parser Ty := do
   discard (expect "<")
   let target ← advance
-  let stop ← closeType
-  if target.value == "CC" then
-    throw ⟨"E_UNSUPPORTED", s!"a value of type `{first.value}<CC>` is supported only in a resource buffer; a function computes with `{first.value}<RR>`", first.span.through stop⟩
+  discard closeType
+  if target.value == "CC" then return .complex first.value
   unless target.value == "RR" do
     throw ⟨"E_TYPE", "a numerical representation target must be RR or CC", target.span⟩
   return .real first.value
@@ -349,6 +350,10 @@ partial def ty : Parser Ty := nested do
     unless setting a.value && ring b.value do
       throw ⟨"E_TYPE", "Pointed expects a geometric setting and base, such as Pointed<Scheme, QQ>", t.span⟩
     return .pointed a.value b.value
+  | "F32" | "F64" =>
+    let help := if (← get).package then s!"write `{name}<RR>` for a represented real"
+      else "put the source in a package and pass `--manifest-path Vastitas.toml`"
+    throw ⟨"E_UNSUPPORTED", s!"type `{name}` is not supported; help: {help}", t.span⟩
   | _ => throw ⟨"E_UNSUPPORTED", s!"type `{name}` is not supported", t.span⟩
 
 /-- The name of a function parameter, with advice for `mut` before it. -/

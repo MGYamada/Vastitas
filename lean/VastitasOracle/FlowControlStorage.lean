@@ -190,8 +190,9 @@ theorem storage_valid {call : StorageCall} {ds : Pool}
   · intro other
     simpa [other] using silent
 
-/-- The operand with the report of its source, which only an `expect` takes. -/
+/-- The private exchange pointer or the source report of an expectation. -/
 def source (i : Nat) (call : StorageCall) : List String :=
+  if call.target == .exchange then ["ptr %xfer"] else
   if call.target != .expect then [] else
     [if call.places.isEmpty then "ptr null" else "ptr @vq_at" ++ toString i]
 
@@ -227,21 +228,24 @@ theorem storage_text (ds : Pool) (i : Nat) (call : StorageCall) :
       (call.target.name ++ "(ptr %arena" ++ (fields ds i call ++ ")")) := by
   rw [fields,← token_join,tokens,List.flatMap_append,List.flatMap_append,String.join_append,
     String.join_append,← arg_join]
-  have last : String.join (if call.target != .expect then [] else
+  have last : String.join (if call.target == .exchange then [", ptr %xfer"] else []) ++
+      String.join (if call.target != .expect then [] else
       if call.places.isEmpty then [", ptr null"] else ", ptr " :: reportName i) =
       String.join ((source i call).flatMap fun s => [", ",s]) := by
-    unfold source
+    cases h : call.target <;> simp only [source,h] <;> try rfl
+    simp only [show (Callee.expect == .exchange) = false from rfl, show (Callee.expect != .expect) = false from rfl,
+      Bool.false_eq_true,↓reduceIte]
     split
-    · rfl
-    · split
-      · decide +kernel
-      · simp [reportName,← String.append_assoc]
+    · decide +kernel
+    · simp [reportName,← String.append_assoc]
   rw [← last]
   change String.join (["  %status", toString i, " = call i32 "] ++ storageSymbol call.target ++
     "(ptr %arena" :: call.arguments.flatMap (formatArg i) ++
     (call.diagonals.flatMap (diagText ds)).flatMap (fun s => [", ",s]) ++
+    (if call.target == .exchange then [", ptr %xfer"] else []) ++
     (if call.target != .expect then [] else
       if call.places.isEmpty then [", ptr null"] else ", ptr " :: reportName i) ++ [")"]) = _
+  generalize (if call.target == .exchange then [", ptr %xfer"] else [] : Line) = buffer
   generalize (if call.target != .expect then [] else
     if call.places.isEmpty then [", ptr null"] else ", ptr " :: reportName i : Line) = last
   simp [storageSymbol,String.append_assoc]
@@ -267,6 +271,9 @@ private theorem token_safe (ds : Pool) (i : Nat) (call : StorageCall) {c : Char}
       simp only [DiagonalConstant.name,String.toList_append,List.mem_append,decimal_safe d,or_false]
     all_goals rcases hc with rfl | rfl | rfl <;> decide
   · unfold source at hx
+    split at hx
+    · rw [List.mem_singleton.mp hx]
+      rcases hc with rfl | rfl | rfl <;> decide
     split at hx
     · contradiction
     · rw [List.mem_singleton.mp hx]
@@ -302,9 +309,9 @@ theorem diag_length (ds : Pool) (items : List (Nat × Bool)) :
     rfl
 
 theorem source_length (i : Nat) (call : StorageCall) :
-    (source i call).length = (call.target == .expect).toNat := by
+    (source i call).length = (call.target == .expect || call.target == .exchange).toNat := by
   unfold source
-  cases h : call.target == .expect <;> simp [bne,h]
+  cases call.target <;> rfl
 
 /-- The printer and the reader agree on the complete line of the call. The
 heading of the function supplies the report of its block. -/
@@ -326,7 +333,7 @@ theorem storage_read (ds : Pool) (i : Nat) (call : StorageCall) (ok : Readable c
   have back := strip "" (fields ds i call) ")"
   rw [String.empty_append] at back
   have size : (tokens ds i call).length =
-      call.target.arity + 3 * call.target.diagonalCount + (call.target == .expect).toNat := by
+      call.target.arity + 3 * call.target.diagonalCount + (call.target == .expect || call.target == .exchange).toNat := by
     rw [tokens,List.length_append,List.length_append,List.length_map,diag_length,source_length,ok.arity,
       ok.count,Nat.add_assoc]
   have left : (tokens ds i call).take call.target.arity = call.arguments.map (argText i) := by
@@ -334,19 +341,25 @@ theorem storage_read (ds : Pool) (i : Nat) (call : StorageCall) (ok : Readable c
   have right : (tokens ds i call).drop call.target.arity =
       call.diagonals.flatMap (diagText ds) ++ source i call := by
     rw [tokens,← ok.arity,← List.length_map (f := argText i), List.drop_left]
+  have buffer : (call.target == .exchange) = true →
+      ((tokens ds i call).getLast? == some "ptr %xfer") = true := by
+    intro hit
+    simp [tokens,source,hit]
   rw [storage_text]
   simp only [readStorageCall,split,second,name,bind,Option.bind_some,back,split_fields,size,
     beq_self_eq_true,guard,↓reduceIte,pure,left,right]
-  change Option.bind ((call.arguments.map (argText i)).mapM (argRead i)) _ = _
-  rw [args_read _ _ ok.args]
-  change Option.bind (forIn [:call.target.diagonalCount]
-    (call.diagonals.flatMap (diagText ds) ++ source i call,[]) diagStep) _ = _
-  have places : (if call.target == .expect then rs.getD i [] else []) = call.places := by
-    split
-    · exact reported
-    · rename_i other
-      exact (ok.silent (Bool.eq_false_iff.mpr other)).symm
-  rw [← ok.count,diag_loop _ _ _ ok.ids]
-  simp only [Option.bind_some,List.reverse_reverse,places]
+  split <;> try (rename_i active; simp only [buffer active,↓reduceIte,Option.bind_some])
+  all_goals
+    change Option.bind ((call.arguments.map (argText i)).mapM (argRead i)) _ = _
+    rw [args_read _ _ ok.args]
+    change Option.bind (forIn [:call.target.diagonalCount]
+      (call.diagonals.flatMap (diagText ds) ++ source i call,[]) diagStep) _ = _
+    have places : (if call.target == .expect then rs.getD i [] else []) = call.places := by
+      split
+      · exact reported
+      · rename_i other
+        exact (ok.silent (Bool.eq_false_iff.mpr other)).symm
+    rw [← ok.count,diag_loop _ _ _ ok.ids]
+    simp only [Option.bind_some,List.reverse_reverse,places]
 
 end VastitasOracle.FlowControl

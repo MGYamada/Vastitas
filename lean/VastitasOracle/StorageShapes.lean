@@ -545,7 +545,7 @@ theorem fill_step (values : Shapes.Valuation) (before : Shapes.Frame) (name : Sy
       have shape := usable_layout before audited name true loan allocation used
       have live := List.mem_of_find?_eq_some (usable_origins before name true loan allocation used).2.1
       constructor
-      · simp only [executeAction, actual, bind, Except.bind, pure, Except.pure,
+      · simp only [executeAction, cellTransition, CellAccess.reads, Bool.not_false, actual, bind, Except.bind, pure, Except.pure,
           Shapes.Allocation.eval, Shapes.Loan.eval, bne, same, Bool.not_true, Bool.false_eq_true, ↓reduceIte, shape]
         rw [written_realizes values before audited allocation live]
       · exact written_guards values before allocation.identity prior
@@ -816,7 +816,7 @@ theorem expect_step (values : Shapes.Valuation) (before : Shapes.Frame)
       have cell := history_cell values allocation.scalar allocation.initialization allocation.layout
         (allocation.elements.eval values * allocation.scalar.width) row column canonical covered physical inside
       constructor
-      · simp only [executeAction, actual, bind, Except.bind, pure, Except.pure,
+      · simp only [executeAction, cellTransition, CellAccess.reads, actual, bind, Except.bind, pure, Except.pure,
           Shapes.Allocation.eval, Shapes.Loan.eval, bne, same, Bool.not_true, Bool.false_eq_true,
           ↓reduceIte, shape, decide_eq_true inside, cell]
       · exact prior

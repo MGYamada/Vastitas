@@ -80,10 +80,6 @@ def Kind.claims (runtime : Array Json) (kind : Kind) : String × String :=
     | .program => "hosted i32 exit status"
     | .library => "no runtime calls")
 
-/-- Only a module that calls indexed primitives has this declaration. The proof
-that a certificate states would evaluate the calls in the Lean kernel. -/
-private def primitiveCalls := "\ndeclare void @vastitas_initialize_primitives_v1("
-
 /-- The model kind of a publication for this target. A program outside the
 certified fragment stops here, before any proof. -/
 def certifiedKind (llvm : Json) (triple layout : String) : Gen Kind := do
@@ -91,6 +87,9 @@ def certifiedKind (llvm : Json) (triple layout : String) : Gen Kind := do
   if llvm.get "loops" == .bool true then
     throw <| "the program is outside the certified fragment: no certificate covers a module with a " ++
       "backward edge, which a loop makes (issue 1200)"
+  if llvm.get "external_cells" == .bool true then
+    throw <| "the program is outside the certified fragment: no certificate covers a cell read " ++
+      "whose value depends on an external numerical operation"
   if llvm.get "stops" == .bool true then
     throw <| "the program is outside the certified fragment: no certificate covers a run that stops at a guard " ++
       "of storage with run-time extents"
@@ -100,10 +99,12 @@ def certifiedKind (llvm : Json) (triple layout : String) : Gen Kind := do
     ("verification_endpoint", .str "modeled-llvm-bytes"),
     ("verifier", .str "compiled-lean-checker"),
     ("official_kernel_checked", .bool false), ("native_generated", .bool false), ("loops", .bool false),
-    ("stops", .bool false)]
+    ("stops", .bool false), ("external_cells", .bool false)]
   unless expected.all fun (key,value) => llvm.get? key == some value do
     throw "expected the compiled checker's LLVM publication for this target"
-  if (← llvm.strField "ir").contains primitiveCalls then
+  -- The caller initializes the primitives of a library. Only the checked
+  -- runtime list identifies the calls in both kinds of publication.
+  if (← llvm.arrField "runtime").contains (.str "primitive") then
     throw <| "the program is outside the certified fragment: no certificate covers the runtime " ++
       "calls of indexed primitives"
   return kind

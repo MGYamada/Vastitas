@@ -132,6 +132,7 @@ private def lookup (idx : Index) (t : Tok) (allowDefault : Bool) : Check (Option
       else if let some builtin := idx.standard scope name then pure (true, builtin)
       else if allowDefault && parts.size == 1 && name == t.text then do
         if ["pure", "bind", "int", "pair", "pair_first", "pair_second", "Ok", "Err", "Some", "None",
+            "f32_of_int", "f64_of_int", "floor_int", "complex", "real_part", "imag_part",
             "get", "len"].contains name then pure (true, Target.builtin name)
         else
           let some dep := idx.project.dependencies[(t.scope.owner, "monad")]?
@@ -158,6 +159,11 @@ private def lookup (idx : Index) (t : Tok) (allowDefault : Bool) : Check (Option
     let .module next := target | throw (unknown t)
     scope := next
   throw (unknown t)
+
+def nativeProfile (idx : Index) (site : Tok) : Check Unit := do
+  let fail := problem "E_TYPE" "float NativeFast requires the public monad::float::native_fast profile" site.span
+  let some (_, .module scope) ← idx.lookup {site with text := "float"} false | throw fail
+  unless idx.project.profiles.contains scope && idx.project.publicModules[scope]? == some true do throw fail
 
 def resolve (idx : Index) (t : Tok) : Check Target := do
   -- Only a macro defined in the public stream module can lower its private

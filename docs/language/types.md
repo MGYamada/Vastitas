@@ -92,36 +92,42 @@ operations on scalars. A pure program has no string or character types.
 > **Syntax**
 >
 > ```text
-> RepresentedType -> ( `F32` | `F64` ) `<` `RR` `>`
+> RepresentedType -> ( `F32` | `F64` ) `<` ( `RR` | `CC` ) `>`
 > ```
 
-A **represented scalar** is one IEEE 754 binary floating-point number. Its
-type names the format and the number system that the format represents, which
-is the exact real numbers `RR`.
+A **represented scalar** holds one or two IEEE 754 binary floating-point
+numbers. Its type names the format and the number system it represents,
+the reals `RR` or the complex numbers `CC`.
 
 | Type | Values |
 | --- | --- |
 | `F32<RR>` | The binary32 numbers, with both zeros, the subnormal numbers, the infinities and the NaNs |
 | `F64<RR>` | The binary64 numbers, with the same special values |
+| `F32<CC>` | A real part and an imaginary part, both binary32 |
+| `F64<CC>` | A real part and an imaginary part, both binary64 |
 
 [Floating-point blocks](expressions.md#floating-point-blocks-with-float) give
 the operations on these types, and
 [Floating-point literals](expressions.md#literal-expressions) their literals.
 A represented scalar has the format of a cell of a
 [storage element](../storage/resource-programs.md#storage-types) of the same
-name. No operation moves a value between a function and a cell.
+name. A [resource statement](../storage/resource-programs.md#cells-and-expressions)
+can load that value or write the result of a pure function to the cell.
+Both directions preserve all component bits.
 
 Rules:
 
-- The two types are valid only in manifest mode. In flat mode each is an error
+- These types are available in a manifest package and in a flat IO program
+  with the `monad` dependency. The flat pure language rejects them
   (`E_UNSUPPORTED`).
-- `F32<CC>` and `F64<CC>` are types of storage elements only. As the type of
-  a value each is an error (`E_UNSUPPORTED`). Another name than `RR` and `CC`
-  between the brackets is an error (`E_TYPE`). `F32` or `F64` alone is the name
-  of a type only where the program declares one (`E_NAME`).
-- `F32<RR>` and `F64<RR>` are distinct types, and both are distinct from `Nat`
-  and `Int`. No conversion between any two of them exists, neither implicit
-  nor by a function.
+- Another name than `RR` and `CC`
+  between the brackets is an error (`E_TYPE`). A bare `F32` or `F64` as a
+  result type is an error (`E_UNSUPPORTED`). In a parameter list, a bare name
+  can also be a dispatch selector. An unknown selector gives `E_NAME`.
+- Each of the four types is distinct. There is no implicit conversion.
+  [Explicit operations](expressions.md#conversions-and-complex-components)
+  convert between a represented real and `Int` and give access to the
+  components of a complex number.
 - A represented scalar may be the type of a parameter, a result, a binding,
   a mutable variable or the branches of an `if`, and it may stand in a
   function type. It must not be the element of a pair (`E_TYPE`).

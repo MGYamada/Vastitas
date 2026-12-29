@@ -200,12 +200,16 @@ the arithmetic:
 ```
 
 `axpy(2.0, 3.0, 0.5)` is `6.5`. Each operation rounds, so `0.1 + 0.2 == 0.3`
-is `false`. Division by zero gives zero, as for `Int`. The compiler converts no
-number between `Int`, `F32<RR>` and `F64<RR>`, and `show!` does not print a
-floating-point number.
-[Floating-point blocks](../language/expressions.md#floating-point-blocks-with-float)
-gives the rules. The storage of [Chapter 11](storage.md) holds arrays of these
-numbers, and functions do not reach them.
+is `false`. Division of a finite number by zero gives zero. In a
+[`float` block](../language/expressions.md#floating-point-blocks-with-float),
+`f64_of_int(3)` gives `3.0` and `floor_int(-2.5)` gives `-3`.
+With a standard error stream, `show!` displays the bits of a real number
+in hexadecimal.
+
+A complex number has two components of the same width. For example,
+`complex(1.0, 2.0)` has type `F64<CC>`. You can pass it to a function,
+multiply it by the imaginary unit and read the result with `real_part` and
+`imag_part`. See [conversions and complex components](../language/expressions.md#conversions-and-complex-components).
 
 ## Names and source text
 

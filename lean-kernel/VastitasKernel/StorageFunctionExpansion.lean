@@ -22,6 +22,7 @@ mutual
           let (frame, global) ← bindName frame name
           scalarCall global fragment arguments type
           pure frame
+        | .write loan indices scalar fragment args => writeCell frame loan indices scalar fragment args
         | .action action => operation frame action
         | .runtime operation => runtimeOperation frame operation
         | .runtimeNumerical operation => runtimeNumericalOperation frame operation

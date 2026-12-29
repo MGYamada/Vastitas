@@ -288,7 +288,9 @@ theorem near_mem {facts : List Fact} {fact : Fact} : ∀ {fuel : Nat} {atoms : L
       exact index_mem member
     rcases gather_mem member with member | member
     · rcases gather_mem member with member | member
-      · exact inside fact member
+      · rcases gather_mem member with member | member
+        · exact inside fact member
+        · exact about (List.mem_filter.mp member).1
       · exact about (List.mem_filter.mp member).1
     · exact about member
 
@@ -518,7 +520,9 @@ theorem numbers {op : BinaryOp} {a b v : Value} (evaluated : evalBinary op a b =
   case real.real f x g y =>
     split at evaluated <;> try contradiction
     refine .inr (.inr ⟨by simp, by simp, by simp, by simp, ?_⟩)
-    cases op <;> simp [evalRealBinary, Semantics.realValue] at evaluated <;> subst evaluated <;> simp
+    cases op <;> simp [evalRealBinary, Semantics.realValue] at evaluated
+    case complex => obtain ⟨_,rfl⟩ := evaluated; simp
+    all_goals subst evaluated <;> simp
   case finiteTag.finiteTag =>
     split at evaluated <;> try contradiction
     refine .inr (.inr ⟨by simp, by simp, by simp, by simp, ?_⟩)
@@ -847,7 +851,7 @@ theorem term_goes {module : Module} : ∀ {fuel : Nat} {t : Term} {s : State} {r
     | scope inner => simp only [term]; simp only [eval] at evaluated; exact ih known reads evaluated
     | unary op inner type =>
       cases op with
-      | not => exact unknown_goes v known reads
+      | not | scalar => exact unknown_goes v known reads
       | neg =>
         simp only [eval, bind, Option.bind_eq_some_iff] at evaluated
         obtain ⟨w, inside, evaluated⟩ := evaluated
@@ -1057,7 +1061,7 @@ theorem assume_sound {module : Module} : ∀ {fuel : Nat} {condition : Term} {pa
     | scope inner => simp only [assume]; simp only [eval] at evaluated; exact ih known reads evaluated
     | unary op inner type =>
       cases op with
-      | neg => simpa only [assume] using same
+      | neg | scalar => simpa only [assume] using same
       | not =>
         simp only [assume]
         simp only [eval, bind, Option.bind_eq_some_iff] at evaluated
@@ -1563,8 +1567,10 @@ theorem repeat_decreases {module : Module} {fuel steps label : Nat} {values open
       simp only [variables, List.mem_append, List.mem_filter] at member ⊢
       exact member.imp_right And.left)
   unfold repeats at accepted
-  obtain ⟨paths, _, accepted⟩ := List.any_eq_true.mp accepted
-  obtain ⟨found, member, same, more, k, all⟩ := exits_sound module fuel steps (paths := paths) (before := []) known reads ended
+  obtain ⟨⟨paths, focus⟩, _, accepted⟩ := List.any_eq_true.mp accepted
+  have focused : Facts opened [] { header (variables ctx parameters body) with focus } :=
+    ⟨known.fresh, known.facts, known.quotients⟩
+  obtain ⟨found, member, same, more, k, all⟩ := exits_sound module fuel steps (paths := paths) (before := []) focused reads ended
   have proof := List.all_eq_true.mp accepted found member
   simp only [same, again, bne_self_eq_false, Bool.false_or, Bool.and_eq_true] at proof
   replace proof := proof.2

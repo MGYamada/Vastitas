@@ -229,6 +229,13 @@ class AdmissionTests(unittest.TestCase):
         cell['claims'] = ['compiler-ir.edition@manifest']
         self.assertTrue(any('missing mandatory' in error for error in self.errors()))
 
+    def test_numerical_native_requires_scalar_execution_alongside_matrix_tests(self):
+        row = next(row for row in self.data['row'] if row['id'] == 'numerical')
+        native = row['dimension']['native']
+        ref = 'compiler-ir.native-fast@scalar-run'
+        native['claims'].remove(ref)
+        self.assertTrue(any('missing mandatory' in error and ref in error for error in self.errors()))
+
     def test_source_replays_require_oracle_proofs_in_complete_core_rows(self):
         for name, obligations in (
             ('functions', ('compiler-ir.families@singleton-source', 'compiler-ir.edition@namespace-source')),

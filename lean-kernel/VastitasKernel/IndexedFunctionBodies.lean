@@ -2,6 +2,7 @@ import VastitasKernel.FiniteFunctionCall
 import VastitasKernel.IndexedLoopRanks
 import VastitasKernel.IndexedObservation
 import VastitasKernel.FloatLiteral
+import VastitasKernel.IndexedComplex
 
 namespace VastitasKernel.Indexed.FunctionSource.Compiler
 
@@ -311,6 +312,7 @@ private def probeResult (input : Input) (type : Signature) (span : Span) : M Val
   | .function .. => return ⟨.unit, some (← probe type), none⟩
   | .data (.pure .nat) => return ⟨.natural 0, none, none⟩
   | .data (.pure .int) => return ⟨.integer 0, none, none⟩
+  | .data (.pure (.complex f)) => return ⟨Complex.pack f (.real f 0) (.real f 0), none, none⟩
   | .data (.pure (.real format)) => return ⟨.real format 0, none, none⟩
   | .data (.pure .bool) => return ⟨.boolean false, none, none⟩
   | .data (.pure .unit) => return ⟨.unit, none, none⟩
@@ -324,6 +326,15 @@ private def representedHelp : String :=
 private def outsideBlock (native : Bool) (failure : Diagnostic) : Diagnostic :=
   if native || !failure.message.endsWith "<RR>" || !failure.notes.isEmpty then failure
   else { failure with notes := [{ span := failure.span, message := "help: " ++ representedHelp }] }
+
+private def mixedOperands (expr : Expr) (type : Core.DataType) (failure : Diagnostic) : Diagnostic :=
+  if failure.code != "E_TYPE" || !Source.Bodies.integerType type ||
+      !failure.message.endsWith "<RR>" || !failure.notes.isEmpty then failure
+  else
+    let message := if expr matches .integer .. then
+      "help: a floating-point literal has a point or an exponent, as in 1.0"
+    else "help: an integer is never converted implicitly to a represented scalar"
+    { failure with notes := [{ span := expr.span, message }] }
 
 private def explained (explain : Diagnostic → Diagnostic) : Work α → Work α
   | .done value state => .done value state
@@ -348,11 +359,50 @@ call itself never reaches Core. -/
 private def enterNative (input : Input) (scope : Namespace.Scope) (ctx : Context) (callee : Source.Path) : M Input := do
   if ctx.any (·.source.name.startsWith "$newmath_") then error callee.span "E_UNSUPPORTED" mixedDivision
   let target ← body (Source.Bodies.lookupPath input.body.index scope callee)
+  -- Resolve aliases first. A local module named float has no profile authority.
+  unless target.owner.scope.package.name == "vastitas_monad" && target.owner.scope.path == ["float"] &&
+      target.owner.name == "native_fast" && target.kind == .function do
+    error callee.span "E_TYPE" "the NativeFast profile requires `monad::float::native_fast`; import `monad::float`"
   let some id := input.named[target.owner]? | error callee.span "E_NAME" "`float::native_fast` is not a function"
   let profile ← prepared input id callee.span
   unless !profile.definition.function.stdio && profile.paramTypes.isEmpty && profile.result == .pure .unit do
     error callee.span "E_TYPE" "`float::native_fast` is not the profile of a `float` block"
   return { input with native := true }
+
+/-- Packing and projection preserve bits. Only explicit rounded conversions
+need the arithmetic profile. No operand acquires the type of a different
+representation or of an integer by conversion. -/
+private def scalarCall (input : Input) (name : String) (args : List Expr) (span : Span)
+    (expected : Option Core.DataType) (visit : Expr → Option Core.DataType → M Value) : M Value := do
+  if name == "complex" then
+    let [a,b] := args | error span "E_ARITY" "complex expects real and imaginary components"
+    let hint := match expected with
+      | some (.pure (.complex f)) => some (Core.DataType.pure (.real f))
+      | _ => none
+    let (re, im) ← if hint.isNone && floatLike a && !floatLike b then do
+      let im ← data (← visit b none) span
+      pure (← data (← visit a (some im.result.type)) span, im)
+    else do
+      let re ← data (← visit a hint) span
+      pure (re, ← data (← visit b (some re.result.type)) span)
+    let .pure (.real f) := re.result.type | error span "E_TYPE" "complex needs two reals of one width"
+    return ⟨Complex.pack f re im, none, none⟩
+  let [arg] := args | error span "E_ARITY" s!"{name} expects one argument"
+  if name == "real_part" || name == "imag_part" then
+    let hint := match expected with
+      | some (.pure (.real f)) => some (Core.DataType.pure (.complex f))
+      | _ => none
+    let z ← data (← visit arg hint) span
+    let .pure (.complex f) := z.result.type | error span "E_TYPE" s!"{name} needs a complex scalar"
+    return ⟨Complex.project f (name == "imag_part") z, none, none⟩
+  unless input.native do error span "E_OPERATOR" representedHelp
+  if name == "floor_int" then
+    let x ← data (← visit arg none) span
+    let .pure (.real f) := x.result.type | error span "E_TYPE" "floor_int needs a represented real"
+    return ⟨.unary (.scalar f .floor) x ⟨.pure .int, none⟩, none, none⟩
+  let x ← data (← visit arg (some (.pure .int))) span
+  let f := if name == "f32_of_int" then BinaryFloat.Format.binary32 else .binary64
+  return ⟨.unary (.scalar f .ofInt) x ⟨.pure (.real f), none⟩, none, none⟩
 
 /-- Exact scalar methods are closed, pure and keyed by the operands. The
 shared elaborator is used by the glyph, its qualified name and import aliases.
@@ -361,12 +411,15 @@ private def exactOperator (input : Input) (lookup : OperatorLookup) (op : String
     (expected : Option Core.DataType) (visit : Expr → Option Core.DataType → M Value) (glyph := false) :
     M Value := do
   let native := input.native && glyph
-  let expected := expected.filter fun type => Source.Bodies.integerType type || type.represented
+  let expected := expected.filter fun type => Source.Bodies.integerType type || type.scalar
   if op == "neg" then
     let [arg] := args | error span "E_ARITY" "std::operator::neg expects one argument"
     let real := native && (floatLike arg || !(← literalLike lookup arg))
-    let hint := if real then expected.filter (·.represented) else some (.pure .int)
+    let hint := if real then expected.filter (·.scalar) else some (.pure .int)
     let v ← data (← fun state => explained (outsideBlock native) (visit arg hint state)) span
+    if let .pure (.complex f) := v.result.type then
+      unless native do error span "E_OPERATOR" representedHelp
+      return ← Complex.neg f v
     if v.result.type.represented then return ⟨.unary .neg v ⟨v.result.type, none⟩, none, none⟩
     let v ← body (Source.Bodies.expect input.body (some (.pure .int)) v span)
     return ⟨.unary .neg v ⟨.pure .int, none⟩, none, none⟩
@@ -376,10 +429,10 @@ private def exactOperator (input : Input) (lookup : OperatorLookup) (op : String
     | _ => error span "E_OPERATOR" "unknown exact operator family"
   -- Key a division on independently elaborated operands, without using the
   -- caller's return type to choose Nat division versus Int.ediv.
-  let hint := if operator == .div then expected.filter (·.represented) else expected
+  let hint := if operator == .div then expected.filter (·.scalar) else expected
   let (l, r) ← if operator == .div && !(hint.isNone && floatLike a && !floatLike b) then do
     let l ← data (← visit a hint) span
-    let r ← data (← visit b (some l.result.type |>.filter (·.represented))) span
+    let r ← data (← visit b (some l.result.type |>.filter (·.scalar))) span
     pure (l, r)
   else if ← inferFromRight lookup a b hint then do
     let r ← data (← visit b none) span
@@ -387,11 +440,12 @@ private def exactOperator (input : Input) (lookup : OperatorLookup) (op : String
     pure (l, r)
   else do
     let l ← data (← visit a hint) span
-    let r ← data (← visit b (some l.result.type)) span
+    let r ← data (← fun state => explained (mixedOperands a l.result.type) (visit b (some l.result.type) state)) span
     pure (l, r)
-  if (l.result.type.represented || r.result.type.represented) && !native then
+  if (l.result.type.scalar || r.result.type.scalar) && !native then
     error span "E_OPERATOR" (if glyph then representedHelp else
       s!"`std::operator::{op}` is an operator of `Nat` and `Int`; on `F32<RR>` and `F64<RR>` write the operator itself inside `float NativeFast \{ … }`")
+  if let .pure (.complex f) := l.result.type then return ← Complex.binary f operator l r span
   let output := if operator == .div && r.result.type == .pure .int then .pure .int else l.result.type
   unless Core.Typing.BinaryTyping operator l.result.type r.result.type output do
     error span "E_OPERATOR" (Core.Typing.operandMessage operator l.result.type r.result.type)
@@ -402,7 +456,7 @@ private structure Exits where
   /-- After the last statement, whose place is the end of the sequence. -/
   after : Span → Context → M Core.Flow
   /-- `break`, with its value. -/
-  leave : Option (Option Expr → Span → Context → M Core.Flow) := none
+  leave : Option (Input → Option Expr → Span → Context → M Core.Flow) := none
   /-- `continue` -/
   next : Option (Span → Context → M Core.Flow) := none
 
@@ -476,8 +530,17 @@ private def bound (annotation : Option FnType) (value : Expr) : Access :=
 
 /-- A binding whose literal would be a `Nat` with an annotation. No conversion
 from `Int` to `Nat` exists, so another expression gets no advice. -/
-private def annotationNote (ctx : Context) (expr : Expr) (expected : Option Core.DataType) : List DiagnosticNote :=
+private def annotationNote (ctx : Context) (expr : Expr) (expected : Option Core.DataType)
+    (value : Core.Term) : List DiagnosticNote :=
   match expr, expected with
+  | .binary "/" _ (.integer digits span) _, some (.pure .nat) =>
+    match value with
+    | .binary .div l (.integer _) _ =>
+      if l.result.type != .pure .nat then [] else
+        let literal := if digits.length ≤ 24 then digits else "the divisor"
+        let sample := if digits.length ≤ 24 then digits else "2"
+        [{ span, message := s!"help: `{literal}` is an `Int` in a division, so the quotient is an `Int`; bind a `Nat` first, as in `let divisor: Nat = {sample};`" }]
+    | _ => []
   | .variable name _, some (.pure .nat) => match ctx.find? (·.source.name == name) with
     | some { source, access := .literal value, .. } =>
       [{ span := source.span, message := s!"help: annotate the binding: `let {name}: Nat = {value};`" }]
@@ -497,7 +560,7 @@ private def print (input : Input) (value : Value) (symbol : Nat) (span : Span) :
     | _, some ref => some s!"fn family {ref.target.owner.qualified}"
     | _, _ => if Core.Observation.displayable value.term.result.type then none else some (label value.term.result.type)
   if let some label := refused then
-    error span "E_TYPE" s!"`write_line_or_exit` cannot display a value of type {label}; it displays Int, Nat, Bool, Unit and Pair values"
+    error span "E_TYPE" s!"`write_line_or_exit` cannot display a value of type {label}; it displays Int, Nat, Bool, Unit, Pair and represented real values"
   if (← get).active.head?.any (fun k => input.entry == some k.definition) then
     modify fun state => { state with printed := symbol :: state.printed }
 
@@ -521,8 +584,8 @@ private def rankOf (ctx variables : Context) (parameters : List Core.Parameter)
   let labels := Std.HashSet.ofList (repeats.map Prod.fst)
   let start := Core.Termination.header (Core.Termination.variables ctx.parameters parameters body)
   let mut failure : Option ((Loops.Path × Loops.Lack) × Bool) := none
-  for width in [1, Core.Termination.limit] do
-    let paths ← loopPaths width labels parameters start body span
+  for (width, focus) in Core.Termination.searches (repeats.map Prod.fst) parameters body do
+    let paths ← loopPaths width labels parameters { start with focus } body span
     let candidates := Loops.candidates Limits.loopProposals start parameters paths
     let mut table := []
     for measure in candidates.take Limits.loopProposals do
@@ -545,6 +608,14 @@ private def rankOf (ctx variables : Context) (parameters : List Core.Parameter)
     Compiler.body <| Source.Bodies.fail place "E_TERMINATION" ("termination could not be established: " ++ message)
       (if help then [{ span, message := "help: when you know an upper bound for the number of steps, " ++
         "write `for _ in 0..bound { if done { break; } … }`" }] else [])
+  if path.exit.state.merged then
+    return ← fail place (s!"the check combined paths at its limit of {Core.Termination.limit} paths; " ++
+      "move unrelated statements after the update or into a function") true
+  let atoms := parameters.map fun p => Core.Termination.Atom.header p.symbol
+  if path.exit.state.size > Core.Termination.premises &&
+      (Core.Termination.near 3 path.index atoms []).length == Core.Termination.premises then
+    return ← fail place (s!"one proof reads at most {Core.Termination.premises} relations; " ++
+      "move other computations after the update or into a function") true
   match lack with
   | .check measure =>
     let check := (Loops.comparison name measure).getD "a bound"
@@ -558,8 +629,8 @@ private def rankOf (ctx variables : Context) (parameters : List Core.Parameter)
     fail place (s!"the next iteration starts here without evidence that `{expression}` got smaller; " ++
       "every path must make it smaller") !elsewhere
   | .counter =>
-    fail span ("this loop has no condition that bounds a number that it changes; compare a `let mut` variable " ++
-      "with a number or with a variable that the loop does not assign") true
+    fail span ("this loop has no condition that bounds a number that it changes; compare a `let mut` " ++
+      "variable of type `Nat` or `Int` with a number or with a variable that the loop does not assign") true
 
 mutual
   def expression : Nat → Input → Namespace.Scope → Context → Expr → Option Core.DataType → M Value
@@ -629,8 +700,10 @@ mutual
             let left ← data (← expression fuel input scope ctx left hint) span
             let right ← data (← expression fuel input scope ctx right (some left.result.type)) span
             pure (left, right)
-          if (left.result.type.represented || right.result.type.represented) && !input.native then
+          if (left.result.type.scalar || right.result.type.scalar) && !input.native then
             error span "E_OPERATOR" representedHelp
+          if let .pure (.complex f) := left.result.type then
+            return ← expect input expected (← Complex.binary f operator left right span) span
           let output := Core.DataType.pure .bool
           unless Core.Typing.BinaryTyping operator left.result.type right.result.type output do
             error span "E_OPERATOR" (Core.Typing.operandMessage operator left.result.type right.result.type)
@@ -693,11 +766,14 @@ mutual
             body (Source.Bodies.endpointFailure input.body (witness.result :: fields.map Core.Term.result) span
               "package fields do not match the exact witness and ordered field contract")
           pure ⟨.pack application witness fields, none, none⟩
-      expect input expected value span fun _ => annotationNote ctx expr expected
+      expect input expected value span fun _ => annotationNote ctx expr expected value.term
 
   def call : Nat → Input → Namespace.Scope → Context → Source.Path → List Expr → Span → Option Core.DataType → M Value
     | 0, _, _, _, _, _, span, _ => checkingBudgetExceeded span
     | fuel + 1, input, scope, ctx, path, arguments, span, expected => do
+      if let [name] := path.path then
+        if ["f32_of_int", "f64_of_int", "floor_int", "complex", "real_part", "imag_part"].contains name then
+          return ← scalarCall input name arguments span expected (expression fuel input scope ctx)
       if path.path == ["int"] then
         let [argument] := arguments | error span "E_ARITY" s!"int expects 1 argument, found {arguments.length}"
         return ⟨.natToInt (← data (← expression fuel input scope ctx argument (some (.pure .nat))) span), none, none⟩
@@ -940,7 +1016,7 @@ mutual
       let changing (name : String) (type : Core.DataType) : M Unit := do
         unless mutableType type do
           let label ← body (Source.Bodies.typeLabel input.body type)
-          error span "E_TYPE" s!"a mutable variable holds a Bool, Nat, Int, F32<RR>, F64<RR>, Pair<Nat> or Pair<Int>; '{name}' has the type {label}"
+          error span "E_TYPE" s!"a mutable variable holds a Bool, Nat, Int, F32<RR>, F64<RR>, F32<CC>, F64<CC>, Pair<Nat> or Pair<Int>; '{name}' has the type {label}"
       match stmt with
       | .letE name type (.loopE inner place) _ | .mutE name type (.loopE inner place) _ => do
           let hint ← match ← declared name type with
@@ -986,6 +1062,7 @@ mutual
           let symbol ← fresh
           return (.binding symbol (← kept value), ctx.assign [(name, ⟨symbol, result⟩)])
       | .ifE condition yes no _ => do
+          let isScope := floatStatement condition yes no
           let no := no.getD (.mk [] (.unit span) span)
           let variables := ctx.variables (Loops.assignedBlock yes ++ Loops.assignedBlock no)
           meeting variables fun label => do
@@ -993,6 +1070,7 @@ mutual
               (← data (← expression fuel input scope ctx condition (some (.pure .bool))) condition.span) condition.span
             let arms : Exits := { exits.getD { after := fun _ _ => misplaced "if" span } with
               after := fun place inner => jump label (inner.current variables) place }
+            if isScope then return ← flow fuel input scope ctx arms yes
             return .branch condition (← flow fuel input scope ctx arms yes) (← flow fuel input scope ctx arms no)
       | .forE .. | .whileE .. | .loopE .. => do
           let variables := ctx.variables (Loops.assignedStatement stmt)
@@ -1032,11 +1110,12 @@ mutual
           return piece.flow (← flowThen fuel input scope inner exits rest result)
       | .breakE value span =>
           let some leave := exits.leave | misplaced "break" span
-          leave value span ctx
+          leave input value span ctx
       | .continueE span =>
           let some next := exits.next | misplaced "continue" span
           next span ctx
       | .ifE condition yes no span =>
+          let isScope := floatStatement condition yes no
           let no := no.getD (.mk [] (.unit span) span)
           if Loops.falls yes && Loops.falls no then do
             let (piece, inner) ← statement fuel input scope ctx (some exits) first
@@ -1048,6 +1127,7 @@ mutual
             let depth := ctx.length
             let arms : Exits := { exits with
               after := fun _ inner => flowThen fuel input scope (inner.take depth) exits rest result }
+            if isScope then return ← flow fuel input scope ctx arms yes
             return .branch condition (← flow fuel input scope ctx arms yes) (← flow fuel input scope ctx arms no)
       | _ => do
           let (piece, inner) ← statement fuel input scope ctx (some exits) first
@@ -1064,7 +1144,7 @@ mutual
       let parameters := state.map Prod.snd
       let initial := ctx.current variables
       let header ← fresh
-      let leave (given : Option Expr) (place : Span) (ctx : Context) : M Core.Flow := do
+      let leave (site : Input) (given : Option Expr) (place : Span) (ctx : Context) : M Core.Flow := do
         if !value then
           if let some given := given then
             error given.span "E_TYPE" "only a `loop` whose value is used takes `break value;`"
@@ -1072,9 +1152,9 @@ mutual
         let hint := (← get).breakType
         let given ← match given with
           | none => pure .unit
-          | some given => confined input (← data (← expression fuel input scope ctx given hint) given.span) given.span
+          | some given => confined site (← data (← expression fuel site scope ctx given hint) given.span) given.span
         let ⟨.pure type, none⟩ := given.result
-          | error place "E_TYPE" "a loop gives a Bool, Nat, Int, Unit or Pair value"
+          | error place "E_TYPE" "a loop gives a Bool, Nat, Int, Unit, represented scalar or integer pair value"
         if hint.any (· != .pure type) then
           error place "E_TYPE" "every `break` of a loop gives a value of the same type"
         modify fun state => { state with breakType := some (.pure type) }

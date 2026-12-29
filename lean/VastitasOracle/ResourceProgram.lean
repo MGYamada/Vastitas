@@ -1,3 +1,4 @@
+import VastitasKernel.MidIR.CellReplay
 import VastitasOracle.FlowRefinement
 import VastitasOracle.StorageEntry
 import VastitasOracle.ExactFold
@@ -6,7 +7,7 @@ set_option autoImplicit false
 
 /-! Runs of a resource program under every storage runtime.
 
-The entry of a resource program calls the C storage runtime. This module gives
+The entry of a resource program calls the generated storage runtime. This module gives
 the run of the modeled LLVM module for any runtime: `main` creates the arena,
 the entry performs its calls in order up to the first failure or a false guard
 of storage with run-time extents, and both exits from an acquired arena release
@@ -91,11 +92,12 @@ theorem ended_runCalls {σ : Type} (host : Host σ) (n : Option Int) : ∀ (call
 /-- The run of `main` for a module with an entry. An entry with a storage call
 needs the arena, which the runtime may fail to create (`none`). `depth` bounds
 the calls between the functions of the module. -/
-def process {σ : Type} (c : Code) (depth : Nat) (host : Host σ) (arena : Option σ) : Option (List Call × Exit) := do
+def process {σ : Type} (c : Code) (depth : Nat) (host : Host σ) (arena : Option σ)
+    (cells : MidIR.Evaluation.Cells := MidIR.Evaluation.noCells) : Option (List Call × Exit) := do
   let f ← c.functions[← c.entry]?
   if f.effects then match arena with
     | none => some ([], .unavailable)
-    | some state => (hostBlocks host (FlowRefinement.invoke c depth) c f f.steps 0 [] state).bind ended
+    | some state => (hostBlocks host (FlowRefinement.invoke c depth) c f f.steps 0 [] state cells).bind ended
   else match runBlocks (FlowRefinement.invoke c depth) c f f.steps 0 [] with
     | some (.integer n) => some ([], .immediate (exitStatus n))
     | _ => none
@@ -104,7 +106,7 @@ def process {σ : Type} (c : Code) (depth : Nat) (host : Host σ) (arena : Optio
 call. This holds for every module and every call depth. -/
 theorem process_releases {σ : Type} {c : Code} {f : Func} (found : (do c.functions[← c.entry]?) = some f)
     (effects : f.effects = true) {depth : Nat} {host : Host σ} {state : σ} {calls : List Call} {exit : Exit}
-    (ran : process c depth host (some state) = some (calls, exit)) : exit.releases = true := by
+    {cells : MidIR.Evaluation.Cells} (ran : process c depth host (some state) cells = some (calls, exit)) : exit.releases = true := by
   simp only [process, Option.bind_eq_bind] at ran found
   obtain ⟨i, entry, at_⟩ := Option.bind_eq_some_iff.mp found
   simp only [entry, at_, effects, Option.bind_some, ite_true] at ran
@@ -121,28 +123,34 @@ variable {json : Lean.Json} {main : Bool} {req : Request json main} {linked : Li
 with both arms of every branch, and it runs them in the order of the source
 plan under every storage runtime. An entry without a call and without a guard
 returns a value. -/
-theorem entry_run (s : Checked linked) {header outputs names} {c : Code}
+private theorem entry_run_with (cells : MidIR.Evaluation.Cells) (s : Checked linked) {header outputs names} {c : Code}
     (lowered : LLVM.ExactFlow.translate s.exe header outputs names = some c) :
     ∃ f, c.entry = some linked.exe.functions.size ∧ c.functions[linked.exe.functions.size]? = some f ∧
       f.storageCalls.mapM (fun call => (call.site c.diagonals).map Site.shape) = some (s.places.map Site.shape) ∧
-      ∀ {fuel : Nat} {value : Option Int} (r : Performed s fuel value),
-        (f.effects = false → r.calls = [] ∧ value.isSome = true) ∧
+      ∀ {fuel : Nat} {value : Option Int} {actions : List Call},
+        (∃ depth, fuel = depth + 1 ∧ ∀ {σ : Type} (host : Host σ) (state : σ),
+          let blocks := s.performed.blocks.map
+            (StorageEntry.observed cells ⟨MidIR.Evaluation.invoke s.exe depth,
+              MidIR.Evaluation.primitiveValue s.exe⟩ s.exe.env)
+          HostRun.go host blocks (MidIR.Evaluation.graphSteps blocks) 0 {} [] state =
+            some (runCalls host (value.map Value.integer) state actions)) →
+        (f.effects = false → actions = [] ∧ value.isSome = true) ∧
         ∀ {σ : Type} (host : Host σ) (state : σ),
-          hostBlocks host (FlowRefinement.invoke c (fuel - 1)) c f f.steps 0 [] state =
-            some (runCalls host (value.map Value.integer) state r.calls) := by
+          hostBlocks host (FlowRefinement.invoke c (fuel - 1)) c f f.steps 0 [] state cells =
+            some (runCalls host (value.map Value.integer) state actions) := by
   have at_ : s.exe.functions[linked.exe.functions.size]? = some s.performed := Array.getElem?_push_size
-  obtain ⟨fn, found, runs⟩ := FlowRefinement.translate_host lowered (exact := False) False.elim at_
+  obtain ⟨fn, found, runs⟩ := FlowRefinement.translate_host cells lowered (exact := False) False.elim at_
   obtain ⟨_, data, _, functions⟩ := FlowRefinement.translate_module lowered
   obtain ⟨fn', found', translated⟩ := Support.mapM_some_getElem? (Support.array_list_mapM functions)
     (index := linked.exe.functions.size) (by simpa using at_)
   cases Option.some.inj ((by simpa using found' : c.functions[linked.exe.functions.size]? = some fn').symm.trans found)
   have calls := FlowRefinement.translate_storage translated
   rw [(data s.performed).diagonals, s.complete] at calls
-  refine ⟨_, (FlowRefinement.translate_frame lowered).2.1, found, calls, fun {fuel value} r => ?_⟩
+  refine ⟨_, (FlowRefinement.translate_frame lowered).2.1, found, calls, fun {fuel value actions} r => ?_⟩
   have run {σ : Type} (host : Host σ) (state : σ) :
-      hostBlocks host (FlowRefinement.invoke c (fuel - 1)) c fn fn.steps 0 [] state =
-        some (runCalls host (value.map Value.integer) state r.calls) := by
-    obtain ⟨depth, rfl, source⟩ := StorageEntry.entry_host r
+      hostBlocks host (FlowRefinement.invoke c (fuel - 1)) c fn fn.steps 0 [] state cells =
+        some (runCalls host (value.map Value.integer) state actions) := by
+    obtain ⟨depth, rfl, source⟩ := r
     have params : s.performed.params.toList = [] := by
       rw [(StorageEntry.perform_identity s.phase).2.1]; rfl
     have result : s.performed.result = .int := (StorageEntry.perform_identity s.phase).2.2.1
@@ -159,14 +167,57 @@ theorem entry_run (s : Checked linked) {header outputs names} {c : Code}
         cases related
         rename_i h
         exact congrArg some (h.elim Eq.symm fun h => h.1.elim)
-    rcases (runCalls_prefix host (value.map Value.integer) r.calls state).2 with ⟨h, -⟩ | ⟨h, -⟩ <;>
+    rcases (runCalls_prefix host (value.map Value.integer) actions state).2 with ⟨h, -⟩ | ⟨h, -⟩ <;>
       rw [h] at related ⊢
     · exact read related
     · exact read (left := none) related
   refine ⟨fun plain => ?_, run⟩
-  have ends := FlowRefinement.hostBlocks_plain HostRun.accept _ c plain _ _ _ _ _ (run HostRun.accept ())
+  have ends := FlowRefinement.hostBlocks_plain cells HostRun.accept _ c plain _ _ _ _ _ (run HostRun.accept ())
   rw [HostRun.runCalls_accept] at ends
   exact ⟨ends.1, by simpa using ends.2⟩
+
+theorem entry_run (s : Checked linked) {header outputs names} {c : Code}
+    (lowered : LLVM.ExactFlow.translate s.exe header outputs names = some c) :
+    ∃ f, c.entry = some linked.exe.functions.size ∧ c.functions[linked.exe.functions.size]? = some f ∧
+      f.storageCalls.mapM (fun call => (call.site c.diagonals).map Site.shape) = some (s.places.map Site.shape) ∧
+      ∀ {fuel : Nat} {value : Option Int} (r : Performed s fuel value),
+        (f.effects = false → r.calls = [] ∧ value.isSome = true) ∧
+        ∀ {σ : Type} (host : Host σ) (state : σ),
+          hostBlocks host (FlowRefinement.invoke c (fuel - 1)) c f f.steps 0 [] state =
+            some (runCalls host (value.map Value.integer) state r.calls) := by
+  obtain ⟨f, entry, found, calls, run⟩ := entry_run_with MidIR.Evaluation.noCells s lowered
+  exact ⟨f, entry, found, calls, fun r => run (StorageEntry.entry_host r)⟩
+
+/-- An exchange requires an arena even when the selected branch has no calls.
+At each possible first failure the module stops before any subsequent read. -/
+theorem cell_process (s : Checked linked) {header outputs names} {c : Code}
+    (lowered : LLVM.ExactFlow.translate s.exe header outputs names = some c)
+    {fuel value inputs} (r : CellReplay.Performed s fuel inputs value) :
+    ∃ f, c.functions[linked.exe.functions.size]? = some f ∧ f.effects = true ∧
+      ∀ {σ : Type} (host : Host σ),
+        process c (fuel - 1) host none r.log.cells = some ([], .unavailable) ∧
+        ∀ state, process c (fuel - 1) host (some state) r.log.cells =
+          some (processCalls host (value.map exitStatus) state r.calls) := by
+  obtain ⟨f, entry, found, calls, run⟩ := entry_run_with r.log.cells s lowered
+  have effects : f.effects = true := by
+    cases eff : f.effects with
+    | true => rfl
+    | false =>
+      have empty : f.storageCalls = [] := by
+        refine List.filterMap_eq_nil_iff.mpr fun b hb => ?_
+        simp only [Func.effects, List.any_eq_false] at eff
+        have absent := eff b hb
+        cases exit : b.exit <;> first | rfl | simp [exit] at absent
+      have same := MidIR.StoragePlaces.locate_call (fun _ => none) s.located
+      have len := congrArg List.length same
+      simp only [empty, List.mapM_nil, Option.pure_def, Option.some.injEq, eq_comm (a := ([] : List _))] at calls
+      have none := List.map_eq_nil_iff.mp calls
+      simp only [none,List.length_map,List.length_nil,eq_comm (a := 0),List.length_eq_zero_iff] at len
+      have active := r.exchange
+      simp [len] at active
+  refine ⟨f, found, effects, fun host => ⟨by simp [process,entry,found,effects], fun state => ?_⟩⟩
+  simp only [process,entry,found,effects,Option.bind_eq_bind,Option.bind_some,ite_true,
+    (run (StorageEntry.cell_host r)).2 host state,ended_runCalls]
 
 /-- The process of a resource program under every storage runtime. The entry
 performs the calls of the source plan in order up to the first failure. A run
@@ -409,6 +460,30 @@ theorem expect_operands (live : Std.HashMap Nat Storage.Scalar) (id : Nat) (v : 
     (row col : Nat) (x : Storage.Literal) :
     resolveInstruction live (.expect id v row col x) =
       some ⟨.expect, viewWords id v ++ [row,col] ++ literalWords x, []⟩ := by cases x <;> rfl
+
+/-- The slot connects to SSA in the caller. The runtime receives the physical view,
+cell coordinates, scalar tag and access mode, never a user-supplied pointer. -/
+theorem exchange_operands (live : Std.HashMap Nat Storage.Scalar) (id : Nat) (v : Storage.Layout)
+    (access : Storage.CellAccess) (s : Storage.Scalar) (slot : Nat) :
+    resolveInstruction live (.exchange id v access s slot) =
+      some ⟨.exchange, viewWords id v ++ (match access with
+        | .fill => [0,0,Storage.NativeText.scalar s,0]
+        | .store r c => [r,c,Storage.NativeText.scalar s,1]
+        | .load r c => [r,c,Storage.NativeText.scalar s,2]), []⟩ := by cases access <;> rfl
+
+/-- Under the same observations of external numerical operations, the source
+and both MidIR phases agree on the selected run, result and physical calls. -/
+theorem cell_run {s : Checked linked} {fuel : Nat} {host : CellReplay.Host} {value : Option Int}
+    (r : CellReplay.Performed s fuel host value) :
+    CellReplay.source s fuel host = some (value.map .integer, r.plan, r.log) ∧
+    MidIR.StorageEffects.planCalls r.plan = some (r.state, r.calls) ∧
+    CellReplay.trace s.opt r.log.cells fuel = some r.opt ∧
+    r.opt.value = value.map .integer ∧
+    visitedActions (function linked s.owner s.body) r.opt = selectedActions r.plan ∧
+    plannedCalls (function linked s.owner s.body) s.places r.opt = some r.calls ∧
+    CellReplay.trace s.exe r.log.cells fuel = some r.exe ∧
+    r.exe.value = value.map .integer ∧ r.exe.calls = r.calls :=
+  ⟨r.ran, r.planned, r.optRan, r.optValue, r.actions, r.logical, r.exeRan, r.exeValue, r.performed⟩
 
 theorem copy_operands (live : Std.HashMap Nat Storage.Scalar) (src dst : Nat) (input output : Storage.Layout) :
     resolveInstruction live (.copy src input dst output) =

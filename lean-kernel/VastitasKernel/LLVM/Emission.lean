@@ -57,6 +57,19 @@ def Output.omitted {json header} : Output json header → List String
   | .program .. => []
   | .library (req := req) a .. => ExactFlow.unexported req (ExactFlow.exportNames req a.exe)
 
+/-- Concrete families outside the closure of the entry. Report source
+paths, never the path to a package on the build host. -/
+def Output.unreachable {json header} : Output json header → List String
+  | .program a .. => a.linked.omitted.filterMap fun
+    | .unreachable owner => some owner.qualified
+    | _ => none
+  | .library .. => []
+
+/-- Original Core symbol at each local address of the pure link. -/
+def Output.originals {json header} : Output json header → Array Nat
+  | .program a .. => a.linked.originals
+  | .library a .. => a.linked.originals
+
 /-- Whether a function of the module has a backward edge. -/
 def Output.loops {json header} : Output json header → Bool
   | .program a .. => a.model.looping
@@ -68,6 +81,15 @@ def Output.stops {json header} : Output json header → Bool
   | .program a .. => match a.run with
     | .stopped _ => true
     | .evaluated _ | .exhausted _ => false
+    | .exchanged r => r.stages.log.inputs.isEmpty && r.value.isNone
+  | .library .. => false
+
+/-- A run with host-supplied numerical cells is checked relative to
+those values. It does not have a closed integer certificate. -/
+def Output.externalCells {json header} : Output json header → Bool
+  | .program a .. => match a.run with
+    | .exchanged r => !r.stages.log.inputs.isEmpty
+    | _ => false
   | .library .. => false
 
 /-- Reparse a candidate buffer as the specific model in the public output. -/
@@ -142,6 +164,7 @@ private def sizeLimit : Diagnostic := limit s!"at most {ExactLibrary.maxBytes} b
 /-- Diagnose a request without a program. This path never publishes an artifact or substitutes for a checked stage. -/
 private def refusal {json} (req : Wire.CheckedInput json true) (header : TargetHeader) :
     Diagnostic := Id.run do
+  if req.checked.observations.length > 4096 then return limit "at most 4096 output descriptors"
   let some linked := MidIR.PackageLink.link req true
     | return unsupported "cannot lower the checked entry and its retained definitions to LLVM functions"
   let some assembled := ExactFlow.withResources linked
@@ -153,7 +176,7 @@ private def refusal {json} (req : Wire.CheckedInput json true) (header : TargetH
     (limit s!"at most {Limits.elaborationWork} expanded Core work units (including repeated calls)")
   let some model := ExactFlow.translate m header linked.outputs | return untranslated m linked.outputs
   if assembled.cost.isNone then return costLimit
-  if model.looping && model.primitives.isEmpty && model.exhausted then
+  if model.looping && model.exhausted && WorkLimit.canDefer model then
     return if model.print.length > ExactLibrary.maxBytes then sizeLimit else unsupported "the loop failed validation"
   match model.evaluate with
   | .error .work =>

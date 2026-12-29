@@ -119,12 +119,13 @@ private def pureType (code message : String) : Parser Node := do
   let ty ← ty
   let pure := match ty with
     | .named name => scalar name
+    | .real _ | .complex _ => true
     | .pair element => element == "Nat" || element == "Int"
     | _ => false
   unless pure do throw ⟨code, message, ← through start⟩
   return .ty ty
 
-private def parameterTypes := "resource parameters require Nat/Int/Bool/Unit values, storage, numerical space/basis/map, involution or metric contracts"
+private def parameterTypes := "resource parameters require scalar values, storage, numerical space/basis/map, involution or metric contracts"
 
 private def ownedMap (word : String) : Parser (String × Fields) := do
   discard (expect word)
@@ -150,7 +151,7 @@ private def parameterKind : Parser (String × Fields) := do
       | _ => of "borrowed" [("scalar", scalarType), ("rows", nat), ("columns", nat)]
     return (kind, ← initializes (fields.push mode))
   -- A scalar name can also begin an indexed path such as `Nat::T<A>`.
-  if scalar word then return ("value", #[("type", ← pureType "E_TYPE" parameterTypes)])
+  if scalar word || ["F32", "F64"].contains word then return ("value", #[("type", ← pureType "E_TYPE" parameterTypes)])
   match word with
   | "Owned" => return ("owned", #[("type", ← owned)])
   | "OwnedMap" | "OwnedMapTo" => ownedMap word
@@ -755,6 +756,38 @@ private def finish (kind : String) (start : Span) (fields : Fields) : Parser Nod
   discard (expect ";")
   return .tagged kind (fields.push ("span", .span (← through start)))
 
+/-- A direct `complex(1.0, -2.0)` remains the checked binary64 payload.
+An expression such as `complex(x, y)` has the width of the destination. -/
+private def literalPayload : Parser Bool := do
+  let head := (← peek).value
+  unless ← secondIs "(" do return false
+  if head != "complex" then
+    return ["f32", "f64", "f32_bits", "f64_bits", "complex32", "complex_bits", "complex32_bits"].contains head
+  let mut i := 2
+  for stop in [",", ")"] do
+    if ["-", "+"].contains (← lookahead i).value then i := i + 1
+    let t ← lookahead i
+    unless (t.kind == .number || t.kind == .floating) && (← lookahead (i+1)).value == stop do
+      return false
+    i := i + 2
+  return (← lookahead i).value == ")"
+
+private def writeCell (start : Span) : Parser (Node × Steps) := do
+  let op := (← advance).value
+  discard (expect "(")
+  let mut fields := #[("loan", ← name)]
+  discard (expect ",")
+  if op == "store" then
+    fields := fields ++ (← sequence [("row", nat), ("column", nat)])
+    discard (expect ",")
+  if ← literalPayload then
+    let action := operation op (fields.push ("value", ← literalValue))
+    discard (expect ")")
+    return (← finish "action" start #[("action", action)], {})
+  let payload ← expressionFragment
+  discard (expect ")")
+  return (← finish (op ++ "_value") start (fields.push ("value", .expr payload)), {values := 1})
+
 mutual
   private partial def statements : Parser Steps := do
     let mut steps : Steps := {}
@@ -793,6 +826,7 @@ mutual
     if numericalWords.contains t.value then
       return (← finish "numerical" start #[("operation", ← numerical)], {})
     match t.value with
+    | "fill" | "store" => writeCell start
     | "contract_tree" => return (← tree, {})
     | "contract" => return (← network, {})
     | "call" => return (← finish "call" start (← callFields), {})
@@ -824,9 +858,12 @@ mutual
       noMacro
       return (← realize start (some name), {})
     discard (expect ":")
-    let ty ← pureType "E_RESOURCE_VALUE" "resource values require Nat, Int, Bool or Unit"
+    let ty ← pureType "E_RESOURCE_VALUE" "resource values require a scalar type"
     discard (expect "=")
     noMacro
+    if ← consume "load" then
+      let args ← enclosed (sequence [("loan", Parser.name), ("row", nat), ("column", nat)])
+      return (← finish "load" start (#[("name", name), ("type", ty)] ++ args), {})
     if ← consume "value" then
       let body ← block
       return (← finish "value" start #[("name", name), ("type", ty), ("body", .block body)], { values := 1 })
@@ -844,7 +881,7 @@ def resourceDecl (isPublic : Bool) : Parser Resource := do
   let parameters ← parens parameter
   let results ← if ← consume "returns" then parens result else pure #[]
   discard (expect "->")
-  let ty ← pureType "E_TYPE" "resource result types require Nat, Int, Bool, Unit, Pair<Nat>, or Pair<Int>"
+  let ty ← pureType "E_TYPE" "resource results require a scalar, Pair<Nat> or Pair<Int>"
   discard (expect "{")
   let steps ← statements
   discard (expect "value")

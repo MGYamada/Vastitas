@@ -286,18 +286,31 @@ structure StorageSafe {json : Lean.Json} {main : Bool} (req : Wire.CheckedInput 
     (r : MidIR.StorageEntry.Performed s fuel value),
       (∀ visited, Visits 4096 {} r.plan visited → SafeState visited) ∧
       (value.isSome = true → ∀ actions, Path r.plan actions → OwnersLinear actions)
+  /-- Under each checked assignment of the numerical inputs, transfers give a
+  safe plan with the exact ordered host calls and the selected return value.
+  On failure the arena is released, including after a failed extent guard. -/
+  transfers : ∀ (header : LLVM.TargetHeader) (a : LLVM.ExactFlow.Program req header)
+    (s : MidIR.StorageEntry.Checked a.linked), a.assembled = .entry s →
+    ∀ {fuel value inputs} (r : MidIR.StorageEntry.CellReplay.Performed s fuel inputs value),
+      (∀ visited, Visits 4096 {} r.plan visited → SafeState visited) ∧
+      (value.isSome = true → ∀ actions, Path r.plan actions → OwnersLinear actions) ∧
+      ∀ (σ : Type) (state : σ) (host : HostRun.Host σ),
+        ResourceProgram.process a.model (fuel - 1) host (some state) r.log.cells =
+          some (ResourceProgram.processCalls host (value.map LLVM.exitStatus) state r.calls) ∧
+        (ResourceProgram.processCalls host (value.map LLVM.exitStatus) state r.calls).2.releases = true
   /-- A program without storage of run-time extents and without a loop ran within
   the limits of its compilation, so the fields about a run apply to it. -/
   ran : ∀ (header : LLVM.TargetHeader) (a : LLVM.ExactFlow.Program req header)
     (s : MidIR.StorageEntry.Checked a.linked), a.assembled = .entry s →
     Storage.Shapes.Flow.contains (MidIR.StorageEntry.context req s.entry s.selected).flow.toList = false →
-    a.model.looping = false → Nonempty (LLVM.ExactFlow.Evaluated a.assembled a.model)
+    a.model.looping = false → Nonempty (LLVM.ExactFlow.Evaluated a.assembled a.model) ∨
+      ∃ r : LLVM.ExactFlow.Exchanged a.assembled a.model, r.value.isSome = true
   /-- Each run of a program with storage calls that ends has released its arena,
   for any foreign responses. -/
   released : ∀ (header : LLVM.TargetHeader) (a : LLVM.ExactFlow.Program req header)
     (s : MidIR.StorageEntry.Checked a.linked), a.assembled = .entry s → Effects a.toArtifact →
-    ∀ (σ : Type) (state : σ) (host : HostRun.Host σ) (depth : Nat) calls exit,
-      ResourceProgram.process a.model depth host (some state) = some (calls, exit) → exit.releases = true
+    ∀ (σ : Type) (state : σ) (host : HostRun.Host σ) (depth : Nat) cells calls exit,
+      ResourceProgram.process a.model depth host (some state) cells = some (calls, exit) → exit.releases = true
   /-- A program with storage calls that runs within the limits of one
   compilation ends for any foreign responses. -/
   cleanup : ∀ (header : LLVM.TargetHeader) (a : LLVM.ExactFlow.Program req header)

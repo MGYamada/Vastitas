@@ -94,10 +94,30 @@ end
 finite lookup of a checked module has a complete table. -/
 def total : Opcode .optimization → Bool
   | .natural _ | .integer _ | .boolean _ | .exactOp _ | .boolNot | .boolAnd | .boolOr => true
+  | .view _ _ _ none => true
   | .finiteTag .. | .lookupTag _ => true
   | .compare _ .nat | .compare _ .int => true
   | .compare k .bool | .compare k (.finite _) => k == .eq || k == .ne
   | _ => false
+
+/-- A variable can retain the reference of a parameter through bindings and
+scopes. The return type has no such reference. Calls have their own target
+and object substitution. -/
+def returned : Core.Term → Option Core.Result
+  | .variable _ result => some result
+  | .scope t | .letE _ _ t => returned t
+  | .ascribe ty t => (returned t).map fun r => ⟨ty, r.reference⟩
+  | _ => none
+
+/-- Match precisely the view that hides the reference on return. The module
+also checks the source type, its reference and refinement to the target. -/
+def walkResult (resolve : Nat → Option CallTarget) (ctx : List (Nat × Nat)) (t : Core.Term)
+    (result : Core.DataType) (s : State) : Option (Nat × State) :=
+  match returned t, result with
+  | some ⟨.object source, some ref⟩, .object target => do
+    let (slot, s) ← walk resolve ctx t s
+    expect (.view source (some ref) target none) [slot] s
+  | _, _ => walk resolve ctx t s
 
 /-- The let slots, in binding order, of a matched function whose calls name
 the targets that `resolve` selects. -/
@@ -107,7 +127,7 @@ def matchedWith (resolve : Nat → Option CallTarget) (f : Core.Function) (g : F
   let .ret _ ⟨0, result⟩ := b.term | none
   guard (b.params == g.params && b.params.size == f.parameters.length)
   let ctx := f.parameters.zipIdx.map fun (p, i) => (p.symbol, i)
-  let (slot, s) ← walk resolve ctx f.body ⟨b.ops.toList, b.params.size, []⟩
+  let (slot, s) ← walkResult resolve ctx f.body f.returnType ⟨b.ops.toList, b.params.size, []⟩
   guard (slot == result && s.ops.isEmpty)
   return s.lets.reverse
 

@@ -76,6 +76,7 @@ inductive Value where
   | pairInt (first second : Int)
   /-- The bits of a represented real scalar. -/
   | real (format : BinaryFloat.Format) (bits : Nat)
+  | complex (format : BinaryFloat.Format) (re im : Nat)
   | object (value : Object)
   | indexed (value : IndexedValue)
   | package (witness : Object) (fields : List IndexedValue)

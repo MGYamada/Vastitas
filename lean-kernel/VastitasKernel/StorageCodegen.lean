@@ -13,6 +13,7 @@ inductive Instruction where
   | fill (allocation : Nat) (layout : Layout) (value : Literal)
   | store (allocation : Nat) (layout : Layout) (row column : Nat) (value : Literal)
   | expect (allocation : Nat) (layout : Layout) (row column : Nat) (value : Literal)
+  | exchange (allocation : Nat) (layout : Layout) (access : CellAccess) (scalar : Scalar) (slot : Symbol)
   | copy (source : Nat) (input : Layout) (target : Nat) (output : Layout)
   | pack3 (source : Nat) (input : Layout) (target : Nat) (output : Layout) (i k j : Nat)
   | regroup3 (source : Nat) (input : Layout) (target : Nat) (output : Layout)
@@ -48,6 +49,9 @@ def action (state : State) : Action → Except Error (List Instruction)
   | .expect name row column value => do
     let some loan := state.loan? name | reject "missing read loan during native lowering"
     pure [.expect loan.allocation loan.layout row column value]
+  | .exchange name access scalar slot => do
+    let some loan := state.loan? name | reject "missing exchange loan during native lowering"
+    pure [.exchange loan.allocation loan.layout access scalar slot]
   | .copy source target => do
     let some input := state.loan? source | reject "missing copy source during native lowering"
     let some output := state.loan? target | reject "missing copy target during native lowering"

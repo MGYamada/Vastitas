@@ -6,7 +6,10 @@ compiler and prints their modules. Each program links the integer and primitive
 runtime of `vastitas build`. Its result is compared as a whole integer.
 """
 from concurrent.futures import ThreadPoolExecutor
+import math
 import os
+import random
+import struct
 from pathlib import Path
 import subprocess
 import sys
@@ -56,6 +59,41 @@ REGRESSIONS = ["IndexedCore", "IndexedPackageSemantic", "IndexedSource", "Indexe
 RUNTIMES = ["Indexed", "Algebra", "Smooth", "Frame", "Spectral", "Primitive"]
 
 
+def conversion_cases():
+    """Probe ties on both sides, carries, overflow and the immediate/heap boundary."""
+    rng = random.Random(1251264)
+    for width, fraction, bias, fmt in [(32, 23, 127, ">f"), (64, 52, 1023, ">d")]:
+        sign = 1 << (width - 1)
+        inf = (2 * bias + 1) << fraction
+        magnitudes = {0, 1, (1 << 4096) - 1}
+        for k in sorted({fraction, fraction + 1, 31, 32, 53, 62, 63, 64, 65, 100, bias - 1, bias, bias + 1}):
+            for edge in [1 << k, (1 << k) - 1, ((1 << k) + (1 << max(k - fraction, 0)))]:
+                gap = 1 << max(0, k - fraction - 1)
+                for offset in [-gap, 0, gap]:
+                    magnitudes.update(edge + offset + delta for delta in [-1, 0, 1])
+        for _ in range(512):
+            magnitudes.add(rng.getrandbits(rng.randrange(1, bias+3)))
+        for m in sorted(magnitudes):
+            # Round on the integer grid before using Python's double.
+            # That excludes double rounding of large integers to binary32.
+            grid = 1 << max(m.bit_length() - 1 - fraction, 0)
+            q, r = divmod(m, grid)
+            nearest = (q + (2*r > grid or (2*r == grid and q % 2))) * grid
+            bits = inf if nearest >= 1 << (bias + 1) else int.from_bytes(struct.pack(fmt, nearest), "big")
+            yield f"r {width} {bits:x} {m}"
+            if m:
+                yield f"r {width} {bits | sign:x} {-m}"
+        values = {0, 1, (1 << fraction) - 1, 1 << fraction, inf - 1, inf, inf + 1, sign - 1}
+        for exponent in [-1, 0, 1, 30, 31, 32, fraction, 62, 63, 64, bias]:
+            for delta in [-1, 0, 1]:
+                values.add(((exponent + bias) << fraction) + delta)
+        values.update(rng.randrange(sign) for _ in range(1024))
+        for bits in sorted(values):
+            for raw in [bits, bits | sign]:
+                x = struct.unpack(fmt, raw.to_bytes(width // 8, "big"))[0]
+                yield f"f {width} {raw:x} {math.floor(x) if math.isfinite(x) else 0}"
+
+
 class Linker:
     def __init__(self, work, clang):
         self.work, self.clang = work, clang
@@ -71,6 +109,17 @@ class Linker:
         directory = KERNEL / ".lake/build/ir/VastitasKernel"
         self.objects = [runtime, work / "probe.o",
                         *(directory / f"{name}Runtime.c.o.export" for name in RUNTIMES)]
+
+    def conversions(self):
+        path = self.work / "conversions"
+        run([*CC, *self.sdk, "-std=c11", "-O2", "-I", self.clang.parents[1] / "include",
+             "-I", KERNEL / "native", "-c", ROOT / "llvm/fixtures/ScalarConversions.c", "-o", path.with_suffix(".o")])
+        run([self.leanc, *self.sdk, path.with_suffix(".o"), *self.objects, "-o", path])
+        cases = list(conversion_cases())
+        result = run([path], text="\n".join(cases) + "\n")
+        if result.stdout != f"{len(cases)}\n" or result.stderr:
+            raise ValueError("incomplete scalar conversion probe")
+        print(f"represented scalars: {len(cases)} independent conversion cases passed")
 
     def check(self, name, expected):
         module = (self.work / f"{name}.ll").read_text()
@@ -103,6 +152,7 @@ def main():
         if values != FIXTURES:
             raise ValueError(f"the LLVM semantics gives other results: {values}")
         linker = Linker(work, clang)
+        linker.conversions()
         with ThreadPoolExecutor(4) as pool:
             for _ in pool.map(lambda item: linker.check(*item), FIXTURES.items()):
                 pass

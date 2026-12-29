@@ -118,7 +118,7 @@ theorem output_skip (c : Scanned) (fn i : Nat) (ps : List Kind) (w : PhiInputs)
   apply ordinary
   apply String.startsWith_string_iff.mpr
   simp only [outputCall,Line.text,List.cons_append,String.join_cons,String.toList_append,List.append_assoc]
-  exact List.IsPrefix.trans (l₂ := "  call void @vastitas_print_v1(".toList) (by decide) (List.prefix_append ..)
+  exact List.IsPrefix.trans (l₂ := "  call void @vastitas_print".toList) (by decide) (List.prefix_append ..)
 
 theorem rc_skip (name : String) (slot : Nat) :
     row c fn i ps (rc name i slot).text (running w ops) = some (.yield (running w ops)) := by
@@ -142,7 +142,7 @@ theorem read_arg (k : Kind) (i s : Nat) (hs : s < 100000) :
   have split := FlowSplit.splitOn_simple k.abi " " (reg i s).text ' ' [] rfl (by
     generalize k.abi = a at *
     simp only [registerTypes,List.mem_cons,List.not_mem_nil,or_false] at mem
-    rcases mem with rfl | rfl | rfl | rfl <;> decide) (by
+    rcases mem with rfl | rfl | rfl | rfl | rfl | rfl <;> decide) (by
     have d := decimal_safe (c := ' ') rfl
     simp at d
     simp [Line.text,reg,d])

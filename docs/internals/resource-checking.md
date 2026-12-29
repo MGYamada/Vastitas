@@ -71,11 +71,33 @@ integer arithmetic; for decimals it compares the candidate's exact integer
 decimal expansion with the original value before accepting its bits. Lean
 continues to check the same literal scalar tags and resource authority. This
 frontend conversion is tested, not a Lean source-literal refinement theorem
-or an IEEE field-law claim. It does not introduce pure floating scalar values or
-arithmetic into the existing Nat/Int dispatcher.
-Allocation sizes and layout arguments are static metadata. An explicit
-`coefficient(loan)` operand instead reads an initialized scalar at GEMM execution;
-it does not introduce general scalar expression flow between resource statements.
+or an IEEE field-law claim. An explicit `coefficient(loan)` operand reads
+an initialized scalar at GEMM execution.
+
+### Reading and writing scalar values
+
+For an expression write, the kernel reconstructs the expected representation
+from the loan and checks the expression as a pure fragment. The resulting
+slot feeds a storage action. A `load` action defines a fresh scalar slot.
+The storage checker applies the same access, initialization and logical
+index checks as for `store` or `expect`. The slots never contain pointers
+into the allocation.
+
+The execution module uses one 16-byte temporary on the stack. A store to
+the temporary immediately precedes a write call. A load from it is the
+first operation of the unique successful successor of a read call.
+The reader checks the slot, component width, call mode and order. A host
+error follows the usual failure edge before any read of the temporary.
+The adapter copies exactly the width of the cell. The temporary uses no
+arena allocation and has no effect on the user's layout or padding.
+
+The [execution proof](../verification.md#scalar-transfers) records a
+scalar for each executed slot. A lookup works backwards from the requested
+byte through fills, stores, copies and explicit packing. It skips padding
+and unchosen arms. A lookup takes at most one pass over the preceding
+actions. For a schedule of length `n` the auxiliary log has linear size and
+all lookups together take at most quadratic time, independent of the number
+of cells covered by a fill.
 
 ### All-body checking and generation
 
@@ -225,9 +247,9 @@ storage and input-dependent mathematical identities; see [owned results](../lina
 Bounded generative owned-map packages, explicit rank-three packing/regrouping,
 versioned scratch reuse and connected rank-two/three contraction trees are
 implemented, as the numerical chapters describe. [Diagonal metrics](../linalg/transforms-and-metrics.md#adjoints-for-diagonal-metrics) add explicit declared
-coefficient realization and scratch-backed pairing. Nat/Int/Bool/Unit value flow and runtime Bool branches compose with these
+coefficient realization and scratch-backed pairing. Scalar value flow and runtime Bool branches compose with these
 operations. The separate [runtime-shape profile](../storage/resource-programs.md#runtime-extents) adds straight-line
-whole-map GEMM. Broader dynamic interfaces, floating scalar expression interfaces, general resource packages, dense
+whole-map GEMM. Broader dynamic interfaces, general resource packages, dense
 metric realization, general owned-result joins and retained-evidence interfaces
 remain open. Equivalent-C measurements exist for bounded paths; controlled-host
 performance and total allocation acceptance remain unfinished. Escaping borrowed lifetimes and

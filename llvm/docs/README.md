@@ -16,7 +16,7 @@ The corpus contains 41 complete LLVM assembly files from edition 2026 Vastitas s
 | [boxed-pairs.ll](../src/boxed-pairs.ll) · 4,371 bytes | [BoxedPairs.vast](../fixtures/BoxedPairs.vast) | Five functions construct and project homogeneous integer pairs. The selected method returns the large negative integer in its first field. Swapping the fields gives 42 at the entry. | `boxedPairs.verified` |
 | [singleton-power.ll](../src/singleton-power.ll) · 2,069 bytes | [SingletonPower.vast](../fixtures/SingletonPower.vast) | One function squares a boxed integer eight times, divides by seven and passes the owned quotient to the hosted entry. | `singletonPower.verified` |
 | [borrowed-operator.ll](../src/borrowed-operator.ll) · 2,159 bytes | [Borrowed operator package](../fixtures/borrowed-operator/Vastitas.toml) | The caller borrows an edit grant on the imported family. Its selected implementation adds 40 and 2. The module also contains four unselected specializations of the method that returns zero. | `borrowedOperator.verified` |
-| [uncalled-operator.ll](../src/uncalled-operator.ll) · 1,756 bytes | [Uncalled operator package](../fixtures/uncalled-operator/Vastitas.toml) | The entry returns 7. Sealing the borrowed family retains its addition method and four fallback specializations. | `uncalledOperator.verified` |
+| [uncalled-operator.ll](../src/uncalled-operator.ll) · 521 bytes | [Uncalled operator package](../fixtures/uncalled-operator/Vastitas.toml) | The entry returns 7. No call reaches the sealed family, so the linker omits its five method specializations. | `uncalledOperator.verified` |
 | [assembled-comparison.ll](../src/assembled-comparison.ll) · 2,121 bytes | [ComparisonMethod.vast](../fixtures/ComparisonMethod.vast) | The selected method compares two boxed integers and returns an `i32` Boolean. A branch passes 42 or 7 to a pointer `phi`. Each taken edge retains its boxed arguments and releases its owned temporaries. | `assembledComparison.verified` |
 | [bool-comparison.ll](../src/bool-comparison.ll) · 3,904 bytes | [BoolComparison.vast](../fixtures/BoolComparison.vast) | Four calls exercise the complete Boolean truth table. Assembly selects equality or inequality, giving the integer 2^128 + 10 or 2^128 + 7. The retained module selects equality. | `boolComparison.verified` |
 | [integer-predicate.ll](../src/integer-predicate.ll) · 960 bytes | [IntegerPredicate.vast](../fixtures/IntegerPredicate.vast) | Subtracts 256 from the first boxed integer, compares it with the second, releases both owned temporaries and returns a 32-bit Boolean. | `integerPredicate.verified` |
@@ -168,15 +168,18 @@ while preserving these 2,051 LLVM bytes. [Vastitas caller](../src/borrowed-opera
 
 Changing the defining package version from 0.1.0 to 0.2.0 in its manifest gives the family a different ID. Both revisions emit the same 2,051 bytes, including the call to `@vq_f0` with the two operands in source order. The macOS arm64 LLVM and Lean/C executables returned 42 for both versions. Replaying the old revision for the new version fails before linking. Lean 4.35.0’s `emitFullApp` looks up its function ID and loads each argument in order for the typed call. [Owner regression](../../tests/function_revision.lean) · [Pinned call emission](https://github.com/leanprover/lean4/blob/eb6cafb7290e8bd5f2937522d8d804f58f02bafc/src/Lean/Compiler/IR/EmitLLVM.lean#L755-L774)
 
-The uncalled-operator package seals the same family. Its hosted entry calls only the function returning 7. The LLVM module retains all five method specializations, including the checked integer addition. Lean 4.35.0's `emitFns` traverses the declarations supplied by its IR environment. Vastitas obtains its declaration set from the checked package, including families the root explicitly sealed. [LLVM file](../src/uncalled-operator.ll) · [Lean declaration emission](https://github.com/leanprover/lean4/blob/eb6cafb7290e8bd5f2937522d8d804f58f02bafc/src/Lean/Compiler/IR/EmitLLVM.lean#L1252-L1263)
+The [uncalled operator](../fixtures/uncalled-operator/main.vast) seals the same
+family as the [borrowed operator](../fixtures/borrowed-operator/main.vast).
+The checked revision records all four fallback specializations and the
+contributed integer addition. Changing the fallback body invalidates that
+revision even though it leaves the emitted bytes unchanged.
+[Revision replay](../../tests/llvm_package_roots.lean)
 
-For this six-function module, the declaration proof includes the uncalled fallback
-and the borrowed addition method. Editing the encoded fallback rejects the saved
-header proof even with the original physical inputs. The hosted entry returns 7,
-and the retained addition body passes its two SSA parameters directly to
-`vastitas_int_add_v1`. In Lean 4.35.0, `emitFullApp` loads arguments from slots
-for a known Lean function and delegates external calls to `emitExternCall`.
-[Uncalled module](../src/uncalled-operator.ll) · [Pinned static call emission](https://github.com/leanprover/lean4/blob/eb6cafb7290e8bd5f2937522d8d804f58f02bafc/src/Lean/Compiler/IR/EmitLLVM.lean#L755-L774)
+Here `main` returns 7 without calling the family. The linker includes one
+internal function and the printer emits a hosted entry that calls it.
+The [521-byte module](../src/uncalled-operator.ll) has no boxed integer calls.
+The [declaration checks](../../experiments/compiler_validation/boxed_certificate/regression.py)
+still reject a malformed fallback and a stale proof of the original body.
 
 The per-input certificate for the hosted boxed example uses the same typed call graph. The driver captures the function revision, the ordered physical inputs, every header and instruction byte, and the full integer before the exit projection. The Lean statement compares the two header lines and each body line, including operand order, retains, releases and final newline. Official replays the complete certificate in an empty Lean kernel environment. Fast receives the same export and checks it with nanoda. A separate two-function example checks this boundary with `--lib` and a manifest dependency. Changing only a comment preserves its direct call and all 1,127 LLVM bytes, and makes the saved certificate stale. [Certificate and reproduction](../../experiments/compiler_validation/boxed_certificate/README.md)
 

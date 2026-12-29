@@ -1597,8 +1597,23 @@ def check_package_substitutions(wire, manifest):
             raise ValueError(f"accepted a substituted {label}")
 
 
-def check_uncalled_declaration(directory, args):
-    wire = published_revision(directory)["input"]
+def check_uncalled_declaration(directory, args, family):
+    revision = published_revision(directory)
+    pure = revision["pure"]
+    # Both packages seal the same family. Only borrowed-operator calls it.
+    require(family in revision["families"] and not pure["calls"] and not pure["dispatch_calls"],
+            "expected the same sealed family without a call")
+    methods = [s for s in pure["symbols"] if s["id"] == family["id"]]
+    definitions = {s["specialization"]["definition"] for s in methods}
+    require(len(pure["symbols"]) == 6 and any(s["id"]["name"] == "main" for s in pure["symbols"])
+            and len(definitions) == 5, "expected main and five distinct family specializations in the revision")
+    site, = pure["operator_sites"]
+    method, = (s for s in methods if s["core"] == site["core"])
+    row, = family["dispatch"]
+    require(method["specialization"]["definition"] == row["selected"]["definition"]
+            and site["id"]["name"] == "add" and site["key"] == ["Int", "Int"],
+            "the uncalled contribution must still record its integer addition")
+    wire = revision["input"]
     index, = (i for i, pkg in enumerate(wire["packages"]) if pkg["name"] == "edit_base")
     base = wire["packages"][index]
     method, = base["modules"][0]["methods"]
@@ -1666,12 +1681,12 @@ def check_borrowed_operator(work, args, check):
     uncalled, _ = check("uncalled-operator", "official", keep_authority=True)
     compiled = work / "uncalled-operator"
     peer, _ = check("uncalled-operator-fast", "fast", candidate=compiled / "sealed.ndjson")
-    require(uncalled["certificate"] == peer["certificate"] and uncalled["functions"] == 6
+    require(uncalled["certificate"] == peer["certificate"] and uncalled["functions"] == 1
             and uncalled["physical_inputs"] == 6 and uncalled["integer_result"] == "7",
-            "uncalled method family or entry differs")
+            "only the entry returning 7 should reach the uncalled-operator module")
     retained = verify.ROOT / "llvm/src/uncalled-operator.ll"
     require((compiled / "preview.ll").read_bytes() == retained.read_bytes(), "different uncalled-family module")
-    check_uncalled_declaration(compiled, args)
+    check_uncalled_declaration(compiled, args, family)
 
 
 

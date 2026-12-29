@@ -270,7 +270,8 @@ byte of a call test, a changed payload, a changed integer result, and a call
 whose failure is ignored although the printed lines match the changed bytes.
 [Certificate subject](../../../lean/VastitasOracle/FlowCertificate/Subject.lean) · [Storage entry](../../../lean/VastitasOracle/StorageEntry.lean)
 
-On macOS arm64, the uncalled-operator package replayed 11,680 declarations and
+Before the linker omitted unreachable families, the macOS arm64
+uncalled-operator package replayed 11,680 declarations and
 all 1,829 LLVM bytes with a 1,536 MiB Lean allocator limit and a 120-second
 per-worker timeout. The verifier processes used 415 MiB peak RSS for Official
 and 849 MiB for Fast. With the same budgets, the ordered-calls program and a
@@ -812,6 +813,12 @@ LLVM byte. Removing that local and replaying its certificate fails because the
 function revision identifies the body that introduced the local. Native integer probes distinguish this result from 2¹²⁸ + 299,
 which has the same exit status. [Conversion source](../../../llvm/fixtures/AssembledConversion.vast) · [LLVM module](../../../llvm/src/assembled-conversion.ll)
 
-The same suite checks a second package that seals the family and returns 7 without calling it. Official and Fast verify the 1,756-byte module, including all five method specializations and the entry. [Uncalled operator package](../../../llvm/fixtures/uncalled-operator/main.vast) · [Checked LLVM](../../../llvm/src/uncalled-operator.ll)
+The [uncalled operator package](../../../llvm/fixtures/uncalled-operator/main.vast)
+seals the same family and returns 7 without calling it. The suite checks
+that the revision records all five method specializations and the addition
+in the contributed method. Official and Fast verify the same
+[521-byte module](../../../llvm/src/uncalled-operator.ll). Only the entry
+function reaches the linked program. The declaration checks still reject
+an invalid fallback and a stale proof after a change to its literal.
 
 The composition theorem takes the dependent publication witness from the public emitter and the checked stage certificate. It connects the returned Core, optimization and execution MidIR, complete LLVM module, parser and hosted status to the same integer. General per-build source admission proofs, additional LLVM profiles and native linking remain separate release obligations. [Composition theorem](../../../lean/VastitasOracle/FlowCertificate.lean) · [LLVM corpus](../../../llvm/docs/README.md)

@@ -18,6 +18,10 @@ private structure Loader where
   packages : Array Package := #[]
   /-- Roots whose exports are resolved from the physical token stream. -/
   quotedRoots : Std.HashSet String := {}
+  /-- The labels of the packages that provide macros or IO. -/
+  libraries : Std.HashSet String := {}
+  /-- The grammar of a loaded file depends on names that a later file can declare. -/
+  undecided := false
   /-- By label, the packages on the longest chain of dependencies from this
   one on. A shared package counts on every chain that reaches it, and not only
   on the one that loads it (#828). -/
@@ -110,7 +114,7 @@ private def Place.check (p : Place) (file : FilePath) : IO Unit := do
 the order of the source. `seen` holds the files on the way to this one. -/
 private partial def modules (p : Place) (base file : FilePath) (path : Array String)
     (isPublic : Bool) (declaration : Option Span) (seen : Array Host.FileId)
-    (found : Array Module) (aliases : Std.HashSet String) (surface := false) : Load (Array Module) := do
+    (found : Array Module) (names : Surface.Names) (surface := false) : Load (Array Module) := do
   if path.size > limits.moduleNesting then
     fail s!"E_LIMIT: module nesting exceeds {limits.moduleNesting}"
   let file ← Inputs.canonical file
@@ -119,7 +123,9 @@ private partial def modules (p : Place) (base file : FilePath) (path : Array Str
   if seen.contains info.id then fail s!"E_CYCLE: cyclic module loading: {shown file}"
   let relative := file.extract (p.directory.size + (if p.directory == "/".toUTF8 then 0 else 1)) file.size
   let source ← read file (p.label.toUTF8 ++ relative)
-  let surface := surface || Surface.needed source.toSource aliases
+  let choice := if surface then .tokens else Surface.choose source.toSource names
+  if choice == .depends then modify fun l => { l with undecided := true }
+  let surface := choice != .indexed
   let source ← if surface then do
       let checked ← accept (Surface.read source (p.label ++ "Vastitas.toml") path)
       modify fun l => { l with inputs := l.inputs.setLast fun _ => checked }
@@ -131,7 +137,7 @@ private partial def modules (p : Place) (base file : FilePath) (path : Array Str
   let mut found := found ++ parsed.modules
   for e in parsed.external do
     found ← modules p base (← moduleFile base e) e.path e.isPublic (some e.span)
-      (seen.push info.id) found aliases surface
+      (seen.push info.id) found names surface
   return found
 
 /-- A root can simply forward to a helper defined in an external module.
@@ -219,14 +225,28 @@ private partial def package (manifest : FilePath) : Load String := do
     let target ← package (Host.join (relativeTo place.directory path) manifestName)
     dependencies := dependencies.push (alias, target)
     height := max height ((← get).heights.getD target 0)
-  let knownRoots := (← get).quotedRoots
-  let aliases := dependencies.foldl (init := ({} : Std.HashSet String)) fun acc (alias, target) =>
-    if knownRoots.contains target then acc.insert alias else acc
-  let start := (← get).inputs.files.size
-  let found ← modules place (Host.parent root) root #[] true none #[] #[] aliases
+  let before := { ← get with undecided := false }
+  let start := before.inputs.files.size
+  let names : Surface.Names := {
+    quoted := .ofArray ((dependencies.filter (before.quotedRoots.contains ·.2)).map (·.1))
+    dependencies := .ofList (dependencies.map fun (alias, target) =>
+      (alias, before.libraries.contains target)).toList
+    own := none, shared := false }
+  let walk := modules place (Host.parent root) root #[] true none #[] #[]
+  let mut found ← walk names
+  -- A module can use a name before the walk reaches its declaration. Load the
+  -- package once more when it declares a name of the IO grammar itself.
+  if (← get).undecided then
+    let own := ((← get).inputs.files.extract start).flatMap (Surface.declared ·.toSource)
+    unless own.isEmpty do
+      set before
+      found ← walk { names with own := some (.pure (.ofArray own)) }
   let modules ← completeModules source start found
-  if (← get).inputs.files[start]!.surface.isSome then
+  let files := (← get).inputs.files
+  if files[start]!.surface.isSome then
     modify fun l => {l with quotedRoots := l.quotedRoots.insert source}
+  if ["vastitas_monad", "vastitas_std"].contains m.name || (files.extract start).any (·.surface.isSome) then
+    modify fun l => {l with libraries := l.libraries.insert source}
   let package := { source, name := m.name, version := m.version, edition, dependencies, modules,
                    geometry := m.geometry }
   modify fun l => { l with

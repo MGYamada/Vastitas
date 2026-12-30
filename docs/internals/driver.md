@@ -293,7 +293,12 @@ unit's declarations as its source does. The driver adds a note about
 legacy geometry.
 
 For an ordinary program that uses macros, IO or strings, the driver
-captures the spelled tokens before any expansion. A flat entry with
+captures the spelled tokens before any expansion. `Surface.lean` selects
+this path from the tokens of a file. A name such as `fs` or `File` counts
+only if its path or import leads to a dependency with macros or IO, or if
+no declaration of the program has the name. When a file uses such a name
+before the loader reaches its declaration, the loader reads the package once
+more with all its declared names. A flat entry with
 `--dep` has a synthetic manifest and an ordered module per source file.
 The loader resolves the real manifests from the command's paths and
 checks their identities. `--lib` files share the entry namespace. The

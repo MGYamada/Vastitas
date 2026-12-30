@@ -58,6 +58,44 @@ private def rejects (texts : Array String) (code : String) : Bool :=
 #guard Surface.needed ⟨.empty, "fn f(input: &mut StdIn) -> Int { 0 }", 0⟩
 #guard Surface.needed ⟨.empty, "fn main() -> Int { let s = String::new(); 0 }", 0⟩
 
+/-! A name such as `fs` or `File` selects the IO grammar only when it can come
+from a library. The program can also declare it, in this or another file. -/
+
+private def chooses (text : String) (names : Surface.Names) (choice : Surface.Choice) : Bool :=
+  Surface.choose ⟨.empty, text, 0⟩ names == choice
+
+private def package (own : Option (Array String) := none) : Surface.Names :=
+  { dependencies := .ofList [("monad", true), ("std", true), ("geo", false)]
+    own := own.map (.pure <| .ofArray ·), shared := false }
+
+#guard ["io", "utf8", "error", "fs"].all fun name =>
+  let use := fun head => s!"use {head}::{name}::twice; fn main() -> Int \{ twice(0) }"
+  chooses ("mod " ++ name ++ "; " ++ use "self") package .indexed &&
+  chooses (use "super" ++ " mod " ++ name ++ " { }") package .indexed &&
+  chooses (use "package::net") package .depends &&
+  chooses (use "package::net") (package (some #[name])) .indexed &&
+  chooses (use "package::net") (package (some #[])) .tokens &&
+  chooses (use "geo") package .indexed &&
+  chooses ("use geo as g; " ++ use "g") package .indexed &&
+  chooses (use "monad") (package (some #[name])) .tokens &&
+  chooses ("use monad as m; " ++ use "m") (package (some #[name])) .tokens
+#guard ["File", "Path", "U8", "ErrorKind", "Option"].all fun name =>
+  let same := s!"fn same(x: {name}<>) -> {name}<> \{ x }"
+  let declared := " indexed finite " ++ name ++ " { a; }"
+  chooses (same ++ declared) package .indexed &&
+  chooses (same ++ declared) {} .indexed &&
+  chooses same {own := some (.pure <| .ofArray #[name])} .indexed &&
+  chooses same (package (some #[name])) .tokens &&
+  chooses (s!"use self::board::{name}; " ++ same) package .depends &&
+  chooses (s!"use self::board::{name}; " ++ same) (package (some #[name])) .indexed &&
+  chooses (s!"use self::board::{name}; " ++ same) (package (some #[])) .tokens &&
+  chooses (s!"use geo::{name}; " ++ same) package .indexed &&
+  chooses (s!"use std::path::{name}; " ++ same) (package (some #[name])) .tokens
+#guard chooses "use self::board::File; fn f() -> Bool { File::a == File::b }"
+  (package (some #["File"])) .indexed
+#guard chooses "use self::board; fn f() -> Bool { board::File::a == board::File::b }"
+  (package (some #["File"])) .indexed
+
 #guard rejects #[] "E_INPUT"
 #guard rejects #["fn main() -> Int {", "0 }"] "E_PARSE"
 #guard rejects #["", "fn main() -> Int { 0 }"] "E_LIBRARY"

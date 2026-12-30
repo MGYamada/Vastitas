@@ -30,7 +30,9 @@ def flatPackage := "vastitas:compat:flat"
 A proof consumer that only supports ordinary Core must reject a surface entry
 before constructing a request for the wrong checker. -/
 def compileFlatInputs (inputs : Inputs) (allowSurface := true) : IO Compiled := do
-  if inputs.files.any (Surface.needed ·.toSource) then
+  -- The files share one scope, so a declaration of any file counts for all.
+  let own := Thunk.mk fun _ => .ofArray (inputs.files.flatMap (Surface.declared ·.toSource))
+  if inputs.files.any (Surface.needed ·.toSource {own := some own}) then
     unless allowSurface do
       Host.fail "E_UNSUPPORTED: VDTS cannot certify a token-based surface program"
     let files ← inputs.files.mapM fun f => inputs.accept (Surface.read f flatPackage #[])

@@ -8,6 +8,81 @@ namespace Vastitas.Frontend.Surface
 
 private def types := ["String", "I64", "U8", "USize", "U64", "I32", "Path", "PathBuf", "OsStr", "OsString", "ErrorKind", "File", "OpenOptions", "BufReader", "BufWriter", "SeekFrom", "StdIn", "Result", "IOError", "UTF8Error", "Option"]
 
+/-- Module names of `monad` and `std` that provide macros and IO. -/
+private def modules := ["io", "utf8", "error", "fs"]
+
+/-- Built-in types that can also qualify a constructor or a function. -/
+private def qualifiers := ["Path", "PathBuf", "OsStr", "OsString", "ErrorKind", "IOError", "File",
+  "OpenOptions", "BufReader", "BufWriter", "SeekFrom", "Vec"]
+
+/-- What a file declares and imports. An import maps the bound name to the
+first segment of its path, looked up in the imports before it. -/
+private structure Bindings where
+  declared : Std.HashSet String := {}
+  imports : Std.HashMap String String := {}
+
+private def bindings (file : Source) : Bindings := Id.run do
+  let mut found : Bindings := {}
+  let mut p : Position := {}
+  let mut previous := ""
+  let mut before := ""
+  -- The first segment of the open `use` item, empty before it is read.
+  let mut opened : Option String := none
+  repeat
+    let .ok (t, next) := lexQuoted file p | return found
+    if t.kind == .eof then return found
+    if let some head := opened then
+      if t.value == ";" then
+        found := {found with imports := found.imports.insert previous (found.imports.getD head head)}
+        opened := none
+      else if head.isEmpty then opened := some t.value
+    else if t.value == "use" && ["", "pub", ";", "{", "}"].contains previous then opened := some ""
+    else if t.kind == .name && (previous == "mod" || before == "indexed" ||
+        (before == "abstract" && previous == "type")) then
+      found := {found with declared := found.declared.insert t.value}
+    p := next
+    before := previous
+    previous := t.value
+  return found
+
+/-- The declared names of a file that would otherwise select the IO grammar. -/
+def declared (file : Source) : Array String :=
+  (bindings file).declared.toArray.filter fun name => modules.contains name || types.contains name ||
+    qualifiers.contains name
+
+/-- The surroundings of a file. A name such as `fs` or `File` selects the IO
+grammar only when it can come from a library with macros or IO. -/
+structure Names where
+  /-- Dependencies whose root exports come from the token stream. -/
+  quoted : Std.HashSet String := {}
+  /-- By alias, whether a dependency provides macros or IO. -/
+  dependencies : Std.HashMap String Bool := {}
+  /-- The declared names of the package or of the flat unit, once they are known. -/
+  own : Option (Thunk (Std.HashSet String)) := some (.pure {})
+  /-- The files of a flat unit share one scope. A module needs an import. -/
+  shared := true
+
+inductive Choice where
+  | indexed
+  | tokens
+  /-- The token grammar, unless a module that is not loaded yet declares the name. -/
+  | depends
+  deriving BEq
+
+/-- Whether a name selects the IO grammar. `head` is the first segment of its
+path, and the name itself when the source writes no path. -/
+private def Names.choose (names : Names) (here : Bindings) (head name : String) : Choice :=
+  let bare := head == name
+  let imported := here.imports[head]?
+  match names.dependencies[imported.getD head]? with
+  | some library => if library then .tokens else .indexed
+  | none =>
+    if here.declared.contains name then .indexed
+    else if bare && imported.isNone && !names.shared then .tokens
+    else match names.own with
+      | none => .depends
+      | some own => if own.get.contains name then .indexed else .tokens
+
 private def markers := ["macro", "stringify", "match",
   "read_token", "next_token", "read_token_into", "next_token_into", "read_vec"]
 
@@ -22,8 +97,11 @@ private def divisionArgument (file : Source) (p : Position) : Bool := Id.run do
   return brace.value == "{"
 
 /-- Decide from the token stream before semantic checking. Let the lexer
-skip comments once instead of searching the full file for each marker. -/
-def needed (file : Source) (packages : Std.HashSet String := {}) : Bool := Id.run do
+skip comments once instead of searching the full file for each marker. Only
+a name that the program can declare itself needs the bindings of the file. -/
+def choose (file : Source) (names : Names := {}) : Choice := Id.run do
+  let here := Thunk.mk fun _ => bindings file
+  let mut head := ""
   let mut p : Position := {}
   let mut previous := ""
   let mut before := ""
@@ -35,24 +113,26 @@ def needed (file : Source) (packages : Std.HashSet String := {}) : Bool := Id.ru
   let mut custom := false
   let mut bang := false
   repeat
-    let .ok (t, next) := lexQuoted file p | return false
-    if t.kind == .eof then return false
-    if bang && t.value == "(" then return true
-    if t.value == "::" && packages.contains previous then return true
+    let .ok (t, next) := lexQuoted file p | return .indexed
+    if t.kind == .eof then return .indexed
+    if bang && t.value == "(" then return .tokens
+    if t.kind == .name && previous != "::" then head := t.value
+    if t.value == "::" && names.quoted.contains previous then return .tokens
     -- These type spellings can also be variable names on the indexed path.
-    if t.value == "new" && previous == "::" && before == "String" then return true
-    if t.value == "[" && (previous == "&" || (previous == "mut" && before == "&")) then return true
-    if t.value == "::" && ["Path", "PathBuf", "OsStr", "OsString", "ErrorKind", "IOError", "File",
-        "OpenOptions", "BufReader", "BufWriter", "SeekFrom", "Vec"].contains previous then return true
-    if before == "io" && previous == "." && ["file","fs"].contains t.value then return true
-    if t.value == "StdIO" && [":", "<"].contains previous then return true
+    if t.value == "new" && previous == "::" && before == "String" then return .tokens
+    if t.value == "[" && (previous == "&" || (previous == "mut" && before == "&")) then return .tokens
+    if t.value == "::" && qualifiers.contains previous then
+      let choice := names.choose here.get head previous
+      if choice != .indexed then return choice
+    if before == "io" && previous == "." && ["file","fs"].contains t.value then return .tokens
+    if t.value == "StdIO" && [":", "<"].contains previous then return .tokens
     -- In the ordinary value language, a call or a value can be a Unit
     -- statement. Keep schema strings, stream methods and loops on the
     -- indexed path and distinguish Vec<Int> from a geometric Vec<X>.
     if body == 0 && ["", "pub", ";", "{", "}"].contains previous &&
         ["indexed", "generic", "method", "resource", "abstract", "assemble", "grant",
          "delegation", "transfer", "contribution", "subtype"].contains t.value then
-      return false
+      return .indexed
     if body == 0 && t.value == "fn" then
       named := true
       action := false
@@ -64,14 +144,14 @@ def needed (file : Source) (packages : Std.HashSet String := {}) : Bool := Id.ru
     if action && body == 1 then
       -- A scoped division in an action argument needs the indexed parser.
       -- A later binding must still be checked against the pending action.
-      if t.value == "newmath" && previous == "(" && divisionArgument file next then return false
+      if t.value == "newmath" && previous == "(" && divisionArgument file next then return .indexed
       -- A leading 'if' can be an indexed statement before a final
       -- action. A final conditional (two closing braces) is an expression.
-      if ["{", ";"].contains previous && ["{", "("].contains t.value then return true
-      if previous == "}" && t.value == "}" then return true
-      if previous == "," && t.value == "fn" then return true
+      if ["{", ";"].contains previous && ["{", "("].contains t.value then return .tokens
+      if previous == "}" && t.value == "}" then return .tokens
+      if previous == "," && t.value == "fn" then return .tokens
       if previous == "=" then
-        if t.value == "if" || (pending && !["bind", "StdIO"].contains t.value) then return true
+        if t.value == "if" || (pending && !["bind", "StdIO"].contains t.value) then return .tokens
         pending := ["pure", "bind", "StdIO"].contains t.value
     -- A signature's !{...} precedes the function body.
     if t.value == "{" && (body > 0 || (named && previous != "!")) then
@@ -80,20 +160,22 @@ def needed (file : Source) (packages : Std.HashSet String := {}) : Bool := Id.ru
     if body > 0 then
       -- A vector literal needs no type annotation. Indexed pack and
       -- unpack also use brackets for their fields.
-      if t.value == "[" && !(before == "fields" && previous == ":") then return true
-      if previous == "let" && t.value == "_" then return true
-      if t.kind == .text && !(previous == "(" && before == "!") then return true
+      if t.value == "[" && !(before == "fields" && previous == ":") then return .tokens
+      if previous == "let" && t.value == "_" then return .tokens
+      if t.kind == .text && !(previous == "(" && before == "!") then return .tokens
       if ["{", ";"].contains previous then
         exprStmt := t.value == "(" || (t.kind == .name && !reserved t.value &&
           !["show", "println", "break", "continue"].contains t.value)
       if ["=", ".", "!", "}", "{", "+", "-", "*"].contains t.value then exprStmt := false
-      if t.value == ";" && exprStmt then return true
+      if t.value == ";" && exprStmt then return .tokens
       if t.value == "}" then body := body - 1
-    if before == "Vec" && previous == "<" && ["Int", "I64", "U8"].contains t.value then return true
+    if before == "Vec" && previous == "<" && ["Int", "I64", "U8"].contains t.value then return .tokens
     bang := custom && t.value == "!"
     custom := t.kind == .name && !reserved t.value && !["show", "println"].contains t.value
     if t.kind == .name then
-      if previous == "::" && ["io", "utf8", "error", "fs"].contains t.value then return true
+      if previous == "::" && modules.contains t.value then
+        let choice := names.choose here.get head t.value
+        if choice != .indexed then return choice
       let marker := !["::", "fn", "let", "mut", "."].contains previous && markers.contains t.value
       -- In Object<OsStr, X>, OsStr is an indexed path. Only type
       -- constructors of the IO grammar take an IO type after '<'.
@@ -104,12 +186,16 @@ def needed (file : Source) (packages : Std.HashSet String := {}) : Bool := Id.ru
       if marker || (typePosition && types.contains t.value) then
         -- A path such as match::g or Option::generic::q can name an
         -- indexed family. Its first segment alone selects no IO syntax.
-        let .ok (following, _) := lexQuoted file next | return false
-        if following.value != "::" then return true
+        let .ok (following, _) := lexQuoted file next | return .indexed
+        if following.value != "::" then
+          let choice := if marker then .tokens else names.choose here.get t.value t.value
+          if choice != .indexed then return choice
     p := next
     before := previous
     previous := t.value
-  return false
+  return .indexed
+
+def needed (file : Source) (names : Names := {}) : Bool := choose file names != .indexed
 
 def read (file : File) (owner : String) (path : Array String) : Except Diagnostic File := do
   let c ← Macro.capture file.toSource

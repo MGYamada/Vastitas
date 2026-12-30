@@ -360,7 +360,10 @@ it reports failure through the exit status and leaves the file intact.
 ## Checking boundary
 
 The compiler accepts these items in single files, with `--lib` and in a
-manifest project using external modules. A module using this grammar
+manifest project using external modules. The names of the library modules
+and types, such as `io`, `fs` and `File`, select this grammar only when they
+can come from a library. A module or type of the same name in another package
+stays in the [indexed language](../indexed-source.md). A module using this grammar
 cannot also declare indexed families or resource functions. Use
 [indexed callbacks](programs.md#indexed-callbacks) for those programs.
 

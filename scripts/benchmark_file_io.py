@@ -29,7 +29,7 @@ CFLAGS = ["-O3", "-std=c11", "-Wall", "-Wextra", "-Werror"]
 COUNTERS = ["allocations", "allocated_bytes", "copies", "copied_bytes"]
 INTERPOSE = {
     "malloc": "count_malloc",
-    "lean_alloc_object": "count_object",
+    "mi_malloc": "count_object",
     "lean_alloc_small_object_core": "count_small",
     "llvm.memcpy.p0.p0.i64": "count_copy",
     "llvm.memmove.p0.p0.i64": "count_copy",
@@ -61,7 +61,7 @@ def configuration(compiler):
                 c_compiler=version, c_flags=CFLAGS, instrumentation_linker="leanc -O2",
                 input="Python random.Random(1).randbytes, 1 MiB chunks, reset for each size",
                 io="one synchronous thread, POSIX regular files, cached, no fsync",
-                allocators=["malloc", "lean_alloc_object", "lean_alloc_small_object_core"],
+                allocators=["malloc", "mi_malloc", "lean_alloc_small_object_core"],
                 warmup="one instrumented run and one RSS run per implementation",
                 order="alternate Vastitas/C and C/Vastitas each round",
                 paired_bootstrap=BOOTSTRAP, harness_sha256=digest(Path(__file__)))

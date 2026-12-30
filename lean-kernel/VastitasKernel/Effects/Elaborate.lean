@@ -148,9 +148,15 @@ private def leave (ctx : Context) (t : Tok) : M Value := do
 
 private def range (go : Infer) (body : State → Infer) (t : Tok) (args : Array Expr) : M Value := do
   let name := args[0]!.head
-  let low ← go args[1]! none
+  -- As for the operands of an operator, only a literal bound takes its type
+  -- from the bound on the right. The run evaluates both in source order.
+  let (low, high) ← if literalLike maxDepth false args[1]! && !literalLike maxDepth false args[2]! then do
+      let high ← go args[2]! none
+      pure (← go args[1]! high.ty, high)
+    else do
+      let low ← go args[1]! none
+      pure (low, ← go args[2]! low.ty)
   requireAt (low.ty == .int || low.ty == .nat) t.span "a range needs Int or Nat bounds" "E_TYPE"
-  let high ← go args[2]! low.ty
   let base ← get
   let slot ← fresh name.span
   if name.text != "_" then add {name, slot, ty := low.ty}
@@ -218,10 +224,11 @@ def elaborate (program : Program) (requireMain : Bool) : Check Module := do
     cost := cost + proc.cost
     requireAt (cost ≤ Limits.elaborationWork) proc.span "program checking work exceeded" "E_LIMIT"
     prior := prior.set! i (some proc)
-  requireAt (prior.all (·.isSome)) {} "missing procedure audit" "E_FUNCTION"
+  for body in program.bodies, proc in prior do
+    requireAt (proc.isSome == body.used) {} "missing procedure audit" "E_FUNCTION"
   if requireMain && program.main.isNone then throw (problem "E_MAIN" "missing main function")
   let delayed := program.main.any (fun i => program.bodies[i]!.decl.result == .action .int)
-  return ⟨prior.filterMap id, program.main, delayed⟩
+  return ⟨prior, program.main, delayed⟩
 
 end VastitasKernel.Effects.Audit
 

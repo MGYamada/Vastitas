@@ -57,6 +57,8 @@ def pattern : Nat → Tokens → Check Pattern
   | 0, ts => .error (problem "E_LIMIT" "pattern nesting limit exceeded" ts.site)
   | fuel+1, ts => do
     if ts.size == 1 && ["true", "false"].contains (ts.val 0) then return .alt (ts.token 0) none
+    if (ts.token 0).literal || (ts.val 0 == "-" && (ts.token 1).literal) then
+      .error (problem "E_UNSUPPORTED" "a pattern cannot be a number or a string; compare with `==` in an `if`" ts.site)
     if ts.size == 1 && (ts.val 0 == "_" || binding (ts.val 0) && !(ts.val 0).front.isUpper) then
       return .var (ts.token 0)
     if let some i := ts.find "(" then
@@ -145,11 +147,36 @@ private def infixAt (ts : Tokens) (fuel : Nat) : Check (Option Nat) := do
   requireAt (depth == 0) ts.site "unclosed type arguments"
   return best
 
+/-- Whether a branch or an arm of the last expression has a value. The ordinary
+parser ends an `if` before `-` by the same rule. Read the tokens, so that a
+nested block is not parsed again at every level. -/
+private def valued : Nat → Tokens → Bool
+  | 0, _ => true
+  | fuel+1, ts =>
+    let tops := ts.top
+    let block := fun i =>
+      let inner := ts.inside i
+      if (inner.find "=>").isNone then valued fuel inner
+      else match inner.comma with
+        | .error _ => true
+        | .ok arms => arms.any fun arm => (arm.find "=>").any fun at_ => valued fuel (arm.rest (at_+1))
+    match tops.back? with
+    | none => false
+    | some i =>
+      if ts.val i == ";" then false
+      else if ts.val i == "(" then
+        -- The literal `()`, and not the arguments of a call.
+        !(ts.inside i).isEmpty || !(i == 0 || [";", "}"].contains (ts.val (i-1)))
+      else if ts.val i != "{" then true
+      else block i || tops.any fun j => ts.val j == "{" && ts.val (ts.after j) == "else" && block j
+
 /-- A nonempty, single expression inside brackets indexes the preceding
 result. Empty brackets or an argument separator start a vector instead.
 Commas inside calls and explicit type arguments belong to the expression. -/
-private def continuesControl (ts : Tokens) (stop : Nat) : Check Bool := do
+private def continuesControl (ts : Tokens) (start stop : Nat) : Check Bool := do
   let next := ts.val stop
+  -- Without a value the statement ends here, and `-` begins the next one.
+  if next == "-" && !valued maxDepth (ts.slice start stop) then return false
   if next != "[" then return precedence next > 0 || [".", "?"].contains next
   let inside := ts.inside stop
   if inside.isEmpty || inside.val (inside.size - 1) == "," then return false
@@ -172,6 +199,11 @@ private def callee (ts : Tokens) : Check (Tok × Array Ty) := do
     return (← path (ts.slice 0 (i-1)), ← args.mapM (Ty.parse Limits.typeNesting))
   return (← path ts, #[])
 
+/-- The evidence that a loop ends belongs to the ordinary function bodies. -/
+private def noLoop (word : String) : String :=
+  s!"a module with macros or IO has no `{word}`; write `for _ in 0..bound \{ if done \{ break; } … }`, " ++
+    "or move the loop to a module without macros and IO"
+
 def expr : Nat → Tokens → Check Expr
   | 0, ts => .error (problem "E_LIMIT" "expression nesting limit exceeded" ts.site)
   | fuel+1, ts => do
@@ -180,6 +212,8 @@ def expr : Nat → Tokens → Check Expr
     requireAt (!ts.isEmpty) first.span "expected an expression"
     let ctl ← if control ts 0 then some <$> bounds ts fuel 0 else pure none
     let complete := ctl.any (·.2 == ts.size)
+    if ["while", "loop"].contains first.text then
+      throw (problem "E_UNSUPPORTED" (noLoop first.text) first.span)
     if complete && first.text == "fn" then
       ts.expect 1 "("
       ts.expect (ts.after 1) "->"
@@ -201,7 +235,7 @@ def expr : Nat → Tokens → Check Expr
           -- Only a statement can start with a range loop. The other
           -- blocks can also be operands, including before an index.
           if stop < body.size && body.val stop != ";" &&
-              (body.val i == "for" || !(← continuesControl body stop)) then
+              (body.val i == "for" || !(← continuesControl body i stop)) then
             items := items.push (none, ← expr fuel (body.slice i stop))
             start := stop
             continue
@@ -248,10 +282,11 @@ def expr : Nat → Tokens → Check Expr
       requireAt (!arms.isEmpty) first.span "empty match"
       return .cases first value arms
     if let some i ← infixAt ts fuel then
+      requireAt (i+1 < ts.size) (ts.token i).span s!"expected an expression after '{ts.val i}'"
       return .call (ts.token i) #[← expr fuel (ts.slice 0 i), ← expr fuel (ts.rest (i+1))]
     if ["-", "!", "&"].contains first.text then
       let mutRef := first.text == "&" && ts.val 1 == "mut"
-      let op := if mutRef then "&mut" else if first.text == "-" then "negate" else first.text
+      let op := if mutRef then "&mut" else if first.text == "-" then "@negate" else first.text
       return .call { first with text := op } #[← expr fuel (ts.rest (if mutRef then 2 else 1))]
     let i := ts.top.back?.getD 0
     let last := ts.token i
@@ -266,7 +301,7 @@ def expr : Nat → Tokens → Check Expr
           let mut args := #[← expr fuel (ts.slice 0 i), lo]
           if sep+1 < part.size then args := args.push (← expr fuel (part.rest (sep+1)))
           return .call {last with text := "@subBytes"} args
-        return .call { last with text := "get" } #[← expr fuel (ts.slice 0 i), ← expr fuel (ts.inside i)]
+        return .call { last with text := ".get" } #[← expr fuel (ts.slice 0 i), ← expr fuel (ts.inside i)]
       if let some sep := part.find ";" then
         return .call {last with text := "@filled"} #[← expr fuel (part.slice 0 sep), ← expr fuel (part.rest (sep+1))]
       return .call { last with text := "@vec" } (← (← (ts.inside i).comma).mapM (expr fuel))

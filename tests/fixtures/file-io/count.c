@@ -22,11 +22,11 @@ void count_copy(void *dst, const void *src, size_t size, _Bool vol) {
 }
 
 #ifdef VASTITAS
-extern void *lean_alloc_object(size_t);
+extern void *mi_malloc(size_t);
 extern void *lean_alloc_small_object_core(uint32_t);
 void *count_object(size_t size) {
     charge(size);
-    return lean_alloc_object(size);
+    return mi_malloc(size);
 }
 void *count_small(uint32_t size) {
     charge(size);

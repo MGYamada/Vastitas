@@ -128,7 +128,9 @@ structure Procedure where
   deriving Inhabited
 
 structure Module where
-  procedures : Array Procedure
+  /-- One place for each function of the program, so that the numbers in terms
+  stay valid. A function that no body uses has no procedure and no code. -/
+  procedures : Array (Option Procedure)
   entry : Option Nat
   delayed : Bool
   deriving Inhabited

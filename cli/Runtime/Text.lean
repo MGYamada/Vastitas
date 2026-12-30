@@ -13,7 +13,7 @@ def length (s : E) := (header s).get 16
 def isString (s : E) := (E.tag s).eq (n8 249)
 def string (cap : E) : M E := do
   whenE (cap.gt (invalid - 32)) Output.terminate
-  let s ← save (.call "lean_alloc_object" [32+cap])
+  let s ← save (allocate (32+cap))
   initHeap s (n8 249) 0
   put (header s) 1
   set64 (header s) 8 cap

@@ -11,6 +11,9 @@ namespace VastitasKernel.Effects
 
 structure Body where
   decl : Function
+  /-- False for a function of a dependency that no body of the program calls.
+  The ordinary checker has accepted its body, and no code is made from it. -/
+  used : Bool := true
   calls : Array Nat
   work : Nat
   fsPath : Bool
@@ -46,9 +49,15 @@ private def target (idx : Index) (name : Tok) : M Tok := do
   | .builtin s => return { name with text := s }
   | _ => throw (problem "E_NAME" "expected a function" name.span)
 
-private def special (op : String) : Bool :=
-  ["if", "&&", "||", "==", "!=", "<=", ">=", "<", ">", "+", "-", "*", "/", "negate", "!", "?",
-   "&", "&mut", "@vec", "@filled", "@subBytes", "@show", "@float", "@set", "@range", "@rangeClosed", "@break", "@continue"].contains op || op.startsWith "."
+/-- Names that the parser gives to syntax. They skip name resolution, so no
+source identifier may be among them. -/
+private def syntaxNames : List String :=
+  ["if", "&&", "||", "==", "!=", "<=", ">=", "<", ">", "+", "-", "*", "/", "@negate", "!", "?",
+   "&", "&mut", "@vec", "@filled", "@subBytes", "@show", "@float", "@set", "@range", "@rangeClosed", "@break", "@continue"]
+
+#guard syntaxNames.all (!binding ·)
+
+private def special (op : String) : Bool := syntaxNames.contains op || op.startsWith "."
 
 private def invocation (idx : Index) (name : Tok) (raw : Tokens) : M Expr := do
   charge raw.size name.span
@@ -65,6 +74,12 @@ private def invocation (idx : Index) (name : Tok) (raw : Tokens) : M Expr := do
             defn.name.text == "println" && defn.name.scope.path == ["io"] &&
             idx.project.packages[defn.name.scope.owner]? == some "vastitas_monad") then
           let first := raw.val 0
+          -- The format is there, so the error belongs to an argument.
+          if (raw.token 0).string then
+            let parts ← raw.comma
+            if parts[0]!.size == 1 then
+              for part in parts.extract 1 do
+                unless part.isEmpty do discard <| Parse.expr maxDepth part
           let suggestion := if raw.size == 1 && first.utf8ByteSize ≤ 96 && binding first then
               "println!(\"{" ++ first ++ "}\")"
             else
@@ -164,19 +179,19 @@ private def resolve (idx : Index) : Nat → Expr → M Expr
         else values := values.push (← resolve idx fuel arg)
       return .call callee values ty
 
-/-- Every source body, including a function with no path from main, gets a
+/-- Every body in use, including a function with no path from main, gets a
 position. Charge repeated calls and deferred callbacks before emitting code. -/
 private def order (bodies : Array Body) : Check (Array Nat) := do
   let mut pending := bodies.map (·.calls.size)
   let mut parents : Array (Array Nat) := Array.replicate bodies.size #[]
   let mut ready := #[]
   for body in bodies, i in [:bodies.size] do
-    if body.calls.isEmpty then ready := ready.push i
+    if body.used && body.calls.isEmpty then ready := ready.push i
     for j in body.calls do parents := parents.modify j (·.push i)
   let mut depths := Array.replicate bodies.size 0
   let mut costs := Array.replicate bodies.size 0
   let mut out := #[]
-  for _ in [:bodies.size] do
+  for _ in [:(bodies.filter (·.used)).size] do
     let some i := ready.back? | do
       let i := (pending.findIdx? (· > 0)).getD 0
       throw (problem "E_RECURSION" "recursive call or action construction" bodies[i]!.decl.name.span)
@@ -194,20 +209,35 @@ private def order (bodies : Array Body) : Check (Array Nat) := do
       if pending[caller]! == 0 then ready := ready.push caller
   return out
 
+/-- The two checkers do not type every body alike. The ordinary one has
+accepted the bodies of a dependency in the data language, so an error of this
+one in a function that the program does not call must not end the check. -/
 def program (project : Project) : Check Program := do
   let index ← Index.build project
+  let functions := index.functions
+  let data := functions.map fun f => project.data.contains f.name.scope.owner
   let mut state : State := {}
-  let mut bodies := #[]
-  for i in [:Limits.bodyChecking] do
-    let some f := index.functions[i]?.or (state.callbacks[i - index.functions.size]?) | break
+  let mut bodies : Array Body := functions.map fun decl => { decl, used := false, calls := #[], work := 0, fsPath := false }
+  let mut queued := data.map (!·)
+  let mut queue := (Array.range functions.size).filter (queued[·]!)
+  for next in [:Limits.bodyChecking] do
+    let some i := queue[next]? | break
+    let some f := functions[i]?.or (state.callbacks[i - functions.size]?) | break
     for p in f.params do localName index p.name
     let stderr := if f.contract.streams.contains .err then
         (f.params.find? (·.ty == .stream .err)).map (·.name) else none
-    let (body, next) ← (resolve index maxDepth f.body).run { state with calls := #[], stderr }
+    let (body, after) ← (resolve index maxDepth f.body).run { state with calls := #[], stderr }
     let fsPath := project.packages[f.name.scope.owner]? == some "vastitas_monad" &&
       f.name.scope.path == ["fs"] && ["read", "read_to_string", "write"].contains f.name.text
-    bodies := bodies.push (Body.mk { f with body } next.calls (next.work-state.work) fsPath)
-    state := next
+    bodies := bodies.set! i { decl := { f with body }, calls := after.calls, work := after.work - state.work, fsPath }
+    for k in [state.callbacks.size:after.callbacks.size] do
+      queue := queue.push (functions.size + k)
+      bodies := bodies.push default
+    for j in after.calls do
+      if j < functions.size && !queued[j]! then
+        queued := queued.set! j true
+        queue := queue.push j
+    state := after
   return ⟨bodies, ← order bodies, index.main⟩
 
 end Expand

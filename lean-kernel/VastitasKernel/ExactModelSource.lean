@@ -100,7 +100,9 @@ def scanFlat (root : String) : List PhysicalSources.File → Nat → SourceCheck
 External modules are visited depth first in the order of their physical
 declarations. The same physical path can occur at different offsets. `pending`
 holds, for each open package from the innermost, the module paths still to read.
-File `i` is the head of the remaining list. -/
+File `i` is the head of the remaining list.
+The generated package of a flat unit comes last. After its entry, each `--lib`
+file contributes to the same root module, as in `scanFlat`. -/
 def scanPackages (root : String) (entryFile : Nat) (manifests : Std.TreeSet String) :
     List PhysicalSources.File → Nat → SourceChecks → List (String × List (List String)) →
       Except String SourceChecks
@@ -110,8 +112,8 @@ def scanPackages (root : String) (entryFile : Nat) (manifests : Std.TreeSet Stri
   | file :: files, i, checks, pending =>
     if let some name := (String.fromUTF8? file.path).filter manifests.contains then
       scanPackages root entryFile manifests files (i + 1) checks ((name,[[]]) :: pending)
-    else do
-      let (pkg, path :: rest) :: ancestors := pending | throw "source file lacks a declaring module"
+    else match pending with
+    | (pkg, path :: rest) :: ancestors => do
       let entry := pkg == root && path.isEmpty
       if checks.edits.isSome && entry != (i == entryFile) then throw "assembly entry differs from the physical root module"
       let (external, left) ← checkExactHeaders file.text file.offset pkg path {checks with allowAssembly := entry, fileIndex := i}
@@ -121,6 +123,12 @@ def scanPackages (root : String) (entryFile : Nat) (manifests : Std.TreeSet Stri
       let next := external.toList ++ rest
       scanPackages root entryFile manifests files (i + 1) checks
         (if next.isEmpty then ancestors else (pkg,next) :: ancestors)
+    | [] => do
+      unless root == appManifest && entryFile < i do throw "source file lacks a declaring module"
+      let (external, left) ← checkExactHeaders file.text file.offset root [] {checks with allowAssembly := false, fileIndex := i}
+      unless external.isEmpty do throw "external modules require a package manifest"
+      scanPackages root entryFile manifests files (i + 1) left []
+    | _ => throw "source file lacks a declaring module"
 
 /-- Associate each scanned file with the package and module which declared it.
 An empty expected table still discovers omitted declarations in physical files. -/

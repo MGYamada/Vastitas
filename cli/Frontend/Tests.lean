@@ -58,6 +58,21 @@ private def rejects (texts : Array String) (code : String) : Bool :=
 #guard Surface.needed ⟨.empty, "fn f(input: &mut StdIn) -> Int { 0 }", 0⟩
 #guard Surface.needed ⟨.empty, "fn main() -> Int { let s = String::new(); 0 }", 0⟩
 
+/-! Words of the IO grammar can name variables of other files, and `let _`
+selects no grammar outside a function that returns an action. -/
+#guard ["match", "macro", "stringify", "read_token", "next_token", "read_token_into",
+    "next_token_into", "read_vec", "_"].all fun name =>
+  !Surface.needed ⟨.empty, "fn f(x: Int) -> Int { let " ++ name ++ " = x; while x < 3 { } 0 }", 0⟩
+#guard ["match", "macro", "stringify", "read_token", "read_vec"].all fun name =>
+  !Surface.needed ⟨.empty, s!"fn f({name}: Fn<Int, Int>) -> Int \{ {name}(1) - {name} (2) }", 0⟩
+#guard !Surface.needed ⟨.empty, "fn f(match: Int) -> Int { if match - 1 < match { match } else { match } }", 0⟩
+#guard Surface.needed ⟨.empty, "fn main() -> StdIO<Int> { let _ = 1; pure(0) }", 0⟩
+#guard Surface.needed ⟨.empty, "pub macro one() -> expr { quote { 1 } }", 0⟩
+#guard ["x", "(x)", "-x", "!x", "&x", "{ x }", "3"].all fun value =>
+  Surface.needed ⟨.empty, "fn f(x: Int) -> Int { match " ++ value ++ " { _ => 0 } }", 0⟩
+#guard ["read_token(input)", "read_vec(3)"].all fun call =>
+  Surface.needed ⟨.empty, s!"fn f() -> Int \{ let x = {call}; 0 }", 0⟩
+
 /-! A name such as `fs` or `File` selects the IO grammar only when it can come
 from a library. The program can also declare it, in this or another file. -/
 

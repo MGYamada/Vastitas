@@ -575,7 +575,9 @@ private def surfaces (files : Array File) : Write := do
   let parts := files.filterMap fun f => f.surface.map (f.offset, ·)
   if parts.isEmpty then return
   field "effects" do
-    first "flat" (raw (toString (files.any (·.synthetic))))
+    -- The generated module table of a flat unit in this grammar. An ordinary
+    -- flat unit has only a generated manifest.
+    first "flat" (raw (toString (decide ((files.filter (·.synthetic)).size > 1))))
     field "files" (array parts fun (offset, part) => do
       first "offset" (nat offset)
       field "package" (string part.owner)

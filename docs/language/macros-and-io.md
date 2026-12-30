@@ -176,17 +176,27 @@ Use `match` with exhaustive, reachable arms for `Bool`, `Option`,
 on a successful read.
 
 - `let mut` permits reassignment of integer, Boolean and represented real
-  variables. A mutable string is a destination for the input functions.
+  or complex variables. A mutable string is a destination for the input functions.
   Import `monad::float` to do arithmetic on `F32<RR>` and `F64<RR>` inside a
   [floating-point block](expressions.md#floating-point-blocks-with-float).
 - A range evaluates both bounds once, in order. The index has their
-  common type, `Int` or `Nat`. An `if` without `else` has type `Unit`.
+  common type, `Int` or `Nat`. An integer literal takes the type of the
+  other bound, so `0..n` counts in `Nat` for `n: Nat`. An `if` without
+  `else` has type `Unit`. When no branch of an `if` has a value, the
+  statement ends at its last brace, and `-x` after it is another statement.
+- A module with macros or IO has no `while` and no `loop`
+  (`E_UNSUPPORTED`). Write `for _ in 0..bound { if done { break; } … }`
+  with a bound on the number of steps, or put the loop into a function of a
+  module without macros and IO. A pattern cannot be a number or a string.
+  Compare with `==` in an `if`.
   `break;` and `continue;` affect the nearest loop. Both preserve
   outstanding outer obligations, and each iteration must consume its own
   results and actions. A repeated read must not invalidate an outer loan.
 - A vector literal such as `[1, 2]` or `[]` has type `Vec<Int>` by
   default. When the context expects `Vec<I64>`, the compiler checks
   each element as an `I64`. Both integer vectors have a `Nat` length.
+  A function takes an integer vector by value, as in `xs: Vec<Int>`, and
+  the caller can use the vector after the call.
   Use `let mut xs: Vec<U8> = [0; 4096];` for a packed byte buffer.
   After a conditional or floating-point block, `[i]` indexes the block
   result. To start a vector there, write `[i,]`, `[]` or a list with
@@ -263,7 +273,9 @@ A range with `start > end` or an `end` beyond the length stops the program.
 So does a negative length in `[0; n]`. The host delivers the buffered
 standard output, writes `E_RUNTIME_RANGE` or `E_RUNTIME_EXTENT` to standard
 error and exits with status 1. It flushes no `BufWriter`. Compare the bounds
-with `len()` first to handle an invalid range in the program.
+with `len()` first to handle an invalid range in the program. A vector or a
+string for which the host has no memory stops the program in the same way,
+with `E_RUNTIME_MEMORY`.
 
 `s.byte_len()` counts bytes, `s.scalar_len()` counts scalars
 and `s.is_boundary(i)` checks the start of a scalar or the end of the

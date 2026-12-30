@@ -422,7 +422,7 @@ place of the statement:
 A statement of a called function also has the place of each call, as in
 `at 2:5 in check, called at 17:5 in main`.
 
-A generated program reports further codes for runtime extents and byte ranges:
+A generated program reports further codes for runtime extents, byte ranges and memory:
 
 | Code | Message | Reports |
 | --- | --- | --- |
@@ -430,6 +430,7 @@ A generated program reports further codes for runtime extents and byte ranges:
 | `E_RUNTIME_EXTENT` | extent exceeds signed native size range | An extent is greater than 2⁶³ − 1 |
 | `E_RUNTIME_EXTENT` | vector size is out of range | The length of a repeated vector literal is negative or too large |
 | `E_RUNTIME_RANGE` | byte slice range is out of bounds | A range `&v[start..end]` is reversed or ends beyond the length |
+| `E_RUNTIME_MEMORY` | no memory for a vector or a string | The host refuses the storage of a vector or of a string |
 | `E_RUNTIME_GUARD` | extent, layout or shape preflight failed | A condition on runtime extents, layouts, cells or shapes that the compiler could not decide is false |
 
 The checker rejects a program whose checks it can decide, so an executable of

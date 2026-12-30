@@ -157,10 +157,11 @@ mutual
     let mark ← markScope
     for stmt in b.statements do
       match stmt.kind with
-      | .bind (.localName name annotation _) value =>
+      | .bind (.localName name annotation isMutable) value =>
         if let some t := annotation then ty t stmt.span
         expr g value edges false
-        bindName g name stmt.span
+        -- `let _` binds nothing.
+        unless name == "_" && !isMutable do bindName g name stmt.span
       | .bind (.unpack scheme point) value =>
         expr g value edges false
         bindName g scheme stmt.span

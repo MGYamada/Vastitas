@@ -17,6 +17,11 @@ structure Project where
   packages : Std.HashMap String String := {}
   /-- Physical modules that declare the public NativeFast marker. -/
   profiles : Std.HashSet Scope := {}
+  /-- Dependencies in the data language. The ordinary checker audits all of
+  their bodies. This path reads the functions that the program calls. -/
+  data : Std.HashSet String := {}
+  /-- Why the names of a dependency are not available on this path. -/
+  outside : Std.HashMap String DiagnosticNote := {}
 
 end VastitasKernel.Effects
 
@@ -37,11 +42,9 @@ private def asTokens (raw : Json) (ts : Tokens) : Except String Unit := do
     unless spelling == t.text && (← start.getNat?) == t.span.start && (← stop.getNat?) == t.span.end do
       throw "surface token differs from physical source"
 
-private def appLabel := "vastitas_application@0.0.0/"
-
 private def appFiles (layout : PhysicalSources.Layout) (p : Program) : Except String Unit := do
   let some pkg := p.packages.getLast? | throw "missing flat application"
-  unless p.root == appLabel ++ "Vastitas.toml" && pkg.id.source == p.root && !pkg.dependencies.isEmpty do
+  unless p.root == appManifest && pkg.id.source == p.root && !pkg.dependencies.isEmpty do
     throw "invalid dependency-bearing flat package"
   let mut header := "[package]\nname = \"vastitas_application\"\nversion = \"0.0.0\"\nedition = \"2026\"\nroot = \"entry.vast\"\n[dependencies]\n"
   for d in pkg.dependencies do
@@ -96,6 +99,8 @@ private def moduleScope (file : PhysicalSources.File) (path : List String) (owne
     unless i > entry && path == [s!"part{part}"] && label == appLabel ++ s!"part{part}.vast" do
       throw "flat entry or library differs from the module table"
     return (⟨root, []⟩, part != 0)
+  if owner == root && root == appManifest then
+    throw "flat application label disagrees with its entry mode"
   let some (start, directory) := roots[owner]? | throw "missing package root location"
   if path.isEmpty then
     unless start == file.offset do throw "surface root is not the checked package root"
@@ -121,6 +126,20 @@ private def dataModule (m : ResourceSource.Module) : Bool :=
     p.functions.all fun f => f.entry == .direct && f.finiteBinders.isEmpty && f.result.ioData &&
       f.params.all (·.type.ioData)
 
+/-- The first declaration that keeps a module out of the data language. -/
+private def outsideNote (m : ResourceSource.Module) : DiagnosticNote :=
+  let p := m.pureModule
+  let h := p.module
+  let declarations : List (String × Span) :=
+    (p.functions.filter fun f => !(f.entry == .direct && f.finiteBinders.isEmpty && f.result.ioData &&
+      f.params.all (·.type.ioData))).map (fun f => (f.name, f.span)) ++
+    p.declarations.map (fun d => (d.name, d.span)) ++ h.generics.map (fun g => (g.name, g.span)) ++
+    h.abstractTypes.map (fun t => (t.name, t.span)) ++ h.resourceFunctions.map (fun f => (f.name, f.span)) ++
+    m.functions.map (fun f => (f.name, f.span)) ++ h.methods.map (fun f => (f.name, f.span))
+  match declarations.head? with
+  | some (name, span) => ⟨s!"`{name}` has a signature or a form that macro and IO programs cannot use", span⟩
+  | none => ⟨"this module has declarations that macro and IO programs cannot use", h.span⟩
+
 /-- Test membership of the shared grammar for a whole package. The
 original checker still audits every declaration, even when this pass
 finds a package outside the shared grammar. Count each physical file
@@ -129,16 +148,20 @@ private def dataSources (layout : PhysicalSources.Layout) (prog : ResourceSource
     (files : Std.TreeMap Nat Nat) (roots : Std.HashMap String (Nat × String))
     (project : Project) (charged : Nat) : Effects.Check Project := do
   let mut candidates : Array (ResourceSource.Package × Array Effects.Source) := #[]
+  let mut outside : Std.HashMap String DiagnosticNote := {}
   let mut occupied : Std.HashSet String := {}
   for src in project.sources do occupied := occupied.insert src.scope.owner
   let mut total := charged
   let mut visited : Std.HashSet Nat := {}
   for pkg in prog.packages do
     let owner := pkg.id.source
-    if owner == project.root || occupied.contains owner || pkg.geometryCompat.isSome ||
-        !pkg.modules.all dataModule then continue
+    if owner == project.root || occupied.contains owner then continue
+    if let some m := pkg.modules.find? (!dataModule ·) then
+      outside := outside.insert owner (outsideNote m)
+      continue
+    if pkg.geometryCompat.isSome then continue
     let mut sources : Array Effects.Source := #[]
-    let mut compatible := true
+    let mut reason : Option DiagnosticNote := none
     for m in pkg.modules do
       let p := m.pureModule
       let site := (p.functions.head?.map (·.span)).or (p.module.imports.head?.map (·.span))
@@ -149,7 +172,7 @@ private def dataSources (layout : PhysicalSources.Layout) (prog : ResourceSource
       -- Inline modules can share a file. They remain on the indexed path.
       if visited.contains i || !(moduleScope file scope.path owner roots false false
           project.root i layout.entry).isOk then
-        compatible := false
+        reason := some ⟨"macro and IO programs need each module of this package in a file of its own", p.module.span⟩
         break
       visited := visited.insert i
       let tokens ← match Tokens.scan file.text file.offset scope with
@@ -163,17 +186,20 @@ private def dataSources (layout : PhysicalSources.Layout) (prog : ResourceSource
         | .ok src => pure src
         | .error e =>
           if e.code == "E_LIMIT" then throw e
-          else pure { scope }
+          let holder := p.functions.find? fun f => f.span.start ≤ e.span.start && e.span.start < f.span.end
+          reason := some ⟨(holder.elim "" fun f => s!"in `{f.name}`: ") ++ e.message, e.span⟩
+          break
       if !src.macros.isEmpty || src.functions.size != p.functions.length ||
           src.imports.size != p.module.imports.length then
-        compatible := false
+        reason := some ⟨"this module has declarations that macro and IO programs cannot use", site⟩
         break
       for f in src.functions, original in p.functions do
         unless f.name.text == original.name && f.isPublic == original.isPublic &&
             f.name.span.start ≥ original.span.start && f.name.span.end ≤ original.span.end do
           throw (protocolError "function does not belong to its physical declaration")
       sources := sources.push src
-    if compatible then candidates := candidates.push (pkg, sources)
+    if let some why := reason then outside := outside.insert owner why
+    else candidates := candidates.push (pkg, sources)
   -- Add complete dependency closures in topological order. A library
   -- with an unsupported prerequisite cannot shadow an available symbol.
   let mut out := project
@@ -181,17 +207,21 @@ private def dataSources (layout : PhysicalSources.Layout) (prog : ResourceSource
   let mut remaining := candidates
   let mut work := 0
   for _ in [:candidates.size] do
+    let before := remaining.size
     let mut rest := #[]
     for (pkg, sources) in remaining do
       work := work + pkg.dependencies.length + 1
       requireAt (work ≤ Limits.elaborationWork) {} "package binding work exceeded" "E_LIMIT"
       if pkg.dependencies.all (fun d => available.contains d.target) then
-        out := { out with sources := out.sources ++ sources }
+        out := { out with sources := out.sources ++ sources, data := out.data.insert pkg.id.source }
         available := available.insert pkg.id.source
       else rest := rest.push (pkg, sources)
-    if rest.isEmpty || rest.size == remaining.size then break
     remaining := rest
-  return out
+    if rest.isEmpty || rest.size == before then break
+  for (pkg, _) in remaining do
+    if let some why := pkg.dependencies.findSome? (outside[·.target]?) then
+      outside := outside.insert pkg.id.source why
+  return { out with outside }
 
 /-- The UTF-8 predicates are ordinary exact functions. Replay their source
 in the expression checker as well, so that both kinds of caller use the
@@ -245,7 +275,8 @@ def surface (j : Json) : Effects.Check SurfaceInput := do
   let decoded ← readEffects (decodeFields base)
   let root := decoded.root
   let legacy := root == flatPackageId.source
-  if flat != (root == appLabel ++ "Vastitas.toml") then
+  -- Without macros and IO the same label names an ordinary package.
+  if flat && root != appManifest then
     throw (protocolError "flat application label disagrees with its entry mode")
   if flat then readEffects (appFiles layout decoded)
   let mut project : Project := { root, sources := #[] }

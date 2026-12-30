@@ -245,7 +245,9 @@ private def traceRequests (file trace : String) : IO Unit := do
         pending := (name, [[]]) :: pending
       else
         let (pkg, path :: rest) :: ancestors := pending
-          | throw (IO.userError "source file lacks a declaring module")
+          | throw (IO.userError (if raw.root == VastitasKernel.appManifest then
+              "a flat program with library files has exact declarations or realizations"
+            else "source file lacks a declaring module"))
         let entry := pkg == raw.root && path.isEmpty
         let input := {checks with allowAssembly := entry, fileIndex := index}
         let (scan, external, left) ← IO.ofExcept

@@ -63,15 +63,32 @@ declaration. It cannot introduce an external edit target. -/
 private def external (i : Import) : Bool :=
   i.path != #[i.name] && i.path != #["self", i.name]
 
-partial def moduleItems (path : Array String) (isPublic : Bool) (span : Span) (inline : Bool)
-    (parsed : Parsed) : Parser Parsed := do
+/-- The items of a module before its families are grouped. -/
+structure Items where
+  module : Module
+  families : Array Decl := #[]
+
+private def Items.close (items : Items) : Except Diagnostic Module := do
+  let m := items.module
+  let imported := Std.HashSet.ofArray ((m.imports.filter external).map (·.name))
+  let grouped ← group items.families imported
+  return { m with
+    functions := grouped.functions
+    generics := grouped.generics
+    methods := grouped.methods
+    contracts := grouped.contracts
+    assembly := m.assembly.map (·.lower) }
+
+/-- Read the items of a module up to the end of its file or of its block. -/
+partial def moduleItems (items : Items) (inline : Bool) (parsed : Parsed) : Parser (Parsed × Items) := do
+  let { path, span, .. } := items.module
   let limit := (← get).limits.moduleNesting
   if path.size > limit then throw ⟨"E_LIMIT", s!"module nesting exceeds {limit}", span⟩
   let outer := (← get).entry
   modify fun c => { c with entry := path.isEmpty }
   let mut parsed := parsed
-  let mut m : Module := { path, isPublic, span }
-  let mut families := #[]
+  let mut m := items.module
+  let mut families := items.families
   repeat
     let first ← peek
     if first.kind == .eof || (inline && first.value == "}") then break
@@ -99,7 +116,8 @@ partial def moduleItems (path : Array String) (isPublic : Bool) (span : Span) (i
         parsed := { parsed with external := parsed.external.push ⟨child, isPublic, ← through start⟩ }
       else
         discard (expect "{")
-        parsed ← moduleItems child isPublic start true parsed
+        let (after, inner) ← moduleItems ⟨{ path := child, isPublic, span := start }, #[]⟩ true parsed
+        parsed := { after with modules := after.modules.push (← ofExcept inner.close) }
         discard (expect "}")
     | other =>
       if other == "subtype" && !isPublic then
@@ -107,17 +125,9 @@ partial def moduleItems (path : Array String) (isPublic : Bool) (span : Span) (i
       else if other == "assemble" && !isPublic then
         m := { m with assembly := some (← assemble m.assembly) }
       else throw ⟨"E_PARSE", "expected a module-level fn, mod, use or other declaration", t.span⟩
-  let imported := Std.HashSet.ofArray ((m.imports.filter external).map (·.name))
-  let grouped ← ofExcept (group families imported)
-  m := { m with
-    functions := grouped.functions
-    generics := grouped.generics
-    methods := grouped.methods
-    contracts := grouped.contracts
-    usesIndexed := (← get).indexed
-    assembly := m.assembly.map (·.lower) }
+  m := { m with usesIndexed := m.usesIndexed || (← get).indexed }
   modify fun c => { c with entry := outer }
-  return { parsed with modules := parsed.modules.push m }
+  return (parsed, ⟨m, families⟩)
 
 end Parser
 
@@ -129,6 +139,30 @@ def parseModule (limits : Limits) (file : Source) (path : Array String) (isPubli
     let span := declaration.getD (← Parser.peek).span
     let mut parsed : Parsed := { remaining }
     if declaration.isNone then parsed ← Parser.reserve parsed span
-    Parser.moduleItems path isPublic span false parsed
+    let (after, items) ← Parser.moduleItems ⟨{ path, isPublic, span }, #[]⟩ false parsed
+    return { after with modules := after.modules.push (← ofExcept items.close) }
+
+/-- Parse the files of a flat unit with dependencies as one root module, which
+has the place of the first file. -/
+def parseUnit (limits : Limits) (files : Array Source) (remaining : Nat) : Except Diagnostic Parsed := do
+  let mut parsed : Parsed := { remaining }
+  let mut items : Parser.Items := ⟨{}, #[]⟩
+  for file in files, i in [:files.size] do
+    let before := parsed
+    let opened := items
+    (parsed, items) ← Parser.whole limits file true do
+      if i > 0 then Parser.moduleItems opened false before
+      else
+        let span := (← Parser.peek).span
+        Parser.moduleItems ⟨{ span }, #[]⟩ false (← Parser.reserve before span)
+  uniqueMain items.families
+  let root ← items.close
+  if let some e := parsed.external[0]? then
+    throw ⟨"E_PARSE", "external modules require a manifest", e.span⟩
+  if let some first := files[0]? then
+    if let some f := root.functions.find? (·.name == "main") then
+      if f.span.start > first.offset + first.text.utf8ByteSize then
+        throw ⟨"E_LIBRARY", "a --lib file cannot provide main; define the entrypoint in the input file", f.span⟩
+  return { parsed with modules := parsed.modules.push root }
 
 end Vastitas.Frontend

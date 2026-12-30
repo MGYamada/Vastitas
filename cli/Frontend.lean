@@ -49,15 +49,24 @@ def compileFlatInputs (inputs : Inputs) (allowSurface := true) : IO Compiled := 
   let file := Host.lossy entry.path
   compile inputs ⟨file, entry, inputs.files, #[package], true⟩
 
+private def compileLoaded (inputs : Inputs) (packages : Array Package) : IO Compiled := do
+  let root := packages.back!
+  -- The span of a root module starts at the first token of its file, or at
+  -- the end of an empty one. An inline module can stand before it in the array
+  -- and in another file.
+  let top := (root.modules.find? (·.path.isEmpty)).get!
+  let entry := inputs.fileAt top.span.start
+  -- A generated root stands before files with macros or IO.
+  let ordinary := entry.surface.isNone && !entry.synthetic
+  compile inputs ⟨root.source, entry, inputs.files, packages, ordinary && legacyGeometry packages⟩
+
 /-- A program without a manifest: the input file and the files of `--lib`. -/
 def compileFlat (paths : Array FilePath) (output : Option FilePath) (deps : Array FilePath := #[]) :
     IO Compiled := do
   let output ← output.bindM Host.Files.inspect
   if !deps.isEmpty then
     let (inputs, packages) ← Packages.flat paths deps output
-    let root := packages.back!
-    let entry := inputs.fileAt root.modules[0]!.span.start
-    return ← compile inputs ⟨root.source, entry, inputs.files, packages, false⟩
+    return ← compileLoaded inputs packages
   let mut inputs : Inputs := {}
   let mut seen : Std.HashSet FilePath := {}
   for path in paths do
@@ -74,10 +83,6 @@ def compileFlat (paths : Array FilePath) (output : Option FilePath) (deps : Arra
 def compilePackages (manifest : FilePath) (output : Option FilePath) :
     IO Compiled := do
   let (inputs, packages) ← Packages.load manifest (← output.bindM Host.Files.inspect)
-  let root := packages.back!
-  -- The span of a root module starts at the first token of its file, or at
-  -- the end of an empty one.
-  let entry := inputs.fileAt root.modules[0]!.span.start
-  compile inputs ⟨root.source, entry, inputs.files, packages, entry.surface.isNone && legacyGeometry packages⟩
+  compileLoaded inputs packages
 
 end Vastitas.Frontend

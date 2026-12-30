@@ -108,7 +108,10 @@ def expect (ts : Tokens) (i : Nat) (value : String) : Check Unit :=
 
 def name (ts : Tokens) (i : Nat) (wildcard := false) : Check Tok := do
   let t := token ts i
-  requireAt (binding t.text || (wildcard && t.text == "_")) t.span "expected a binding name" "E_RESERVED"
+  let message := if identifier t.text && t.text != "_" then
+      s!"'{t.text}' is reserved in a module with macros or IO; use another name"
+    else "expected a binding name"
+  requireAt (binding t.text || (wildcard && t.text == "_")) t.span message "E_RESERVED"
   return t
 
 def top (ts : Tokens) : Array Nat := Id.run do
@@ -432,6 +435,9 @@ def parse : Nat → Tokens → Check Ty
       | ["&","[","U8","]"] => return .bytes
       | ["&","mut","[","U8","]"] => return .mutBytes
       | ["&","mut","Vec","<","U8",">"] => return .mutVec
+      | "&" :: "Vec" :: "<" :: _ | "&" :: "mut" :: "Vec" :: "<" :: _ =>
+        throw (problem "E_TYPE" ("a function takes a vector by value; write `Vec<Int>` or `Vec<I64>`, " ++
+          "and borrow bytes as `&[U8]` or `&mut Vec<U8>`") ts.site)
       | _ => pure ()
       unless ts.size == 3 && ts.val 1 == "mut" do throw invalid
       match ts.val 2 with

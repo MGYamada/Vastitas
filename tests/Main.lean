@@ -51,6 +51,7 @@ import tests.llvm_migration
 import tests.llvm_package_roots
 import tests.llvm_preview
 import tests.loops
+import tests.macro_grammar
 import tests.midir_coverage
 import tests.midir_dump
 import tests.mixed_values

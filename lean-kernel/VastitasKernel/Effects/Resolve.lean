@@ -114,6 +114,14 @@ private def standard (idx : Index) (s : Scope) (name : String) : Option Target :
 
 private def unknown (t : Tok) : Diagnostic := problem "E_NAME" s!"unknown name '{t.text}'" t.span
 
+/-- A dependency outside the data language keeps all of its names out of
+macro and IO programs. Name the declaration that is the reason. -/
+private def missing (idx : Index) (scope : Scope) (t : Tok) : Diagnostic :=
+  match idx.project.outside[scope.owner]? with
+  | none => unknown t
+  | some why => { problem "E_NAME" (s!"'{t.text}' is not available in a macro or IO program, because a declaration " ++
+      "of its package is outside the macro and IO grammar") t.span with notes := [why] }
+
 private def missingDependency (t : Tok) (name : String) : Diagnostic :=
   let path := if name == "std" then "./stdlib" else "./monad"
   problem "E_NAME" s!"unknown name '{t.text}'; declare '{name}' in the manifest or use --dep {name}={path}" t.span
@@ -168,7 +176,7 @@ private def lookup (idx : Index) (t : Tok) (allowDefault : Bool) : Check (Option
       else if i == 0 && parts.size > 1 && first == name && ["monad", "std"].contains name &&
           !idx.project.dependencies.contains (t.scope.owner, name) then
         throw (missingDependency t name)
-      else throw (unknown t)
+      else throw (idx.missing scope t)
     requireAt (access scope t.scope visible) t.span s!"'{name}' is private" "E_VISIBILITY"
     if i+1 == parts.size then return some (visible, target)
     if let .builtin ty := target then
@@ -215,7 +223,10 @@ def build (project : Project) : Check Index := do
     let mut ready := #[]
     let mut rest := #[]
     for u in pending do
-      if let some (visible, target) ← index.lookup u.target false then
+      let found := index.lookup u.target false
+      -- The ordinary checker resolved this import. Its use still needs a name.
+      if !found.isOk && project.data.contains u.name.scope.owner then continue
+      if let some (visible, target) ← found then
         requireAt (!u.isPublic || visible) u.name.span "cannot re-export a private name" "E_VISIBILITY"
         if let .macros _ := target then
           requireAt (u.name.text != "stringify") u.name.span "stringify is a language macro" "E_RESERVED"

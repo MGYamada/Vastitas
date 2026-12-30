@@ -13,7 +13,7 @@ inductive Host where
 /-- The first word of these records has a declared pointer type. Ordinary
 byte regions have no such field. An offset into a record loses the tag. -/
 inductive Shape where
-  | bytes | allocation | arena | table | buffer | dense | layout | coefficient | diagonal | message | vaList
+  | bytes | allocation | arena | table | buffer | file | dense | layout | coefficient | diagonal | message | vaList
   deriving BEq, DecidableEq, Repr, Inhabited
 
 def Shape.size : Shape → Nat
@@ -21,6 +21,7 @@ def Shape.size : Shape → Nat
   | .arena => 88
   | .buffer | .message | .diagonal | .vaList => 24
   | .layout | .coefficient => 40
+  | .file => 48
   | .dense => 64
 
 /-- A fixed extent bounds a record or local array. Regions obtained from
@@ -41,12 +42,14 @@ def allocationPtr := Ty.record .modify .allocation
 def arenaPtr := Ty.record .modify .arena
 def tablePtr := Ty.record .modify .table
 def bufferPtr := Ty.record .modify .buffer
+def filePtr := Ty.record .modify .file
 
 /-- A descriptor may grant at most its own rights on the pointee. In
 particular a read-only dense descriptor never grants a writable view. -/
 def Ty.pointee : Ty → Option Ty
   | .ptr .modify _ .arena => some tablePtr
   | .ptr .modify _ .buffer => some allocationPtr
+  | .ptr .modify _ .file => some .object
   | .ptr .modify _ .dense => some rw
   | .ptr .read _ .dense | .ptr _ _ .diagonal => some ro
   | .ptr .modify _ .message => some wo
@@ -63,7 +66,7 @@ def Ty.validABI : Ty → Bool
 
 /-- Byte offsets lose the allocation tag, as do loans of the payload. -/
 def Ty.canFree : Ty → Bool
-  | .ptr .modify _ k => k == .allocation || k == .arena || k == .table
+  | .ptr .modify _ k => k == .allocation || k == .arena || k == .table || k == .file
   | _ => false
 
 def Ty.size : Ty → Nat
@@ -202,6 +205,9 @@ inductive E where
   | const (ty : Ty) (value : Nat)
   | null (ty : Ty)
   | stream (field : StreamField)
+  | fileAlloc
+  | fileObject (state : E)
+  | fileState (heap : E)
   | backendOnce
   | string (text : String)
   | bin (op : Bin) (x y : E)

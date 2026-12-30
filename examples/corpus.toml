@@ -219,6 +219,16 @@ stdout = ""
 stderr = "int_abs(int_sub(8, 50)) = 42\n"
 
 [[case]]
+id = "packages.file-io"
+kind = "package"
+path = "packages/file-io/Vastitas.toml"
+expect = "accept"
+stdin = ""
+stdout = ""
+stderr = ""
+exit_code = 1
+
+[[case]]
 id = "packages.stdio"
 kind = "package"
 path = "packages/stdio/Vastitas.toml"

@@ -10,7 +10,8 @@ The module `float` computes with the two real ones.
 
 | Name | Kind | Contract |
 | --- | --- | --- |
-| `io` | module | Read and write the standard streams in a delayed computation. [API and example](io.md) |
+| `fs` | module | Open files by path and transfer whole files. [API](fs.md) |
+| `io` | module | Read and write standard streams and open files in a delayed computation. [API and example](io.md) |
 | `error` | module | Consume a fallible result and choose an exit status. [API](error.md) |
 | `kleisli` | module | Apply the unit, bind, composition and lift of the selected Monad. [API and example](kleisli.md) |
 | `float` | module | Compute with `F32<RR>` and `F64<RR>` in one block. [API and example](float.md) |

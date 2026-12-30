@@ -20,6 +20,7 @@ LIBRARIES = (("geometry_library", "geometry"), ("differential_library", "differe
 # Each flat source of stdlib/src/arithmetic/, and the module of `std::arithmetic`
 # that it becomes. scripts/library_docs.py reads the same outputs.
 ARITHMETIC = (("int", "integers"), ("nat", "naturals"), ("generic", "generic"))
+MODULES = ("utf8", "path", "ffi", "os", "os/unix", "os/unix/ffi")
 IMPORTS = b"""use super::integers::int_add;
 use super::integers::int_max;
 use super::naturals::nat_add;
@@ -47,10 +48,12 @@ def rendered(name, root=ROOT):
 def package_sources(root=ROOT):
     """{path under stdlib/target/package/: the bytes that the script writes there}."""
     outputs = {
-        "lib.vast": HEADER + b"pub mod arithmetic;\npub mod utf8;\n" + b"".join(
+        "lib.vast": HEADER + b"pub mod arithmetic;\n" + b"".join(
+            f"pub mod {module};\n".encode() for module in MODULES if "/" not in module
+        ) + b"".join(
             f"pub use {alias} as {name};\n".encode() for alias, name in LIBRARIES
         ),
-        "utf8/mod.vast": (root / "stdlib/src/utf8/mod.vast").read_bytes(),
+        **{f"{m}/mod.vast": (root / "stdlib/src" / m / "mod.vast").read_bytes() for m in MODULES},
         "arithmetic.vast": HEADER + b"".join(f"pub mod {module};\n".encode() for _, module in ARITHMETIC),
     }
     for source, module in ARITHMETIC:

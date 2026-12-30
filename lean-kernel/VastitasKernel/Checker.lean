@@ -2,6 +2,8 @@ import VastitasKernel.Core
 import VastitasKernel.Dependency
 import VastitasKernel.TypeAudit
 import VastitasKernel.CheckerState
+import VastitasKernel.LegacyIndexed
+import VastitasKernel.SourceTyping
 
 namespace VastitasKernel
 namespace Checker.Internal
@@ -160,10 +162,9 @@ def rawRing (e : RawExpr) : CheckM BaseKind :=
 def isInteger (t : Ty) : Bool := t == .nat || t == .int
 
 def pairElement (left right : Ty) (span : Span) : CheckM PairElem :=
-  match left, right with
-  | .nat, .nat => pure .nat
-  | .int, .int => pure .int
-  | _, _ => fail span "E_TYPE" "pair requires two operands of the same Nat or Int type"
+  match SourceTyping.pairElement? (LegacyIndexed.dataType left) (LegacyIndexed.dataType right) with
+  | some element => pure element
+  | none => fail span "E_TYPE" "pair requires two operands of the same Nat or Int type"
 
 def pairComponent (ty : Ty) (span : Span) : CheckM PairElem :=
   match ty with
@@ -222,13 +223,13 @@ mutual
             let a ← checkExpr fuel signatures ctx left hint
             let b ← checkExpr fuel signatures ctx right (some a.term.ty)
             pure (a, b)
-          if op == .eq || op == .ne then
-            unless isInteger a.term.ty || a.term.ty == .bool || a.term.ty == .unit do
-              fail span "E_OPERATOR" "equality is available only for scalar values; geometric identities are abstract"
-          else
-            unless isInteger a.term.ty do
-              fail span "E_OPERATOR" s!"operator '{rawOp}' requires Nat or Int, found {a.term.ty.label}"
-          let ty := if arithmetic then a.term.ty else .bool
+          -- Unlike indexed division the retained language checks the
+          -- second operand against the first, even for division.
+          let some result := SourceTyping.binary? op (LegacyIndexed.dataType a.term.ty) (LegacyIndexed.dataType b.term.ty)
+            | if op == .eq || op == .ne then
+                fail span "E_OPERATOR" "equality is available only for scalar values; geometric identities are abstract"
+              else fail span "E_OPERATOR" s!"operator '{rawOp}' requires Nat or Int, found {a.term.ty.label}"
+          let ty := if result == .pure .bool then Ty.bool else a.term.ty
           pure { term := .binary op a.term b.term ty }
       | .ite condition yes no _ => do
         let condition ← checkExpr fuel signatures ctx condition (some .bool)

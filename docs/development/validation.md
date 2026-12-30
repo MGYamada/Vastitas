@@ -499,6 +499,7 @@ workflow has no name, so the table gives its identifier.
 | LLVM native qualification, `llvm-linux.yml` | Public LLVM compiler tests | Linux x86-64 | Every pull request and push to `main` runs the native regression suites, including ignored tests for numerical programs, tensor packing and verified builds. |
 | LLVM native qualification, `llvm-linux.yml` | LLVM 23.1.4 static ABI and public integer programs (host) | Linux x86-64 and macOS arm64 | Both check the pinned LLVM and runtime ABI, four OpenBLAS representations, object handoff and Lean controls. macOS runs the tests of executable replacement, boxed integers, indexed primitives, folded storage returns, Kleisli calls and four-representation GEMM. |
 | Mathematical bridge, `lean-bridge.yml` | Daleckii–Krein proof and axiom audit | Linux | The commands of [Mathematical bridge](#mathematical-bridge) |
+| File I/O qualification, `file-io.yml` | Rust comparison, Valgrind and C measurements (Linux x86-64) | Linux x86-64 | [File IO](#file-io) on matching pushes and manual runs |
 | Documentation book, `documentation.yml` | `book` | Linux | `mdbook build` with the pinned release and `scripts/check_book.py` |
 
 On both hosts, `lake test -- --file flat_frontend --file package_frontend --file resolver_scaling --file package_scaling`
@@ -621,6 +622,83 @@ The oracle manifest contains only the local kernel, and Mathlib and its
 transitive packages are forbidden in the kernel and in the oracle. This build boundary
 preserves the separate mathematical-definition alignment principle in
 [ADR 0001](../adr/0001-mathematics-first-stdlib.md#9-mathematical-alignment-and-oracle-dependency-independence).
+
+## File IO
+
+Use the pinned Rust toolchain for the reference runs. After building the
+compiler and kernel, run these commands on macOS arm64 or Linux x86-64.
+
+```sh
+lake test -- --file file_io --include-ignored --test-threads 1
+lake test -- --file stdio --file stdlib --test-threads 1
+python3 scripts/benchmark_file_io.py --rounds 16 --output target/file-io.json \
+  --evidence target/file-io-evidence
+```
+
+`tests/file_io.lean` runs the public checker, native checker, compiler
+and executable. It also changes the token table and the package identity
+sent to the independent kernel. The comparison tests generate calls in
+both languages from the same operations. Each pair starts in separate
+directories with identical inputs. The tests compare file contents, byte
+counts, logical positions and errors. They include all 64 combinations
+of the six `OpenOptions` flags for both an existing and a missing file.
+They leave out the destination after a failed `read_exact` and the
+amount of read-ahead. The tests use the operating system of the current
+host for both programs.
+
+On Linux, set `VASTITAS_FILE_IO_VALGRIND=1` for the first command and add
+`--valgrind` to the Python command. Memcheck runs the transfer fault test
+and the two native programs on empty and 131073-byte inputs. A control
+starts the same runtime and exits without opening files. An invalid
+access, a definite or indirect leak, or an increase over the control in
+open descriptors or possibly lost bytes fails the run. The report keeps
+the raw counts, including the runtime's own memory. The fault test links
+the checked program with a copy of the runtime in which the test supplies
+`open`, `read`, `write` and `close`. It checks interruptions, short
+transfers, lack of progress, partial failure and one close per successful
+open across moves, early returns and loop exits. A separate test reads
+named pipes through both whole-file and buffered calls. The checker also
+receives progressively more short byte borrows up to its 4096-slot limit
+and one beyond it.
+
+The benchmark compares two workloads with `cc -O3` on the same regular
+files. One reads and writes the whole file. The other copies in 64 KiB
+blocks and explicitly flushes the writer. Input sizes include zero,
+both sides of 8 KiB and 64 KiB, 1 MiB, 64 MiB plus one byte and 128 MiB.
+A fixed seed produces different bytes in successive blocks. The programs
+alternate order. Timing includes startup and IO. The script also measures
+startup alone and checks every output byte after each run. The JSON
+records the raw times, range, median, ratio of medians and peak resident
+memory from a separate run of each executable. Each of the 16 rounds
+pairs one run of each program. The `paired` field gives the median **of
+the ratios** and its 95% bootstrap interval over 5,000 resamples of the
+pairs with seed 753. It is absent as a measurement (`null`) below 12
+pairs or if a time is below the clock resolution. For short calls use
+the median time difference, `median_delta_ms`. These measurements follow
+the [sampling convention](../storage-ownership.md#performance-evidence-and-acceptance).
+File transfers have no release acceptance threshold.
+
+The `api` rows use a separate caller with two monotonic clock readings.
+For whole files the interval starts just before `fs::read` opens the
+input and ends as `fs::write` returns. For copies the descriptors and
+buffers are ready before the first reading. The second reading follows
+the writer's explicit flush. The C comparator uses the same intervals.
+The timed Vastitas caller links the original runtime object. The full
+process measurement uses the unmodified executable.
+
+The Linux job uploads `file-io-linux-x86-64`. The JSON identifies the
+source revision, CPU, toolchain, implementation flags, sample order,
+input generator, hashes of the emitted code and linked binaries.
+`--evidence` also saves the fixture sources and generated LLVM modules.
+
+Separate instrumented runs count direct allocation requests and explicit
+memory copies in each implementation. They omit allocator internals,
+system calls and copies inside linked libraries. The script checks that
+the requested allocation bytes for a buffered copy stay constant as the
+input grows. The C program uses one allocation. The generated program
+also pays for file state, byte buffers and values such as `Result`.
+Startup, host load and the file cache affect the elapsed times. There is
+no time threshold. See [what these checks establish](../verification.md#token-replay-and-io).
 
 ## Integer input
 

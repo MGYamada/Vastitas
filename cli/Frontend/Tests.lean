@@ -40,6 +40,18 @@ private def rejects (texts : Array String) (code : String) : Bool :=
   if true { pure(1) } else { pure(0) }
 }", 0⟩
 #guard !Surface.needed ⟨.empty, "fn f(x: Object<match::g, generic>) -> Int { 0 }", 0⟩
+#guard !Surface.needed ⟨.empty, "fn f() -> Hidden { pack Object<OsStr, C::v> { witness: x, fields: [] } }", 0⟩
+#guard !Surface.needed ⟨.empty, "fn f(x: Object<File, Base>) -> Int { 0 }", 0⟩
+#guard Surface.needed ⟨.empty, "fn f() -> StdIO<File> { pure(open()) }", 0⟩
+#guard !Surface.needed ⟨.empty, "fn f() -> StdIO<Int> {
+  let a = pure(newmath 3 { 42 }); let b = other(1); b
+}", 0⟩
+#guard !Surface.needed ⟨.empty, "fn f() -> StdIO<Int> {
+  let a = pure(newmath -2 { 42 }); let b = other(1); b
+}", 0⟩
+#guard Surface.needed ⟨.empty, "fn f(newmath: Int) -> StdIO<Int> {
+  let a = pure(newmath - 2); let b = other(1); b
+}", 0⟩
 #guard !Surface.needed ⟨.empty, "fn f() -> Int { finite::lookup::<Option::generic::q>() }", 0⟩
 #guard Surface.needed ⟨.empty, "fn f(x: Option<Int>) -> Int { 0 }", 0⟩
 #guard Surface.needed ⟨.empty, "fn f(text: &mut String) -> Int { 0 }", 0⟩

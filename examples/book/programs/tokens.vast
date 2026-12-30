@@ -8,7 +8,7 @@ fn program(input: &mut StdIn, out: &mut StdOut) -> Result<Int, IOError>
     read_token_into(input, &mut first)?;
     let second = read_token(input)?;
     let count = second.scalar_len();
-    let bytes = first.as_bytes();
+    let bytes: &[U8] = first.as_bytes();
     let same = match from_bytes(bytes) {
         Ok(copy) => copy == first,
         Err(_) => false,

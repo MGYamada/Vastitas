@@ -34,6 +34,10 @@ private def basic := [
     let child ← save (.field (p 0) false)
     keep child
     ret child,
+  fn (entry "take") [obj] obj do
+    let child ← save (.field (p 0) false)
+    poke (.refSlot (p 0)) unit
+    ret child,
   fn (entry "set") [obj,obj] obj do
     let old ← save (.field (p 0) false)
     keep (p 1)
@@ -57,7 +61,7 @@ private def basic := [
     let step ← save (.actionStep (p 0))
     let arg ← save (.field (p 0) false)
     whenE step.isNull do
-      keep arg
+      poke (.refSlot (p 0)) unit
       ret arg
     ret (.runStep step arg)]
 
@@ -103,7 +107,25 @@ private def countOf := helper "vs_count" [obj] .i64 do
   drop natural
   ret (.mux fits size invalid)
 
+/-- A packed U8 owner has the pinned scalar-array header and one trailing
+zero outside the logical length. Reserve at least 32 bytes for the common
+view decoder. No element is a reference counted object. -/
+def byteVector (cap : E) := E.call "vs_byte_vector" [cap]
+
+def finishVector (v size : E) : M Unit := do
+  put (.addr (items v) size) (n8 0)
+  put (arrayHeader v) size
+
+private def packed := helper "vs_byte_vector" [.i64] obj do
+  whenE ((p 0).gt limit) Output.terminate
+  let out ← save (.call "lean_alloc_object" [24 + .mux ((p 0).lt 7) 8 (p 0+1)])
+  initHeap out (n8 248) 1
+  set64 (arrayHeader out) 8 (p 0)
+  finishVector out 0
+  ret out
+
 private def arrays := [
+  packed,
   countOf,helper "vs_int" [.i64] obj (returnInt (p 0)),
   helper "vs_vector" [.bit,.i64] obj do
     whenE ((p 1).gt limit) Output.terminate
@@ -112,13 +134,28 @@ private def arrays := [
     put (arrayHeader out) 0
     set64 (arrayHeader out) 8 (p 1)
     ret out,
-  fn (entry "vector") [.i32,.i32] obj do ret (vector (flag (p 0)) (p 1).word),
-  fn (entry "push") [obj,obj] obj do
+  fn (entry "vector") [.i32,.i32] obj do
+    reject ((p 0).eq (n32 2)) (byteVector (p 1).word)
+    ret (vector (flag (p 0)) (p 1).word),
+  fn (entry "byte_capacity") [obj] obj do
+    whenE (scalar (p 0)).negated Output.terminate
+    ret (byteVector (unbox (p 0))),
+  fn (entry "filled") [obj,obj] obj do
+    let size ← save (count (p 1))
+    let out ← save (byteVector size)
+    invoke "llvm.memset.p0.i64" [items out, (unbox (p 0)).byte, size, .const .bit 0]
+    finishVector out size
+    ret out,
+  fn (entry "push") [obj,obj,.i32] obj do
     whenE ((E.tag (p 0)).ne (n8 248)) do
       keep (p 1)
       ret (.call "lean_array_push" [p 0,p 1])
     let i ← save ((arrayHeader (p 0)).get 0)
     whenE (i.ge ((arrayHeader (p 0)).get 8)) Output.terminate
+    whenE ((p 2).eq (n32 2)) do
+      put (.addr (items (p 0)) i) (unbox (p 1)).byte
+      finishVector (p 0) (i+1)
+      ret (p 0)
     let dst := E.addr (items (p 0)) (8*i)
     branch (scalar (p 1)) (put dst (signed (p 1))) (put dst (.call "lean_int64_of_big_int" [p 1]))
     put (arrayHeader (p 0)) (i+1)

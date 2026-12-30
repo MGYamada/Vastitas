@@ -20,34 +20,54 @@ Only ordinary data and mutable destination cells survive at the ABI. -/
 def call (ctx : Context) (infer : Infer) (site : Span) (n : Nat) (args : Array Expr) : M Value := do
   let (decl, proc) ← signature ctx n site
   arity args decl.params.size decl.name
+  if decl.contract.fs then requireFs ctx site
   let mut operands := #[]
   let mut data : Array (Nat × Value) := #[]
   let mut cells := #[]
+  let mut edited := #[]
   let before ← get
   for arg in args, p in decl.params, i in [:args.size] do
     match p.ty with
     | .stream kind =>
       streamArg ctx arg kind
       modify fun s => { s with streams := kind :: s.streams }
-    | .mutString =>
-      let l ← destination ctx arg (decl.contract.writes.contains p.name.text)
+    | .handle k true =>
+      let (kind, origin, term) ← fileReceiver ctx arg true
+      requireAt (k == kind) arg.head.span s!"expected {p.ty.display}" "E_TYPE"
+      operands := operands.push term
+      data := data.push (i, {ty := p.ty, term, loan := some (← loan origin)})
+    | .mutBytes =>
+      let v ← byteDestination ctx infer arg
+      let some source := v.loan | throw (problem "E_BORROW" "missing slice owner" site)
+      requireAt (!(← get).reserved.contains source.origin) site "overlapping mutable slices" "E_BORROW"
+      modify fun s => {s with reserved := source.origin :: s.reserved}
+      edited := edited.push source.origin
+      operands := operands.push v.term
+      data := data.push (i,v)
+    | .mutString | .mutVec =>
+      let l ← destination ctx arg (decl.contract.writes.contains p.name.text) p.ty
       requireAt (!cells.contains l.slot) arg.head.span "aliased mutable destinations" "E_BORROW"
       modify fun s => { s with reserved := .cell l.slot :: s.reserved }
       cells := cells.push l.slot
       operands := operands.push (Term.localVar l.slot)
     | ty =>
-      let v ← infer arg ty
-      operands := operands.push v.term
+      let fsPath := ctx.program.bodies[n]!.fsPath
+      let v ← if ty == .path then pathArg infer arg fsPath
+        else if ty == .bytes && fsPath && decl.name.text == "write" then contentsArg infer arg
+        else infer arg ty
+      operands := operands.push (if ty.ownsFile then .op (.box 0) #[v.term] else v.term)
       data := data.push (i, v)
       if ty.obligation then modify fun s => { s with pending := some ty }
   modify fun s => { s with pending := before.pending, reserved := before.reserved, streams := before.streams }
   -- Substitute caller bounds before leaving the callee's parameter scope.
-  let mut effects : EffectBound := { streams := proc.effects.streams }
+  let mut effects := { proc.effects with sources := 0 }
   for (i, v) in data do
     if proc.effects.sources.testBit i then effects := effects.union v.effects
     valid v site
     if proc.independent.contains i then independentOfInput v.loan site
     if let some l := v.loan then
+      requireAt (v.ty == .mutBytes || !edited.contains l.origin) site
+        "overlapping shared and mutable slices" "E_BORROW"
       if l.origin == .stdin && decl.contract.streams.contains .input then
         throw (problem "E_BORROW" "a live input token conflicts with the mutable input" site)
       if let .cell slot := l.origin then
@@ -78,7 +98,7 @@ private def fromFn (ctx : Context) (infer : Infer) (name : Tok) (args : Array Ex
   let some i := first.head.callee | throw (problem "E_FUNCTION" "expected a named callback" first.head.span)
   let (fn, proc) ← signature ctx i name.span
   let data := fn.params.filter (fun p => !p.ty.capability)
-  requireAt (!fn.params.any (·.ty == .mutString) && data.size ≤ 1 &&
+  requireAt (!fn.params.any (fun p => p.ty.capability && !(p.ty matches .stream _)) && data.size ≤ 1 &&
     (data.isEmpty || fn.params.back?.map (·.name.text) == data.back?.map (·.name.text)))
     name.span "a callback takes zero or more streams and at most one final data parameter" "E_FUNCTION"
   arity args (data.size+1) name
@@ -90,10 +110,10 @@ private def fromFn (ctx : Context) (infer : Infer) (name : Tok) (args : Array Ex
     if fn.contract.streams.contains .input || proc.independent.contains (fn.params.size-1) then
       independentOfInput v.loan name.span
     source := v.loan
-    captured := #[v.term]
+    captured := #[if p.ty.ownsFile then .op (.box 0) #[v.term] else v.term]
   if proc.origin == some .stdin then source := some (← loan .stdin)
   -- The callback cannot receive an action as its data argument.
-  let effects : EffectBound := { streams := merge fn.contract.streams proc.effects.streams }
+  let effects := fn.contract.delayed proc.effects
   return { ty := .action fn.result, term := .op (.fromFn i) captured, effects, loan := source }
 
 private def bindAction (ctx : Context) (infer : Infer) (name : Tok) (args : Array Expr) : M Value := do
@@ -112,7 +132,8 @@ private def bindAction (ctx : Context) (infer : Infer) (name : Tok) (args : Arra
     | none => pure input.loan
   -- The sole continuation argument comes from the input. Its bound
   -- already includes the effects of any nested action passed on to it.
-  let effects := input.effects.union { streams := proc.effects.streams }
+  let contract := ctx.program.bodies[i]!.decl.contract
+  let effects := input.effects.union (contract.delayed proc.effects)
   return { ty := result, term := .op (.bind i) #[input.term], effects, loan := held }
 
 private def readInput (ctx : Context) (infer : Infer) (name : Tok) (args : Array Expr)
@@ -173,6 +194,7 @@ def io (ctx : Context) (infer : Infer) (name : Tok) (args : Array Expr) (types :
   | "pure" =>
     arity args 1 name
     let v ← infer args[0]! (expected.bind Ty.element?)
+    requireAt (!v.ty.capability) name.span "an action cannot capture a mutable reference" "E_EFFECT"
     return some { v with ty := .action v.ty, term := .op .pure #[v.term] }
   | "bind" => some <$> bindAction ctx infer name args
   | "from_fn" => some <$> fromFn ctx infer name args

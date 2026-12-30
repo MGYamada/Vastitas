@@ -2,8 +2,8 @@
   "schema_version": 3,
   "scope": "constructor coverage only; no compiler admission",
   "snapshot": {
-    "base_commit": "d64b9776db2f4d8917269df1444e54913aa83698",
-    "schema_sha256": "4df4c710c9cc4bddf97c7977260889de3e89732c03e896eb23ad7a624749922f"
+    "base_commit": "01ab1c1625a98f641c3d5b044f83b5e3c65a0fa1",
+    "schema_sha256": "0c3385841a8380871a2bbf849c350be4746e6f992b51c748ead2970399455728"
   },
   "schema": {
     "sources": [
@@ -5262,7 +5262,7 @@
           "imports": [
             "cli.Runtime.IR"
           ],
-          "sha256": "4fc4c3a38df905d0014f056c7708e1ed2489e99bddde86ff92d2b075e768daec"
+          "sha256": "dfc44891a4feee7dc77ff1f0817303cf4c6c9be0ca7cef4a0ad71361d60da10e"
         },
         {
           "module": "cli.Runtime.Exact",
@@ -5272,6 +5272,42 @@
             "cli.Runtime.Emit"
           ],
           "sha256": "d8343ed1041afd1d94c8c4f68565cd7628e336c055d4a9b96bc28639c7e4b6d9"
+        },
+        {
+          "module": "cli.Runtime.FileHandle",
+          "package": "GENERATOR",
+          "source": "cli/Runtime/FileHandle.lean",
+          "imports": [
+            "cli.Runtime.IOError"
+          ],
+          "sha256": "4211d3090914c921ce3038235ae3f90bb7fa5f1148d94dfa4102b0d003500ed5"
+        },
+        {
+          "module": "cli.Runtime.FileRead",
+          "package": "GENERATOR",
+          "source": "cli/Runtime/FileRead.lean",
+          "imports": [
+            "cli.Runtime.FileTransfer"
+          ],
+          "sha256": "f82eecc64820462480eaf5d884193abe74829f3a357c098106f79c7656e61269"
+        },
+        {
+          "module": "cli.Runtime.FileSeek",
+          "package": "GENERATOR",
+          "source": "cli/Runtime/FileSeek.lean",
+          "imports": [
+            "cli.Runtime.FileHandle"
+          ],
+          "sha256": "e3797e1d6647cea0431ebe0cfefcd65b8967f2c58aefee2673969b716c3f9e73"
+        },
+        {
+          "module": "cli.Runtime.FileTransfer",
+          "package": "GENERATOR",
+          "source": "cli/Runtime/FileTransfer.lean",
+          "imports": [
+            "cli.Runtime.FileHandle"
+          ],
+          "sha256": "d5309ffd5efad808afd785bbc4202d1eca7f72440bda2e8b7447571ca2f86388"
         },
         {
           "module": "cli.Runtime.Gemm",
@@ -5294,6 +5330,15 @@
           "sha256": "3dcf76672c09c171ddb482ca5cc2b706302443d03cb1d44cb9f84299323093d5"
         },
         {
+          "module": "cli.Runtime.IOError",
+          "package": "GENERATOR",
+          "source": "cli/Runtime/IOError.lean",
+          "imports": [
+            "cli.Runtime.Text"
+          ],
+          "sha256": "cffd16dd1aef7351352e2e17f44f796444de808838b7dd60b7285fcbc73f80fe"
+        },
+        {
           "module": "cli.Runtime.IR",
           "package": "GENERATOR",
           "source": "cli/Runtime/IR.lean",
@@ -5301,7 +5346,7 @@
             "Std.Data.HashMap",
             "cli.Runtime.Memory"
           ],
-          "sha256": "5992bc8c8442a9761570aa5f2e83a96e7b7c2711c23f61e6799ada384f5c0e46"
+          "sha256": "75a00f2c2a06eac65c15bdaf19ff8713880ff7ad10f8c23738ee5037eaa6366f"
         },
         {
           "module": "cli.Runtime.Input",
@@ -5389,9 +5434,11 @@
           "package": "GENERATOR",
           "source": "cli/Runtime/Streams.lean",
           "imports": [
+            "cli.Runtime.FileRead",
+            "cli.Runtime.FileSeek",
             "cli.Runtime.Input"
           ],
-          "sha256": "9c494e956a738d1516677f666008430d7b3890da8cd6c37f8d32d821ca92ee9b"
+          "sha256": "2ab4320d2d3a8c5ee98c8e00310a61b236efd93071aeb5b89db0ebc0324423f3"
         },
         {
           "module": "cli.Runtime.Text",
@@ -5400,7 +5447,7 @@
           "imports": [
             "cli.Runtime.Values"
           ],
-          "sha256": "fd5f2e518cc3e4f13f44a9813905e7064621f2a17b3e69363385a4a514b7a79d"
+          "sha256": "7019b740e43cfca9482f9d680b8f165feb20798eac59a9af415750e7ccb06183"
         },
         {
           "module": "cli.Runtime.Values",
@@ -5409,7 +5456,7 @@
           "imports": [
             "cli.Runtime.Output"
           ],
-          "sha256": "6f07d62e8d1886f250f993b2e7041bece368559c59ce53b04db9a2ac672e0085"
+          "sha256": "f0a69b79cd271b4d15321db885b186b9f736616e0bc7ea4a9b6ecaaf73ac45cc"
         }
       ],
       "files": [

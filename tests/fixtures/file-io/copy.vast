@@ -1,0 +1,18 @@
+use monad::fs::File;
+use monad::io;
+use monad::io::BufReader;
+use monad::io::BufWriter;
+use monad::io::Write;
+use monad::error::exit_status;
+
+fn run() -> Result<Int, IOError> !{io.fs} {
+    let mut src = BufReader::with_capacity(65536, File::open("input")?);
+    let mut dst = BufWriter::with_capacity(65536, File::create("output")?);
+    let copied = io::copy(&mut src, &mut dst)?;
+    dst.flush()?;
+    Ok(0)
+}
+
+fn main() -> StdIO<Int> {
+    bind(StdIO::from_fn(run), exit_status)
+}

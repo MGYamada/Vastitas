@@ -404,6 +404,20 @@ private def scalarCall (input : Input) (name : String) (args : List Expr) (span 
   let f := if name == "f32_of_int" then BinaryFloat.Format.binary32 else .binary64
   return ⟨.unary (.scalar f .ofInt) x ⟨.pure (.real f), none⟩, none, none⟩
 
+private def operands (lookup : OperatorLookup) (op : BinaryOp) (a b : Expr) (span : Span)
+    (expected : Option Core.DataType) (visit : Expr → Option Core.DataType → M Value) :
+    M (Core.Term × Core.Term) :=
+  SourceTyping.operands (m := M) (β := Core.Term) op expected (·.scalar) (some ·.result.type)
+    (fun division => do
+      if division && !(floatLike a && !floatLike b) then return false
+      inferFromRight lookup a b none)
+    (fun hint => do data (← visit a hint) span)
+    (fun hint => do
+      if let some ty := hint then
+        if [BinaryOp.add, .sub, .mul].contains op then
+          return ← data (← fun state => explained (mixedOperands a ty) (visit b hint state)) span
+      data (← visit b hint) span)
+
 /-- Exact scalar methods are closed, pure and keyed by the operands. The
 shared elaborator is used by the glyph, its qualified name and import aliases.
 Only division embeds a Nat operand when a pair has mixed integer types. -/
@@ -417,39 +431,24 @@ private def exactOperator (input : Input) (lookup : OperatorLookup) (op : String
     let real := native && (floatLike arg || !(← literalLike lookup arg))
     let hint := if real then expected.filter (·.scalar) else some (.pure .int)
     let v ← data (← fun state => explained (outsideBlock native) (visit arg hint state)) span
-    if let .pure (.complex f) := v.result.type then
+    let ty ← match SourceTyping.unary? .neg v.result.type with
+      | some ty => pure ty
+      | none => do
+        let checked ← body (Source.Bodies.expect input.body (some (.pure .int)) v span)
+        pure checked.result.type
+    if let .pure (.complex f) := ty then
       unless native do error span "E_OPERATOR" representedHelp
       return ← Complex.neg f v
-    if v.result.type.represented then return ⟨.unary .neg v ⟨v.result.type, none⟩, none, none⟩
-    let v ← body (Source.Bodies.expect input.body (some (.pure .int)) v span)
-    return ⟨.unary .neg v ⟨.pure .int, none⟩, none, none⟩
+    return ⟨.unary .neg v ⟨ty, none⟩, none, none⟩
   let [a, b] := args | error span "E_ARITY" s!"std::operator::{op} expects two arguments"
   let operator ← match op with
     | "add" => pure BinaryOp.add | "sub" => pure .sub | "mul" => pure .mul | "div" => pure .div
     | _ => error span "E_OPERATOR" "unknown exact operator family"
-  -- Key a division on independently elaborated operands, without using the
-  -- caller's return type to choose Nat division versus Int.ediv.
-  let hint := if operator == .div then expected.filter (·.scalar) else expected
-  let (l, r) ← if operator == .div && !(hint.isNone && floatLike a && !floatLike b) then do
-    let l ← data (← visit a hint) span
-    let r ← data (← visit b (some l.result.type |>.filter (·.scalar))) span
-    pure (l, r)
-  else if ← inferFromRight lookup a b hint then do
-    let r ← data (← visit b none) span
-    let l ← data (← visit a (some r.result.type)) span
-    pure (l, r)
-  else do
-    let l ← data (← visit a hint) span
-    let r ← data (← fun state => explained (mixedOperands a l.result.type) (visit b (some l.result.type) state)) span
-    pure (l, r)
+  let (l, r) ← operands lookup operator a b span expected visit
   if (l.result.type.scalar || r.result.type.scalar) && !native then
     error span "E_OPERATOR" (if glyph then representedHelp else
       s!"`std::operator::{op}` is an operator of `Nat` and `Int`; on `F32<RR>` and `F64<RR>` write the operator itself inside `float NativeFast \{ … }`")
-  if let .pure (.complex f) := l.result.type then return ← Complex.binary f operator l r span
-  let output := if operator == .div && r.result.type == .pure .int then .pure .int else l.result.type
-  unless Core.Typing.BinaryTyping operator l.result.type r.result.type output do
-    error span "E_OPERATOR" (Core.Typing.operandMessage operator l.result.type r.result.type)
-  return ⟨.binary operator l r ⟨output, none⟩, none, none⟩
+  checkedBinary operator l r span
 
 /-- Where control goes from a sequence of statements inside a loop or an `if`. -/
 private structure Exits where
@@ -692,22 +691,11 @@ mutual
           let some operator := BinaryOp.ofString? operator | error span "E_OPERATOR" "unsupported binary operator"
           let boolean := operator == .and || operator == .or
           let hint := if boolean then some (Core.DataType.pure .bool) else none
-          let (left, right) ← if ← inferFromRight (literalOperator input scope ctx) left right hint then do
-            let right ← data (← expression fuel input scope ctx right none) span
-            let left ← data (← expression fuel input scope ctx left (some right.result.type)) span
-            pure (left, right)
-          else do
-            let left ← data (← expression fuel input scope ctx left hint) span
-            let right ← data (← expression fuel input scope ctx right (some left.result.type)) span
-            pure (left, right)
+          let (left, right) ← operands (literalOperator input scope ctx) operator left right span hint
+            (expression fuel input scope ctx)
           if (left.result.type.scalar || right.result.type.scalar) && !input.native then
             error span "E_OPERATOR" representedHelp
-          if let .pure (.complex f) := left.result.type then
-            return ← expect input expected (← Complex.binary f operator left right span) span
-          let output := Core.DataType.pure .bool
-          unless Core.Typing.BinaryTyping operator left.result.type right.result.type output do
-            error span "E_OPERATOR" (Core.Typing.operandMessage operator left.result.type right.result.type)
-          pure ⟨.binary operator left right ⟨output, none⟩, none, none⟩
+          checkedBinary operator left right span
       | .branch condition yes no _ => do
           let condition ← data (← expression fuel input scope ctx condition (some (.pure .bool))) span
           let (yes, no) ← if ← inferFromElse (literalOperator input scope ctx) yes no expected then do
@@ -781,10 +769,8 @@ mutual
         let [first, second] := arguments | error span "E_ARITY" "pair expects two arguments"
         let first ← data (← expression fuel input scope ctx first none) span
         let second ← data (← expression fuel input scope ctx second none) span
-        let element ← match first.result.type, second.result.type with
-          | .pure .nat, .pure .nat => pure PairElem.nat
-          | .pure .int, .pure .int => pure PairElem.int
-          | _, _ => error span "E_TYPE" "pair operands must independently infer the same Nat or Int type"
+        let some element := SourceTyping.pairElement? first.result.type second.result.type
+          | error span "E_TYPE" "pair operands must independently infer the same Nat or Int type"
         return ⟨.pair element first second, none, none⟩
       if path.path == ["pair_first"] || path.path == ["pair_second"] then
         let [argument] := arguments | error span "E_ARITY" "pair projection expects one argument"

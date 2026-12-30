@@ -75,9 +75,15 @@ def check_bundled_libraries(data, caller, run):
 
 def check_bundled_stdio(data, caller, run):
     """Resolve dependencies inside the relocated tree, from an unrelated working directory."""
+    payload = bytes(range(256)) * 256 + b"\xff"
+    (caller / "file-input").write_bytes(payload)
+    (caller / "replacement").write_bytes(b"must not replace the first copy")
     for name, fixture, packages, cases in [
         ("stdio", "packages/stdio/src/main.vast", ["monad"],
          [("5\n", 0, "00000101\n", "x = 5\n"), ("bad\n", 1, "", ""), ("", 1, "", "")]),
+        ("file-io", "packages/file-io/src/main.vast", ["monad"],
+         [("file-input file-output\n", 0, f"{len(payload)}\n", ""),
+          ("replacement file-output\n", 1, "", "")]),
         ("tokens", "book/programs/tokens.vast", ["monad", "stdlib"],
          [("λ あ🌱\n", 0, "λ あ🌱 2 true\n", "")]),
     ]:
@@ -93,6 +99,8 @@ def check_bundled_stdio(data, caller, run):
             result = run(f"./{name}", stdin=stdin, expected=status)
             if (result.stdout, result.stderr) != (stdout, stderr):
                 raise ValueError(f"{name}: unexpected output {result.stdout!r} {result.stderr!r}")
+            if name == "file-io" and (caller / "file-output").read_bytes() != payload:
+                raise ValueError("the bundled copy lost bytes or replaced an existing file")
 
 
 def split_receipt(text):

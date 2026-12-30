@@ -220,13 +220,13 @@ The [token-bearing request](protocol.md#token-bearing-modules) uses the
 same wire version as an indexed request. The following claims have
 different evidence.
 
-- `ResourceSource.Wire.CheckedEffects` carries two equations. Checking
-  the physical sources and their package projection returns this
-  `SurfaceChecked` input. Expanding and elaborating the input returns
-  this `Effects.Module`. The projection retains the package, module and
-  authority checks. The token-bearing functions are checked in their
-  own language. Indexed Core correspondence for the projection gives
-  no theorem about these additional functions.
+- In `ResourceSource.Wire.TypedProgram`, the `Source.tokens` case records
+  the result of replaying the physical sources. The field `admitted`
+  identifies the checked package projection and `revision` concerns the
+  original input. The field `elaborated` records successful elaboration
+  of the token-bearing bodies. It selects an executable `Effects.Module`
+  only for a token-bearing entry. Indexed Core correspondence for the
+  projection gives no theorem about the additional functions.
 - `Effects.Native.Output` connects a successful check to the exact
   checked module passed to the compiler. Its `lowered` field states
   that compilation for this header returned the recorded image. Its
@@ -266,6 +266,16 @@ different evidence.
   measures execution and checks each value. These results assume the
   host ABI, LLVM, Lean runtime, allocation and system IO. They do not
   prove a native refinement, a resource bound or an IO law.
+- **Checked and tested for files.** The same kernel checks `io.fs`,
+  `io.file(f)`, transfers of ownership, byte loans and the mutation of
+  destinations, including in unused functions. The
+  [file tests](development/validation.md#file-io) exercise those checks,
+  compare native observations with Rust on the same host and replace
+  host calls to count closes and inject errors. The tests assume the
+  [runtime layout](internals/driver.md#the-generated-runtime), the host
+  ABI and the operating system's file semantics. The stream models above
+  have no file descriptors, seek positions or buffered writers. No theorem
+  identifies a file operation with its Rust or POSIX implementation.
 
 ## Closed finite LLVM executables
 
@@ -543,11 +553,20 @@ action also requires an entry, without generating code. Since v0.1.1,
 A failed translation produces a diagnostic and no executable.
 `lean-kernel/Main.lean` reads the version of the request
 first and rejects every version other than the schema epoch 10
-([Other versions](protocol.md#other-versions)). It calls these entry points:
+([Other versions](protocol.md#other-versions)). All actions share the
+following checker.
 
 | Wire input | Independent acceptance | Native generation |
 | --- | --- | --- |
-| Protocol 10 | `ResourceSource.Wire.check`, composing indexed pure bodies with resource/numerical checks | `LLVM.Emission.check` with a required entry point and the host target |
+| Protocol 10 | `ResourceSource.Wire.typeCheck` | `LLVM.Emission.emit` or [the token entry generator](#token-replay-and-io) |
+
+`TypedProgram.admitted` states that `ResourceSource.Wire.check` on the
+selected projection returns the recorded `CheckedInput`. With the entry
+rule for an indexed preview or build, `LLVM.Emission.emit_eq_check` proves
+that emitting from that input gives the result of `LLVM.Emission.check`
+on the same projection and target. This includes failure diagnostics.
+The driver does not have to run the package checker again to obtain that
+result.
 
 A request with the field `legacy_geometry`, which the driver writes for
 every flat program and for the packages without the records of the indexed

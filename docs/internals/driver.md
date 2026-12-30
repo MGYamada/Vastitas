@@ -483,7 +483,7 @@ The source of the runtime is fixed in the compiler.
 | `exact` | Arithmetic and comparison on borrowed operands, conversion, pairs, retain and release, and the process status |
 | `extent` | Conversion from a boxed integer to a word for an arena operation |
 | `output` | Formatting, buffering, writes and final flush for indexed output |
-| `stdio` | The `monad::io` host, including actions, UTF-8 input, vectors, formatting and fallible writes |
+| `stdio` | The `monad::io` and `monad::fs` host, including actions, UTF-8, byte vectors, formatting, files and buffered transfers |
 | `primitive` | Translation between the variable argument list of a checked call and the operand list of `PrimitiveRuntime` |
 | `storage` | The arena, views, byte transfers, packing, diagonal operations and diagnostics |
 | `gemm` | Coefficient and layout checks, the scalar dot product, diagonal pairing and calls to OpenBLAS |
@@ -500,6 +500,25 @@ stored in constructors. A vector builder consumes its array on each push.
 Input keeps incomplete UTF-8 sequences across reads. Output retries interrupted
 writes from the first undelivered byte. A failure while flushing stdout before
 stderr remains available to the next stdout operation.
+
+A file has one Lean external object. Its 48-byte state contains a reference
+to the byte buffer, the descriptor, capacity, cursor, initialized length
+and mode, each in an eight-byte slot. Moving the handle into a buffer
+changes the same state. A slice keeps the byte allocation alive. It has no
+reference to the descriptor. Moving an owner out of a local clears its
+slot so the old binding cannot delay the final flush. Releasing the last
+owner attempts a flush, calls `close` once and releases the buffer and
+state. The caller needs an explicit `flush` to observe a write error.
+
+`FileHandle.lean` selects the Unix flags and captures the OS error before
+releasing temporary path storage. `FileRead.lean` uses `fstat` to reserve
+space for a whole regular file of up to 128 MiB plus a byte for the EOF
+probe. It reads until EOF even if the size changes. `FileTransfer.lean`
+reuses a reader's empty buffer of at least 64 KiB for `io::copy`. Other
+copies use one 64 KiB allocation. `FileSeek.lean` accounts for unread
+bytes in a reader and pending writes in a writer. The
+[file tests](../development/validation.md#file-io) check the ABI and
+the behavior at transfer boundaries.
 
 `cli/Runtime/IR.lean` gives the operations and types.
 `cli/Runtime/Emit.lean` checks the arguments, results, scopes and calls while

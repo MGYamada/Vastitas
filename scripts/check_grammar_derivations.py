@@ -488,20 +488,38 @@ def realization_word(tree, mode, grammar):
             yield node
 
 
+def valueless(node):
+    if node.name == "BlockExpression":
+        result = [child for child in node.children if isinstance(child, Node)][-1:]
+        return not result or result[0].name == "Statement" or list(result[0].leaves()) == ["(", ")"]
+    return all(valueless(child) for child in node.children[2:] if isinstance(child, Node))
+
+
 def call_after_conditional(tree, mode, grammar):
     """A call of a conditional without a value. Its arguments are the next expression, and a list of
     them is none."""
-    def valueless(node):
-        result = [child for child in node.children if isinstance(child, Node)][-1:]
-        if node.name == "BlockExpression":
-            return not result or result[0].name == "Statement" or list(result[0].leaves()) == ["(", ")"]
-        return all(valueless(child) for child in node.children[2:] if isinstance(child, Node))
-
     for node in tree.nodes():
         if node.name == "CallExpression":
             callee = node.children[0].children[0]
             if isinstance(callee, Node) and callee.name == "IfExpression" and valueless(callee):
                 yield node.children[-2] if isinstance(node.children[-2], Node) else node
+
+
+def tuple_after_float(tree, mode, grammar):
+    """At a statement boundary, the parentheses after a Unit float block
+    start a separate expression. Only a comma makes that expression a tuple."""
+    if mode != "manifest":
+        return
+    for expr, inside in nodes_with(tree, ()):
+        if expr.name != "Expression" or (inside and inside[-1] != "BlockExpression"):
+            continue
+        call = expr.children[0]
+        if not isinstance(call, Node) or call.name != "CallExpression":
+            continue
+        callee, args = call.children[0].children[0], call.children[-2]
+        if (isinstance(callee, Node) and callee.name == "FloatExpression" and valueless(callee)
+                and isinstance(args, Node) and "," in args.children):
+            yield args
 
 
 def flat_expression_path(tree, mode, grammar):
@@ -757,6 +775,9 @@ RULES = (
     Rule("arguments after a conditional without a value", "Statements, if statements: such an if is a "
          "statement before (, and Types, Pair types: the language has no general tuples", "E_UNSUPPORTED",
          call_after_conditional, optional=True),
+    Rule("tuple after a floating-point statement", "Statements, Floating-point statements: a block without "
+         "a value ends before (, and Types, Pair types: the language has no general tuples",
+         "E_UNSUPPORTED", tuple_after_float),
     Rule("path in an expression or a method name in flat mode", "Names and paths, Resolution: in flat "
          "mode a qualified user path is E_PARSE in an expression and in the name of a method", "E_PARSE",
          flat_expression_path),

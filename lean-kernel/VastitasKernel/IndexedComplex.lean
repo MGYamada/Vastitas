@@ -1,4 +1,5 @@
 import VastitasKernel.IndexedFunctionState
+import VastitasKernel.SourceTyping
 import VastitasKernel.ComplexDivision
 
 set_option autoImplicit false
@@ -48,9 +49,7 @@ private def div (f : Format) (x y : Parts) : Build Parts :=
     (fun a => save (.unary (.scalar f .abs) a a.result))
     (step f .add) (step f .sub) (step f .mul) (step f .div) x y
 
-def binary (f : Format) (op : BinaryOp) (left right : Core.Term) (span : Span) : M Value := do
-  unless [.add, .sub, .mul, .div, .eq, .ne].contains op && right.result.type == left.result.type do
-    error span "E_OPERATOR" "complex operands require one width and support +, -, *, /, == and !="
+private def binary (f : Format) (op : BinaryOp) (left right : Core.Term) : M Value :=
   expand do
     let a ← save left
     let b ← save right
@@ -68,3 +67,17 @@ def binary (f : Format) (op : BinaryOp) (left right : Core.Term) (span : Span) :
     return pack f z.real z.imag
 
 end VastitasKernel.Indexed.FunctionSource.Compiler.Complex
+
+namespace VastitasKernel.Indexed.FunctionSource.Compiler
+
+/-- Glyphs, aliases and ordinary comparisons all check the operands before
+choosing a scalar instruction or expanding a complex operation. -/
+def checkedBinary (op : BinaryOp) (l r : Core.Term) (span : Span) : M Value := do
+  let some ty := SourceTyping.binary? op l.result.type r.result.type
+    | if let .pure (.complex _) := l.result.type then
+        error span "E_OPERATOR" "complex operands require one width and support +, -, *, /, == and !="
+      else error span "E_OPERATOR" (Core.Typing.operandMessage op l.result.type r.result.type)
+  if let .pure (.complex f) := l.result.type then return ← Complex.binary f op l r
+  return ⟨.binary op l r ⟨ty, none⟩, none, none⟩
+
+end VastitasKernel.Indexed.FunctionSource.Compiler

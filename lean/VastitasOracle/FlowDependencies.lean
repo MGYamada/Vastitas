@@ -1,5 +1,5 @@
 import VastitasOracle.FlowCertificate
-import VastitasKernel.Effects.Elaborate
+import VastitasKernel.TypeChecker
 
 set_option autoImplicit false
 
@@ -14,7 +14,7 @@ structure DependencyCapture (original : Lean.Json) (target : TargetHeader) (main
   source : ResourceSource.Wire.DependencySource original
   layout : PhysicalSources.Layout
   physical : PhysicalSources.layout source.wire = .ok layout
-  stage : CaptureAt source.checked.source.input.projection target main
+  stage : CaptureAt source.checked.source.projection target main
 
 namespace DependencyCapture
 
@@ -39,7 +39,7 @@ theorem corresponds (d : DependencyCapture j header main) (valid : Valid d.subje
     ResourceSource.Wire.without j "effects" = .ok d.subject.wire ∧
     ResourceSource.Wire.program d.subject.wire = .ok d.source.raw ∧
     PhysicalSources.layout d.subject.wire = .ok d.subject.sources ∧
-    d.stage.subject.wire = d.source.checked.source.input.projection ∧
+    d.stage.subject.wire = d.source.checked.source.projection ∧
     d.subject.packages = CertificatePackages.ofProgram d.stage.result.req.input ∧
     d.subject.header = header ∧
     d.stage.result.text.toUTF8.data.toList = d.subject.bytes ∧
@@ -56,12 +56,13 @@ theorem corresponds (d : DependencyCapture j header main) (valid : Valid d.subje
 
 def capture (original : Lean.Json) (target : TargetHeader) (main : Bool) :
     Option (DependencyCapture original target main) := do
-  let checked ← (ResourceSource.Wire.checkEffects original false).toOption
+  let checked ← (ResourceSource.Wire.typeCheck original .proof).toOption
   let source ← (ResourceSource.Wire.dependencySource checked).toOption
   match h : PhysicalSources.layout source.wire with
   | .error _ => none
   | .ok files =>
-    let stage ← captureAt source.checked.source.input.projection target main
+    let stage ← captureOutput (Emission.emit source.checked.request target main)
+      (Emission.emit_eq_check source.checked.admitted source.entryRule target main).symm
     return ⟨source, files, h, stage⟩
 
 end DependencyCapture

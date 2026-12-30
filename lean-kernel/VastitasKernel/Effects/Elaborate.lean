@@ -13,7 +13,7 @@ private def block (infer : Infer) (site : Span) (items : Array (Option Binder ×
     match item with
     | some b => terms := terms.push (← introduce b.name v b.mutable)
     | none =>
-      requireAt (v.ty == .unit) rhs.head.span "only Unit is a statement; use let _ = for ordinary values" "E_STATEMENT"
+      requireAt (v.ty == .unit || v.ty == .optionsRef) rhs.head.span "only Unit is a statement; use let _ = for ordinary values" "E_STATEMENT"
       terms := terms.push (none, v.term)
   let v ← infer tail expected
   finishScope base v site
@@ -24,6 +24,9 @@ private def cases (infer : Infer) (site : Span) (scrutinee : Value) (arms : Arra
   let base ← get
   let mut result : Option (State × Value) := none
   let mut coverage := Coverage.empty
+  -- An owner bound by a wildcard needs an outer cell too. Nested
+  -- patterns use the innermost constructor itself as the move cell.
+  let outer := scrutinee.ty.ownsFile && arms.any (fun (p,_) => p matches .var _)
   let mut terms := #[]
   for (pat, body) in arms do
     restart base
@@ -38,14 +41,17 @@ private def cases (infer : Infer) (site : Span) (scrutinee : Value) (arms : Arra
     let hint := expected.or (result.map (·.2.ty))
     let branch ← infer body hint
     finishScope base.locals.size branch body.head.span
-    terms := terms.push (Alternative.mk found.tags slot, branch.term)
+    let tags := if outer then 0 :: found.tags else found.tags
+    let owner := found.var.any (·.2.ownsFile)
+    terms := terms.push (Alternative.mk tags slot owner, branch.term)
     match result with
     | none => result := some (← get, branch)
     | some (prior, v) =>
       result := some (← join prior (← get) body.head.span, ← mergeValue v branch body.head.span)
   let some (state, v) := result | throw (problem "E_MATCH" "empty match" site)
   requireAt coverage.full site "nonexhaustive match" "E_MATCH"
-  resumed state {v with term := .cases scrutinee.term terms}
+  let term := if outer then Term.op (.box 0) #[scrutinee.term] else scrutinee.term
+  resumed state {v with term := .cases term terms}
 
 private def choose (infer : Infer) (t : Tok) (args : Array Expr) (expected : Option Ty) : M Value := do
   let short := t.text != "if"
@@ -83,6 +89,18 @@ private def recover (ctx : Context) (infer : Infer) (t : Tok) (args : Array Expr
   let binding := if unwrap then {e with text := "_"} else e
   cases infer t.span v #[(.alt yes (some (.var x)), ok), (.alt no (some (.var binding)), fallback)] result
 
+/-- Only a constructor needs a result hint to type its missing side.
+A known Result keeps its own error type until propagation. Conditional
+and match expressions infer the subsequent arms from the first one. -/
+private def needsResultHint : Nat → Expr → Bool
+  | 0, _ => false
+  | n+1, .block _ _ body => needsResultHint n body
+  | n+1, .cases _ _ arms => arms[0]?.any fun arm => needsResultHint n arm.2
+  | n+1, .call t args _ =>
+    if t.text == "if" then args[1]?.any (needsResultHint n)
+    else t.text == "Ok" || t.text == "Err"
+  | _, _ => false
+
 private def application (ctx : Context) (infer : Infer) (t : Tok) (args : Array Expr) (types : Array Ty)
     (expected : Option Ty) : M Value := do
   requireAt (types.isEmpty || (t.callee.isNone && ["read", "read_vec"].contains t.text))
@@ -96,6 +114,7 @@ private def application (ctx : Context) (infer : Infer) (t : Tok) (args : Array 
     let hint := match expected, ctx.decl.result.failure? with
       | some ty, some err => some (.result ty err)
       | _, _ => none
+    let hint := if needsResultHint maxDepth args[0]! then hint else none
     propagation ctx (← infer args[0]! hint) t.span
   | _ =>
     if let some v ← io ctx infer t args types expected then return v
@@ -107,7 +126,11 @@ next iteration after its owner has been changed. -/
 private def loopEdge (base : State) (site : Span) : M Unit := do
   let current ← get
   discard (join base current site)
-  for l in base.locals do
+  for l in base.locals, after in current.locals do
+    -- Only a use inside the loop can observe an invalid loan on its
+    -- next iteration. A later use outside still checks the merged version.
+    if current.loanUses.getD l.slot 0 ≤ base.work then continue
+    if l.ty == .mutBytes && currentLoan current after then continue
     if let some held := l.loan then
       if !l.spent && base.versions.getD held.origin 0 != current.versions.getD held.origin 0 then
         throw (problem "E_BORROW" "a loop cannot invalidate an outer loan" site)
@@ -142,7 +165,10 @@ def infer (ctx : Context) : Nat → Infer
     let go := infer ctx fuel
     charge 1 expr.head.span
     let v ← match expr with
-      | .atom t => atom t expected
+      | .atom t => do
+        if expected == some .bytes && identifier t.text && !t.literal && t.text != "None" then
+          if (← find t).ty == .mutBytes then return ← lookup t false
+        atom t expected
       | .call t args types =>
         match t.text with
         | "@float" => infer {ctx with native := true} fuel args[0]! expected
@@ -154,6 +180,7 @@ def infer (ctx : Context) : Nat → Infer
       | .invoke t _ => throw (problem "E_MACRO" "unexpanded invocation" t.span)
       | .block t items tail => block go t.span items tail expected
       | .cases t value arms => do cases go t.span (← go value none) arms expected
+    if expected == some .bytes && v.ty == .mutBytes then return {v with ty := .bytes}
     expect v.ty expected expr.head.span
     return v
 
@@ -165,7 +192,7 @@ private def procedure (ctx : Context) : M Procedure := do
     let held ← if p.ty.borrowed then some <$> loan (.parameter slot) else pure none
     let effects := if p.ty.computation then EffectBound.parameter slot else {}
     add { name := p.name, slot, ty := p.ty, loan := held, effects }
-    if !p.ty.capability || p.ty == .mutString then slots := slots.push slot
+    unless p.ty matches .stream _ do slots := slots.push slot
   let v ← infer ctx maxDepth f.body (some f.result)
   finishScope 0 v f.name.span
   let effects := f.contract.result.getD v.effects
@@ -179,7 +206,8 @@ private def procedure (ctx : Context) : M Procedure := do
         | .parameter i => f.params[i]?.any (·.name.text == written)
         | .cell _ => false
       requireAt matchesContract f.name.span "borrow origin differs from the published contract" "E_BORROW"
-  return ⟨slots, v.term, effects, origin, (← get).independent, (← get).work, f.name.span⟩
+  let boxed := f.params.size == 1 && f.params[0]!.ty.ownsFile
+  return ⟨slots, boxed, v.term, effects, origin, (← get).independent, (← get).work, f.name.span⟩
 
 def elaborate (program : Program) (requireMain : Bool) : Check Module := do
   let mut prior := Array.replicate program.bodies.size none
@@ -201,43 +229,5 @@ namespace VastitasKernel.ResourceSource.Wire
 
 def elaborateEffects (project : Effects.Project) (requireMain : Bool) : Effects.Check Effects.Module := do
   Effects.Audit.elaborate (← Effects.Expand.program project) requireMain
-
-structure CheckedEffects (j : Lean.Json) (requireMain : Bool) where
-  source : SurfaceChecked j
-  admitted : checkSurface j = .ok source
-  module : Effects.Module
-  elaborated : elaborateEffects source.input.project requireMain = .ok module
-
-def checkEffects (j : Lean.Json) (requireMain : Bool) : Effects.Check (CheckedEffects j requireMain) :=
-  match h : checkSurface j with
-  | .error e => .error e
-  | .ok source =>
-    match k : elaborateEffects source.input.project requireMain with
-    | .error e => .error e
-    | .ok m => .ok ⟨source, h, m, k⟩
-
-/-- For an ordinary entry the source certificate reads every physical
-byte, including the original dependency bodies. Only the redundant token
-rows are absent in its decoder input. The emitter separately consumes the
-checked header projection. This witness keeps those two inputs distinct. -/
-structure DependencySource (j : Lean.Json) where
-  checked : CheckedEffects j false
-  ordinary : checked.source.input.entry = false
-  wire : Lean.Json
-  original : without j "effects" = .ok wire
-  raw : Program
-  decoded : program wire = .ok raw
-
-def dependencySource {j : Lean.Json} (checked : CheckedEffects j false) :
-    Effects.Check (DependencySource j) := do
-  if h : checked.source.input.entry = false then
-    match stripped : without j "effects" with
-    | .error msg => throw {code := "E_PROTOCOL", message := msg}
-    | .ok wire =>
-      match parsed : program wire with
-      | .ok raw => return ⟨checked, h, wire, stripped, raw, parsed⟩
-      | .error msg => throw {code := "E_UNSUPPORTED", message :=
-          "the original dependency sources are outside the certified fragment: " ++ msg}
-  else throw {code := "E_UNSUPPORTED", message := "cannot certify an effect entry as an indexed entry"}
 
 end VastitasKernel.ResourceSource.Wire

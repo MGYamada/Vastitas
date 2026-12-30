@@ -1,4 +1,6 @@
 import cli.Runtime.Input
+import cli.Runtime.FileSeek
+import cli.Runtime.FileRead
 
 /-! Fallible StdIO. A failed ordering flush remains a stdout error until
 the next stdout operation. Never retry the delivered part of a write. -/
@@ -176,12 +178,13 @@ private def outputFunctions := [Output.writeBytes,Output.drain,emitBytes,pad,for
     let code ← save drain
     ret (.mux (flag code &&& (flag status).negated) (n32 1) status)]
 
-def imports (host : Host) : List Sig := Output.imports host ++ [
+def imports (host : Host) : List Sig := Output.imports host ++ Files.imports ++ [
   foreignFn "read" [.i32,wo,.i64] .i64,foreignFn "memcmp" [ro,ro,.i64] .i32,
   foreignFn "llvm.memmove.p0.p0.i64" [rw,ro,.i64,.bit] .void,
   foreignFn "lean_mk_string_unchecked" [ro,.i64,.i64] obj,
   foreignFn "lean_alloc_object" [.i64] obj,foreignFn "lean_array_push" [obj,obj] obj]
 
-def functions := valueFunctions ++ textFunctions ++ inputFunctions ++ outputFunctions
+def functions := valueFunctions ++ textFunctions ++ errorFunctions ++ Files.handleFunctions ++
+  Files.transferFunctions ++ Files.seekFunctions ++ Files.readFunctions ++ inputFunctions ++ outputFunctions
 
 end Vastitas.Runtime.Streams

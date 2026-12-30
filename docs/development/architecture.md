@@ -100,10 +100,17 @@ the one route below.
 [The public checker route](../verification.md#the-public-checker-route)
 states the theorems on its entry points.
 
-Protocol 10 goes through `ResourceSource.Wire.check`, including the pure
-authority checks and the resource checks. `LLVM.Emission.check` translates
-only a supported checked program. The former source renderer is a model for
-historical proofs and has no compiler action.
+Every action calls `ResourceSource.Wire.typeCheck` in
+`lean-kernel/VastitasKernel/TypeChecker.lean`. It selects the entry rule,
+checks the package once and returns a `TypedProgram`. The result records
+the `Wire.check` equation for the decoded program, including the authority
+and resource checks. A dependency with macros also needs token replay
+and body checking. It does not cause another check of the caller.
+Revision output, inspection and generation consume the same result.
+`LLVM.Emission.emit` takes its checked input and `Effects.Native.emitChecked`
+takes its elaborated module when the entry itself uses the token language.
+The former source renderer is a model for historical proofs and has no
+compiler action.
 [Check before generating](../language/guarantees.md#check-before-generating)
 states the guarantee and its evidence.
 

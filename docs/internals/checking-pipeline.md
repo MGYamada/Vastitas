@@ -10,10 +10,22 @@ proved.
 ## The public path
 
 The wire protocol carries surface types, lambda expressions and expression
-invocation. `ResourceSource.Wire.check` decodes that unresolved syntax and
-passes the pure program to the common `Indexed.AuthoritySource` composition.
+invocation. `ResourceSource.Wire.typeCheck` decodes that unresolved syntax
+after any [token replay](../protocol.md#token-bearing-modules). It calls
+`Wire.checkDecoded` once with the entry rule for this request. This passes
+the pure program to the common `Indexed.AuthoritySource` composition.
 Its `Indexed.FunctionSource` compiler lowers functions into independently
 audited indexed Core, including programs without Fn constructs.
+
+`SourceTyping.lean` supplies the operand inference order, scalar operator
+rules and pair element rule for both indexed and token-bearing bodies.
+For example, each operand of integer division determines its own type.
+Only a floating-point width can pass from the result to the operands of
+a division. Each argument of `pair` also determines its own type. The
+elaborators supply scope lookup, literal recognition and the operations
+of their respective representations. Stream access, borrowing and
+`NativeFast` still require their own checks.
+
 The old Raw/Checked Core and its checker `checkModule` remain retained internal
 APIs; Main does not call them. Their older source-correspondence results do not
 imply correspondence for the current source lowering.

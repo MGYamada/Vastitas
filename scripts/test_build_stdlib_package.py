@@ -21,7 +21,10 @@ class PackageGenerationTests(unittest.TestCase):
         self.sources = self.root / "stdlib/src/arithmetic"
         self.sources.mkdir(parents=True)
         self.utf8 = self.root / "stdlib/src/utf8/mod.vast"
-        self.utf8.parent.mkdir()
+        for module in generator.MODULES:
+            source = self.root / "stdlib/src" / module / "mod.vast"
+            source.parent.mkdir(parents=True, exist_ok=True)
+            source.write_bytes(f"// {module}\n".encode())
         self.utf8.write_bytes(b"// pure scalar predicates\n")
         for name in ("int", "nat", "generic"):
             (self.sources / f"{name}.vast").write_bytes(b"// empty fixture\n")
@@ -79,7 +82,7 @@ class PackageGenerationTests(unittest.TestCase):
         self.assertEqual(
             lib,
             generator.HEADER
-            + b"pub mod arithmetic;\npub mod utf8;\n"
+            + b"pub mod arithmetic;\npub mod utf8;\npub mod path;\npub mod ffi;\npub mod os;\n"
             + b"pub use geometry_library as geometry;\n"
             + b"pub use differential_library as differential;\n"
             + b"pub use linalg_library as linalg;\n"

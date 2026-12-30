@@ -182,17 +182,10 @@ def census {json : Lean.Json} {header : TargetHeader} (output : Emission.Output 
     (bound : Nat) : Option (List String) :=
   finish (texts output) bound
 
-/-- The census of a checked input, whether or not an LLVM profile accepts it:
-the coverage ledger's rejected rows name programs that check and that the
-preview refuses. The input is checked as `Emission.check` checks it, with an
-executable entry when it declares one. -/
-def checked (json : Lean.Json) (bound : Nat) : Except Diagnostic (Option (List String)) :=
-  match decoded : Wire.program json with
-  | .error message => .error {code := "E_PROTOCOL", message}
-  | .ok p =>
-    if Emission.declaresEntry p then
-      return finish (checkedTexts (← Wire.checkDecoded decoded true)) bound
-    else
-      return finish (checkedTexts (← Wire.checkDecoded decoded false)) bound
+/-- Census of the same checked input as emission, including the rows that
+the LLVM profile refuses. -/
+def checked {json : Lean.Json} {main : Bool} (req : Wire.CheckedInput json main)
+    (bound : Nat) : Option (List String) :=
+  finish (checkedTexts req) bound
 
 end VastitasKernel.LLVM.Census

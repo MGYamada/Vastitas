@@ -248,6 +248,9 @@ int main(void) {
     require(vstorage_stats(a).written_bytes == saved.written_bytes && verify(a,1));
     c_cleanup(a);
     a = c_setup(); c_gemm(a); require(verify(a,1) && checksum == native_hash); c_cleanup(a);
+    /* A failed check leaves its buffers to the close of the arena, which no observer sees. */
+    bench_begin(0,1,1); a = c_setup(); native_gemm(a); vstorage_delete(a);
+    require(!active && deletes == 1 && total.data_frees == 3 && observed == 0);
     for (unsigned mode = 0; mode < 3; ++mode) {
         bench_c_run(mode,7,1); bench_report();
         a = mode ? c_setup() : NULL; bench_begin(mode,7,1);

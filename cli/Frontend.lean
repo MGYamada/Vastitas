@@ -52,8 +52,10 @@ def compileFlatInputs (inputs : Inputs) (allowSurface := true) : IO Compiled := 
 private def compileLoaded (inputs : Inputs) (packages : Array Package) : IO Compiled := do
   let root := packages.back!
   -- The span of a root module starts at the first token of its file, or at
-  -- the end of an empty one.
-  let entry := inputs.fileAt root.modules[0]!.span.start
+  -- the end of an empty one. An inline module can stand before it in the array
+  -- and in another file.
+  let top := (root.modules.find? (·.path.isEmpty)).get!
+  let entry := inputs.fileAt top.span.start
   -- A generated root stands before files with macros or IO.
   let ordinary := entry.surface.isNone && !entry.synthetic
   compile inputs ⟨root.source, entry, inputs.files, packages, ordinary && legacyGeometry packages⟩

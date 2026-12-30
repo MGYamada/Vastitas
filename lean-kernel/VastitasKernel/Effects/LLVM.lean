@@ -565,7 +565,7 @@ private def procedure (proc : Procedure) (i : Nat) : M Unit := do
 
 private def wrappers (m : Module) : M Unit := do
   for i in (← get).callbacks do
-    let some fn := m.procedures[i]? | throw (problem "E_FUNCTION" "missing callback")
+    let some (some fn) := m.procedures[i]? | throw (problem "E_FUNCTION" "missing callback")
     emit (.beginFn (.callback i) #[0])
     label (← fresh)
     let arg := if fn.params.isEmpty then #[] else #[ptr (.arg 0)]
@@ -576,7 +576,7 @@ private def wrappers (m : Module) : M Unit := do
     emit (.beginFn (.continuation i) #[0])
     label (← fresh)
     let payload ← host "io_run" #[ptr (.arg 0)]
-    let some proc := m.procedures[i]? | throw (problem "E_FUNCTION" "missing continuation")
+    let some (some proc) := m.procedures[i]? | throw (problem "E_FUNCTION" "missing continuation")
     let arg ← if proc.boxedContinuation then do
         let boxed ← host "io_box" #[word 0,ptr payload]
         dropRef payload
@@ -606,7 +606,8 @@ private def entry (i : Nat) (delayed : Bool) : M Unit := do
 def compile (m : Module) (header : LLVM.TargetHeader) : Check Image := do
   let some main := m.entry | throw (problem "E_MAIN" "an executable effects unit needs main")
   let build : M Unit := do
-    for proc in m.procedures, i in [:m.procedures.size] do procedure proc i
+    for proc in m.procedures, i in [:m.procedures.size] do
+      if let some proc := proc then procedure proc i
     wrappers m
     entry main m.delayed
   let (_, state) ← build.run {size := header.print.length}

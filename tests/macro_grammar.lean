@@ -224,6 +224,42 @@ indexed finite Side { left; right; }
     "E_PARSE"
   expect! error.contains "external modules require a manifest"
 
+@[test] def a_library_file_can_declare_the_first_module_beside_a_dependency : IO Unit := do
+  let s ← Scratch.empty "library modules"
+  s.writePackage "tools" "pub fn answer() -> Int { 42 }" ""
+  let lib ← s.write "lib.vast" "mod helper { pub fn five() -> Int { 5 } }"
+  let last ← s.write "last.vast" "fn six() -> Int { 6 }\nmod other { pub fn seven() -> Int { 7 } }"
+  let exe := s.path / "program"
+  for (source, status) in #[
+      ("use tools::answer;\nfn main() -> Int { answer() - 40 }", 2),
+      ("use tools::answer;\nfn main() -> Int { answer() - helper::five() - six() - other::seven() }", 24),
+      ("use tools::answer;\nmod own { pub fn one() -> Int { 1 } }\n" ++
+        "fn main() -> Int { answer() - own::one() - helper::five() }", 36)] do
+    let entry ← s.write "entry.vast" source
+    let args := #[entry.toString, "--lib", lib.toString, "--lib", last.toString,
+      "--dep", s!"tools={s.path / "tools"}"]
+    success (← ((← cli).args (#["check"] ++ args)).output)
+    success (← ((← cli).args (#["build"] ++ args ++ #["-o", exe.toString])).output)
+    expect! (← ran (← (Command.new exe).output)) == exits status
+
+/-- An unused function has no code. The others keep their numbers, also in
+callbacks and continuations. -/
+@[test] def calls_reach_their_functions_beside_unused_ones_of_a_dependency : IO Unit := do
+  let s ← Scratch.empty "function numbers"
+  let unused := fun (i : Nat) => s!"pub fn unused{i}(x: Int) -> Int \{ x + {1000 * i} }\n"
+  s.writePackage "tools" (unused 1 ++ unused 2 ++ "pub fn inner(x: Int) -> Int { x + 1 }\n" ++ unused 3 ++
+    "pub fn used(x: Int) -> Int { inner(x) * 10 }\n" ++ unused 4 ++ "pub fn last(x: Int) -> Int { x - 7 }\n") ""
+  let exe := s.path / "program"
+  let program := fun (source : String) (dep : Array String) => do
+    let file ← s.write "main.vast" source
+    success (← ((← cli).args (#["build", file.toString, "-o", exe.toString, "--dep",
+      s!"tools={s.path / "tools"}"] ++ dep)).output)
+    ran (← (Command.new exe).output)
+  let uses := "use tools::used;\nuse tools::last;\n"
+  expect! (← program (quoted (uses ++ "fn main() -> Int { used(4) + last(10) - one!() }")) #[]) == exits 52
+  let output ← program (uses ++ printing "println!(\"{} {}\", used(4), last(10));") (← monad)
+  expect! output == { exits 0 with stdout := "50 3\n" }
+
 @[test] def a_dependency_body_that_is_not_called_cannot_fail_a_macro_program : IO Unit := do
   let s ← Scratch.empty "unused dependency bodies"
   -- Only the ordinary checker accepts a mutable pair.

@@ -228,7 +228,7 @@ def elaborate (program : Program) (requireMain : Bool) : Check Module := do
     requireAt (proc.isSome == body.used) {} "missing procedure audit" "E_FUNCTION"
   if requireMain && program.main.isNone then throw (problem "E_MAIN" "missing main function")
   let delayed := program.main.any (fun i => program.bodies[i]!.decl.result == .action .int)
-  return ⟨prior.filterMap id, program.main, delayed⟩
+  return ⟨prior, program.main, delayed⟩
 
 end VastitasKernel.Effects.Audit
 

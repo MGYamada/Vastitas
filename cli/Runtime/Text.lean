@@ -76,7 +76,7 @@ private def subBytes := fn (entry "sub_bytes") [obj,obj,obj] obj do
   let w ← window (p 0)
   let lo ← save (count (p 1))
   let hi ← save (.call "vs_upper" [p 2,w.size])
-  whenE (lo.gt hi ||| hi.gt w.size) Output.terminate
+  whenE (lo.gt hi ||| hi.gt w.size) stopRange
   let result ← small 32 (n8 0) 1
   keep w.owner
   poke (.refSlot result) w.owner

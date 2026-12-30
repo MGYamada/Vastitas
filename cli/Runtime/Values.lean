@@ -107,6 +107,23 @@ private def countOf := helper "vs_count" [obj] .i64 do
   drop natural
   ret (.mux fits size invalid)
 
+/-- Stop on an invalid size or range. Deliver the buffered lines first and
+name the cause, so the status differs visibly from a reported failure. A
+fault on either stream leaves the status at 1. -/
+private def stopWith := helper "vs_stop" [ro,.i64] .void do
+  discard <| save (.call "signal" [n32 13,unit])
+  discard <| save (.call "vs_drain" [])
+  discard <| save (.call "vs_write" [n32 2,p 0,p 1])
+  Output.terminate
+
+private def halt (message : String) : M Unit := do
+  let line := message ++ "\n"
+  invoke "vs_stop" [.string line,n line.utf8ByteSize]
+  unreachableCode
+
+def stopSize := halt "E_RUNTIME_EXTENT: vector size is out of range"
+def stopRange := halt "E_RUNTIME_RANGE: byte slice range is out of bounds"
+
 /-- A packed U8 owner has the pinned scalar-array header and one trailing
 zero outside the logical length. Reserve at least 32 bytes for the common
 view decoder. No element is a reference counted object. -/
@@ -117,7 +134,7 @@ def finishVector (v size : E) : M Unit := do
   put (arrayHeader v) size
 
 private def packed := helper "vs_byte_vector" [.i64] obj do
-  whenE ((p 0).gt limit) Output.terminate
+  whenE ((p 0).gt limit) stopSize
   let out ← save (.call "lean_alloc_object" [24 + .mux ((p 0).lt 7) 8 (p 0+1)])
   initHeap out (n8 248) 1
   set64 (arrayHeader out) 8 (p 0)
@@ -125,10 +142,10 @@ private def packed := helper "vs_byte_vector" [.i64] obj do
   ret out
 
 private def arrays := [
-  packed,
+  stopWith,packed,
   countOf,helper "vs_int" [.i64] obj (returnInt (p 0)),
   helper "vs_vector" [.bit,.i64] obj do
-    whenE ((p 1).gt limit) Output.terminate
+    whenE ((p 1).gt limit) stopSize
     let out ← save (.call "lean_alloc_object" [24+8*p 1])
     branch (p 0) (initHeap out (n8 248) 8) (initHeap out (n8 246) 0)
     put (arrayHeader out) 0
@@ -138,7 +155,7 @@ private def arrays := [
     reject ((p 0).eq (n32 2)) (byteVector (p 1).word)
     ret (vector (flag (p 0)) (p 1).word),
   fn (entry "byte_capacity") [obj] obj do
-    whenE (scalar (p 0)).negated Output.terminate
+    whenE (scalar (p 0)).negated stopSize
     ret (byteVector (unbox (p 0))),
   fn (entry "filled") [obj,obj] obj do
     let size ← save (count (p 1))

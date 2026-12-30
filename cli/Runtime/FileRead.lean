@@ -38,7 +38,7 @@ private def extendFile (text : Bool) :=
       let offset ← save (size.get 0)
       let old ← save (.peek dst)
       whenE ((room old).le offset ||| (E.rc old).ne (n32 1)) do
-        whenE (offset.ge limit) Output.terminate
+        whenE (offset.ge limit) stopSize
         let cap ← save (.mux (offset.lt 4096) 8192 (.mux (offset.lt (limit/2)) (2*offset) limit))
         let fresh ← if text then string (cap+1) else save (byteVector cap)
         memcpy (address fresh) (address old) offset

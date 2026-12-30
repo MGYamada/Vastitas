@@ -513,7 +513,9 @@ state. The caller needs an explicit `flush` to observe a write error.
 `FileHandle.lean` selects the Unix flags and captures the OS error before
 releasing temporary path storage. `FileRead.lean` uses `fstat` to reserve
 space for a whole regular file of up to 128 MiB plus a byte for the EOF
-probe. It reads until EOF even if the size changes. `FileTransfer.lean`
+probe. It reads until EOF even if the size changes. On macOS a single
+`read` or `write` asks for at most 2³¹ − 1 bytes, since the host rejects a
+larger request. The loops continue after the short count. `FileTransfer.lean`
 reuses a reader's empty buffer of at least 64 KiB for `io::copy`. Other
 copies use one 64 KiB allocation. `FileSeek.lean` accounts for unread
 bytes in a reader and pending writes in a writer. The

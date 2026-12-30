@@ -323,16 +323,18 @@ Rules:
 - A run-time diagnostic has a code that begins with `E_NATIVE_` or
   `E_RUNTIME_`. [Appendix B](../appendix/diagnostics.md#native-runtime) lists
   the codes of the native runtime.
-- An executable that stops with a run-time diagnostic writes nothing to
-  standard output and exits with an unsuccessful status.
+- An executable that stops with a run-time diagnostic exits with an
+  unsuccessful status. Its standard output holds only the lines that a
+  [program with IO](macros-and-io.md#utf-8-and-input) printed before.
 - An executable that ends without one exits with the exit status of the
   result of its entry point, subject to the final flush rule. It writes
   the lines of `println!` to standard
   output and those of `show!` to standard error, as
   [The entry point](programs.md#the-entry-point) says.
 
-> **Implementation note.** The line begins with `uncaught exception: `, as in
-> `uncaught exception: E_RUNTIME_EXTENT: extent is negative`, and the exit
+> **Implementation note.** The line of a resource program begins with
+> `uncaught exception: `, as in
+> `uncaught exception: E_RUNTIME_EXTENT: extent is negative`. The exit
 > status is 1.
 
 ## Codes
@@ -377,7 +379,7 @@ the component that reports them, with the sections that give each code.
 | Declarations | The codes that begin with `E_AFFINE_`, `E_SMOOTH`, `E_METRIC`, `E_FRAME`, `E_DIMENSION`, `E_SPECTRAL`, `E_MODEL`, `E_ERRORBAR`, `E_STALE`, `E_GLUE` | An invalid `indexed` declaration of geometry, of a frame, of a physical dimension, of a spectral observation, of a physical model, of data or of a gluing | [Indexed declarations](../indexed-source.md), [Presented affine declarations](../affine-geometry.md), [Smooth affine declarations](smooth-declarations.md), [Gluing declarations](gluing.md), [Frames](frames.md), [Physical dimensions](physical-dimensions.md), [Spectral observations](spectral-observations.md), [Physical models](physical-models.md) |
 | Resources | `E_RESOURCE_NAME`, `E_RESOURCE_TYPE`, `E_RESOURCE_LAYOUT`, `E_RESOURCE_OVERFLOW`, `E_RESOURCE_LOAN`, `E_RESOURCE_ACCESS`, `E_RESOURCE_ALIAS`, `E_RESOURCE_REGION`, `E_RESOURCE_BOUNDS`, `E_RESOURCE_INIT`, `E_RESOURCE_MOVE`, `E_RESOURCE_ESCAPE`, `E_RESOURCE_JOIN`, `E_RESOURCE_VALUE`, `E_RESOURCE_ARITY`, `E_RESOURCE_RECURSION`, `E_RESOURCE_LITERAL` | A resource function that breaks a rule on owners, loans, access, initialization, scalar values, calls or payloads | [Resource programs](../storage/resource-programs.md). The numerical chapters give the same codes for the owners and loans of their statements |
 | Numerical | `E_NUMERICAL_TYPE`, `E_NUMERICAL_PACKAGE`, `E_NUMERICAL_METRIC`, `E_RESOURCE_GEMM`, `E_RESOURCE_COEFFICIENT`, `E_RESOURCE_DIAGONAL`, `E_NETWORK`, `E_TENSOR`, `E_TENSOR_CACHE`, `E_TENSOR_TREE` | A numerical statement whose spaces, bases, metrics, views, coefficients or ports do not fit | [Numerical maps](../linalg/maps-and-gemm.md) and the two chapters after it |
-| Runtime | `E_RUNTIME_EXTENT`, `E_RUNTIME_GUARD`, `E_RUNTIME_TYPE`, `E_RUNTIME_SHAPE`, `E_RUNTIME_BRANCH`, `E_RUNTIME_CALL`, `E_RUNTIME_COEFFICIENT`, `E_RUNTIME_NUMERICAL` and the codes that begin with `E_NATIVE_` | A rule on runtime extents that the compiler decides, and a [run-time diagnostic](#run-time-diagnostics) of an executable | [Runtime extents](../storage/resource-programs.md#runtime-extents), [Runtime maps](../storage/resource-programs.md#runtime-maps), [Running a resource program](../storage/resource-programs.md#running-a-resource-program) |
+| Runtime | `E_RUNTIME_EXTENT`, `E_RUNTIME_RANGE`, `E_RUNTIME_GUARD`, `E_RUNTIME_TYPE`, `E_RUNTIME_SHAPE`, `E_RUNTIME_BRANCH`, `E_RUNTIME_CALL`, `E_RUNTIME_COEFFICIENT`, `E_RUNTIME_NUMERICAL` and the codes that begin with `E_NATIVE_` | A rule on runtime extents that the compiler decides, and a [run-time diagnostic](#run-time-diagnostics) of an executable | [Runtime extents](../storage/resource-programs.md#runtime-extents), [Runtime maps](../storage/resource-programs.md#runtime-maps), [Running a resource program](../storage/resource-programs.md#running-a-resource-program) |
 | Limits | `E_LIMIT`, `E_RESOURCE_LIMIT` | A program beyond a limit of the compiler | [Limits](limits.md) |
 | Protocol | `E_PROTOCOL`, `E_ARGUMENT`, `E_CODEGEN`, the codes that begin with `E_INTERNAL_`, and the other codes of [Requests and audits](../appendix/diagnostics.md#requests-and-audits) in Appendix B. Among them are `E_RESOURCE_STATE`, `E_RESOURCE_FUNCTION`, `E_RUNTIME_ESCAPE`, `E_NUMERICAL_ORIGIN` and `E_DISPATCH_HIERARCHY`, whose prefixes are those of other classes | A request of the [wire protocol](../appendix/glossary.md#wire-protocol) that breaks a rule of the protocol, and a failed audit of the checker's own result | [Wire protocols](../protocol.md), [Verification boundaries](../verification.md) |
 | Input and output | `E_USAGE`, `E_INPUT`, `E_MANIFEST`, `E_LIBRARY`, `E_OUTPUT`, `E_INTERRUPTED` | A command line, an input file, a manifest or an output path that the compiler cannot use, and an interrupted run | [Source text](lexical-structure.md#source-text), [Modules](modules.md), [Programs](programs.md), [Packages](../packages.md), [Appendix A](../guide/cli.md) |

@@ -92,7 +92,7 @@ int main(int argc,char **argv) {
     assert(pair<=1&&scalar<=1&&n>0&&m>0&&n<=4096&&m<=4096&&reps>0);
     assert(vgemm_backend_check()==VS_OK);
     for(unsigned checked=0;checked<2;++checked)
-        for(unsigned iteration=0;iteration<11;++iteration) for(unsigned order=0;order<2;++order)
+        for(unsigned iteration=0;iteration<14;++iteration) for(unsigned order=0;order<2;++order)
             sample(checked,pair,scalar,n,m,0,reps,iteration,order,(iteration+order)%2);
     return 0;
 }

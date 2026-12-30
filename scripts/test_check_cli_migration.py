@@ -23,7 +23,9 @@ class MigrationTests(unittest.TestCase):
                          b"vastitas 0.1.6\nBuild from source: lake build")
         self.assertEqual(migration.normalize(text, "0.1.0", "0.1.7"),
                          b"vastitas 0.1.7\nBuild from source: lake build")
-        self.assertEqual(migration.normalize(text, "0.1.0", "0.1.8"), b"vastitas 0.1.8\n" + help_line)
+        self.assertEqual(migration.normalize(text, "0.1.0", "0.1.8"),
+                         b"vastitas 0.1.8\nBuild from source: lake build")
+        self.assertEqual(migration.normalize(text, "0.1.0", "0.1.9"), b"vastitas 0.1.9\n" + help_line)
         diagnostic = b"path: vastitas 0.1.0\nvastitas 0.1.0 (wire protocol 9)\n"
         self.assertEqual(migration.normalize(diagnostic, "0.1.0", "0.1.1"), diagnostic)
 
@@ -56,12 +58,14 @@ class MigrationTests(unittest.TestCase):
                          diagnostic + b"vastitas 0.1.6" + migration.SYNOPSIS_0_1_5)
         self.assertEqual(migration.normalize(before, "0.1.0", "0.1.7"),
                          diagnostic + b"vastitas 0.1.7" + migration.SYNOPSIS_0_1_7)
-        for version in ("0.1.5", "0.1.6", "0.1.7"):
+        self.assertEqual(migration.normalize(before, "0.1.0", "0.1.8"),
+                         diagnostic + b"vastitas 0.1.8" + migration.SYNOPSIS_0_1_7)
+        for version in ("0.1.5", "0.1.6", "0.1.7", "0.1.8"):
             self.assertEqual(migration.normalize(migration.PREVIEW_HELP, "0.1.0", version),
                              migration.NATIVE_HELP + migration.PREVIEW_HELP)
         self.assertEqual(migration.normalize(migration.PREVIEW_HELP, "0.1.0", "0.1.4"),
                          migration.PREVIEW_HELP)
-        self.assertTrue(migration.normalize(before, "0.1.0", "0.1.8").endswith(migration.SYNOPSIS_0_1_0))
+        self.assertTrue(migration.normalize(before, "0.1.0", "0.1.9").endswith(migration.SYNOPSIS_0_1_0))
         self.assertTrue(migration.normalize(before, "0.1.1", "0.1.2").endswith(migration.SYNOPSIS_0_1_0))
         other = b"path: vastitas 0.1.1" + migration.SYNOPSIS_0_1_0
         self.assertEqual(migration.normalize(other, "0.1.0", "0.1.1"), other)

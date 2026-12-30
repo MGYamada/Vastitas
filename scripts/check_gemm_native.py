@@ -8,7 +8,7 @@ import shlex
 import shutil
 import subprocess
 import tempfile
-from native_programs import runtime_ir, runtime_object
+from native_programs import check_no_contraction, openblas_probe, runtime_ir, runtime_object
 from native_sanitizers import FLAGS as SANITIZER_FLAGS
 
 ROOT = Path(__file__).resolve().parent.parent
@@ -30,10 +30,13 @@ def check(prefix: Path, valgrind: bool) -> None:
     # Neither normal compiler tests nor the storage-only suite call this script.
     with tempfile.TemporaryDirectory(prefix="vastitas-gemm-") as temporary:
         directory = Path(temporary)
-        module = runtime_ir(directory, "storage")
+        module = runtime_ir(directory, "storage", "gemm")
+        abi = str(openblas_probe(directory))
+        run(flags + ["-fsyntax-only", abi])
         storage = str(runtime_object(directory, "storage-abi", module))
+        check_no_contraction(storage)
         checked = str(runtime_object(directory, "storage-asan", module, sanitize=True))
-        sources = [str(numerical / "gemm.c"), str(numerical / "test_gemm.c")]
+        sources = [str(numerical / "test_gemm.c")]
         libraries = [str(archive), "-lm", "-lpthread"]
         executable = directory / "test-gemm"
         run(flags + ["-O2", "-g", storage, *sources, *libraries, "-o", str(executable)])
@@ -42,20 +45,28 @@ def check(prefix: Path, valgrind: bool) -> None:
         run(flags + ["-O1", "-g", *SANITIZER_FLAGS,
                      checked, *sources, *libraries, "-o", str(sanitized)])
         run([str(sanitized)])
+        for program in (executable, sanitized):
+            rejected = subprocess.run([program, "wide-words"], check=True, capture_output=True, text=True)
+            expected = ["SCALAR", "HANDLE", "LAYOUT", "OPERATION", "HANDLE"]
+            if rejected.stdout or [line.split(": ")[1] for line in rejected.stderr.splitlines()] != [
+                    "E_NATIVE_" + code for code in expected]:
+                raise AssertionError(f"unexpected word validation diagnostic: {rejected.stderr}")
         # Exercise concurrent first use with the actual backend and count exact
         # provider calls with mocks. Fresh processes isolate each bad config;
         # the actual CBLAS symbols stay linked in every variant.
-        backend_sources = [*sources[:-1], str(numerical / "test_backend.c")]
+        backend_sources = [str(numerical / "test_backend.c")]
         threaded = directory / "test-threaded"
         for mocked in (False, True):
-            definitions = (["-DVGEMM_TEST_BACKEND", "-Dopenblas_get_config=vgemm_test_config",
-                            "-Dopenblas_get_parallel=vgemm_test_parallel"] if mocked else [])
+            definitions = ["-DVGEMM_TEST_BACKEND"] if mocked else []
+            rename = [("openblas_get_config", "vgemm_test_config"), ("openblas_get_parallel", "vgemm_test_parallel")]
             for sanitized_mode in (False, True):
                 backend = directory / (f"test-backend-{mocked}-{sanitized_mode}") if mocked or sanitized_mode else threaded
                 run(flags + ["-O1", *definitions, *(SANITIZER_FLAGS if sanitized_mode else []),
-                             checked if sanitized_mode else storage, *backend_sources, *libraries, "-o", str(backend)])
+                             str(runtime_object(directory, backend.name, module, rename=rename, sanitize=sanitized_mode))
+                             if mocked else checked if sanitized_mode else storage,
+                             *backend_sources, *libraries, "-o", str(backend)])
                 run([str(backend)], timeout=120)
-        rejected = subprocess.run(flags + ["-DOPENBLAS_USE64BITINT=1", "-c", str(numerical / "gemm.c"),
+        rejected = subprocess.run(flags + ["-DOPENBLAS_USE64BITINT=1", "-c", abi,
                                           "-o", str(directory / "bad-abi.o")], capture_output=True, text=True)
         if rejected.returncode == 0 or "LP64 integer ABI required" not in rejected.stderr:
             raise AssertionError(f"ILP64 header rejection did not run: {rejected.stderr}")

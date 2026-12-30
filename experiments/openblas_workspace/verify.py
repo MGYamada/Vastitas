@@ -221,13 +221,23 @@ def verify_reader(r):
                 hashlib.sha256(r.read(entry['snapshot'])).hexdigest() == entry['sha256'], 'source input: '+relative)
     required_inputs = {'experiments/openblas_workspace/'+p for p in (
         'README.md','observer.h','observer.c','wrappers.c','patch.py','probe.c','run.py','verify.py','test_workspace.py')}
-    required_inputs.update(('scripts/build_openblas.py','lean-kernel/native/storage.c','lean-kernel/native/storage.h',
-                           'lean-kernel/native/diagonal.c','lean-kernel/native/diagonal.h',
-                           'lean-kernel/numerical/gemm.c','lean-kernel/numerical/gemm.h'))
-    if b'#include "diagonal_kernels.inc"' in r.read('inputs/repository/lean-kernel/native/diagonal.c'):
-        required_inputs.add('lean-kernel/native/diagonal_kernels.inc')
-    if b'#include "gemm_kernels.inc"' in r.read('inputs/repository/lean-kernel/numerical/gemm.c'):
-        required_inputs.add('lean-kernel/numerical/gemm_kernels.inc')
+    if 'cli/Runtime.lean' in record['repository']['inputs']:
+        required_inputs.update(('scripts/build_openblas.py', 'lean-kernel/native/storage.h',
+                         'lean-kernel/native/diagonal.h', 'lean-kernel/numerical/gemm.h',
+                         'cli/Runtime.lean', 'scripts/emit_runtime.lean', 'scripts/native_programs.py', 'lean-toolchain'))
+        required_inputs.update('cli/Runtime/'+part+'.lean' for part in (
+            'IR', 'Emit', 'Memory', 'Gemm', 'OpenBLAS', 'Scalar', 'Storage', 'Diagonal', 'Packing',
+            'Arena', 'Cells', 'Message', 'Exact', 'Conversion', 'Output', 'Primitive', 'Header',
+            'Input', 'Text', 'Streams', 'Values'))
+    else:
+        # Retain the input requirements of the archived C measurements.
+        required_inputs.update(('scripts/build_openblas.py','lean-kernel/native/storage.c','lean-kernel/native/storage.h',
+                               'lean-kernel/native/diagonal.c','lean-kernel/native/diagonal.h',
+                               'lean-kernel/numerical/gemm.c','lean-kernel/numerical/gemm.h'))
+        if b'#include "diagonal_kernels.inc"' in r.read('inputs/repository/lean-kernel/native/diagonal.c'):
+            required_inputs.add('lean-kernel/native/diagonal_kernels.inc')
+        if b'#include "gemm_kernels.inc"' in r.read('inputs/repository/lean-kernel/numerical/gemm.c'):
+            required_inputs.add('lean-kernel/numerical/gemm_kernels.inc')
     require(required_inputs <= set(record['repository']['inputs']), 'missing required source input')
     require(hashlib.sha256(r.read('inputs/upstream/driver/others/memory.c')).hexdigest() == MEMORY_PIN, 'memory source pin')
     # Reconstruct the permitted textual instrumentation without importing the

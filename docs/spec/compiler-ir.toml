@@ -858,16 +858,16 @@ evidence = [
   "scripts/test_check_midir_coverage.py::RegistryTests::test_unversioned_duplicate_or_unknown_vocabulary_fails",
   "scripts/test_check_midir_coverage.py::RegistryTests::test_phases_follow_the_lowering",
   "scripts/test_check_midir_coverage.py::RegistryTests::test_every_lowered_ledger_opcode_is_registered",
-  "scripts/test_check_midir_coverage.py::RegistryTests::test_runtime_symbols_must_be_declared_by_the_generated_runtime_or_gemm",
+  "scripts/test_check_midir_coverage.py::RegistryTests::test_runtime_symbols_must_be_declared_by_the_generated_runtime",
   "scripts/test_check_midir_coverage.py::RegistryTests::test_compiled_registry_must_equal_the_reviewed_copy",
 ]
 note = """
-The registry has one entry for each of the 51 opcode tags, 5 terminators, 12 storage calls and 9 nominal storage operations.
+The registry has one entry for each of the 70 opcode tags, 5 terminators, 13 storage calls and 9 nominal storage operations.
 Each entry records its versioned tag, family, legal phases, effect, typing rule and lowering to the execution phase.
 Kernel theorems check every opcode against its entry: its tag, its phase, its typing rule and its phase conversion.
 The dump reader admits each operation in exactly its registered phases.
-The boxed emitter calls the registered runtime symbols. The generated runtime interface and the GEMM
-adapter account for these symbols and the twelve storage symbols.
+The boxed emitter calls the registered runtime symbols. The generated runtime interface declares these
+symbols and all thirteen storage symbols, including GEMM and diagonal pairing.
 The oracle names checked theorems for each tag. CI compares the compiled registry with config/midir-registry.json.
 Every lowered opcode of the coverage ledger is registered. The registry grants no admission; the coverage ledger has no pending row.
 """
@@ -1532,7 +1532,7 @@ evidence = [
   "VastitasOracle.BinaryFloat.zero_beta_skips_old",
 ]
 premises = ["The ordered quotient and inverse use the reference primitives at the selected precision. For real and complex zero-divisor results, each numerator component is finite and each divisor component is a signed zero in the selected binary32 or binary64 format. The empty dot keeps its cell when beta tests as nonzero and one. For input independence the corresponding alpha or beta zero predicate must hold."]
-note = "A finite numerator divided by either signed zero returns zero with the exclusive-or sign and empty reference flags. For every input, the 20-step graph returns the two component bit patterns and all five reference flags of the binary32 or binary64 quotient. With a finite numerator and complex zero divisor it returns two signed zeros with empty flags. For numerator signs a and b and divisor signs c and d, the real sign is `(a != c) && (b != d)` and the imaginary sign is `(b != c) && (a == d)`. Inversion uses numerator (1,+0). An empty dot with unit beta returns the prior cell with empty flags. Zero alpha makes both inputs irrelevant, and zero beta makes the old destination irrelevant, including their contributions to flags. Separate executable tests cover numerical implementations. On 956 input tuples across both widths, scripts/check_float_kernels.py compares Lean with the independent integer and rational reference on scalar and complex result bits and local flags. It also compares C real division, ordered complex division and inverse, including aliased outputs. The C comparison checks arithmetic NaNs by class and every other result by bits. scripts/check_dot_kernel.py compares the production scalar-output GEMM adapter with Lean on 948 dots across the four representations. Its unit-beta copy cases also check the full signaling NaN payload."
+note = "A finite numerator divided by either signed zero returns zero with the exclusive-or sign and empty reference flags. For every input, the 20-step graph returns the two component bit patterns and all five reference flags of the binary32 or binary64 quotient. With a finite numerator and complex zero divisor it returns two signed zeros with empty flags. For numerator signs a and b and divisor signs c and d, the real sign is `(a != c) && (b != d)` and the imaginary sign is `(b != c) && (a == d)`. Inversion uses numerator (1,+0). An empty dot with unit beta returns the prior cell with empty flags. Zero alpha makes both inputs irrelevant, and zero beta makes the old destination irrelevant, including their contributions to flags. Separate executable tests cover numerical implementations. On 956 input tuples across both widths, scripts/check_float_kernels.py compares Lean with the independent integer and rational reference on scalar and complex result bits and local flags. It also compares the generated real division, ordered complex division and inverse, including aliased outputs. The native comparison checks arithmetic NaNs by class and every other result by bits. scripts/check_dot_kernel.py compares the production scalar-output GEMM adapter with Lean on 948 dots across the four representations. Its unit-beta copy cases also check the full signaling NaN payload."
 
 [property."compiler-ir.numeric-order".claim.diagonal-weights]
 status = "proved-oracle"
@@ -2635,7 +2635,7 @@ example_not_executed = "The build checks the packaged headers and static archive
 [property."compiler-ir.backend".claim.openblas-headers]
 status = "tested"
 evidence = ["tests/numerical_source.lean::mismatched_openblas_header_preserves_the_installed_executable"]
-note = "The host C compiler compares the provider header version while compiling the shared GEMM adapter. The public build regression gives the compiler an earlier header, a matching-width 0.3.34 archive and a pre-existing program that returns 73. The build reports the required header version and the saved program retains its bytes and exit status. The linked archive has a separate run-time profile check."
+note = "The host C compiler compares the provider header version while compiling the generated ABI assertions. The public build regression gives the compiler an earlier header, a matching-width 0.3.34 archive and a pre-existing program that returns 73. The build reports the required header version and the saved program retains its bytes and exit status. The linked archive has a separate run-time profile check."
 
 [property."compiler-ir.backend".claim.bundled-provider]
 status = "tested"

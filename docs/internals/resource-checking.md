@@ -163,9 +163,9 @@ The [generated runtime](driver.md#the-generated-runtime) includes the storage
 component only for a resource entry with an operation that uses an arena. A program with only an
 ordinary pure entry still builds without that runtime, and so does one whose
 resource entry computes scalars alone. No route needs mathlib.
-A checked GEMM schedule additionally links
-the C backend in `lean-kernel/numerical` with explicit pinned OpenBLAS configuration;
-other entries remain BLAS-free. See [numerical source and build](../linalg/maps-and-gemm.md#maps).
+A checked GEMM schedule adds the generated numerical adapter and the pinned
+OpenBLAS archive. Other entries remain BLAS-free.
+See [numerical source and build](../linalg/maps-and-gemm.md#maps).
 Native code performs no runtime
 loan interpretation or implicit alias-repair copy; operation costs remain visible
 in the checked schedule.

@@ -1,11 +1,16 @@
 /* Deterministic short transfers. Use the same buffer and decoder as a
    linked executable, substituting only the two host transfer functions. */
-#include <lean/lean.h>
-#define read fixture_read
-#define write fixture_write
-#include "../../../llvm/runtime/stdio.c"
-#undef read
-#undef write
+#include "host.h"
+extern LEAN_NORETURN void _Exit(int);
+#ifdef __APPLE__
+extern int *__error(void);
+#define OS_ERROR (*__error())
+#else
+extern int *__errno_location(void);
+#define OS_ERROR (*__errno_location())
+#endif
+enum { INTEGER = 0, INVALID_UTF8 = 1, READ_FAULT = 4, WRITE_FAULT = 5, INTERRUPTED = 4 };
+int fixture_isatty(int fd) { (void)fd; return 0; }
 
 extern void vastitas_initialize_v1(void);
 #define CHECK(x) do { if (!(x)) _Exit(__LINE__); } while (0)
@@ -58,7 +63,8 @@ static void failure(Value result, unsigned tag, size_t payload) {
 static void sticky(char which) {
     fail_after_prefix = 1;
     source = (const unsigned char *)(which == 'b' ? "1 -2 12" : which == 'd' ? "\xffxyz" : "A\xe3\x81");
-    Value dst = box(0, lean_mk_string("saved"));
+    Value dst = lean_alloc_ctor(0, 1, 0);
+    lean_ctor_set(dst, 0, lean_mk_string("saved"));
     if (which == 'b') {
         failure(vastitas_io_read_vec_v1(1, lean_box(3)), READ_FAULT, 5);
     } else {
@@ -95,7 +101,6 @@ static void split(void) {
 }
 
 static void output(int inject) {
-    terminal = 0;
     fail_output = inject;
     vastitas_io_begin_v1();
     vastitas_io_literal_v1("xy", 2);

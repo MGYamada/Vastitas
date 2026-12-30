@@ -20,6 +20,11 @@ class BundledLibrariesTests(unittest.TestCase):
         with tempfile.TemporaryDirectory() as directory:
             data = Path(directory)
             copy_libraries(data)
+            for folder in ("native", "numerical"):
+                inputs = data / "lean-kernel" / folder
+                self.assertFalse(any(p.suffix in {".c", ".inc"} for p in inputs.iterdir()))
+            for name in ("native/runtime_abi.h", "numerical/gemm.h", "numerical/LICENSE.OpenBLAS"):
+                self.assertTrue((data / "lean-kernel" / name).is_file())
             names = set()
             for manifest in data.rglob("Vastitas.toml"):
                 package = tomllib.loads(manifest.read_text(encoding="utf-8"))

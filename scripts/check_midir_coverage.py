@@ -195,7 +195,7 @@ THEOREM = re.compile(r"Vastitas[A-Za-z]*(?:\.[A-Za-z_][A-Za-z_0-9']*)+\Z")
 SYMBOL = re.compile(r"[a-z][a-z0-9_]*\Z")
 # cli.Tests.Runtime regenerates this interface from the actual signatures.
 RUNTIME_SOURCES = {"runtime_symbols": ("lean-kernel/native/runtime_abi.h",),
-                   "storage_symbols": ("lean-kernel/native/runtime_abi.h", "llvm/runtime/gemm.c")}
+                   "storage_symbols": ("lean-kernel/native/runtime_abi.h",)}
 
 
 def digest(value):

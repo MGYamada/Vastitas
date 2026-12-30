@@ -483,13 +483,23 @@ The source of the runtime is fixed in the compiler.
 | `exact` | Arithmetic and comparison on borrowed operands, conversion, pairs, retain and release, and the process status |
 | `extent` | Conversion from a boxed integer to a word for an arena operation |
 | `output` | Formatting, buffering, writes and final flush for indexed output |
+| `stdio` | The `monad::io` host, including actions, UTF-8 input, vectors, formatting and fallible writes |
 | `primitive` | Translation between the variable argument list of a checked call and the operand list of `PrimitiveRuntime` |
 | `storage` | The arena, views, byte transfers, packing, diagonal operations and diagnostics |
+| `gemm` | Coefficient and layout checks, the scalar dot product, diagonal pairing and calls to OpenBLAS |
 
 A literal exit status can need no runtime object. A storage program can use
-one without linking Lean. The standard stream host of `monad::io`, the Lean
-archive of indexed primitives and the optional GEMM adapter remain separate
-inputs. The GEMM adapter uses the same arena as the program.
+one without linking Lean. The GEMM adapter shares the program's arena.
+Only a program that uses GEMM needs the [OpenBLAS header checks and static
+archive](numerical-backend.md#build-and-dependency-boundary). Indexed primitives
+use a separate Lean archive. The test emitter also supplies `scalar` for
+quotient comparisons. Public scalar expressions use the kernel's LLVM instructions.
+
+The single-threaded stream host borrows its arguments and retains references
+stored in constructors. A vector builder consumes its array on each push.
+Input keeps incomplete UTF-8 sequences across reads. Output retries interrupted
+writes from the first undelivered byte. A failure while flushing stdout before
+stderr remains available to the next stdout operation.
 
 `cli/Runtime/IR.lean` gives the operations and types.
 `cli/Runtime/Emit.lean` checks the arguments, results, scopes and calls while

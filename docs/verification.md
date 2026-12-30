@@ -420,8 +420,8 @@ a NativeFast GEMM, the first call operand identifies the common live
 representation of both inputs and the output. Literal coefficients retain their
 component bits. A view coefficient names its allocation and offset. Native LLVM
 regressions exercise real and complex identity copies and matrix products at
-both widths. Refinement of the [generated runtime](internals/driver.md#the-generated-runtime)
-and the C adapter for GEMM to this model remains open.
+both widths. Refinement of the [generated runtime](internals/driver.md#the-generated-runtime),
+including its GEMM adapter, to this model remains open.
 
 An extent can be a `Nat` or `Int` value of the entry. The symbolic storage
 checker leaves a guard for each fact that depends on it, and the entry computes

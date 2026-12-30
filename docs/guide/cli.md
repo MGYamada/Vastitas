@@ -269,11 +269,13 @@ object with the generated runtime object and the Lean runtime. A program that
 calls an indexed primitive also links the embedded archive of the compiled
 primitives. Other supported
 entries link with the host `cc`, and so does a boxed program with a GEMM,
-whose adapter needs the headers of the host. Both accept `--native-cc` and install the
+whose ABI checks need the headers of the host. Both accept `--native-cc` and install the
 executable under the ordinary [output rules](#the-output-of-build).
 A NativeFast GEMM uses `--openblas-prefix PREFIX`. The driver
-reads the two provider headers and the static OpenBLAS archive from that prefix,
-compiles the fixed numerical adapter, and links it with the checked object.
+stages the two provider headers and the static OpenBLAS archive from that prefix.
+It generates the numerical adapter with the storage runtime. The host compiler
+checks the ABI declarations against the headers and links the archive with
+the program and runtime objects.
 Other LLVM entries reject the prefix. The host determines the build target.
 
 ## Verification modes
@@ -559,9 +561,9 @@ Use `--native-cc` to select the host tool for a build.
 
 The **kernel root** is the directory of the kernel package. It holds the
 sources of the [kernel](../appendix/glossary.md#kernel) and its built
-executable. Its `native` directory holds the storage interface and tests.
-The compiler generates the [storage runtime](../appendix/glossary.md#storage-runtime)
-from Lean. The `numerical` directory holds the numerical runtime.
+executable. Its `native` and `numerical` directories hold the storage and
+numerical interfaces and their tests. The compiler generates both
+[runtime components](../internals/driver.md#the-generated-runtime) from Lean.
 [What `check` and `build` start](#what-check-and-build-start) says which
 programs need them, and [Installation](installation.md) shows how to build
 the kernel.

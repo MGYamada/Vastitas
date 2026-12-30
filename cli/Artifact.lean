@@ -13,13 +13,13 @@ structure Runtime where
   output : Bool
   stdio : Bool
   primitive : Bool
-  /-- Checked storage calls, and the fixed GEMM adapter over them. With boxed
+  /-- Checked storage calls, and the generated GEMM calls over them. With boxed
   integers, a call can take an extent that the run computed. -/
   storage : Bool
   gemm : Bool
 
 def Runtime.parts (r : Runtime) : Vastitas.Runtime.Parts :=
-  ⟨r.exact, r.storage, r.output, r.primitive⟩
+  ⟨r.exact, r.storage, r.output, r.primitive, r.gemm, false, r.stdio⟩
 
 /-- Read the names that the checker publishes. An unknown name, a repeated name
 or a part without the part under it is an incompatible answer. -/

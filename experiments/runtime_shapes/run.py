@@ -38,19 +38,15 @@ def profile(path, scalar, transpose):
     (path / "profile.h").write_text(f"#define SCALAR {scalar}\n#define TRANSPOSE {transpose}\n")
 
 
-def instrument_gemm(path):
-    path.write_text('#include "calls.h"\n#define cblas_dgemm shape_dgemm\n#define cblas_zgemm shape_zgemm\n' + (ROOT / "lean-kernel/numerical/gemm.c").read_text())
-
-
 def native(runner, path, scalar, transpose, prefix, cc, sanitize, no_lsan):
     path.mkdir(parents=True)
     profile(path, scalar, transpose)
-    instrument_gemm(path / "gemm.c")
+    runtime = measurement.observed_runtime(path, HERE.name, sanitize)
     flags = FLAGS if not sanitize else ["-std=c11", "-O1", "-g", "-Wall", "-Wextra", "-Werror", "-fsanitize=address,undefined", "-fno-sanitize-recover=all", "-fno-omit-frame-pointer"]
     if sanitize and sys.platform.startswith("linux"):
         flags += ["-fno-pie", "-no-pie"]
     exe = path / "native"
-    runner.run([cc, *flags, "-DBENCH_STANDALONE", "-I", path, "-I", HERE, "-I", ROOT / "lean-kernel/numerical", "-I", prefix / "include", "-I", ROOT / "lean-kernel/native", HERE / "probe.c", ROOT / "lean-kernel/native/diagonal.c", path / "gemm.c", prefix / "lib/libopenblas.a", "-lm", "-lpthread", "-o", exe], phase="native_compile")
+    runner.run([cc, *flags, "-DBENCH_STANDALONE", "-I", path, "-I", HERE, "-I", ROOT / "lean-kernel/numerical", "-I", prefix / "include", "-I", ROOT / "lean-kernel/native", HERE / "probe.c", runtime, prefix / "lib/libopenblas.a", "-lm", "-lpthread", "-o", exe], phase="native_compile")
     env = dict(runner.env)
     if no_lsan:
         env["ASAN_OPTIONS"] = env.get("ASAN_OPTIONS", "") + ":detect_leaks=0"
@@ -107,7 +103,7 @@ def main():
                 lsan="explicitly unavailable" if args.no_leak_sanitizer else "enabled", commands={})
     for name, command in {"git":["git","rev-parse","HEAD"],"dirty":["git","status","--short"],"lean":["lean","--version"],"cc":[args.cc,"--version"]}.items():
         info["commands"][name] = runner.run(command, phase="environment")
-    for rel in ("experiments/llvm_measurement.py", "llvm/runtime", "experiments/runtime_shapes", "experiments/native_cleanup.py", "experiments/contraction_trees/run.py", "experiments/contraction_trees/cases.py", "experiments/storage_copy/run.py", "lean-kernel/native", "lean-kernel/numerical", "cli/Frontend", "lean-kernel/VastitasKernel/ResourceSource.lean", "lean-kernel/VastitasKernel/StorageCodegen.lean", "lean-kernel/VastitasKernel/ResourceProtocol.lean", "lean-kernel/VastitasKernel/StorageFunctions.lean", "lean-kernel/VastitasKernel/StorageFunctionSyntax.lean", "lean-kernel/VastitasKernel/StorageFunctionReceipts.lean", "lean-kernel/VastitasKernel/StorageFunctionContext.lean", "lean-kernel/VastitasKernel/StorageFunctionOperations.lean", "lean-kernel/VastitasKernel/StorageFunctionNumerical.lean", "lean-kernel/VastitasKernel/StorageFunctionCalls.lean", "lean-kernel/VastitasKernel/StorageFunctionExpansion.lean", "lean-kernel/VastitasKernel/StorageFunctionChecks.lean"):
+    for rel in ("experiments/llvm_measurement.py", "cli/Runtime", "cli/Runtime.lean", "scripts/emit_runtime.lean", "scripts/native_programs.py", "experiments/numerical_arena.h", "experiments/runtime_shapes", "experiments/native_cleanup.py", "experiments/contraction_trees/run.py", "experiments/contraction_trees/cases.py", "experiments/storage_copy/run.py", "lean-kernel/native", "lean-kernel/numerical", "cli/Frontend", "lean-kernel/VastitasKernel/ResourceSource.lean", "lean-kernel/VastitasKernel/StorageCodegen.lean", "lean-kernel/VastitasKernel/ResourceProtocol.lean", "lean-kernel/VastitasKernel/StorageFunctions.lean", "lean-kernel/VastitasKernel/StorageFunctionSyntax.lean", "lean-kernel/VastitasKernel/StorageFunctionReceipts.lean", "lean-kernel/VastitasKernel/StorageFunctionContext.lean", "lean-kernel/VastitasKernel/StorageFunctionOperations.lean", "lean-kernel/VastitasKernel/StorageFunctionNumerical.lean", "lean-kernel/VastitasKernel/StorageFunctionCalls.lean", "lean-kernel/VastitasKernel/StorageFunctionExpansion.lean", "lean-kernel/VastitasKernel/StorageFunctionChecks.lean"):
         path = ROOT / rel
         files = [path] if path.is_file() else path.rglob("*")
         for f in files:

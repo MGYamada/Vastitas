@@ -6,7 +6,7 @@ or the exit barrier. Only the fallback for a long line allocates. -/
 namespace Vastitas.Runtime.Output
 open IR Exact
 
-private def errno (host : Host) := if host == .darwin then "__error" else "__errno_location"
+def errno (host : Host) := if host == .darwin then "__error" else "__errno_location"
 
 def imports (host : Host) : List Sig := [
   foreignFn (errno host) [] (.ptr .read 4), foreignFn "isatty" [.i32] .i32,
@@ -18,34 +18,37 @@ private def pending := E.stream .buffer
 private def terminal := E.stream .terminal
 private def deferred := E.stream .deferred
 
-private def terminate : M Unit := do
+def terminate : M Unit := do
   invoke "_Exit" [n32 1]
   unreachableCode
 
-private def writeBytes := helper "vs_write" [.i32,ro,.i64] .i32 do
+def writeBytes := helper "vs_write" [.i32,ro,.i64] .i32 do
   let off ← save (.stack 8)
   put off 0
   let err := errno (← targetHost)
   whileE ((off.get 0).lt (p 2)) do
     let start ← save (off.get 0)
     let sent ← save (.call "write" [p 0,.addr (p 1) start,p 2 - start])
-    reject (sent.eq 0) (n32 1)
+    reject (sent.eq 0) (n32 5)
     branch (.bin .slt sent 0)
-      (reject (((E.call err []).get32 0).ne 4) (n32 1))
+      (do
+        let code ← save ((E.call err []).get32 0)
+        reject (code.ne 4) code.low)
       (put off (start + sent))
   ret (n32 0)
 
-private def drain := helper "vs_drain" [] .i32 do
+def drain := helper "vs_drain" [] .i32 do
   whenE ((deferred.get 0).ne 0) do
+    let code ← save (deferred.get 0)
     put deferred 0
-    ret (n32 1)
+    ret code.low
   let length ← save (used.get 0)
   put used 0
   ret (.call "vs_write" [n32 1,pending,length])
 
 private def finish := fn (v "output_finish") [.i32] .i32 do
   let code ← save (.call "vs_drain" [])
-  ret (.mux ((p 0).eq (n32 0)) code (p 0))
+  ret (.mux ((p 0).eq (n32 0) &&& code.ne (n32 0)) (n32 1) (p 0))
 
 private def checkIO (result : E) : M Unit := whenE (result.ne (n32 0)) terminate
 
@@ -72,7 +75,7 @@ private def width := helper "vs_width" [obj,.bit] .i64 do
 
 /-- Write from right to left. Every decrement is guarded, including the
 three bytes of the label separator. -/
-private def push (buf cursor value : E) : M Unit := do
+def push (buf cursor value : E) : M Unit := do
   let endPos ← save (cursor.get 0)
   whenE (endPos.eq 0) terminate
   let start ← save (endPos-1)

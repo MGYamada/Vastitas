@@ -491,9 +491,10 @@ plan and of the reuse of a packing.
 
 ## The GEMM contract
 
-The GEMM profile uses `F64<RR>` and `F64<CC>`, column-major LP64 storage, a
-synchronous CPU and the explicit policy `NativeFast`. Its backend is OpenBLAS
-behind a thin C adapter; [Numerical builds](guide/cli.md#numerical-builds)
+The GEMM profile uses `F32<RR>`, `F64<RR>`, `F32<CC>` and `F64<CC>`, column-major
+LP64 storage, a synchronous CPU and the explicit policy `NativeFast`.
+The generated adapter calls OpenBLAS for nondegenerate products with more
+than one output cell. [Numerical builds](guide/cli.md#numerical-builds)
 gives the pinned version. `overwrite` is logically `C := alpha * A * B`, and
 `accumulate` is `C := alpha * A * B + beta * C`. Each coefficient is 1 when
 the operation gives none.

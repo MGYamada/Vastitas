@@ -90,14 +90,18 @@ class Runner:
         return entry
 
 
-def instrument_gemm(original, dest):
-    dest.write_text('#include "calls.h"\n#define cblas_dgemm bench_dgemm\n#define cblas_zgemm bench_zgemm\n' + original.read_text())
+@cache
+def llvm_measurement():
+    spec = importlib.util.spec_from_file_location("llvm_measurement", ROOT / "experiments/llvm_measurement.py")
+    measurement = importlib.util.module_from_spec(spec)
+    spec.loader.exec_module(measurement)
+    return measurement
 
 
 def native_test(runner, c, work, prefix, cc, sanitize, no_lsan):
     work.mkdir(parents=True)
     (work / "case.h").write_text(c_header(c))
-    instrument_gemm(ROOT / "lean-kernel/numerical/gemm.c",work / "gemm.c")
+    runtime = llvm_measurement().observed_runtime(work, HERE.name, sanitize)
     flags = FLAGS if not sanitize else ["-std=c11", "-O1", "-g", "-fno-lto", "-Wall", "-Wextra", "-Werror",
         "-fsanitize=address,undefined", "-fno-sanitize-recover=all", "-fno-omit-frame-pointer"]
     if sanitize and sys.platform.startswith("linux"):
@@ -105,7 +109,7 @@ def native_test(runner, c, work, prefix, cc, sanitize, no_lsan):
     exe = work / "test"
     runner.run(cc + flags + ["-DBENCH_STANDALONE", "-I", work, "-I", HERE,
         "-I", ROOT / "lean-kernel/native", "-I", ROOT / "lean-kernel/numerical", "-I", prefix / "include",
-        HERE / "probe.c", ROOT / "lean-kernel/native/diagonal.c", work / "gemm.c", prefix / "lib/libopenblas.a", "-lm", "-lpthread", "-o", exe],
+        HERE / "probe.c", runtime, prefix / "lib/libopenblas.a", "-lm", "-lpthread", "-o", exe],
         phase="native_correctness_compile")
     env = dict(runner.env)
     if no_lsan:
@@ -152,12 +156,10 @@ sys.exit(1)
 
 
 def build_case(runner, c, work, wire, prefix, cc, kernel, frontend):
-    spec = importlib.util.spec_from_file_location("llvm_measurement", ROOT / "experiments/llvm_measurement.py")
-    measurement = importlib.util.module_from_spec(spec)
-    spec.loader.exec_module(measurement)
+    measurement = llvm_measurement()
     ir = measurement.checked_build(runner, work, work / "package", frontend, kernel, prefix, cc[0],
                                    wire, PROTOCOL)
-    return measurement.benchmark(runner, work, HERE.name, ir, c_header(c), instrument_gemm,
+    return measurement.benchmark(runner, work, HERE.name, ir, c_header(c),
                                  prefix, cc[0], FLAGS)
 
 
@@ -212,7 +214,7 @@ def main():
         performance="unmeasured",leak_sanitizer="disabled explicitly" if args.no_leak_sanitizer else "enabled",
         memory_scope="arena data counters in generated/arena-C; plain-C logical costs only in separate diagnostic replay; ru_maxrss may include launcher pre-exec footprint and is not isolated executable heap; BLAS private packing/allocations not instrumented")
     environment["expected_lean_toolchain"] = (ROOT / "lean-kernel/lean-toolchain").read_text().strip()
-    for rel in ["experiments/llvm_measurement.py", "experiments/llvm_bench.c", "llvm/runtime", "experiments/tensor_packing", "experiments/native_cleanup.py", "experiments/plain_c", "scripts/native_sanitizers.py", "scripts/kernel_protocol.py", "experiments/storage_copy/run.py", "lean-kernel/native", "lean-kernel/numerical",
+    for rel in ["experiments/llvm_measurement.py", "experiments/llvm_bench.c", "cli/Runtime", "cli/Runtime.lean", "scripts/emit_runtime.lean", "scripts/native_programs.py", "experiments/numerical_arena.h", "experiments/tensor_packing", "experiments/native_cleanup.py", "experiments/plain_c", "scripts/native_sanitizers.py", "scripts/kernel_protocol.py", "experiments/storage_copy/run.py", "lean-kernel/native", "lean-kernel/numerical",
                 "lean-kernel/VastitasKernel/TensorNumerical.lean",
                 "lean-kernel/VastitasKernel/StorageFunctions.lean",
                 "lean-kernel/VastitasKernel/StorageFunctionSyntax.lean",

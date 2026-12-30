@@ -276,12 +276,22 @@ def verify_reader(reader):
                 hashlib.sha256(reader.read(entry['snapshot'])).hexdigest()==entry['sha256'],'input fingerprint: '+name)
     required={'experiments/openblas_packing/'+p for p in ('run.py','verify.py','patch.py','observer.c','observer.h','probe.c','calibrate.c')}
     required|={'experiments/openblas_workspace/'+p for p in ('run.py','verify.py','patch.py','observer.c','observer.h','wrappers.c','probe.c')}
-    required|={'scripts/build_openblas.py','lean-kernel/native/storage.c','lean-kernel/native/storage.h',
-               'lean-kernel/native/diagonal.c','lean-kernel/native/diagonal.h','lean-kernel/numerical/gemm.c','lean-kernel/numerical/gemm.h'}
-    if b'#include "diagonal_kernels.inc"' in reader.read('inputs/repository/lean-kernel/native/diagonal.c'):
-        required.add('lean-kernel/native/diagonal_kernels.inc')
-    if b'#include "gemm_kernels.inc"' in reader.read('inputs/repository/lean-kernel/numerical/gemm.c'):
-        required.add('lean-kernel/numerical/gemm_kernels.inc')
+    if 'cli/Runtime.lean' in record['repository']['inputs']:
+        required.update(('scripts/build_openblas.py', 'lean-kernel/native/storage.h',
+                         'lean-kernel/native/diagonal.h', 'lean-kernel/numerical/gemm.h',
+                         'cli/Runtime.lean', 'scripts/emit_runtime.lean', 'scripts/native_programs.py', 'lean-toolchain'))
+        required.update('cli/Runtime/'+part+'.lean' for part in (
+            'IR', 'Emit', 'Memory', 'Gemm', 'OpenBLAS', 'Scalar', 'Storage', 'Diagonal', 'Packing',
+            'Arena', 'Cells', 'Message', 'Exact', 'Conversion', 'Output', 'Primitive', 'Header',
+            'Input', 'Text', 'Streams', 'Values'))
+    else:
+        # Retain the input requirements of the archived C measurements.
+        required|={'scripts/build_openblas.py','lean-kernel/native/storage.c','lean-kernel/native/storage.h',
+                   'lean-kernel/native/diagonal.c','lean-kernel/native/diagonal.h','lean-kernel/numerical/gemm.c','lean-kernel/numerical/gemm.h'}
+        if b'#include "diagonal_kernels.inc"' in reader.read('inputs/repository/lean-kernel/native/diagonal.c'):
+            required.add('lean-kernel/native/diagonal_kernels.inc')
+        if b'#include "gemm_kernels.inc"' in reader.read('inputs/repository/lean-kernel/numerical/gemm.c'):
+            required.add('lean-kernel/numerical/gemm_kernels.inc')
     require(required<=record['repository']['inputs'].keys(),'required source snapshots')
     check_patch(reader)
     old,new=reader.json('stock-objects.json'),reader.json('diagnostic-objects.json')

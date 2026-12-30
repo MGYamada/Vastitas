@@ -69,7 +69,7 @@ def main():
     with tempfile.TemporaryDirectory(prefix="vastitas-stdio-") as directory:
         work = Path(directory)
         native, baseline, verify = [work / name for name in ["native", "baseline", "verify"]]
-        exact = runtime_object(work, "verify-runtime", runtime_ir(work, "exact"))
+        exact = runtime_object(work, "verify-runtime", runtime_ir(work, "exact", "stdio"))
         source = [FIXTURE / "batch.vast", "--dep", f"monad={ROOT / 'monad'}"]
         for cmd in ([args.compiler, "check", *source],
                     [args.compiler, "build", *source, "-o", native],

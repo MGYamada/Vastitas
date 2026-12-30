@@ -83,6 +83,12 @@ def copy_libraries(data):
     for raw in tracked.split(b"\0"):
         if raw:
             relative = Path(os.fsdecode(raw))
+            # Programs use the runtime generator in the compiler. Keep the
+            # kernel sources, ABI headers and licenses, omit native test code
+            # and historical implementations used for comparisons.
+            if (relative.parent in (Path("lean-kernel/native"), Path("lean-kernel/numerical"))
+                    and relative.suffix in {".c", ".inc"}):
+                continue
             copy(ROOT / relative, data / relative)
     for name, contents in build_stdlib_package.package_sources().items():
         path = data / "stdlib/target/package" / name

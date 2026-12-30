@@ -18,6 +18,7 @@ sys.path.insert(0, str(ROOT))
 sys.path.insert(0, str(ROOT/'experiments/openblas_workspace'))
 from experiments.openblas_workspace.run import Runner, digest, dump, objects
 from experiments.openblas_packing.patch import PINS, patch
+from scripts.native_programs import numerical_sources, runtime_ir, runtime_object
 from scripts.build_openblas import VERSION, URL, SHA256, OPTIONS
 
 SHAPES = ((0,5,7),(5,0,7),(5,7,0),(1,17,23),(17,1,23),(1,1,7),
@@ -71,9 +72,8 @@ def main():
     for directory in (HERE,ROOT/'experiments/openblas_workspace'):
         paths += [p for p in directory.rglob('*') if p.is_file() and
                   not {'results','__pycache__'}.intersection(p.relative_to(directory).parts)]
-    paths += [ROOT/p for p in ('scripts/build_openblas.py','lean-kernel/native/storage.c',
-        'lean-kernel/native/storage.h','lean-kernel/native/diagonal.c','lean-kernel/native/diagonal.h','lean-kernel/native/diagonal_kernels.inc',
-        'lean-kernel/numerical/gemm.c','lean-kernel/numerical/gemm.h', 'lean-kernel/numerical/gemm_kernels.inc')]
+    paths += [ROOT/'scripts/build_openblas.py', *numerical_sources()]
+    runtime = runtime_object(build, "numerical", runtime_ir(build, "storage", "gemm"))
     inputs={}
     for p in sorted(paths):
         relative=p.relative_to(ROOT).as_posix(); target=out/'inputs/repository'/relative
@@ -126,7 +126,7 @@ def main():
         adapter_source=out/'inputs/adapter-probe.c'; adapter_source.write_text(adapter)
         for family in ('adapter','rectangle'):
             binary=out/'binaries'/f'{variant}-{family}'
-            extra=[native/'storage.c',native/'diagonal.c',numerical/'gemm.c'] if family=='adapter' else []
+            extra=[runtime] if family=='adapter' else []
             define='-DVOBS_DIAGNOSTIC' if family=='adapter' else '-DVPACK_DIAGNOSTIC'
             fixture=adapter_source if family=='adapter' else experiment/'probe.c'
             run.run([cc,*flags,*inc,*([define] if variant=='diagnostic' else []),*extra,fixture,

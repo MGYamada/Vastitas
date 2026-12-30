@@ -2,7 +2,6 @@
  * ordinary prepared C pointers and exact pre-realized diagonal coefficients. */
 #include "direct.h"
 #include "gemm.h"
-#include <cblas.h>
 
 /* Matched checked-C scope for the fixed conjugate-left/nonconjugate-right
  * requests used here. Uses the same independent primitive validations before
@@ -55,14 +54,20 @@ void direct_pair(const VStorageDense *a, const VStorageDense *b,
         dst[width*i]=src[width*i]*weights[uniform?0:i];
         if(a->scalar) dst[width*i+1]=src[width*i+1]*weights[uniform?0:i];
     }
-    if(a->scalar) {
-        const double one[2]={1,0},zero[2]={0,0};
-        cblas_zgemm(CblasColMajor,CblasConjTrans,CblasNoTrans,1,1,(blasint)a->rows,
-                    one,a->data,(blasint)a->leading,scratch->data,(blasint)scratch->leading,
-                    zero,out->data,(blasint)out->leading);
+    /* Conjugate the left operand and accumulate in the same component
+     * order as the generated 1-by-1 kernel, with contraction disabled. */
+    const double *left = a->data;
+    double *result = out->data;
+    double real = 0, imag = 0;
+    if (a->scalar) {
+        for (uint64_t i = 0; i < a->rows; ++i) {
+            double x = left[2*i], y = -left[2*i+1];
+            real += x*dst[2*i] - y*dst[2*i+1];
+            imag += x*dst[2*i+1] + y*dst[2*i];
+        }
+        result[1] = 0.0 + imag;
     } else {
-        cblas_dgemm(CblasColMajor,CblasTrans,CblasNoTrans,1,1,(blasint)a->rows,
-                    1,a->data,(blasint)a->leading,scratch->data,(blasint)scratch->leading,
-                    0,out->data,(blasint)out->leading);
+        for (uint64_t i = 0; i < a->rows; ++i) real += left[i]*dst[i];
     }
+    result[0] = 0.0 + real;
 }

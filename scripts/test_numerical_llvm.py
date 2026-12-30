@@ -4,6 +4,9 @@ import importlib.util
 import re
 import unittest
 from pathlib import Path
+from unittest.mock import patch
+
+import native_programs
 
 ROOT = Path(__file__).resolve().parents[1]
 MEASUREMENT = ROOT / 'experiments/llvm_measurement.py'
@@ -60,6 +63,20 @@ e{i}_{failed}:
 
 
 class NumericalLLVM(unittest.TestCase):
+    def test_generated_arithmetic_requires_separate_multiply_and_add(self):
+        with patch.object(native_programs, 'run') as dump:
+            def inspect(code):
+                dump.return_value.stdout = code
+                native_programs.check_no_contraction('runtime.o')
+            for code in ('fmul s1, s0, s1\nfadd s0, s0, s1', 'mulsd %xmm1,%xmm0\naddsd %xmm0,%xmm2'):
+                inspect(code)
+                for op in ('fmadd', 'fnmsub', 'fmla.2d', 'vfmadd132sd', 'vfnmsub213ps'):
+                    with self.subTest(op=op), self.assertRaisesRegex(ValueError, 'contracted'):
+                        inspect(code + '\n' + op + ' operands')
+            for code in ('', 'fmul', 'vaddps'):
+                with self.assertRaisesRegex(ValueError, 'no floating'):
+                    inspect(code)
+
     def test_runners_use_the_kernel_command_parser(self):
         seen = set()
         for name in (*measurement.PROFILES, 'runtime_shapes', 'source_workspace'):

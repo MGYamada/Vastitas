@@ -21,7 +21,7 @@ private def builder (infer : Infer) (e : Expr) (edit : Bool) : M Value := do
     requireAt (!edit || l.mutable) name.span "OpenOptions must be mutable" "E_BORROW"
   let v ← inspectValue infer e
   requireAt (v.ty == .options || v.ty == .optionsRef) e.head.span "expected OpenOptions" "E_TYPE"
-  return v
+  return {v with loan := ← sourceLoan e v}
 
 private def changeFlag (infer : Infer) (t : Tok) (args : Array Expr) (temp : Option Value := none) : M Value := do
   arity args 2 t
@@ -32,7 +32,10 @@ private def changeFlag (infer : Infer) (t : Tok) (args : Array Expr) (temp : Opt
   let b ← infer args[1]! (some .bool)
   modify fun s => {s with reserved := before}
   let bit := 1 <<< flags.idxOf t.text
-  return {fileOp .optionsRef .option #[v.term,number bit,b.term] with loan := held}
+  let next ← held.mapM fun h => do
+    invalidate h.origin
+    loan h.origin
+  return {fileOp .optionsRef .option #[v.term,number bit,b.term] with loan := next}
 
 private def openPath (ctx : Context) (infer : Infer) (t : Tok) (args : Array Expr) : M Value := do
   requireFs ctx t.span
@@ -72,8 +75,9 @@ private def inner (infer : Infer) (t : Tok) (args : Array Expr) : M Value := do
   | ".into_inner", .handle .writer false =>
     return fileOp (.result rawFile .intoInnerError) .innerWriter #[v.term]
   | ".into_inner", .intoInnerError => return fileOp (.handle .writer false) .recoverWriter #[v.term]
-  | ".error", .intoInnerError | ".into_error", .intoInnerError =>
-    return fileOp .ioError .innerError #[v.term]
+  | ".error", .intoInnerError =>
+    return {fileOp .ioErrorRef .innerError #[v.term] with loan := ← sourceLoan args[0]! v}
+  | ".into_error", .intoInnerError => return fileOp .ioError .innerError #[v.term]
   | _, _ => throw (problem "E_TYPE" s!"{t.text} does not accept {v.ty.display}" t.span)
 
 private def copyFiles (ctx : Context) (t : Tok) (args : Array Expr) : M Value := do

@@ -17,6 +17,8 @@ structure Local where
 structure State where
   locals : Array Local := #[]
   versions : Std.HashMap Origin Nat := {}
+  /-- Last access to a local loan, measured by the monotone work counter. -/
+  loanUses : Std.HashMap Nat Nat := {}
   exclusive : Std.HashSet Origin := {}
   independent : Std.HashSet Nat := {}
   next : Nat := 0
@@ -111,13 +113,19 @@ def dropAllowed (ty : Ty) (site : Span) : Check Unit := do
 def finishScope (start : Nat) (v : Value) (site : Span) : M Unit := do
   let locals := (← get).locals
   charge (locals.size-start) site
+  let mut live ← get
   for i in [start:locals.size] do
     let l := locals[i]!
     unless l.spent do dropAllowed l.ty l.name.span
     if v.loan.any (·.origin == .cell l.slot) then
       throw (problem "E_BORROW" "a local loan cannot escape its owner" site)
+    -- No escaping view can refer to this slot. Keep later branch joins
+    -- proportional to live bindings, even after many short reborrows.
+    live := {live with versions := live.versions.erase (.cell l.slot),
+                       exclusive := live.exclusive.erase (.cell l.slot),
+                       loanUses := live.loanUses.erase l.slot}
   valid v site
-  modify fun s => {s with locals := s.locals.extract 0 start}
+  set {live with locals := locals.extract 0 start}
 
 /-- The failure edge of ? returns immediately. No outstanding obligation
 may be abandoned on that edge. -/
@@ -165,6 +173,7 @@ def lookup (name : Tok) (move := true) : M Value := do
   if let some source := l.loan then
     requireAt (!(← get).reserved.contains source.origin) name.span
       "a previous argument holds the owner" "E_BORROW"
+    modify fun s => {s with loanUses := s.loanUses.insert l.slot s.work}
   if (← get).exclusive.contains (.cell l.slot) then invalidate (.cell l.slot)
   let mut held := l.loan
   if l.ty == .mutBytes && (move || (← get).locals.any (fun x =>
@@ -305,7 +314,8 @@ def independentOfInput (held : Option Loan) (site : Span) : M Unit := do
 
 /-- Retain cumulative counters and lifetime constraints across arms. -/
 def restart (base : State) : M Unit := do
-  modify fun s => {base with work := s.work, next := s.next, independent := s.independent}
+  modify fun s => {base with work := s.work, next := s.next, independent := s.independent,
+                              loanUses := s.loanUses}
 
 def currentLoan (s : State) (l : Local) : Bool :=
   l.loan.any fun held => held.version == s.versions.getD held.origin 0

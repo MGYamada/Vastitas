@@ -66,6 +66,18 @@ printf '5\n' | ./target/stdio-demo
 The executable writes `x = 5` to standard error and `00000101` to standard
 output. It exits with status 0. Invalid input gives status 1.
 
+For Unix files, use [`monad::fs`](monad/docs/fs.md) to open paths and
+[`monad::io`](monad/docs/io.md#open-files) to operate on open files. The
+[file copy example](examples/packages/file-io/src/main.vast) declares
+`io.fs` in the function that opens the two paths. Its helper borrows the
+reader and writer and declares `io.file` for each. The example uses
+`File::create_new` to preserve any existing output.
+
+**Migrating byte and error handling.** `as_bytes()` now returns `&[U8]`.
+Pass the view to `from_bytes` or call `.to_vec()` for an owned `Vec<U8>`.
+Replace old `Vec<Int>` arguments with byte slices. Exhaustive matches
+on `IOError` need arms for `Os` and `Kind` or a wildcard.
+
 **Migrating from v0.1.6.** `main() -> Int` now requires a pure body.
 To move a program that prints from `main`, put its IO in a callback,
 declare the effects on the stream parameters and import `show` and

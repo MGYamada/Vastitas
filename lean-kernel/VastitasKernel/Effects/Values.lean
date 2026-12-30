@@ -162,8 +162,9 @@ private def textOp (infer : Infer) (t : Tok) (args : Array Expr) : M Value := do
   | "byte_len" => return emit .nat (.text .bytes) #[a.term]
   | "scalar_len" => return emit .nat (.text .scalars) #[a.term]
   | "is_boundary" =>
+    let held ← sourceLoan args[0]! a
     let pos ← byteOffset infer args[1]!
-    valid a t.span
+    valid {a with loan := held} t.span
     return emit .bool (.text .boundary) #[a.term, pos]
   | "slice" =>
     -- Slicing a loan keeps its original owner. A named owned string
@@ -185,9 +186,16 @@ def operation (ctx : Context) (infer : Infer) (t : Tok) (args : Array Expr) (exp
     if let some op := Arithmetic.ofBinary operator then
       return ← numeric ctx infer t operator op args expected
   if let some v ← fileOperation ctx infer t args then return v
-  if t.text == "IOError::from_raw_os_error" || t.text == "IOError::from" then
-    let alt := if t.text == "IOError::from" then "Kind" else "Os"
-    return ← construct infer {t with text := "IOError::" ++ alt} args expected
+  if t.text == "IOError::from_raw_os_error" then
+    return ← construct infer {t with text := "IOError::Os"} args expected
+  if t.text == "IOError::from" then
+    arity args 1 t
+    let v ← infer args[0]! none
+    if v.ty == .intoInnerError then return emit .ioError (.file .innerError) #[v.term]
+    if v.ty == .ioError then return v
+    expect v.ty (some .errorKind) t.span
+    let (tag, _) ← Ty.ioError.variant {t with text := "IOError::Kind"}
+    return emit .ioError (.box tag) #[v.term]
   if t.text.startsWith "IOError::" || ["Ok", "Err", "Some"].contains t.text then
     return ← construct infer t args expected
   match t.text with
@@ -197,7 +205,8 @@ def operation (ctx : Context) (infer : Infer) (t : Tok) (args : Array Expr) (exp
     pathOperation infer t args
   | ".kind" | ".raw_os_error" =>
     arity args 1 t
-    let err ← infer args[0]! (some .ioError)
+    let err ← inspectValue infer args[0]!
+    requireAt (err.ty == .ioError || err.ty == .ioErrorRef) t.span "expected IOError or &IOError" "E_TYPE"
     if t.text == ".kind" then return emit .errorKind (.text .errorKind) #[err.term]
     return emit (.option .i32) (.text .rawError) #[err.term]
   | "Vec::new" | "Vec::with_capacity" =>

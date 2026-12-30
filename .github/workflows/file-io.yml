@@ -67,10 +67,12 @@ jobs:
       - name: Check whole files and bounded copies under Valgrind and measure against C
         run: |
           python3 scripts/benchmark_file_io.py --valgrind --rounds 9 \
-            --output "$RUNNER_TEMP/file-io-linux.json"
+            --evidence "$RUNNER_TEMP/file-io-evidence" --output "$RUNNER_TEMP/file-io-linux.json"
       - uses: actions/upload-artifact@ea165f8d65b6e75b540449e92b4886f43607fa02 # v4.6.2
         with:
           name: file-io-linux-x86-64
-          path: ${{ runner.temp }}/file-io-linux.json
+          path: |
+            ${{ runner.temp }}/file-io-linux.json
+            ${{ runner.temp }}/file-io-evidence
           if-no-files-found: error
           retention-days: 30

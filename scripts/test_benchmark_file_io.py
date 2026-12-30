@@ -3,7 +3,7 @@ from pathlib import Path
 import tempfile
 import unittest
 
-from benchmark_file_io import check_footprint, memcheck_report, seed
+from benchmark_file_io import check_footprint, memcheck_report, seed, timed_program
 
 
 REPORT = """==1== FILE DESCRIPTORS: 9 open (3 std) at exit.
@@ -17,6 +17,19 @@ REPORT = """==1== FILE DESCRIPTORS: 9 open (3 std) at exit.
 
 
 class FileMeasurementTests(unittest.TestCase):
+    def test_markers_select_calls_and_skip_declarations(self):
+        for mode, start, stop in (("copy", "copy", "flush"), ("whole", "fs_read", "fs_write")):
+            def call(name):
+                return f"  %x = call ptr @vastitas_io_file_{name}_v1()"
+            declaration = f"declare ptr @vastitas_io_file_{start}_v1()"
+            body = "\n".join([declaration, call(start), "other", call(stop), "ret"])
+            marked = timed_program(body, mode).splitlines()
+            self.assertEqual(marked[:7], [declaration, "  call void @measure_begin()", call(start),
+                                          "other", call(stop), "  call void @measure_end()", "ret"])
+            for bad in (declaration, body + "\n" + call(start), body.replace(call(stop), "")):
+                with self.assertRaises(RuntimeError):
+                    timed_program(bad, mode)
+
     def test_unreported_or_failed_checks_are_not_success(self):
         for bad in (REPORT.split("ERROR SUMMARY")[0], REPORT.split("LEAK SUMMARY")[1],
                     REPORT.replace("0 errors", "1 errors"),

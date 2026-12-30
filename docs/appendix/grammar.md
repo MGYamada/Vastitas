@@ -139,7 +139,7 @@ EffectSignature -> `(` ( EffectParameter ( `,` EffectParameter )* `,`? )? `)`
 EffectParameter -> IDENTIFIER `:` EffectType
 EffectType -> ScalarType | PairType | RepresentedType | `I64` | `I32` | `U8` | `USize` | `U64`
     | `String` | `IOError` | `UTF8Error` | `ErrorKind` | `OpenOptions` | `SeekFrom`
-    | `PathBuf` | `OsString` | `&` ( `Path` | `OsStr` )
+    | `PathBuf` | `OsString` | `&` ( `Path` | `OsStr` | `IOError` )
     | ( `&` `mut` )? FileHandle | `IntoInnerError` `<` `BufWriter` `<` `File` `>` `>`
     | `&` `String` | `&` `mut` ( `String` | `StdIn` | `StdOut` | `StdErr` )
     | ( `Option` | `StdIO` ) `<` EffectType `>`

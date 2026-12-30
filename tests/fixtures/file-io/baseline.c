@@ -19,6 +19,14 @@ void count_copy(void *, const void *, size_t, _Bool);
 #define copy_bytes(to, src, n) memcpy(to, src, n)
 #endif
 
+#ifdef MEASURE
+void measure_begin(void);
+void measure_end(void);
+#else
+#define measure_begin() ((void)0)
+#define measure_end() ((void)0)
+#endif
+
 #if IDLE
 int main(void) { return 0; }
 #else
@@ -47,6 +55,9 @@ static void write_all(int fd, const unsigned char *p, size_t n) {
 }
 
 int main(void) {
+#if WHOLE
+    measure_begin();
+#endif
     int in = start("input", O_RDONLY);
     size_t capacity = WHOLE ? 8192 : 65536;
 #if WHOLE
@@ -76,13 +87,17 @@ int main(void) {
     close(in);
     int out = start("output", O_WRONLY | O_CREAT | O_TRUNC);
     write_all(out, buffer, used);
+    close(out);
+    measure_end();
 #else
     int out = start("output", O_WRONLY | O_CREAT | O_TRUNC);
+    measure_begin();
     size_t n;
     while ((n = read_some(in, buffer, capacity))) write_all(out, buffer, n);
+    measure_end();
     close(in);
-#endif
     close(out);
+#endif
     free(buffer);
     return 0;
 }

@@ -488,15 +488,17 @@ private def unixOperations :=
   let bytes := fun (xs : List UInt8) => "&" ++ toString xs
   let path := fun xs => call "OsStr::from_bytes" [bytes xs]
   let bad := call "File::open" [path [100,97,116,97,0,88]]
-  let odd := path [111,100,100,255]
-  let write := call "fs::write" [odd,bytes [0,255]]
-  let read := call "fs::read" [odd] ++ "?"
+  let first := path [108,105,98,45,255]
+  let second := path [108,105,98,45,254]
+  let write := fun name value => call "fs::write" [name,bytes [0,value]]
+  let check := fun name value => observe ("match " ++ call "File::open" [name] ++
+    " { Ok(_) => " ++ call "fs::read" [name] ++ "? == " ++ bytes [0,value] ++ ", Err(_) => false }")
   let code := "match " ++ call "e.raw_os_error" [] ++ " { Some(n) => n, None => 0 }"
   observe ("match " ++ bad ++ " { Ok(_) => false, Err(e) => " ++
     call "e.kind" [] ++ " == ErrorKind::InvalidInput }") ++
-    observe ("match " ++ write ++ " { Err(e) => " ++ code ++ ", Ok(_) => 0 }") ++
-    observe ("match " ++ call "File::open" [odd] ++
-      " { Ok(_) => " ++ read ++ " == " ++ bytes [0,255] ++ ", Err(_) => false }")
+    observe ("match " ++ write first 255 ++ " { Err(e) => " ++ code ++ ", Ok(_) => 0 }") ++
+    observe ("match " ++ write second 254 ++ " { Err(e) => " ++ code ++ ", Ok(_) => 0 }") ++
+    check first 255 ++ check second 254
 
 @[test ignore "requires the pinned Rust toolchain"]
 def unix_files_follow_host_path_rules_without_lossy_conversion : IO Unit := do
@@ -507,7 +509,7 @@ def unix_files_follow_host_path_rules_without_lossy_conversion : IO Unit := do
   let observed ← trace exec "a".toUTF8
   expect! observed == (← trace rust "a".toUTF8)
   expect! observed.events.startsWith "true\n"
-  if !System.Platform.isOSX then expect! observed.events == "true\n0\ntrue\n"
+  if !System.Platform.isOSX then expect! observed.events == "true\n0\n0\ntrue\ntrue\n"
 
 @[test] def create_new_selects_one_winner_and_allows_readback : IO Unit := do
   let s ← Scratch.empty "exclusive create"
@@ -782,5 +784,125 @@ use std::path::PathBuf;
     let args := #["check", file.toString, "--dep", s!"monad={(← root) / "monad"}",
       "--dep", s!"std={(← root) / "stdlib"}"]
     discard <| expectCode (← (compiler.args args).output) "E_MOVE"
+
+@[test] def loans_end_on_the_last_use_before_a_range : IO Unit := do
+  let text := "ab".toUTF8
+  checkData r#"
+    let mut f = File::open("data")?;
+    let mut buf: Vec<U8> = [0];
+    let before = &buf;
+    println!("{}", before.len());
+    for i in 0..2 { f.read_exact(&mut buf)?; }
+    println!("{}", buf == &[98]);"#
+    "1\ntrue\n" text text
+
+@[test] def a_borrowed_cause_or_builder_cannot_survive_an_incompatible_access : IO Unit := do
+  let s ← Scratch.empty "borrowed cause and options"
+  let compiler ← s.cli
+  let options := "let mut o = OpenOptions::new(); o.read(true); "
+  let writer := "let w = BufWriter::new(File::create(\"data\")?); "
+  let loop := "let mut f = File::open(\"data\")?; let mut v: Vec<U8> = [0]; let old = &v; "
+  for body in #[
+      options ++ "let f = o.open({ o.write(true); \"data\" })?;",
+      options ++ "let f = o.read(true).open({ let moved = o; \"data\" })?;",
+      writer ++ "match w.into_inner() { Ok(_) => (), Err(e) => { let cause = e.error(); " ++
+        "let recovered = e.into_inner(); let _ = cause.kind(); } };",
+      writer ++ "match w.into_inner() { Ok(_) => (), Err(e) => { let cause = e.error(); " ++
+        "let err = IOError::from(e); let _ = cause.raw_os_error(); } };",
+      loop ++ "let b = v.get({ f.read_exact(&mut v)?; 0 });",
+      loop ++ "let mut text = \"old\"; let b = text.is_boundary({ let n = f.read_to_string(&mut text)?; 0 });",
+      loop ++ "for i in 0..2 { let _ = old.len(); f.read_exact(&mut v)?; }",
+      loop ++ "for i in 0..2 { f.read_exact(&mut v)?; } let _ = old.len();",
+      loop ++ "for i in 0..2 { if i == 0 { f.read_exact(&mut v)?; continue; } let _ = old.len(); }"] do
+    let file ← s.write "bad.vast" (program body)
+    let args := #["check",file.toString,"--dep",s!"monad={(← root) / "monad"}"]
+    discard <| expectCode (← (compiler.args args).output) "E_BORROW"
+
+@[test] def only_representable_host_codes_can_be_viewed_as_i32 : IO Unit := do
+  checkData r#"
+    let limit = IOError::ReadFault(2147483647);
+    let large = IOError::WriteFault(2147483648);
+    let huge = IOError::ReadFault(18446744073709551616);
+    let fallback = IOError::from(ErrorKind::InvalidData);
+    println!("{} {} {} {}", code(&limit), code(&large), code(&huge), code(&fallback));"#
+    "2147483647 -1 -1 -1\n" .empty .empty r#"
+fn code(e: &IOError) -> Int {
+    match e.raw_os_error() { Some(n) => int(n), None => -1 }
+}"#
+
+@[test] def pipes_with_no_size_hint_and_unread_prefixes_copy_to_eof : IO Unit := do
+  let s ← Scratch.empty "streaming file"
+  let exe ← compile s (program r#"
+    let whole = fs::read("whole")?;
+    fs::write("bytes", &whole)?;
+    let mut src = BufReader::with_capacity(65536, File::open("stream")?);
+    let mut dst = BufWriter::with_capacity(0, File::create("result")?);
+    let pipe = match src.stream_position() {
+        Err(e) => e.kind() == ErrorKind::NotSeekable, Ok(_) => false
+    };
+    let _ = src.fill_buf()?;
+    let count = io::copy(&mut src, &mut dst)?;
+    dst.flush()?;
+    println!("{pipe} {} {count}", whole.len());"#)
+  let feed := "from pathlib import Path\n" ++
+    "data = Path('input').read_bytes()\n" ++
+    "for name in ['whole','stream']:\n" ++
+    "    with open(name,'wb') as stream: stream.write(data)\n"
+  for n in #[0,131073] do
+    let dir ← Scratch.empty "fifo transfer"
+    fifo (dir.path / "whole")
+    fifo (dir.path / "stream")
+    let bytes := ByteArray.mk ((Array.range n).map fun i => (i+i/4096).toUInt8)
+    IO.FS.writeBinFile (dir.path / "input") bytes
+    let writer ← (((Command.new "python3").within dir.path).args #["-c",feed]).start
+    let out ← ((Command.new exe).within dir.path).output (some 15)
+    let sent ← writer.finish 5000 "FIFO input writer did not finish"
+    success out
+    success sent
+    expect! out.out == s!"true {n} {n}\n"
+    for name in #["bytes","result"] do expect! (← IO.FS.readBinFile (dir.path / name)) == bytes
+
+/-- Exercise errors from the actual host, including a pending write that
+fails only when the writer gives its file back. Compare the OS number
+through the public method in each language. -/
+private def accessFailures :=
+  let path := "\"data\""
+  let number := fun err => "match " ++ call (err ++ ".raw_os_error") [] ++
+    " { Some(n) => n, None => -1 }"
+  let failure := fun op => observe ("match " ++ op ++ " { Err(e) => " ++ number "e" ++ ", Ok(_) => 0 }")
+  let readOnly := call "File::open" [path] ++ "?"
+  let writeOnly := call (call (call "OpenOptions::new" [] ++ ".write") ["true"] ++ ".open") [path] ++ "?"
+  let recovery := statement "cause" (number (call "e.error" [])) ++
+    statement "recovered" (call "e.into_inner" []) ++
+    "if " ++ call "recovered.buffer" [] ++ " == &[65,66] { cause } else { -2 }"
+  probeKind (call "fs::read" ["\"data/child\""]) "NotADirectory" ++
+    probeKind (call "fs::write" ["\".\"", "&[65]"]) "IsADirectory" ++
+    failure (call "File::open" ["\"absent\""]) ++
+    failure (call "File::create_new" [path]) ++
+    statement "mut r" readOnly ++ failure (call "r.write" ["&[65]"]) ++
+    statement "mut w" writeOnly ++ statement "mut buf" "[0; 2]" ++ failure (call "w.read" ["&mut buf"]) ++
+    statement "mut pending" (call "BufWriter::with_capacity" ["8",readOnly]) ++
+    statement "" (call "pending.write_all" ["&[65,66]"] ++ "?") ++
+    observe ("match " ++ call "pending.into_inner" [] ++ " { Err(e) => { " ++ recovery ++ " }, Ok(_) => 0 }")
+
+@[test ignore "requires the pinned Rust toolchain"]
+def host_access_errors_and_pending_writes_match_rust : IO Unit := do
+  compareWithRust accessFailures #[.empty,"unchanged".toUTF8]
+
+@[test] def short_byte_loans_share_the_checkers_slot_budget : IO Unit := do
+  let s ← Scratch.empty "borrow limit"
+  let compiler ← s.cli
+  -- Two slots for the stream parameter and the vector, one for each
+  -- short-lived child. Each child ends before the next one begins.
+  let start := "let mut v: Vec<U8> = [0];\n"
+  let step := "{let b = &mut v; let _ = b;};\n"
+  for n in #[16, 256, 1024, 4094, 4095] do
+    let file ← s.write "many.vast" (program (start ++ String.join (List.replicate n step)))
+    let args := #["check",file.toString,"--dep",s!"monad={(← root) / "monad"}"]
+    let out ← (compiler.args args).output (some 30)
+    if n <= 4094 then success out
+    else
+      discard <| expectCode out "E_LIMIT"
+      expect! out.err.contains "local slot limit", out.err
 
 end Vastitas.Test.FileIO

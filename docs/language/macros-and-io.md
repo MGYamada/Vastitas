@@ -83,7 +83,7 @@ For example, splicing `left` next to `right` gives `"left right"`.
 > EffectParameter -> IDENTIFIER `:` EffectType
 > EffectType -> ScalarType | PairType | RepresentedType | `I64` | `I32` | `U8` | `USize` | `U64`
 >     | `String` | `IOError` | `UTF8Error` | `ErrorKind` | `OpenOptions` | `SeekFrom`
->     | `PathBuf` | `OsString` | `&` ( `Path` | `OsStr` )
+>     | `PathBuf` | `OsString` | `&` ( `Path` | `OsStr` | `IOError` )
 >     | ( `&` `mut` )? FileHandle | `IntoInnerError` `<` `BufWriter` `<` `File` `>` `>`
 >     | `&` `String` | `&` `mut` ( `String` | `StdIn` | `StdOut` | `StdErr` )
 >     | ( `Option` | `StdIO` ) `<` EffectType `>`
@@ -334,7 +334,8 @@ it reports failure through the exit status and leaves the file intact.
   fallible transfers. Check `e.kind()` and include a wildcard arm when
   matching `ErrorKind`. Use `e.raw_os_error()` for the optional `I32`
   host code. An error from `BufWriter::into_inner` retains the writer
-  and its unsent bytes. A `match` can recover the writer. Applying
+  and its unsent bytes. A `match` can borrow the cause as `&IOError`
+  with `e.error()` before recovering the writer with `e.into_inner()`. Applying
   `?` in a function returning `Result<T, IOError>` instead propagates
   the underlying cause.
 - The scope of an open file extends through its last owner. A normal

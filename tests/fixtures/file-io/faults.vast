@@ -7,7 +7,7 @@ use monad::io::ErrorKind;
 use monad::io::println;
 use monad::error::exit_status;
 
-fn raw(e: IOError) -> Int {
+fn raw(e: &IOError) -> Int {
     match e.raw_os_error() { Some(n) => int(n), None => 0 }
 }
 
@@ -20,24 +20,25 @@ fn early_return() -> Result<Unit, IOError> !{io.fs} {
 fn propagate() -> Result<File, IOError> !{io.fs} {
     let mut w = BufWriter::new(File::create("propagate")?);
     w.write_all(&[65,0,255,66])?;
-    Ok(w.into_inner()?)
+    let pending = w.into_inner();
+    Ok(pending?)
 }
 
 fn copy_errors() -> Result<Int, IOError> !{io.fs} {
     let mut broken = File::open("broken_src")?;
     let mut sink = File::create("sink")?;
     let read_error = match io::copy(&mut broken, &mut sink) {
-        Ok(_) => 0, Err(e) => raw(e)
+        Ok(_) => 0, Err(e) => raw(&e)
     };
     let mut source = File::open("source")?;
     let mut bad = File::create("broken_dst")?;
     let write_error = match io::copy(&mut source, &mut bad) {
-        Ok(_) => 0, Err(e) => raw(e)
+        Ok(_) => 0, Err(e) => raw(&e)
     };
     let mut input = File::open("flush_src")?;
     let mut output = BufWriter::with_capacity(8, File::create("flush_dst")?);
     let copied = io::copy(&mut input, &mut output)?;
-    let flush_error = match output.flush() { Ok(_) => 0, Err(e) => raw(e) };
+    let flush_error = match output.flush() { Ok(_) => 0, Err(e) => raw(&e) };
     let pending = output.buffer() == &[0,255,66];
     output.flush()?;
     let ok = read_error == 5 && write_error == 5 && flush_error == 5 && copied == 4 && pending;
@@ -45,7 +46,7 @@ fn copy_errors() -> Result<Int, IOError> !{io.fs} {
 }
 
 fn program(out: &mut StdOut) -> Result<Int, IOError> !{io.stdout(out), io.fs} {
-    let early = match early_return() { Err(e) => raw(e), Ok(_) => 0 };
+    let early = match early_return() { Err(e) => raw(&e), Ok(_) => 0 };
     for i in 0..768 {
         let active = File::open("loop")?;
         if i == 767 { break; }
@@ -64,17 +65,17 @@ fn program(out: &mut StdOut) -> Result<Int, IOError> !{io.stdout(out), io.fs} {
 
     let mut zero = File::create("zero")?;
     let stalled = match zero.write_all(&v) {
-        Err(e) => e.kind() == ErrorKind::WriteZero && raw(e) == 0, Ok(_) => false
+        Err(e) => e.kind() == ErrorKind::WriteZero && raw(&e) == 0, Ok(_) => false
     };
     let mut partial = File::create("partial")?;
-    let fail = match partial.write_all(&v) { Err(e) => raw(e), Ok(_) => 0 };
+    let fail = match partial.write_all(&v) { Err(e) => raw(&e), Ok(_) => 0 };
     let mut source = File::open("copysrc")?;
     let mut target = File::create("copydst")?;
     println!("{stalled} {fail} {}", io::copy(&mut source, &mut target)?);
 
     let mut retry = BufWriter::new(File::create("retry")?);
     retry.write_all(&v)?;
-    let err = match retry.flush() { Err(e) => raw(e), Ok(_) => 0 };
+    let err = match retry.flush() { Err(e) => raw(&e), Ok(_) => 0 };
     let remaining = retry.buffer() == &[0,255,66];
     retry.flush()?;
     let mut writer = BufWriter::new(File::create("recover")?);
@@ -90,17 +91,29 @@ fn program(out: &mut StdOut) -> Result<Int, IOError> !{io.stdout(out), io.fs} {
             code == 5 && valid
         }
     };
-    let converted = match propagate() { Err(e) => raw(e), Ok(_) => 0 };
+    let mut first = BufWriter::new(File::create("cause")?);
+    first.write_all(&v)?;
+    let one = match first.into_inner() {
+        Ok(_) => 0,
+        Err(e) => { let cause = e.into_error(); raw(&cause) }
+    };
+    let mut second = BufWriter::new(File::create("convert")?);
+    second.write_all(&v)?;
+    let two = match second.into_inner() {
+        Ok(_) => 0,
+        Err(e) => { let cause = IOError::from(e); raw(&cause) }
+    };
+    let converted = match propagate() { Err(e) => raw(&e), Ok(_) => 0 };
     println!("{err} {remaining} {recovered} {converted}");
 
     let mut tail = File::open("readfail")?;
     let mut vec: Vec<U8> = [1];
-    let binary = match tail.read_to_end(&mut vec) { Err(e) => raw(e), Ok(_) => 0 };
+    let binary = match tail.read_to_end(&mut vec) { Err(e) => raw(&e), Ok(_) => 0 };
     let mut chars = File::open("readtext")?;
     let mut text = "before";
-    let failed = match chars.read_to_string(&mut text) { Err(e) => raw(e), Ok(_) => 0 };
+    let failed = match chars.read_to_string(&mut text) { Err(e) => raw(&e), Ok(_) => 0 };
     println!("{binary} {} {failed} {text}", vec == &[1,65]);
-    copy_errors()
+    if one == 5 && two == 5 { copy_errors() } else { Ok(1) }
 }
 
 fn main() -> StdIO<Int> { bind(StdIO::from_fn(program), exit_status) }

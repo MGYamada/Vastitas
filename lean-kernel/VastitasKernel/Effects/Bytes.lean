@@ -26,8 +26,9 @@ def sequence (infer : Infer) (t : Tok) (args : Array Expr) (expected : Option Ty
   if v.ty.byteSequence then
     if t.text == ".to_vec" then return emit (.vec .u8) (.text .copyBytes) #[v.term]
     if !indexed then return emit .usize (.text .bytes) #[v.term]
+    let held ← sourceLoan args[0]! v
     let index ← byteOffset infer args[1]!
-    valid v t.span
+    valid {v with loan := held} t.span
     return emit (.option .u8) (.text .byteAt) #[v.term,index]
   let .vec ty := v.ty | throw (problem "E_TYPE" "expected a Vec or byte slice" t.span)
   requireAt (t.text != ".to_vec") t.span "to_vec requires bytes" "E_TYPE"
@@ -40,13 +41,15 @@ private def byteView (infer : Infer) (e : Expr) (edit : Bool) : M Value := do
     let v ← infer e (some (.vec .u8))
     return {v with ty := .bytes}
   let v ← inspectValue infer e
+  if !edit && v.ty == .ioError then
+    return {v with ty := .ioErrorRef, loan := ← sourceLoan e v}
   if !edit && v.ty.pathLike then
     let ty := match v.ty with
       | .osStr | .osString => Ty.osStr
       | .path | .pathBuf => .path
       | _ => .token
     return {v with ty, loan := ← sourceLoan e v}
-  requireAt v.ty.byteSequence e.head.span "borrow a string or a byte sequence" "E_BORROW"
+  requireAt v.ty.byteSequence e.head.span "expected a borrowable error, text, path or byte sequence" "E_BORROW"
   let source ← sourceLoan e v
   if !edit then return {v with ty := .bytes, loan := source}
   let .atom name := e | throw (problem "E_BORROW" "name the mutable destination" e.head.span)

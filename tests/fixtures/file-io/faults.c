@@ -14,12 +14,12 @@
 enum channel {
     INPUT, OUTPUT, EARLY, ZERO, RECOVER, PROPAGATE, RETRY, PARTIAL,
     COPYSRC, COPYDST, LOOP, READFAIL, READTEXT,
-    BROKEN_SRC, SINK, SOURCE, BROKEN_DST, FLUSH_SRC, FLUSH_DST, COUNT
+    BROKEN_SRC, SINK, SOURCE, BROKEN_DST, FLUSH_SRC, FLUSH_DST, CAUSE, CONVERT, COUNT
 };
 static const char *paths[] = {
     "input", "output", "early", "zero", "recover", "propagate", "retry",
     "partial", "copysrc", "copydst", "loop", "readfail", "readtext",
-    "broken_src", "sink", "source", "broken_dst", "flush_src", "flush_dst"
+    "broken_src", "sink", "source", "broken_dst", "flush_src", "flush_dst", "cause", "convert"
 };
 struct channel_state {
     int live, opened, closed, attempts, failed;
@@ -104,7 +104,7 @@ ssize_t fixture_write(int fd, const void *from, size_t n) {
         return -1;
     }
     if ((which == RECOVER || which == PROPAGATE || which == RETRY || which == PARTIAL ||
-         which == BROKEN_DST || which == FLUSH_DST)
+         which == BROKEN_DST || which == FLUSH_DST || which == CAUSE || which == CONVERT)
         && s->offset == 1 && !s->failed++) {
         errno = EIO;
         return -1;
@@ -121,5 +121,6 @@ __attribute__((destructor)) static void verify(void) {
         CHECK(channels[i].opened == channels[i].closed);
         CHECK(channels[i].opened == (i == LOOP ? 768 : 1));
     }
+    CHECK(channels[CAUSE].failed && channels[CONVERT].failed);
     CHECK(channels[RECOVER].failed && channels[RETRY].failed && channels[PROPAGATE].failed);
 }

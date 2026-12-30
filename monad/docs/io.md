@@ -99,8 +99,9 @@ A successful reader seek discards the unread suffix. Use
 `seek(SeekFrom::Current(0))?` before `into_inner()` to align the underlying
 file with the logical position. A writer flushes before seeking and when
 `into_inner()` returns the file. On failure the latter returns an
-`IntoInnerError<BufWriter<File>>`. Inspect `e.error()` and recover the
-writer with `e.into_inner()`, or take the cause with `e.into_error()`.
+`IntoInnerError<BufWriter<File>>`. The method `e.error()` borrows the
+cause as `&IOError`. After its last use, recover the writer with
+`e.into_inner()` or take the cause with `e.into_error()` or `IOError::from(e)`.
 In a function returning `Result<T, IOError>`, `writer.into_inner()?`
 propagates the cause.
 
@@ -110,5 +111,7 @@ Both files and standard streams use `IOError`. Its `Os(I32)` and
 `Kind(ErrorKind)` alternatives extend the earlier six cases. Add arms
 for them or a wildcard to an existing exhaustive match. Use `e.kind()`
 to classify an error and `e.raw_os_error()` to obtain `Option<I32>`.
-A library-defined failure has no OS number. A match on `ErrorKind`
+A library-defined failure has no OS number. A manually constructed
+`ReadFault` or `WriteFault` with a code outside the `I32` range also
+returns `None`. A match on `ErrorKind`
 requires a wildcard because the set can grow.

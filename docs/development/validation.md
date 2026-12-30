@@ -631,7 +631,8 @@ compiler and kernel, run these commands on macOS arm64 or Linux x86-64.
 ```sh
 lake test -- --file file_io --include-ignored --test-threads 1
 lake test -- --file stdio --file stdlib --test-threads 1
-python3 scripts/benchmark_file_io.py --rounds 9 --output target/file-io.json
+python3 scripts/benchmark_file_io.py --rounds 9 --output target/file-io.json \
+  --evidence target/file-io-evidence
 ```
 
 `tests/file_io.lean` runs the public checker, native checker, compiler
@@ -655,7 +656,10 @@ the raw counts, including the runtime's own memory. The fault test links
 the checked program with a copy of the runtime in which the test supplies
 `open`, `read`, `write` and `close`. It checks interruptions, short
 transfers, lack of progress, partial failure and one close per successful
-open across moves, early returns and loop exits.
+open across moves, early returns and loop exits. A separate test reads
+named pipes through both whole-file and buffered calls. The checker also
+receives progressively more short byte borrows up to its 4096-slot limit
+and one beyond it.
 
 The benchmark compares two workloads with `cc -O3` on the same regular
 files. One reads and writes the whole file. The other copies in 64 KiB
@@ -664,9 +668,21 @@ both sides of 8 KiB and 64 KiB, 1 MiB, 64 MiB plus one byte and 128 MiB.
 A fixed seed produces different bytes in successive blocks. The programs
 alternate order. Timing includes startup and IO. The script also measures
 startup alone and checks every output byte after each run. The JSON
-records every time,
-the median, the ratio of medians and peak resident memory from a separate
-run of each executable. The Linux job uploads `file-io-linux-x86-64`.
+records the raw times, range, median, ratio of medians and peak resident
+memory from a separate run of each executable.
+
+The `api` rows use a separate caller with two monotonic clock readings.
+For whole files the interval starts just before `fs::read` opens the
+input and ends as `fs::write` returns. For copies the descriptors and
+buffers are ready before the first reading. The second reading follows
+the writer's explicit flush. The C comparator uses the same intervals.
+The timed Vastitas caller links the original runtime object. The full
+process measurement uses the unmodified executable.
+
+The Linux job uploads `file-io-linux-x86-64`. The JSON identifies the
+source revision, CPU, toolchain, implementation flags, sample order,
+input generator, hashes of the emitted code and linked binaries.
+`--evidence` also saves the fixture sources and generated LLVM modules.
 
 Separate instrumented runs count direct allocation requests and explicit
 memory copies in each implementation. They omit allocator internals,

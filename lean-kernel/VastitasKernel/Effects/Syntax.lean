@@ -283,7 +283,7 @@ def HandleKind.display : HandleKind → String
 inductive Ty where
   | int | nat | bool | unit | i64 | string | token | mutString | ioError | utf8Error
   | u8 | usize | u64 | i32 | bytes | mutBytes | mutVec
-  | path | pathBuf | osStr | osString | errorKind
+  | path | pathBuf | osStr | osString | errorKind | ioErrorRef
   | handle (kind : HandleKind) (byRef : Bool)
   | options | optionsRef | seekFrom | intoInnerError
   | real (format : BinaryFloat.Format)
@@ -315,6 +315,7 @@ def display : Ty → String
   | .osStr => "&OsStr"
   | .osString => "OsString"
   | .errorKind => "ErrorKind"
+  | .ioErrorRef => "&IOError"
   | .u8 => "U8"
   | .usize => "USize"
   | .u64 => "U64"
@@ -340,7 +341,7 @@ def capability : Ty → Bool
   | _ => false
 
 def borrowed : Ty → Bool
-  | .token | .bytes | .mutBytes | .path | .osStr => true
+  | .token | .bytes | .mutBytes | .path | .osStr | .ioErrorRef => true
   | .option t | .action t => t.borrowed
   | .result t e => t.borrowed || e.borrowed
   | _ => false
@@ -426,6 +427,7 @@ def parse : Nat → Tokens → Check Ty
       | ["&","mut","BufReader","<","File",">"] => return .handle .reader true
       | ["&","mut","BufWriter","<","File",">"] => return .handle .writer true
       | ["&","Path"] => return .path
+      | ["&","IOError"] => return .ioErrorRef
       | ["&","OsStr"] => return .osStr
       | ["&","[","U8","]"] => return .bytes
       | ["&","mut","[","U8","]"] => return .mutBytes

@@ -2,8 +2,8 @@
   "schema_version": 3,
   "scope": "constructor coverage only; no compiler admission",
   "snapshot": {
-    "base_commit": "8b4f956b507f8acc2498968482cbdb7f05379ab7",
-    "schema_sha256": "e962a731d2b3f59b6bb377536e5c69a417b114b25758a26982a16cca3f705325"
+    "base_commit": "01ab1c1625a98f641c3d5b044f83b5e3c65a0fa1",
+    "schema_sha256": "0c3385841a8380871a2bbf849c350be4746e6f992b51c748ead2970399455728"
   },
   "schema": {
     "sources": [
@@ -5336,7 +5336,7 @@
           "imports": [
             "cli.Runtime.Text"
           ],
-          "sha256": "f4e171061e70c4ff5ee60cf54bdc1380b4f0a5bd2949adfb6eceb660fe83c2ef"
+          "sha256": "cffd16dd1aef7351352e2e17f44f796444de808838b7dd60b7285fcbc73f80fe"
         },
         {
           "module": "cli.Runtime.IR",

@@ -51,6 +51,9 @@ def errorFunctions := [
     let tag ← save (.call (entry "tag") [p 0])
     reject (tag.lt (n32 4) ||| tag.gt (n32 6)) unit
     let raw ← save (.field (p 0) false)
+    -- Legacy stream faults carry an arbitrary Nat. Only real host
+    -- numbers representable as I32 may pass through this projection.
+    reject (tag.ne (n32 6) &&& ((scalar raw).negated ||| (unbox raw).gt 2147483647)) unit
     keep raw
     ret (wrap 1 raw)]
 

@@ -127,6 +127,9 @@ private def loopEdge (base : State) (site : Span) : M Unit := do
   let current ← get
   discard (join base current site)
   for l in base.locals, after in current.locals do
+    -- Only a use inside the loop can observe an invalid loan on its
+    -- next iteration. A later use outside still checks the merged version.
+    if current.loanUses.getD l.slot 0 ≤ base.work then continue
     if l.ty == .mutBytes && currentLoan current after then continue
     if let some held := l.loan then
       if !l.spent && base.versions.getD held.origin 0 != current.versions.getD held.origin 0 then

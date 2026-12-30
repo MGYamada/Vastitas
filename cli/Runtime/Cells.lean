@@ -19,15 +19,11 @@ private def fillRun (w : Nat) := helper s!"vs_fill_{w}" [rw,.ptr .read w,.i64] .
   if (← targetHost) == .darwin then
     invoke s!"memset_pattern{w}" [dst,p 1,bytes]
   else
-    let first ← save (.mux (bytes.lt 4096) bytes 4096)
-    let ty := if w == 4 then Ty.i32 else if w == 8 then Ty.i64 else Ty.i128
+    -- The run contains whole cells. Load the pattern once and stream it
+    -- directly, without reading the output back for a memcpy per page.
+    let ty := if w == 4 then Ty.i32 else if w == 8 then Ty.i64 else Ty.i64x2
     let bits ← save (.load ty (p 1))
-    each (first / n w) fun i => put (.addr dst (i * n w)) bits
-    -- The rest of the run reads only the initialized first block.
-    each ((bytes - 1) / 4096) fun i => do
-      let off ← save ((i + 1) * 4096)
-      let left ← save (bytes - off)
-      memcpy (.addr dst off) dst (.mux (left.lt 4096) left 4096)
+    each (bytes / n w) fun i => put (.addr dst (i * n w)) bits
   done
 
 private def payload (scalar real imag : E) : M E := do

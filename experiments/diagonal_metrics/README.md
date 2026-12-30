@@ -3,12 +3,13 @@
 Run `python3 experiments/diagonal_metrics/run.py --prefix /path/to/openblas-0.3.34 --out /tmp/diagonal-results`.
 The compiler is `cc` by default; select it explicitly with `--cc`.
 
-This compares the actual C adapters with equivalent prepared C loops and the
-same pinned sequential GEMM. Both sides use padded column-major caller storage,
+This compares the generated adapter with independent C loops. Both compute
+the same fixed-order scalar product for pairing. Both sides use padded column-major caller storage,
 the same coordinate order and default-overwrite policy, retain caller scratch,
 and record output writes. C receives already realized double coefficients;
 the adapter performs its required physical/bit preflight on immutable metadata.
-The separate translation units use `-O3 -fno-lto` without fast-math. Every pair
+The driver compiles the generated IR at `-O2` and the C control at `-O3 -fno-lto`.
+Both disable contraction and fast math. Two warm-up pairs precede twelve timed pairs. Every pair
 checks exact output hashes (including scratch), writes, zero new arena data
 allocations and zero copies. ASan/UBSan cases cover both operations/scalars.
 

@@ -1797,7 +1797,10 @@ def physical_gemm_alpha_changes_the_computed_cells : IO Unit := do
         for name in #["include/cblas.h", "include/openblas_config.h", "lib/libopenblas.a"] do
           let bytes ← IO.FS.readBinFile (((← openblasPrefix) : FilePath) / name)
           expect! inputs[name] == (← sha256 bytes)
-        for name in #["runtime.ll", "runtime.o", "libvastitas_llvm_gemm.a"] do
+        expect! (inputs.get? "libvastitas_llvm_gemm.a").isNone
+        expect! (inputs.get? "gemm.c").isNone
+        expect! (← record["runtime"]["parts"].items).contains (json% "gemm")
+        for name in #["runtime.ll", "runtime.o", "openblas-abi.c"] do
           expect! (← inputs[name].text).utf8ByteSize == 64
         expect! (inputs.get? "libvastitas_llvm_storage.a").isNone
       let output ← (Command.new (package.path / "program")).output

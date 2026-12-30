@@ -17,7 +17,7 @@ acceptance claim. Diagnostic archives are retained separately; this repository
 addition publishes source and aggregate validation records.
 Native C correctness is distinct from successful public Lean acceptance and
 generated execution. A failed toolchain never produces substitute performance
-numbers from the C adapter tests.
+numbers from the native adapter tests.
 
 ## Reproduce
 
@@ -39,9 +39,8 @@ python3 experiments/public_gemm/run.py \
 
 Select a supported OpenBLAS CPU target for the host; the example requires Haswell
 instructions. Never reuse this archive on an incompatible CPU. `--cc /path/to/cc`
-selects the same host C compiler for the baseline, storage, numerical adapter,
-and runtime adapters. The existing kernel builds with its pinned Lean
-toolchain. The output directory must not exist.
+selects the host C compiler for the baseline and probes. The pinned Lean
+toolchain builds the kernel and compiles the generated runtime IR. The output directory must not exist.
 
 `--smoke --samples 6 --target-ms 0.1` runs only the two smaller sizes and is **not
 performance evidence**. `--cpu N` selects an allowed CPU (default: first allowed).
@@ -132,10 +131,10 @@ Each kernel interval includes timer cost; the timer/loop overhead is never
 subtracted. Tiny-call kernel results can be dominated by this instrumentation.
 Do not subtract scope medians to estimate an isolated overhead.
 
-The benchmark uses private copies of the native and numerical probes.
-`probe.c` includes the unmodified production storage source for access to arena
-contents, and wraps new/drop/delete for observation and accounting. The numerical
-copy adds CBLAS clock wrappers. Production source and APIs remain untouched.
+The benchmark redirects allocation, drop, deletion and the two CBLAS calls
+in a private copy of the generated runtime IR. The C probe observes the
+arena through `numerical_arena.h` and times the calls through wrappers.
+The compiler links the unmodified runtime in the public build.
 Generated and arena-C get the same hooks, allocator, representations, layout checks,
 backend check, write counters, cleanup and C compiler. No LTO or fast-math is
 enabled. The generated consumer uses `-O3`; its LLVM loop and runtime adapter costs

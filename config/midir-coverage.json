@@ -2,8 +2,8 @@
   "schema_version": 3,
   "scope": "constructor coverage only; no compiler admission",
   "snapshot": {
-    "base_commit": "e987cb7a3c653be8b05b64f62c92c616f9226e64",
-    "schema_sha256": "ed015fd3c294f79be5b9af22d279df9a7ca85cbed9e5076db851728e27e4e28b"
+    "base_commit": "d64b9776db2f4d8917269df1444e54913aa83698",
+    "schema_sha256": "4df4c710c9cc4bddf97c7977260889de3e89732c03e896eb23ad7a624749922f"
   },
   "schema": {
     "sources": [
@@ -5078,7 +5078,7 @@
     ],
     "runtime": {
       "manifest": "config/midir-runtime.toml",
-      "manifest_sha256": "2ea144896002069867c1e680f8ade7553699707ce78e03f8e91e1283a854aa19",
+      "manifest_sha256": "02f818ed4941a3fbbc5b91ebeed7143e45baa939f34040e0e8396119984a91fc",
       "packages": [
         {
           "id": "KERNEL",
@@ -5118,19 +5118,19 @@
         },
         {
           "id": "NUMERICAL",
-          "name": "numerical runtime",
+          "name": "numerical ABI",
           "directory": "numerical",
           "files": [
             "gemm.h",
-            "gemm.c",
-            "gemm_kernels.inc",
-            "scalar.c",
-            "scalar.h",
-            "scalar_kernels.inc"
+            "scalar.h"
           ],
           "forbidden": [
             "lakefile.toml",
-            "lakefile.lean"
+            "lakefile.lean",
+            "gemm.c",
+            "scalar.c",
+            "gemm_kernels.inc",
+            "scalar_kernels.inc"
           ],
           "modules": []
         },
@@ -5139,13 +5139,11 @@
           "name": "program runtime and C interfaces",
           "base": "repository",
           "directory": "",
-          "files": [
-            "llvm/runtime/gemm.c",
-            "llvm/runtime/storage_abi.h",
+          "files": [],
+          "forbidden": [
             "llvm/runtime/stdio.c",
-            "llvm/runtime/streams.h"
+            "llvm/runtime/gemm.c"
           ],
-          "forbidden": [],
           "modules": [
             "cli.Runtime.Header"
           ]
@@ -5215,11 +5213,11 @@
           "source": "cli/Runtime.lean",
           "imports": [
             "cli.Runtime.Conversion",
-            "cli.Runtime.Output",
+            "cli.Runtime.Gemm",
             "cli.Runtime.Primitive",
-            "cli.Runtime.Storage"
+            "cli.Runtime.Streams"
           ],
-          "sha256": "6ed6f2a9e527a27e7a9598075d307ee8a948af0a8ed9527e63f691ad98281aea"
+          "sha256": "8327b9799490964ca333eff55a9406963a8480ef40e0ad623375c0185bbacc88"
         },
         {
           "module": "cli.Runtime.Arena",
@@ -5237,7 +5235,7 @@
           "imports": [
             "cli.Runtime.Arena"
           ],
-          "sha256": "2f4c99d834b0834c19edb7ee07fd4b74c1ac794fba27858dee63b2c60f5cc427"
+          "sha256": "fbd35fbde8822e5748d4b4da9ddb3562125bce0f5513936b1db1b59c7ddde896"
         },
         {
           "module": "cli.Runtime.Conversion",
@@ -5264,7 +5262,7 @@
           "imports": [
             "cli.Runtime.IR"
           ],
-          "sha256": "0b8123894f3125b9768ecae33a10a7632a8beb51c323e46d14aa07b4dfe2cbff"
+          "sha256": "4fc4c3a38df905d0014f056c7708e1ed2489e99bddde86ff92d2b075e768daec"
         },
         {
           "module": "cli.Runtime.Exact",
@@ -5276,13 +5274,24 @@
           "sha256": "d8343ed1041afd1d94c8c4f68565cd7628e336c055d4a9b96bc28639c7e4b6d9"
         },
         {
+          "module": "cli.Runtime.Gemm",
+          "package": "GENERATOR",
+          "source": "cli/Runtime/Gemm.lean",
+          "imports": [
+            "cli.Runtime.OpenBLAS",
+            "cli.Runtime.Scalar",
+            "cli.Runtime.Storage"
+          ],
+          "sha256": "07e8d2f9cdf951ef939fa5cc29a65315c52c239dcdf30ea2bdb7b1a3b2b87686"
+        },
+        {
           "module": "cli.Runtime.Header",
           "package": "GENERATOR",
           "source": "cli/Runtime/Header.lean",
           "imports": [
             "cli.Runtime"
           ],
-          "sha256": "01c477ed3e64c6425a2fc3f6679b6416aa8d2ffccabe8caa533c5a9d6d840944"
+          "sha256": "3dcf76672c09c171ddb482ca5cc2b706302443d03cb1d44cb9f84299323093d5"
         },
         {
           "module": "cli.Runtime.IR",
@@ -5292,7 +5301,16 @@
             "Std.Data.HashMap",
             "cli.Runtime.Memory"
           ],
-          "sha256": "dc17f6b860a10df2f36de43342b720aacfbb9c23cb6dc805e49c5f6cc933470d"
+          "sha256": "5992bc8c8442a9761570aa5f2e83a96e7b7c2711c23f61e6799ada384f5c0e46"
+        },
+        {
+          "module": "cli.Runtime.Input",
+          "package": "GENERATOR",
+          "source": "cli/Runtime/Input.lean",
+          "imports": [
+            "cli.Runtime.Text"
+          ],
+          "sha256": "ffbbf45f0dceab02702eb62ea365395c8174dc379082d3326ce1dc96f04d2ce3"
         },
         {
           "module": "cli.Runtime.Memory",
@@ -5311,13 +5329,22 @@
           "sha256": "7c93b426252759ae5872935a3653111450b5441132e8744d19c893a037af1be0"
         },
         {
+          "module": "cli.Runtime.OpenBLAS",
+          "package": "GENERATOR",
+          "source": "cli/Runtime/OpenBLAS.lean",
+          "imports": [
+            "cli.Runtime.Emit"
+          ],
+          "sha256": "70f80c0ba5bbd3acccc6dcb415327012dd87bcc84a97cf4b647296e367005772"
+        },
+        {
           "module": "cli.Runtime.Output",
           "package": "GENERATOR",
           "source": "cli/Runtime/Output.lean",
           "imports": [
             "cli.Runtime.Exact"
           ],
-          "sha256": "9900b4d414658965e2b9a87b78f1a5f45d3f6b1a2d2d74303bf7ea25d614480b"
+          "sha256": "92529b9530bb96fa87f4138678e7a1942c2e4a1b72ba829ce29b4b4bfee61e2e"
         },
         {
           "module": "cli.Runtime.Packing",
@@ -5338,6 +5365,15 @@
           "sha256": "ddfdd7f274324ba04a03309918d1435ebba1e4297b92b7eedbe26b698e160f35"
         },
         {
+          "module": "cli.Runtime.Scalar",
+          "package": "GENERATOR",
+          "source": "cli/Runtime/Scalar.lean",
+          "imports": [
+            "cli.Runtime.Emit"
+          ],
+          "sha256": "159b54522aba0a92940b196561b711f8ca4a40f39db19d4919b6a3491cfcc6f5"
+        },
+        {
           "module": "cli.Runtime.Storage",
           "package": "GENERATOR",
           "source": "cli/Runtime/Storage.lean",
@@ -5346,7 +5382,34 @@
             "cli.Runtime.Message",
             "cli.Runtime.Packing"
           ],
-          "sha256": "5dbed1c3520a2a11f423be408f2c69a60fbf95e5bf88643dece804841926d11c"
+          "sha256": "e1bb4bf0388aa3d8b04eadb3f478b8e6073ec1dee910f4053acb2ab13d1ea4be"
+        },
+        {
+          "module": "cli.Runtime.Streams",
+          "package": "GENERATOR",
+          "source": "cli/Runtime/Streams.lean",
+          "imports": [
+            "cli.Runtime.Input"
+          ],
+          "sha256": "9c494e956a738d1516677f666008430d7b3890da8cd6c37f8d32d821ca92ee9b"
+        },
+        {
+          "module": "cli.Runtime.Text",
+          "package": "GENERATOR",
+          "source": "cli/Runtime/Text.lean",
+          "imports": [
+            "cli.Runtime.Values"
+          ],
+          "sha256": "fd5f2e518cc3e4f13f44a9813905e7064621f2a17b3e69363385a4a514b7a79d"
+        },
+        {
+          "module": "cli.Runtime.Values",
+          "package": "GENERATOR",
+          "source": "cli/Runtime/Values.lean",
+          "imports": [
+            "cli.Runtime.Output"
+          ],
+          "sha256": "6f07d62e8d1886f250f993b2e7041bece368559c59ce53b04db9a2ac672e0085"
         }
       ],
       "files": [
@@ -5368,51 +5431,19 @@
         },
         {
           "source": "lean-kernel/native/runtime_abi.h",
-          "sha256": "c49c2141d7524594417d2f7dcde035e17b9682e1df80bd72a799569224960cc1"
+          "sha256": "b26ba498ba19e800f25d8c2e29ae86ede5e07f77cb9de4ca383e862cb06b5335"
         },
         {
           "source": "lean-kernel/native/storage.h",
           "sha256": "d251d912170970322ee6068d408e48c0e15f57607699cb8f60ec7337101ae944"
         },
         {
-          "source": "lean-kernel/numerical/gemm.c",
-          "sha256": "333a75841a057dfc7ae36c278cca83b403dcbb3fdffe3bf32d82ad44a47c1607"
-        },
-        {
           "source": "lean-kernel/numerical/gemm.h",
           "sha256": "3a8d13fcc46bd66b563c6d2f603b5fe0ab3a918b659b78df98e09dd1d54b11ec"
         },
         {
-          "source": "lean-kernel/numerical/gemm_kernels.inc",
-          "sha256": "2eaa540c8785388aa7410105d551e0a7c01208573a9174c16ee5847df0fbc36e"
-        },
-        {
-          "source": "lean-kernel/numerical/scalar.c",
-          "sha256": "6926456ed83b10011d550f8a987bb66e40afab96d1966be4a3874a896d220c22"
-        },
-        {
           "source": "lean-kernel/numerical/scalar.h",
           "sha256": "189e3e42818f6f0c46a8d15df764774fc92703b79563e885859e2ecc383d5884"
-        },
-        {
-          "source": "lean-kernel/numerical/scalar_kernels.inc",
-          "sha256": "8d3b7c7ef80f66e5faacf2f0bec345973fdea67867c2f497e350ec91b1d5f25d"
-        },
-        {
-          "source": "llvm/runtime/gemm.c",
-          "sha256": "4f84028191863cbc6ab417038c2adcc8f91341445a61c99c393fcb3588da6ee7"
-        },
-        {
-          "source": "llvm/runtime/stdio.c",
-          "sha256": "7ed094c67666ff12dc076255aadb74b71531638475674ad663094adf538b9a2a"
-        },
-        {
-          "source": "llvm/runtime/storage_abi.h",
-          "sha256": "84e1cd99d46a69b1adf6dce1d631909f532c24633b0653fc3dfa411125bddd25"
-        },
-        {
-          "source": "llvm/runtime/streams.h",
-          "sha256": "9d2d61418ad5c5604a8ec75c1fbd36ea9d5696d4d5817a037354f5aaf8595b87"
         }
       ]
     }

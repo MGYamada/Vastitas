@@ -1058,11 +1058,11 @@ distribution only. See [Compiler architecture](../development/architecture.md).
 
 ## Kernel root
 
-The directory of the Lake package of the [kernel](#kernel): its sources, its
-built executable, the ABI of the [storage runtime](#storage-runtime) and the
-[numerical runtime](#numerical-runtime). `VASTITAS_KERNEL_ROOT` names it. The
-driver finds the kernel executable there, and a native build reads its
-[runtime inputs](#runtime-input) there. See
+The directory of the Lake package of the [kernel](#kernel). It holds the
+sources, the built executable and the ABI headers for the [storage runtime](#storage-runtime)
+and [numerical runtime](#numerical-runtime). `VASTITAS_KERNEL_ROOT` names it.
+The driver finds the kernel executable there and generates the runtime
+from definitions in the compiler. See
 [The kernel and its build identity](../guide/cli.md#the-kernel-and-its-build-identity)
 and [Starting the kernel](../internals/driver.md#starting-the-kernel).
 
@@ -1387,9 +1387,10 @@ declares one, and `gemm` multiplies two. Also called a **map**. See
 
 ## Numerical runtime
 
-The package `numerical` of the [kernel root](#kernel-root). An executable
-whose entry point reaches a [product statement](#product-statement) links
-it, together with the OpenBLAS library. See
+The component of the [generated runtime](../internals/driver.md#the-generated-runtime)
+that checks physical operands, computes scalar products and calls OpenBLAS.
+An executable whose entry point reaches a [product statement](#product-statement)
+links this component and the OpenBLAS library. See
 [What `check` and `build` start](../guide/cli.md#what-check-and-build-start).
 
 ## Object

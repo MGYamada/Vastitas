@@ -16,6 +16,7 @@ import urllib.request
 HERE = Path(__file__).resolve().parent
 ROOT = HERE.parents[1]
 sys.path.insert(0, str(ROOT/'scripts'))
+from native_programs import numerical_sources, runtime_ir, runtime_object
 from build_openblas import VERSION, URL, SHA256, OPTIONS
 from patch import patched_memory
 
@@ -84,9 +85,8 @@ def main():
     cc_version = run.run([cc,'--version'], 'cc-version')[0]
     sources = [p for p in HERE.rglob('*') if p.is_file() and
                not {'results','__pycache__'}.intersection(p.relative_to(HERE).parts)]
-    sources += [ROOT/p for p in ('scripts/build_openblas.py', 'lean-kernel/native/storage.c',
-        'lean-kernel/native/storage.h', 'lean-kernel/native/diagonal.c', 'lean-kernel/native/diagonal.h','lean-kernel/native/diagonal_kernels.inc',
-        'lean-kernel/numerical/gemm.c', 'lean-kernel/numerical/gemm.h', 'lean-kernel/numerical/gemm_kernels.inc')]
+    sources += [ROOT/'scripts/build_openblas.py', *numerical_sources()]
+    runtime = runtime_object(build, "numerical", runtime_ir(build, "storage", "gemm"))
     inputs = {}
     for path in sorted(sources):
         relative = path.relative_to(ROOT).as_posix()
@@ -135,7 +135,7 @@ def main():
         flags = ['-std=c11','-O2','-fno-lto','-Wall','-Wextra','-Werror',
                  '-I'+str(native),'-I'+str(numerical),'-I'+str(experiment),'-I'+str(prefix/'include')]
         run.run([cc,*flags,*(['-DVOBS_DIAGNOSTIC'] if variant == 'diagnostic' else []),
-                 native/'storage.c',native/'diagonal.c',numerical/'gemm.c',experiment/'probe.c',
+                 runtime,experiment/'probe.c',
                  library,'-lm','-lpthread','-o',binary],variant+'-link')
         run.run(['nm','-g',binary],variant+'-symbols')
         run.run(['otool','-L',binary] if platform.system() == 'Darwin' else ['ldd',binary],variant+'-linkage')

@@ -37,7 +37,7 @@ equivalent C. It judges the timings against the declared budgets of
     regroup and copy calls.
   - `vastitas build --llvm-preview` builds each Vastitas program with the
     pinned Clang as its native compiler. The same Clang builds each C program
-    with the flags of the build's GEMM adapter. GEMM and tree programs link the
+    with `-O3 -ffp-contract=off -fno-fast-math`. GEMM and tree programs link the
     pinned OpenBLAS in both arms; reuse programs only copy and link no BLAS.
   - Each of the 60 pairs, after three untimed warm-up pairs, runs all four
     executables. It runs both arms with one number of calls, then both with the

@@ -12,6 +12,8 @@ import shutil
 import subprocess
 import sys
 
+from native_programs import numerical_sources
+
 ROOT = Path(__file__).resolve().parents[1]
 PROFILES = ("public_gemm", "tensor_packing", "contraction_trees")
 
@@ -52,7 +54,8 @@ def main():
     output.mkdir(parents=True, exist_ok=False)
     environment = dict(os.environ, OPENBLAS_NUM_THREADS="1", OMP_NUM_THREADS="1", GOTO_NUM_THREADS="1")
     files = {Path(__file__).resolve(), ROOT / "scripts/native_sanitizers.py", ROOT / "experiments/native_cleanup.py",
-             ROOT / "experiments/storage_copy/run.py"}
+             ROOT / "experiments/storage_copy/run.py", ROOT / "experiments/llvm_measurement.py",
+             ROOT / "experiments/numerical_arena.h", *numerical_sources()}
     for name in (*PROFILES, "plain_c"):
         files.update(path for path in (ROOT / "experiments" / name).iterdir()
                      if path.is_file() and path.suffix in {".c", ".h", ".py"})
@@ -74,12 +77,13 @@ def main():
                     leak_sanitizer=not args.no_leak_sanitizer,
                     valgrind=args.valgrind, records=[])
     (output / "validation.json").write_text(json.dumps(metadata, indent=2) + "\n")
+    # Runner writes checkpoints only at powers of two. Keep the complete tail
+    # (including Valgrind diagnostics) when switching profiles.
+    commands = []
     for profile in PROFILES:
         cases, module = load_profile(profile)
         runner = module.Runner(output, environment)
-        # Append each profile to the shared command-provenance log.
-        if (output / "commands.json").exists():
-            runner.commands = json.loads((output / "commands.json").read_text())
+        runner.commands = commands
         valgrind_done = False
         for case in cases.cases(args.smoke):
             work = output / "cases" / profile / case["case"]
@@ -98,6 +102,7 @@ def main():
                     valgrind_done = True
             print(f"{profile}/{case['case']}: arena/plain output, costs, fatal sanitizers and cleanup passed", flush=True)
             (output / "validation.json").write_text(json.dumps(metadata, indent=2) + "\n")
+        module.dump(output / "commands.json", commands)
         if args.valgrind and not valgrind_done:
             raise ValueError(f"missing {profile} Valgrind case")
     for name, expected in hashes.items():

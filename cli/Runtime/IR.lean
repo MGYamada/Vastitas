@@ -13,14 +13,14 @@ inductive Host where
 /-- The first word of these records has a declared pointer type. Ordinary
 byte regions have no such field. An offset into a record loses the tag. -/
 inductive Shape where
-  | bytes | allocation | arena | table | buffer | dense | layout | diagonal | message | vaList
+  | bytes | allocation | arena | table | buffer | dense | layout | coefficient | diagonal | message | vaList
   deriving BEq, DecidableEq, Repr, Inhabited
 
 def Shape.size : Shape → Nat
   | .bytes | .allocation | .table => 0
   | .arena => 88
   | .buffer | .message | .diagonal | .vaList => 24
-  | .layout => 40
+  | .layout | .coefficient => 40
   | .dense => 64
 
 /-- A fixed extent bounds a record or local array. Regions obtained from
@@ -28,8 +28,8 @@ an arena have a dynamic extent established by physical preflight. -/
 inductive Ty where
   | void | bit | i8 | i32 | i64 | i128 | f32 | f64 | i64x2 | f32x4 | f64x2
   | ptr (right : Right) (extent : Nat) (shape : Shape := .bytes)
-  | object | slot
-  | layout | diagonal | stats
+  | object | slot | step
+  | layout | coefficient | diagonal | stats
   deriving BEq, DecidableEq, Repr, Inhabited
 
 def ro := Ty.ptr .read 0
@@ -56,7 +56,7 @@ def Ty.pointee : Ty → Option Ty
 through the platform ABI or through a local, aligned copy of the record. -/
 def Ty.validABI : Ty → Bool
   | .ptr _ _ .bytes => true
-  | .ptr _ _ .layout | .ptr _ _ .diagonal | .ptr _ _ .vaList => false
+  | .ptr _ _ .layout | .ptr _ _ .coefficient | .ptr _ _ .diagonal | .ptr _ _ .vaList => false
   | .ptr _ n shape => n == shape.size
   | .slot | .i64x2 | .f32x4 | .f64x2 => false
   | _ => true
@@ -88,18 +88,19 @@ def Ty.result (t : Ty) : String := match t with
   | .i8 => "zeroext i8"
   | _ => t.llvm
 
-/-- The system ABI passes the two large records indirectly. Linux x86-64
+/-- The system ABI passes large records indirectly. Linux x86-64
 copies the aggregate on the caller's stack. Darwin arm64 passes a pointer.
 The statistics result uses the platform's aggregate return convention. -/
 def Ty.param (host : Host) (ty : Ty) : String :=
   match ty, host with
-  | .layout, .linux => "ptr byval([40 x i8]) align 8"
+  | .layout, .linux | .coefficient, .linux => "ptr byval([40 x i8]) align 8"
   | .diagonal, .linux => "ptr byval([24 x i8]) align 8"
   | .stats, _ => "ptr sret([64 x i8]) align 8"
   | .i8, _ => "i8 zeroext"
   | _, _ => ty.llvm
 
 def Ty.value : Ty → Ty
+  | .coefficient => .record .read .coefficient
   | .layout => .record .read .layout
   | .diagonal => .record .read .diagonal
   | .stats => .ptr .write 64
@@ -114,7 +115,7 @@ inductive Bin where
   | add | sub | mul | udiv | urem | sdiv | srem
   | shl | lshr | ashr | and | or | xor
   | eq | ne | ult | ule | slt | sle
-  | fmul | fdiv | oeq | ogt | olt
+  | fadd | fsub | fmul | fdiv | oeq | ogt | olt
   deriving BEq, Repr
 
 def Bin.op : Bin → String
@@ -123,12 +124,12 @@ def Bin.op : Bin → String
   | .and => "and" | .or => "or" | .xor => "xor"
   | .eq => "icmp eq" | .ne => "icmp ne" | .ult => "icmp ult" | .ule => "icmp ule"
   | .slt => "icmp slt" | .sle => "icmp sle"
-  | .fmul => "fmul" | .fdiv => "fdiv" | .oeq => "fcmp oeq" | .ogt => "fcmp ogt" | .olt => "fcmp olt"
+  | .fadd => "fadd" | .fsub => "fsub" | .fmul => "fmul" | .fdiv => "fdiv" | .oeq => "fcmp oeq" | .ogt => "fcmp ogt" | .olt => "fcmp olt"
 
 def Bin.result (op : Bin) (t : Ty) : Option Ty :=
   let fp := t == .f32 || t == .f64
   match op with
-  | .fmul | .fdiv => if fp || t == .f32x4 || t == .f64x2 then some t else none
+  | .fadd | .fsub | .fmul | .fdiv => if fp || t == .f32x4 || t == .f64x2 then some t else none
   | .xor => if t.scalar || t == .i64x2 then some t else none
   | .oeq | .ogt | .olt => if fp then some .bit else none
   | .eq | .ne => if t.scalar || t.llvm == "ptr" then some .bit else none
@@ -158,18 +159,42 @@ def Convert.op (c : Convert) (a b : Ty) : Option String :=
   | .single => if a == .f64 && b == .f32 then some "fptrunc" else none
   | .double => if a == .f32 && b == .f64 then some "fpext" else none
 
-/-- Process-local stream state of an indexed executable. -/
+/-- Process-local storage. The backend publishes its snapshot through pthread_once. -/
 inductive StreamField where
   | buffer | used | terminal | deferred
+  | input | cursor | available | position | ended | readError | skipping | token
+  | channel | writeError
+  | configuration | configured | compatible | once
   deriving BEq, Inhabited, Repr
 
 def StreamField.name : StreamField → String
+  | .input => "@vs_input" | .cursor => "@vs_cursor" | .available => "@vs_available"
+  | .position => "@vs_position" | .ended => "@vs_ended" | .skipping => "@vs_skipping"
+  | .token => "@vs_token" | .readError => "@vs_read_error"
+  | .channel => "@vs_channel" | .writeError => "@vs_output_error"
+  | .configuration => "@vg_config"
+  | .configured => "@vg_configured"
+  | .compatible => "@vg_compatible"
+  | .once => "@vg_once"
   | .buffer => "@vs_buffer" | .used => "@vs_used"
   | .terminal => "@vs_terminal" | .deferred => "@vs_deferred"
 
 def StreamField.size : StreamField → Nat
-  | .buffer => 65536
+  | .configuration => 256
+  | .once => 16
+  | .buffer | .input => 65536
   | _ => 8
+
+/-- LP64 payloads of the pinned Lean runtime. The header and object
+references are kept outside the byte spans of these views. -/
+inductive Payload where
+  | word | complex | slice | vector | text | stringData | scalarData
+  deriving BEq, Repr
+
+def Payload.span : Payload → Nat × Nat
+  | .word => (8,8) | .complex => (8,16) | .slice => (16,16)
+  | .vector => (8,16) | .text => (8,24)
+  | .stringData => (32,0) | .scalarData => (24,0)
 
 inductive E where
   | arg (index : Nat)
@@ -177,6 +202,7 @@ inductive E where
   | const (ty : Ty) (value : Nat)
   | null (ty : Ty)
   | stream (field : StreamField)
+  | backendOnce
   | string (text : String)
   | bin (op : Bin) (x y : E)
   | fneg (x : E)
@@ -188,6 +214,11 @@ inductive E where
   | rc (heap : E)
   | tag (heap : E)
   | field (heap : E) (second : Bool)
+  | payload (kind : Payload) (heap : E)
+  | refSlot (heap : E)
+  | arraySlot (heap index : E)
+  | actionStep (action : E)
+  | runStep (step arg : E)
   | pair (first second : E)
   | slot
   | peek (cell : E)

@@ -129,14 +129,20 @@ private def callMemory (name : String) (args : List Reg) : M Unit := do
     span dst n .write
     span src n .read
   | "llvm.memset.p0.i64", [dst,_,n,_] => span dst n .write
+  | "strncpy", [dst,_,n] => span dst n .write
   | "memset_pattern4", [dst,_,n] | "memset_pattern8", [dst,_,n]
   | "memset_pattern16", [dst,_,n] => span dst n .write
   | "llvm.va_start.p0", [v] | "llvm.va_end.p0", [v] => checkVaList v
   -- Preserve the capacity of a local array when the callee takes a
   -- pointer and a separate length, including the internal line helpers.
   | "snprintf", dst :: n :: _ | "vstorage_expect_message", dst :: n :: _ => span dst n .write
-  | "vs_line", dst :: n :: _ => span dst n .modify
-  | "write", [_,src,n] | "vs_write", [_,src,n] | "vs_buffer_line", [src,n] => span src n .read
+  | "vs_format", dst :: n :: _ | "vs_line", dst :: n :: _ => span dst n .modify
+  | "read", [_,dst,n] => span dst n .write
+  | "llvm.memmove.p0.p0.i64", [dst,src,n,_] =>
+    span dst n .write
+    span src n .read
+  | "write", [_,src,n] | "vs_write", [_,src,n] | "vs_buffer_line", [src,n]
+  | "vs_emit", [src,n] => span src n .read
   | "free", [ptr] =>
     unless ptr.type.canFree do throw "free requires an allocation base"
   | "calloc", [count,width] =>
@@ -183,16 +189,32 @@ private def lower : E → M Reg
     unless t.scalar && v < 2^(if t == .bit then 1 else 8*t.size) do throw "integer literal out of range"
     return ⟨t,toString v,none⟩
   | .null t => do
-    unless t.llvm == "ptr" && t.validABI && t == t.value && t != .object do
+    unless t.llvm == "ptr" && t.validABI && t == t.value && t != .object && t != .step do
       throw "invalid null type"
     return ⟨t,"null",none⟩
   | .string text => literal text
+  | .backendOnce => do
+    let s ← get
+    unless s.signatures["vg_initialize"]? == some (Sig.mk "vg_initialize" .void [] false) &&
+        s.signatures["pthread_once"]? == some (Sig.mk "pthread_once" .i32 [rw,ro] false) do
+      throw "missing backend initializer"
+    unless s.fields.contains .once do
+      -- Darwin arm64 uses a signature followed by eight opaque bytes.
+      -- Linux x86-64 uses a zero-initialized int. Check both in the ABI probe.
+      let init := if s.host == .darwin then s!"[2 x i64] [i64 {0x30B1BCBA}, i64 0]" else "i32 0"
+      let decl := s!"@vg_once = internal global {init}, align 8\n"
+      modify fun s => { s with fields := .once :: s.fields, globals := s.globals ++ decl }
+    assign .i32 "call i32 @pthread_once(ptr @vg_once, ptr @vg_initialize)"
   | .stream f => do
+    if f == .once then throw "opaque backend once cell"
     unless (← get).fields.contains f do
       let decl := s!"{f.name} = internal global [{f.size} x i8] zeroinitializer, align 8\n"
       modify fun s => { s with fields := f :: s.fields, globals := s.globals ++ decl }
     -- The append cursor of the byte buffer is checked by vs_buffer_line.
-    let ty := if f == .buffer then rw else .ptr .modify f.size
+    let ty := match f with
+      | .input | .buffer => rw
+      | .token => Ty.slot
+      | _ => .ptr .modify f.size
     return ⟨ty, f.name,none⟩
   | .bin op a b => do
     let x ← lower a
@@ -243,6 +265,33 @@ private def lower : E → M Reg
     expect .object obj
     let ref ← assign ro s!"getelementptr i8, {typed obj}, i64 {if second then 16 else 8}"
     assign .object s!"load ptr, {typed ref}, align 1"
+  | .payload kind heap => do
+    let obj ← lower heap
+    expect .object obj
+    let (offset,size) := kind.span
+    assign (.ptr .modify size) s!"getelementptr i8, {typed obj}, i64 {offset}"
+  | .refSlot heap => do
+    let obj ← lower heap
+    expect .object obj
+    assign .slot s!"getelementptr i8, {typed obj}, i64 8"
+  | .arraySlot heap index => do
+    let obj ← lower heap
+    expect .object obj
+    let i ← lower index
+    expect .i64 i
+    let data ← assign .slot s!"getelementptr i8, {typed obj}, i64 24"
+    assign .slot s!"getelementptr ptr, {typed data}, {typed i}"
+  | .actionStep action => do
+    let obj ← lower action
+    expect .object obj
+    let addr ← assign ro s!"getelementptr i8, {typed obj}, i64 16"
+    assign .step s!"load ptr, {typed addr}, align 1"
+  | .runStep step arg => do
+    let f ← lower step
+    expect .step f
+    let x ← lower arg
+    expect .object x
+    assign .object s!"call ptr {f.text}({typed x})"
   | .pair a b => do
     let x ← lower a
     let y ← lower b
@@ -301,7 +350,7 @@ private def lower : E → M Reg
     memory x .read t.size promise
     assign t s!"load {t.llvm}, {typed x}, align 1"
   | .stack size shape => do
-    let fixed := [Shape.layout, .diagonal, .dense, .message, .vaList].contains shape && shape.size == size
+    let fixed := [Shape.layout, .coefficient, .diagonal, .dense, .message, .vaList].contains shape && shape.size == size
     unless 0 < size && size ≤ 8192 && (shape == .bytes || fixed) do
       throw "invalid stack slot"
     assign (.ptr .modify size shape) s!"alloca i8, i64 {size}, align 16"
@@ -351,12 +400,32 @@ def poke (cell value : E) : M Unit := do
   expect .object y
   line s!"store {typed y}, {typed x}, align 8"
 
+def setStep (heap step : E) : M Unit := do
+  let obj ← lower heap
+  let f ← lower step
+  expect .object obj
+  expect .step f
+  let addr ← assign wo s!"getelementptr i8, {typed obj}, i64 16"
+  line s!"store {typed f}, {typed addr}, align 1"
+
 def setRC (heap count : E) : M Unit := do
   let x ← lower heap
   let y ← lower count
   expect .object x
   expect .i32 y
   line s!"store {typed y}, {typed x}, align 1"
+
+/-- Set the header of a fresh Lean object, leaving the allocator bytes alone. -/
+def initHeap (heap tag : E) (other : Nat) : M Unit := do
+  let obj ← lower heap
+  expect .object obj
+  let kind ← lower tag
+  expect .i8 kind
+  let field ← lower (n8 other)
+  setRC heap (n32 1)
+  for (offset,value) in [(6,field),(7,kind)] do
+    let addr ← assign wo s!"getelementptr i8, {typed obj}, i64 {offset}"
+    line s!"store {typed value}, {typed addr}, align 1"
 
 def ret (value : E) : M Unit := do
   let x ← lower value

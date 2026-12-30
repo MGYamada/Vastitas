@@ -2,7 +2,7 @@ import Lake
 open Lake DSL System
 
 package vastitas where
-  version := v!"0.1.7"
+  version := v!"0.1.8"
   -- One step writes both halves of the connection to LLVM. A cache would restore only one.
   enableArtifactCache := false
 
@@ -12,9 +12,7 @@ private def embeddedFiles : Array FilePath := #["lean-toolchain", "lean-kernel/l
   "lean-kernel/compiler-limits.json", "lean-kernel/VastitasKernel/Protocol.lean",
   "config/nanoda-internal-audit.json", "config/fast-coverage.json",
   "config/lean-4.35.0-standard-axioms.ndjson", "lean-kernel/native/storage.h",
-  "lean-kernel/native/diagonal.h", "lean-kernel/native/runtime_abi.h",
-  "lean-kernel/numerical/gemm.c", "lean-kernel/numerical/gemm.h",
-  "lean-kernel/numerical/gemm_kernels.inc", "llvm/runtime/stdio.c", "llvm/runtime/streams.h"]
+  "lean-kernel/native/diagonal.h", "lean-kernel/native/runtime_abi.h"]
 
 target embedded pkg : Array FilePath := do
   return Job.collectArray (← embeddedFiles.mapM fun file => inputTextFile (pkg.dir / file))
@@ -165,17 +163,6 @@ target «no-connection» pkg : Array FilePath := buildConnection pkg false
 
 /-! ### The runtime of the compiled programs -/
 
-/-- The optional C adapter to GEMM. -/
-private def buildGemm (pkg : Package) : FetchM (Job FilePath) := do
-  let kernel := pkg.dir / "lean-kernel"
-  let runtime := pkg.dir / "llvm" / "runtime"
-  let headers ← #[kernel / "native" / "storage.h", kernel / "native" / "diagonal.h",
-    kernel / "native" / "runtime_abi.h", kernel / "numerical" / "gemm.h", runtime / "storage_abi.h"].mapM (inputTextFile ·)
-  let object ← buildC (nativeDir pkg / "gemm.o") (runtime / "gemm.c")
-    #["-std=c11", "-Wall", "-Wextra", "-I", (kernel / "native").toString,
-      "-I", (kernel / "numerical").toString] headers
-  buildStaticLib (nativeDir pkg / "libvastitas_llvm_gemm.a") #[object]
-
 /-- Build the kernel and the modules of its runtime that `vastitas build` links
 into a program with an indexed primitive (#1018). The kernel's package has its
 own input traces. Check them on every invocation, even after a nested clean. -/
@@ -219,7 +206,7 @@ private def buildNative (mod : Module) (probes : Bool) : FetchM (Job FilePath) :
   let companion := companion.map (pkg.dir / "cli" / FilePath.mk ·)
   let mut inputs ← (companion.toArray.push (pkg.dir / "cli" / "platform.h")).mapM (inputTextFile ·)
   if mod.name == `cli.Embedded then
-    inputs := inputs ++ #[← writeIdentity pkg, ← buildGemm pkg, ← buildPrimitives pkg]
+    inputs := inputs ++ #[← writeIdentity pkg, ← buildPrimitives pkg]
   let stem := if probes then s!"{mod.name}.probes" else s!"{mod.name}"
   let source := nativeDir pkg / s!"{stem}.c"
   (← mod.c.fetch).bindM fun code => do

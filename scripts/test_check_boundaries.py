@@ -205,13 +205,13 @@ class RepositoryBoundaryTests(unittest.TestCase):
         self.write("lake-manifest.json", json.dumps({"packages": []}))
         self.write("lakefile.lean", "import Lake\n" + declarations)
 
-    def test_c_runtimes_hold_no_lean_source(self):
+    def test_native_interfaces_hold_no_lean_source(self):
         for directory in ["native", "numerical"]:
             self.write(f"lean-kernel/{directory}/storage.c", "")
         self.assertEqual(check_boundaries(self.root), [])
         for path in ["native/lakefile.lean", "native/Runtime/Storage.lean", "numerical/Gemm.lean"]:
             self.write(f"lean-kernel/{path}", "import Init\n")
-        self.assertEqual(sum("the C runtime of a program has no Lean source" in e
+        self.assertEqual(sum("the native interface directories cannot contain Lean modules" in e
                              for e in check_boundaries(self.root)), 3)
 
     def test_root_lakefile_rejects_requirements(self):

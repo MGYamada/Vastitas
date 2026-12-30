@@ -1,6 +1,6 @@
 /* Untimed ABI check. Read the same corpus in one batch or one element
    at a time. Check every value before looking for the trailing token. */
-#include "../../../llvm/runtime/stdio.c"
+#include "host.h"
 extern void vastitas_initialize_v1(void);
 
 static int64_t sample(size_t i) {
@@ -32,8 +32,8 @@ int main(int argc, char **argv) {
     Value count = vastitas_io_read_v1(0);
     if (lean_obj_tag(count)) return 1;
     Value length = vastitas_io_peek_v1(count);
-    size_t n;
-    if (!count_of(length, &n)) return 2;
+    if (!lean_is_scalar(length) || lean_scalar_to_int64(length) < 0) return 2;
+    size_t n = lean_unbox(length);
     unsigned batched = argv[1][0] == 'v';
     Value batch = batched ? vastitas_io_read_vec_v1(bounded, length) : NULL;
     if (batched && lean_obj_tag(batch)) return 3;

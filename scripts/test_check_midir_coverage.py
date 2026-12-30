@@ -842,7 +842,7 @@ class RegistryTests(unittest.TestCase):
         with self.assertRaisesRegex(guard.CoverageError, "closure theorem"):
             self.check(ledger=ledger)
 
-    def test_runtime_symbols_must_be_declared_by_the_generated_runtime_or_gemm(self):
+    def test_runtime_symbols_must_be_declared_by_the_generated_runtime(self):
         for field, extra in [("runtime_symbols", "vastitas_nat_pow_v1"), ("storage_symbols", "vq_storage_free"),
                              ("runtime_symbols", "vq_storage_copy"), ("storage_symbols", "vastitas_int_add_v1")]:
             registry = copy.deepcopy(self.registry)

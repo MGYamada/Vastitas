@@ -550,16 +550,16 @@ def check_boundaries(root):
         check_executable_lake_dependencies(root, "root package", [], errors)
         if json.loads((root / "lake-manifest.json").read_text()).get("packages"):
             errors.append("root package must have no Lake package dependencies")
-    # The storage ABI, its C controls and GEMM are native-only here. A module
+    # These directories hold ABI declarations, tests and C controls. A module
     # of the kernel package below these directories would escape its lakefile.
-    c_runtimes = (kernel / "native", kernel / "numerical")
+    native_interfaces = (kernel / "native", kernel / "numerical")
     if not runtime.is_file():
         errors.append("kernel runtime source is missing")
     for source in kernel.rglob("*.lean"):
         if ".lake" in source.parts:
             continue
-        if any(source.is_relative_to(directory) for directory in c_runtimes):
-            errors.append(f"{source.relative_to(root)}: the C runtime of a program has no Lean source")
+        if any(source.is_relative_to(directory) for directory in native_interfaces):
+            errors.append(f"{source.relative_to(root)}: the native interface directories cannot contain Lean modules")
             continue
         try:
             imports = lean_imports(source.read_text())

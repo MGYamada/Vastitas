@@ -7,6 +7,10 @@ on:
     paths:
       - '.github/actions/setup-python/**'
       - '.github/workflows/**'
+      - '.github/actions/setup-elan/**'
+      - 'cli/**'
+      - 'lakefile.lean'
+      - 'lake-manifest.json'
       - 'scripts/**'
       - 'experiments/**'
       - 'tests/**'
@@ -44,6 +48,7 @@ jobs:
             /*
             !/experiments/source_workspace/results/*/evidence.zip
       - uses: ./.github/actions/setup-python
+      - uses: ./.github/actions/setup-elan
       - name: Replay and mutation regressions
         run: python3 -m unittest discover -s experiments/openblas_packing -p 'test_*.py'
       - name: Calibrate unchanged packing kernels and observe paired backends

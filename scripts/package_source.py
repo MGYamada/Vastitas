@@ -12,11 +12,13 @@ DIRECTORIES = {"cli", "config", "lean-kernel", "examples", "tests",
                "stdlib", "monad", "nature", "llvm", "scripts"}
 # Historical controls and their private include are useful in the checkout.
 # Exclude them so a build of the source archive exercises the generated runtime.
-RUNTIME_CONTROLS = {"lean-kernel/native/storage.c", "lean-kernel/native/diagonal.c",
+RUNTIME_CONTROLS = {"llvm/runtime/storage_abi.h", "llvm/runtime/streams.h",
+                    "lean-kernel/native/storage.c", "lean-kernel/native/diagonal.c",
                     "lean-kernel/native/diagonal_kernels.inc", "llvm/runtime/storage.c",
                     "llvm/runtime/exact.c", "llvm/runtime/extent.c", "llvm/runtime/output.c",
                     "llvm/runtime/primitive.c"}
-REQUIRED = {"config/midir-runtime.toml", "lean-kernel/native/runtime_abi.h", "scripts/emit_runtime.lean", "LICENSE", "README.md", "rust-toolchain.toml",
+REQUIRED = {"cli/Runtime/Gemm.lean", "cli/Runtime/Scalar.lean", "cli/Runtime/OpenBLAS.lean",
+            "config/midir-runtime.toml", "lean-kernel/native/runtime_abi.h", "scripts/emit_runtime.lean", "LICENSE", "README.md", "rust-toolchain.toml",
             "lakefile.lean", "lake-manifest.json", "lean-toolchain", "cli/Main.lean", "cli/argv.c",
             "cli/Kernel.lean", "cli/Driver.lean", "cli/Embedded.lean", "cli/embedded.c", "cli/Identity/Main.lean",
             "cli/Frontend.lean", "cli/Frontend/Syntax.lean", "cli/Frontend/Lexer.lean", "cli/Frontend/Wire.lean",
@@ -24,7 +26,8 @@ REQUIRED = {"config/midir-runtime.toml", "lean-kernel/native/runtime_abi.h", "sc
             "tests/fixtures/packages-v017/output.json",
             "cli/Frontend/Surface.lean", "cli/Frontend/StdIO.lean", "cli/Frontend/MacroTests.lean",
             "lean-kernel/VastitasKernel/Effects/Wire.lean", "lean-kernel/VastitasKernel/Effects/LLVM.lean",
-            "llvm/runtime/stdio.c", "llvm/runtime/streams.h", "monad/src/io/mod.vast", "monad/src/error/mod.vast", "stdlib/src/utf8/mod.vast",
+            "cli/Runtime/Streams.lean", "cli/Runtime/Input.lean", "cli/Runtime/Values.lean",
+            "cli/Runtime/Text.lean", "tests/fixtures/stdio-input/host.h", "monad/src/io/mod.vast", "monad/src/error/mod.vast", "stdlib/src/utf8/mod.vast",
             "examples/packages/stdio/Vastitas.toml", "examples/packages/stdio/src/main.vast", "tests/stdio.lean",
             "scripts/benchmark_stdio.py", "tests/fixtures/stdio-input/batch.vast",
             "tests/fixtures/stdio-input/baseline.c", "tests/fixtures/stdio-input/verify.c",

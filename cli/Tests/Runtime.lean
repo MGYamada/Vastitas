@@ -125,15 +125,31 @@ private def rejectedVa (variadic : Bool) (cell : E) (message : String) : Bool :=
 #guard rejectedVa true (.null (.record .modify .vaList)) "invalid null"
 
 private def supported (host : Host) : Bool :=
-  let parts : Parts := ⟨true,true,true,true⟩
+  let parts : Parts := ⟨true,true,true,true,true,true,false⟩
   match emit host (parts.imports host) parts.definitions with
   | .error _ => false
   | .ok text =>
     text.contains "define i32 @vstorage_fill" &&
     text.contains "define ptr @vastitas_nat_add_v1" &&
     text.contains "define i32 @vdiagonal_adjoint" &&
+    text.contains "define i32 @vq_storage_gemm" &&
+    text.contains "define i32 @vq_storage_diagonal_pair" &&
+    text.contains "define void @vfloat64_cdiv" &&
+    ["s","d","c","z"].all (fun code => text.contains s!"call void @cblas_{code}gemm(") &&
+    !text.contains " contract " && !text.contains " fast " &&
     !([" noalias ", " inbounds ", " nuw "].any (text.contains ·))
 
+#guard rejected (fn "bad" [] .i32 do ret .backendOnce) "initializer"
+#guard rejected (fn "bad" [ro] .i64 do ret ((E.payload .text (p 0)).get 0)) "expected"
+#guard rejected (fn "bad" [Ty.object] Ty.object do ret (.runStep (p 0) (p 0))) "expected"
+#guard rejected (fn "bad" [Ty.object] Ty.object do ret (.runStep (.null .step) (p 0))) "invalid null"
+#guard rejected (fn "bad" [] .i64 do ret ((E.stream .once).get 0)) "opaque"
+#guard rejected (fn "bad" [] .i64 do ret ((E.stream .token).get 0)) "region"
+#guard rejected (fn "bad" [] .void do discard <| save (.stack 39 .coefficient); done) "stack"
+#guard ([Host.darwin,.linux].all fun host =>
+  let parts : Parts := {exact := true, stdio := true}
+  (emit host (parts.imports host) parts.definitions).toOption.any fun ir =>
+    ir.contains "define ptr @vastitas_io_read_vec_v1" && !ir.contains "cblas")
 #guard supported .darwin
 #guard supported .linux
 #guard (hostOf "i386-linux-gnu").toOption.isNone

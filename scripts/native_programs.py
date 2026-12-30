@@ -9,6 +9,7 @@ from pathlib import Path
 import re
 import shlex
 import subprocess
+import tempfile
 
 ROOT = Path(__file__).resolve().parents[1]
 NATIVE = ROOT / "lean-kernel/native"
@@ -26,6 +27,7 @@ def run(args, *, cwd=ROOT, success=True, env=None, text=None):
     return result
 
 
+@lru_cache(maxsize=1)
 def lean_target():
     """The clang of the pinned Lean toolchain, and the target triple and data layout of its modules."""
     clang = Path(run(["lean", "--print-prefix"], cwd=ROOT / "lean-kernel").stdout.strip()) / "bin/clang"
@@ -39,13 +41,47 @@ def prepare_runtime():
     run(["lake", "build", "+cli.Runtime.Header"])
 
 
-def runtime_ir(work, *parts):
-    """Generate the production module before any test-only interposition."""
+def numerical_sources():
+    """Generator and declaration inputs retained with numerical experiments."""
+    return [ROOT / name for name in ("lean-kernel/native/storage.h", "lean-kernel/native/diagonal.h",
+            "lean-kernel/numerical/gemm.h", "cli/Runtime.lean", "scripts/emit_runtime.lean",
+            "scripts/native_programs.py", "lean-toolchain")] + sorted((ROOT / "cli/Runtime").glob("*.lean"))
+
+
+def openblas_probe(work):
+    prepare_runtime()
+    path = work / "openblas-abi.c"
+    path.write_text(run(["lake", "env", "lean", "--run", "scripts/emit_runtime.lean", "--openblas-abi"]).stdout)
+    return path
+
+
+@lru_cache(maxsize=8)
+def _runtime_ir(parts):
+    """Share the unmodified production module across cases in a single run."""
     prepare_runtime()
     _, target = lean_target()
-    path = work / ("-".join(parts) + ".ll")
-    run(["lake", "env", "lean", "--run", "scripts/emit_runtime.lean", *target, path, *parts])
-    return path.read_text()
+    with tempfile.TemporaryDirectory(prefix="vastitas-runtime-") as temporary:
+        path = Path(temporary) / "runtime.ll"
+        run(["lake", "env", "lean", "--run", "scripts/emit_runtime.lean", *target, path, *parts])
+        return path.read_text()
+
+
+def runtime_ir(work, *parts):
+    """Keep the module before any test-only interposition."""
+    module = _runtime_ir(parts)
+    (work / ("-".join(parts) + ".ll")).write_text(module)
+    return module
+
+
+def check_no_contraction(obj):
+    """Inspect generated arithmetic before linking any vendor kernels."""
+    code = run(["objdump", "-d", obj]).stdout.lower()
+    for op in ("mul", "add"):
+        if not re.search(rf"\b(?:f{op}|v?{op}[ps][sd])\b", code):
+            raise ValueError(f"no floating {op} instruction found in {obj}")
+    fused = re.search(r"\bv?f(?:n?m(?:add|sub)|ml[as])\w*\b", code)
+    if fused:
+        raise ValueError(f"contracted operation {fused[0]} in {obj}")
 
 
 def runtime_object(work, name, module, *, rename=(), sanitize=False):
@@ -78,21 +114,14 @@ class Toolchain:
     def __init__(self, work, *, flags=(), openblas=None):
         self.work, self.flags = work, [*STRICT, *flags]
         self.clang, self.target = lean_target()
-        include = ["-I", NATIVE, "-I", NUMERICAL]
-        self.module = runtime_ir(work, "storage")
+        self.module = runtime_ir(work, "storage", *(["gemm"] if openblas is not None else []))
         self.objects = [runtime_object(work, "observed-storage", self.module, rename=[
             ("vstorage_delete", "vstorage_free_arena"), ("vq_storage_new", "unused_storage_new")],
             sanitize=any(flag.startswith("-fsanitize=address") for flag in flags))]
-        sources = []
         self.libraries = []
         if openblas is not None:
-            sources += [(RUNTIME / "gemm.c", []),
-                        (NUMERICAL / "gemm.c", ["-ffp-contract=off", "-fno-fast-math", "-I", openblas / "include"])]
+            run([*CC, *self.flags, "-I", openblas / "include", "-fsyntax-only", openblas_probe(work)])
             self.libraries = [openblas / "lib/libopenblas.a", "-pthread", "-lm"]
-        for index, (source, extra) in enumerate(sources):
-            output = work / f"runtime-{index}.o"
-            run([*CC, *self.flags, *include, *extra, "-c", source, "-o", output])
-            self.objects.append(output)
 
     def emit(self, emitter, name, *args):
         """The text of the module that the emitter writes for an accepted fixture."""

@@ -88,16 +88,16 @@ def normalize(data, previous, current):
     data = re.sub(banner, b"vastitas " + current.encode(), data, flags=re.MULTILINE)
     # The host and parser migrations retain the v0.1.1 synopsis up to v0.1.4.
     # Only the listed versions share its reviewed changes from v0.1.0.
-    if previous != "0.1.0" or current not in ("0.1.1", "0.1.2", "0.1.3", "0.1.4", "0.1.5", "0.1.6", "0.1.7"):
+    if previous != "0.1.0" or current not in ("0.1.1", "0.1.2", "0.1.3", "0.1.4", "0.1.5", "0.1.6", "0.1.7", "0.1.8"):
         return data
     prefix = b"vastitas " + current.encode()
     synopsis = SYNOPSIS_0_1_5 if current in ("0.1.5", "0.1.6") else SYNOPSIS_0_1_1
-    if current == "0.1.7":
+    if current in ("0.1.7", "0.1.8"):
         synopsis = SYNOPSIS_0_1_7
         data = data.replace(MANIFEST_HELP, DEPENDENCY_HELP)
     data = re.sub(rb"^" + re.escape(prefix + SYNOPSIS_0_1_0), prefix + synopsis,
                   data, flags=re.MULTILINE)
-    if current in ("0.1.5", "0.1.6", "0.1.7"):
+    if current in ("0.1.5", "0.1.6", "0.1.7", "0.1.8"):
         data = data.replace(PREVIEW_HELP, NATIVE_HELP + PREVIEW_HELP)
     return data.replace(
         b"Build the backend first: lake -d lean-kernel build vastitas-kernel",

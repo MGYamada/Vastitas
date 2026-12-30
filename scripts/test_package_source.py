@@ -26,7 +26,7 @@ class SourceDistributionTests(unittest.TestCase):
                    "lean-kernel/native/storage.c", "lean-kernel/native/diagonal.c",
                    "lean-kernel/native/diagonal_kernels.inc", "llvm/runtime/storage.c",
                    "llvm/runtime/exact.c", "llvm/runtime/extent.c", "llvm/runtime/output.c",
-                   "llvm/runtime/primitive.c",
+                   "llvm/runtime/primitive.c", "llvm/runtime/storage_abi.h", "llvm/runtime/streams.h",
                    "scripts/__pycache__/tool.pyc", "monad/src/kleisli/.DS_Store", "unrelated.txt"}
         with tempfile.TemporaryDirectory() as temp:
             root = Path(temp).resolve()

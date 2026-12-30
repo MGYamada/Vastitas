@@ -4,7 +4,7 @@ import cli.Runtime.Message
 
 /-! Entry points of the checked resource module. The program presents a
 flat word ABI. Reject each bad word before narrowing it or looking up a
-data pointer. The GEMM adapter still uses the system aggregate ABI. -/
+data pointer. -/
 namespace Vastitas.Runtime.Storage
 open IR
 
@@ -20,8 +20,8 @@ private def checked := helper "vq_checked" [.i32] .i32 do
   report "uncaught exception: %s\n" [.call "vstorage_error" [p 0]]
   ret (n32 1)
 
-private def check (status : E) := ret (.call "vq_checked" [status])
-private def refuseIf (test status : E) := whenE test (check status)
+def check (status : E) := ret (.call "vq_checked" [status])
+def refuseIf (test status : E) := whenE test (check status)
 
 private def newArena := fn "vq_storage_new" [.i64] arenaPtr do
   let arena ← save (.call "vstorage_new" [p 0])
@@ -35,7 +35,7 @@ private def refuse := fn "vq_storage_refuse" [.i32] .void do
     (report "E_RUNTIME_GUARD: extent, layout or shape preflight failed\n")
   done
 
-private def words (count : Nat) := arenaPtr :: List.replicate count Ty.i64
+def words (count : Nat) := arenaPtr :: List.replicate count Ty.i64
 
 private def allocate := fn "vq_storage_allocate" (words 3) .i32 do
   refuseIf ((p 1).gt maxId) handle
@@ -48,7 +48,7 @@ private def drop := fn "vq_storage_drop" (words 1) .i32 do
 
 /-- Four full words, then the low byte of the validated transpose bit.
 Initialize the padding as well for aggregate copies. -/
-private def view (first : Nat) : M E := do
+def view (first : Nat) : M E := do
   let result ← save (.stack 40 .layout)
   for i in [:5] do set64 result (8*i) (p (first+i))
   return result
@@ -100,7 +100,7 @@ private def transfer (name : String) (extra : Nat) :=
     let args := [p 0,(p 1).low,a,(p 7).low,b] ++ (List.range extra).map (fun i => p (13+i))
     check (.call s!"vstorage_{name}" args)
 
-private def descriptor (i : Nat) : M E := do
+def descriptor (i : Nat) : M E := do
   let bytes := p (i+1)
   let flag := p (i+2)
   refuseIf (bytes.gt 32768 ||| (bytes % 8).ne 0 ||| (bytes.ne 0 &&& (p i).isNull) ||| flag.gt 1) operation

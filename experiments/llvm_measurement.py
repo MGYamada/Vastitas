@@ -7,6 +7,32 @@ import re
 import sys
 
 ROOT = Path(__file__).resolve().parents[1]
+sys.path.insert(0, str(ROOT / "scripts"))
+from native_programs import runtime_ir, runtime_object
+
+
+def observed_runtime(work, family, sanitize=False):
+    """Interpose only the probe's declared observers, in a private LLVM copy."""
+    module = runtime_ir(work, "storage", "gemm")
+    probe = (ROOT / "experiments" / family / "probe.c").read_text()
+    hooks = re.findall(r"^#define (vstorage_\w+) (storage_\w+_impl)$", probe, re.M)
+    if not hooks:
+        raise ValueError("no storage observers")
+    for name, impl in hooks:
+        # Leave calls from flat entries routed through the observer.
+        pattern = rf"^define (.+?) @{name}\((.*)\) \{{$"
+        def wrap(match):
+            result, params = match.groups()
+            types = re.sub(r" %p[0-9]+", "", params)
+            return f"declare {result} @{name}({types})\n" + match[0].replace("@"+name, "@"+impl)
+        module, count = re.subn(pattern, wrap, module, flags=re.M)
+        if count != 1:
+            raise ValueError(f"missing generated definition of {name}")
+    stem = "shape" if family == "runtime_shapes" else "bench"
+    return runtime_object(work, "observed", module, sanitize=sanitize, rename=[
+        ("cblas_" + op, stem + "_" + op) for op in ("dgemm", "zgemm")])
+
+
 PROFILES = {
     "public_gemm": (3, ("gemm",), 0),
     "tensor_packing": (4, ("pack3", "gemm"), 0),
@@ -209,10 +235,10 @@ def compile_ir(runner, work, ir):
     return obj
 
 
-def benchmark(runner, work, family, ir, header, instrument_gemm, prefix, cc, flags):
+def benchmark(runner, work, family, ir, header, prefix, cc, flags):
     harness = ROOT / "experiments" / family
     obj = compile_ir(runner, work, instrument(ir, family))
-    exe = build_probe(runner, work, harness, header, instrument_gemm, prefix, cc, flags,
+    exe = build_probe(runner, work, harness, header, prefix, cc, flags,
                       [obj, ROOT / "experiments/llvm_bench.c"])
     inspect = {"symbols.txt": ["nm", exe], "disassembly.txt": ["objdump", "-d", exe],
                "linked-libraries.txt": ["otool", "-L", exe] if sys.platform == "darwin" else ["ldd", exe]}
@@ -221,17 +247,15 @@ def benchmark(runner, work, family, ir, header, instrument_gemm, prefix, cc, fla
     return exe
 
 
-def build_probe(runner, work, harness, header, instrument_gemm, prefix, cc, flags, sources):
+def build_probe(runner, work, harness, header, prefix, cc, flags, sources):
     native = ROOT / "lean-kernel/native"
     numerical = ROOT / "lean-kernel/numerical"
-    adapter = ROOT / "llvm/runtime"
     (work / "case.h").write_text(header)
-    instrument_gemm(numerical / "gemm.c", work / "instrumented_gemm.c")
+    runtime = observed_runtime(work, harness.name)
     exe = work / "bench"
     runner.run([cc, *flags, "-ffp-contract=off", "-fno-fast-math",
                 "-I", work, "-I", harness, "-I", native, "-I", numerical, "-I", prefix / "include",
-                *sources, harness / "probe.c", native / "diagonal.c",
-                work / "instrumented_gemm.c", adapter / "storage.c", adapter / "gemm.c",
+                *sources, harness / "probe.c", runtime,
                 prefix / "lib/libopenblas.a", "-lm", "-pthread", "-o", exe],
                phase="generated_native_compile")
     return exe

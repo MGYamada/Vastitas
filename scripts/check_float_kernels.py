@@ -9,7 +9,7 @@ import tempfile
 
 import complex_division_reference as graph
 import float_reference as reference
-from native_programs import runtime_ir, runtime_object
+from native_programs import check_no_contraction, runtime_ir, runtime_object
 
 ROOT = Path(__file__).resolve().parents[1]
 
@@ -137,9 +137,9 @@ def main():
         inputs_file = directory / "bits"
         inputs_file.write_text("".join(" ".join(map(str, row)) + "\n" for row in rows))
         library = directory / "quotient.so"
-        subprocess.run(["cc", "-std=c11", "-O3", "-fPIC", "-shared", "-Wall", "-Wextra", "-Werror",
-                        "-fno-fast-math", "-ffp-contract=off", str(ROOT / "lean-kernel/numerical/scalar.c"),
-                        "-o", str(library)], check=True)
+        scalar = runtime_object(directory, "quotient", runtime_ir(directory, "scalar"))
+        check_no_contraction(scalar)
+        subprocess.run(["cc", "-shared", scalar, "-o", library], check=True)
         lib = ct.CDLL(str(library))
         run = subprocess.run(["lake", "env", "lean", "--run", str(ROOT / "scripts/check_float_kernels.lean"),
                               str(inputs_file)], cwd=ROOT / "lean", text=True, stdout=subprocess.PIPE, check=True)
@@ -158,7 +158,7 @@ def main():
                                         cwd=ROOT / "lean")
         subprocess.run([diagonal], input=cases, check=True)
     print(f"{len(rows)} tuples matched Lean and the independent binary32/64 reference on quotient graphs, scalar bits and local flags")
-    print("C real division, complex division and inverse matched, including separate and aliased outputs")
+    print("Generated real division, complex division and inverse matched, including separate and aliased outputs")
 
 
 if __name__ == "__main__":

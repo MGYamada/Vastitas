@@ -1,5 +1,5 @@
 #!/usr/bin/env python3
-"""Compare fixed-order 1-by-k dot updates in the production C adapter with Lean."""
+"""Compare fixed-order 1-by-k dot updates in the generated runtime with Lean."""
 
 import argparse
 from fractions import Fraction
@@ -69,12 +69,12 @@ def check(prefix):
             rows.append([tag, cl, cr, len(pairs), *words])
         path.write_text("".join(" ".join(map(str, row)) + "\n" for row in rows))
         probe = work / "dot"
-        storage = runtime_object(work, "dot-storage", runtime_ir(work, "storage"))
+        storage = runtime_object(work, "dot-storage", runtime_ir(work, "storage", "gemm"))
         subprocess.run([*shlex.split(os.environ.get("CC", "cc")), "-std=c11", "-O3",
                         "-Wall", "-Wextra", "-Werror", "-fno-fast-math", "-ffp-contract=off",
                         f"-I{native}", f"-I{numerical}", f"-I{prefix / 'include'}",
                         ROOT / "scripts/check_dot_kernel.c", storage,
-                        numerical / "gemm.c", prefix / "lib/libopenblas.a", "-lm", "-lpthread", "-o", probe],
+                        prefix / "lib/libopenblas.a", "-lm", "-lpthread", "-o", probe],
                        check=True)
         with path.open() as source:
             native_run = subprocess.run([probe], stdin=source, text=True, check=True, stdout=subprocess.PIPE)

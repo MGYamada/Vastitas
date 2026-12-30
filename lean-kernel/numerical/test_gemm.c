@@ -1,4 +1,5 @@
 #include "gemm.h"
+#include "runtime_abi.h"
 #include <assert.h>
 #ifdef NDEBUG
 #error "these regressions are assert() checks; build without NDEBUG"
@@ -533,7 +534,41 @@ static void binary32_dot_precision(void) {
     }
 }
 
-int main(void) {
+/* All high bits disappear if the flat adapter narrows these words too early.
+ * Truncation would turn each rejected call into a valid store of 3 * 3. */
+static int32_t flat_product(VStorageArena *arena, uint64_t scalar, uint64_t id,
+                            uint64_t transpose, uint64_t conjugate, uint64_t beta_id) {
+    return vq_storage_gemm(arena, scalar,
+        id,0,1,1,1,transpose,conjugate, 1,0,1,1,1,0,0, 2,0,1,1,1,0, VGEMM_OVERWRITE,
+        VGEMM_DEFAULT,0,0,0,0,0, VGEMM_DEFAULT,0,0,0,beta_id,0);
+}
+
+static void reject_wide_words(void) {
+    VStorageArena *arena = vstorage_new(4096);
+    assert(arena);
+    VStorageLayout one = layout(1,1,0,0);
+    for (uint32_t id = 0; id < 3; ++id) {
+        allocate(arena,id,0,one);
+        put(arena,id,one,0,0,0,3,0);
+    }
+    uint64_t written = vstorage_stats(arena).written_bytes, high = UINT64_C(1) << 32;
+    assert(flat_product(arena,high,0,0,0,0) == 1);
+    assert(flat_product(arena,0,high,0,0,0) == 1);
+    assert(flat_product(arena,0,0,256,0,0) == 1);
+    assert(flat_product(arena,0,0,0,256,0) == 1);
+    assert(flat_product(arena,0,0,0,0,high) == 1);
+    assert(vstorage_stats(arena).written_bytes == written);
+    expect(arena,2,one,0,0,3,0);
+    assert(flat_product(arena,0,0,0,0,0) == 0);
+    expect(arena,2,one,0,0,9,0);
+    cleanup(arena);
+}
+
+int main(int argc, char **argv) {
+    if (argc == 2 && strcmp(argv[1], "wide-words") == 0) {
+        reject_wide_words();
+        return 0;
+    }
     assert(vgemm_backend_check()==VS_OK);
     scalar_outputs(); scalar_output_order(); binary32_dot_precision();
     real_orientations(); complex_product(); conjugation_and_nonfinite();

@@ -20,10 +20,10 @@ modules = []
 
 [[package]]
 id = "NUMERICAL"
-name = "numerical runtime"
+name = "numerical ABI"
 directory = "numerical"
-files = ["gemm.h", "gemm.c", "gemm_kernels.inc", "scalar.c", "scalar.h", "scalar_kernels.inc"]
-forbidden = ["lakefile.toml", "lakefile.lean"]
+files = ["gemm.h", "scalar.h"]
+forbidden = ["lakefile.toml", "lakefile.lean", "gemm.c", "scalar.c", "gemm_kernels.inc", "scalar_kernels.inc"]
 modules = []
 
 [[package]]
@@ -31,6 +31,6 @@ id = "GENERATOR"
 name = "program runtime and C interfaces"
 base = "repository"
 directory = ""
-files = ["llvm/runtime/gemm.c", "llvm/runtime/storage_abi.h", "llvm/runtime/stdio.c", "llvm/runtime/streams.h"]
-forbidden = []
+files = []
+forbidden = ["llvm/runtime/stdio.c", "llvm/runtime/gemm.c"]
 modules = ["cli.Runtime.Header"]

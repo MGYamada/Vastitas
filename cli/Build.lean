@@ -61,15 +61,6 @@ private def write (what name : String) (bytes : ByteArray) : Staging Unit := do
   set (← context ((← get).write name bytes) fun _ => s!"E_BUILD: cannot {what}")
 
 private def primitives := "libvastitas_llvm_primitive.a"
-private def gemm := "libvastitas_llvm_gemm.a"
-
-/-- The files that the fixed GEMM adapter is compiled from. -/
-private def adapter := #[
-  ("gemm.c", include_str "../lean-kernel/numerical/gemm.c"),
-  ("gemm.h", include_str "../lean-kernel/numerical/gemm.h"),
-  ("gemm_kernels.inc", include_str "../lean-kernel/numerical/gemm_kernels.inc"),
-  ("storage.h", include_str "../lean-kernel/native/storage.h"),
-  ("diagonal.h", include_str "../lean-kernel/native/diagonal.h")]
 
 /-- The separate runtime module is checked and printed by Lean. Compare
 the complete handoff before passing that same buffer to the pinned LLVM.
@@ -89,7 +80,7 @@ private def runtimeObject (a : Artifact) (l : Linker) : Staging Linker := do
 
 /-- Link the program with the pinned Lean runtime. Only a program with
 indexed primitive calls also needs the primitive archive and Init.
-The host of the fallible stream API uses its own stream adapter. -/
+The fallible stream operations live in the generated module. -/
 private def boxedLinker (cc : Option Path) (r : Runtime) : Staging Linker := do
   let directory := (← get).directory
   context (Files.writeNew (join directory "lean-toolchain") Toolchain.toolchain.toUTF8) fun _ =>
@@ -107,10 +98,6 @@ private def boxedLinker (cc : Option Path) (r : Runtime) : Staging Linker := do
     linker := (linker.add #["-L"]).addFile (join lean "lib")
   else linker := { linker with updates := linker.updates.push "LEAN_CC".toUTF8 }
   linker := linker.add #["-O2"]
-  if r.stdio then
-    write "stage stream buffer" "streams.h" (include_str "../llvm/runtime/streams.h").toUTF8
-    write "stage the stdio host" "stdio.c" (include_str "../llvm/runtime/stdio.c").toUTF8
-    linker := linker.addFile (join directory "stdio.c")
   if r.primitive then
     write "stage the primitive runtime" primitives (← Embedded.primitiveArchive)
   return linker
@@ -125,10 +112,9 @@ private def link (a : Artifact) (output : Path) (cc openblas : Option Path) : St
   if !r.gemm && provider.isSome then
     fail "E_USAGE: --openblas-prefix requires a checked GEMM operation in the LLVM program"
   if let some provider := provider then
-    for (name,text) in adapter do
-      write s!"stage the fixed numerical adapter {name}" name text.toUTF8
+    write "stage OpenBLAS ABI checks" "openblas-abi.c" Vastitas.Runtime.OpenBLAS.assertions.toUTF8
     set (← provider.stage (← get))
-  -- The GEMM adapter includes headers of the host, which the compiler inside
+  -- The ABI check includes headers of the host, which the compiler inside
   -- the Lean toolchain does not have.
   let host := "cc".toUTF8
   let mut linker : Linker := { program := host }
@@ -148,10 +134,8 @@ private def link (a : Artifact) (output : Path) (cc openblas : Option Path) : St
     let archives := if r.primitive then #[primitives, "libInit.a", "libleanrt.a"] else #["libleanrt.a"]
     for archive in archives do linker := linker.addFile (path archive)
   if provider.isSome then
-    linker := linker.add #["-std=c11", "-O3", "-ffp-contract=off", "-fno-fast-math", "-I"]
-    linker := (linker.addFile (path "openblas/include")).addFile (path "gemm.c")
-    write "stage the numerical adapter" gemm (← Embedded.gemmArchive)
-    linker := linker.addFile (path gemm)
+    linker := linker.add #["-std=c11", "-I"]
+    linker := (linker.addFile (path "openblas/include")).addFile (path "openblas-abi.c")
     linker := (linker.addFile (path "openblas/lib/libopenblas.a")).add #["-pthread", "-lm"]
   let options ← context (record (← get) a linker.arguments (if r.exact then some Toolchain.toolchain else none))
     fun _ => "E_BUILD: cannot record native build"

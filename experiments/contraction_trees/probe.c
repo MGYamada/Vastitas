@@ -1,5 +1,4 @@
-/* Experiment only. This translation unit replaces storage.c ONLY in a private
- * runtime copy. It exposes fixtures/counters without changing production APIs. */
+/* Observe a private copy of the generated storage and numerical runtime. */
 #define _POSIX_C_SOURCE 200809L
 #ifdef __APPLE__
 #define _DARWIN_C_SOURCE 1
@@ -9,7 +8,7 @@
 #define vstorage_delete storage_delete_impl
 #define vstorage_pack3 storage_pack3_impl
 #define vstorage_regroup3 storage_regroup3_impl
-#include "../../lean-kernel/native/storage.c"
+#include "../numerical_arena.h"
 #undef vstorage_new
 #undef vstorage_drop
 #undef vstorage_delete

@@ -466,8 +466,9 @@ The public route can execute real and complex GEMM from `.vast` package
 `resource fn` bodies. The [public numerical path](#numerical-values-and-typed-gemm) connects
 unresolved source names to independently checked nominal spaces, bases and live
 map views, then to the checked resource/native schedule and OpenBLAS execution.
-`lean-kernel/numerical` is its optional **internal C backend**;
-the internal API is distinct from the already implemented public source entry.
+The driver generates the adapter from `cli/Runtime/Gemm.lean` and
+`cli/Runtime/OpenBLAS.lean`. The headers and native tests in
+`lean-kernel/numerical` exercise the internal interface.
 
 ### Responsibilities along the implemented path
 
@@ -476,7 +477,7 @@ the internal API is distinct from the already implemented public source entry.
 | Public syntax and the wire protocol | The frontend parses numerical statements; `ResourceProtocol` independently decodes unresolved paths, local names, modes and coefficients in Lean. | Frontend acceptance is not semantic acceptance. Public input cannot supply checked IDs, product receipts or raw resource GEMM actions. |
 | Actual Lean checking | `ResourceSource` supplies the same declaration environment accepted by the full authority/Fn/dispatch checker. `StorageNumerical` checks nominal endpoints, bases and live map views; `StorageFunctions` checks every body and each actual call. `Storage.checkGemm` checks access, initialization, scalar/shape compatibility, coefficients and output separation. | Raw resource access or matching dimensions alone cannot authorize a mathematical map or metric. All-body probes remain separate from executable call checks. |
 | Checked native lowering | `StorageCodegen` rechecks the exact resource schedule and its native instructions, and the [MidIR](../verification.md#resource-entries-in-llvm) lowering prints them as calls of the runtime. Both retain actual allocation/layout, mode, coefficients and explicit transform flags. | Only a checked entry whose schedule contains GEMM requests the optional numerical runtime. |
-| Native execution | The C adapter reconstructs physical views from the live storage arena, checks layout/alias/ABI conditions before writes, and calls pinned OpenBLAS `dgemm` or `zgemm` for nondegenerate products. | It relies on the checked caller for logical initialization, permissions and nominal authority. Empty and zero-inner operations use the explicit conventions below. |
+| Native execution | The generated adapter reconstructs physical views from the live arena and checks layouts, overlap and the ABI before writing. It uses a fixed-order loop for scalar outputs and calls the pinned OpenBLAS for larger nondegenerate products at both widths. | It relies on the checked caller for logical initialization, permissions and nominal authority. Empty and zero-inner operations use the explicit conventions below. |
 
 The separate `lean/` proof oracle imports the actual checker definitions and
 proves structural acceptance, provenance and exact-lowering facts. Ordinary
@@ -495,7 +496,7 @@ pairing; unused numerical
 bodies are still checked but do not force a numerical runtime dependency.
 
 Build this optional dependency explicitly with Python 3.12+, Make and a host C
-toolchain. The checked executable tests also require the pinned Lean toolchain:
+toolchain. Both native test scripts use the pinned Lean toolchain to generate the runtime.
 
 ```sh
 python3 scripts/build_openblas.py --prefix /tmp/vastitas-openblas --jobs 4
@@ -530,9 +531,12 @@ These are host-specific linked programs; no broader deployment ABI is claimed.
 
 The ordinary compiler, checking kernel, storage-only runtime and nonnumerical
 programs do not invoke this builder or link OpenBLAS. The numerical CI job is
-separate from both no-mathlib compiler jobs. The adapter includes the installed
-CBLAS header and checks the linked library's version, integer ABI and threading
-before any GEMM. It rejects ILP64 and unsupported threaded builds; it never changes
+separate from both no-mathlib compiler jobs. The host compiler checks a generated
+translation unit of declarations and static assertions against the staged CBLAS
+header. These checks cover the version, function signatures, enum values,
+component widths, LP64 integers and the host's once control. The generated
+adapter checks the linked library's version, integer ABI and threading
+before any GEMM. It rejects ILP64 and unsupported threaded builds. It never changes
 process-wide thread settings inside an operation. A sequential build must also
 report `USE_LOCKING` in its configuration: OpenBLAS 0.3.34 serializes its shared
 buffer pool only in locked or threaded builds, and concurrent operations on
@@ -586,7 +590,7 @@ them. Coefficients use stack scalars, with no additional data allocation or
 implicit packing/copy. A module calls `vq_storage_gemm` for every product and
 passes the two coefficients or their unit values.
 
-The C adapter checks live handles, scalar representation, stored and logical
+The generated adapter checks live handles, scalar representation, stored and logical
 dimensions, offsets/alignment, leading dimensions, bounds, overflow, LP64
 narrowing and conservative accessed-region overlap before writing. Inputs may
 alias one another; output must be disjoint from both. Disjoint views in one
@@ -669,8 +673,8 @@ The [production allocation record](https://github.com/MGYamada/Vastitas/blob/mai
 counts the result objects of the Lean FFI of earlier versions separately from
 the arena costs. An LLVM program builds no result object for a product.
 
-ASan instruments the generated storage module. ASan and UBSan instrument
-the C adapter and harness. Linux numerical CI additionally
+ASan instruments the generated storage and GEMM functions. ASan and UBSan
+instrument the C harness. Linux numerical CI additionally
 uses Valgrind on the actual linked OpenBLAS machine code to detect observable
 uninitialized-value use. Compile-time ILP64 rejection and simulated linked-library
 version/ABI/threading mismatches exercise rejection before output mutation.

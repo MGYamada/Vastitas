@@ -658,14 +658,19 @@ fn main() -> StdIO<Int> {
   -- Use the production boxed runtime, including its initialization and
   -- status conversion. Interpose only the test's stream primitives.
   let wrapper ← s.write "observe" ("#!/bin/sh\nset -eu\n" ++
-    "for arg do case \"$arg\" in */runtime.o) cp \"$arg\" \"$OBSERVE\" ;; esac; done\n" ++
+    "for arg do case \"$arg\" in */runtime.o) cp \"$(dirname \"$arg\")/runtime.ll\" \"$OBSERVE\" ;; esac; done\n" ++
     "exec cc \"$@\"\n")
   chmod wrapper "700"
-  let source ← s.write "exact.vast"
-    "fn not(b: Bool) -> Bool { !b }\nfn main() -> Int { if not(true) { 0 } else { 2 + 3 } }"
-  let runtime := s.path / "exact.o"
-  success (← ((← cli).args #["build", source.toString, "--native-cc", wrapper.toString,
+  let source := repo / "tests/fixtures/stdio-input/batch.vast"
+  let runtime := s.path / "runtime.ll"
+  let build := (← cli).args (#["build", source.toString] ++ (← dependency))
+  success (← (build.args #["--native-cc", wrapper.toString,
     "-o", (s.path / "probe").toString] |>.env "OBSERVE" runtime).output)
+  let mut ir ← IO.FS.readFile runtime
+  for name in #["read","write","isatty"] do
+    expect! ir.contains s!"@{name}("
+    ir := ir.replace s!"@{name}(" s!"@fixture_{name}("
+  IO.FS.writeFile runtime ir
   let cc := (Command.new "leanc").within repo
   success (← (cc.args #["-O2", "tests/fixtures/stdio-input/faults.c",
     runtime.toString, "-o", exe.toString]).output)

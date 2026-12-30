@@ -80,7 +80,7 @@ def observe(runner, case, root, obj, backend, prefix, cc, with_packing, repetiti
         shutil.copyfile(ROOT/'experiments/openblas_packing/observer.h', work/'packing_observer.h')
     flags = [*tree.FLAGS, '-I', HERE, f'-DSOURCE_WORKSPACE_DIAGNOSTIC={int(diagnostic)}',
              f'-DSOURCE_WORKSPACE_PACKING={int(with_packing)}']
-    exe = measurement.build_probe(runner, work, TREE, fixtures.c_header(case), tree.instrument_gemm,
+    exe = measurement.build_probe(runner, work, TREE, fixtures.c_header(case),
                                   prefix, cc, flags, [obj, ROOT/'experiments/llvm_bench.c', HERE/'bridge.c'])
     runner.run(['nm', '-g', exe], phase='linked_symbols')
     runner.run(['otool', '-L', exe] if platform.system() == 'Darwin' else ['ldd', exe],
@@ -162,7 +162,7 @@ def main():
     runner.run([cc,'--version'])
     inputs = {}
     directories = [HERE, TREE, ROOT/'experiments/openblas_workspace', ROOT/'lean-kernel/native',
-                   ROOT/'lean-kernel/numerical', ROOT/'llvm/runtime']
+                   ROOT/'lean-kernel/numerical', ROOT/'cli/Runtime']
     if with_packing: directories.append(ROOT/'experiments/openblas_packing')
     for directory in directories:
         for path in sorted(directory.rglob('*')):
@@ -174,7 +174,8 @@ def main():
                 inputs[relative] = tree.sha(path)
     for relative in ('examples/packages/numerical/contraction-tree/src/profiles/mod.vast',
                      'experiments/native_cleanup.py', 'scripts/kernel_protocol.py', 'lean-kernel/VastitasKernel/Protocol.lean',
-                     'experiments/llvm_measurement.py', 'experiments/llvm_bench.c',
+                     'experiments/numerical_arena.h', 'scripts/native_programs.py', 'scripts/emit_runtime.lean',
+                     'cli/Runtime.lean', 'experiments/llvm_measurement.py', 'experiments/llvm_bench.c',
                      'lean-toolchain', 'lean-kernel/lean-toolchain'):
         path = ROOT/relative
         target = out/'source'/relative

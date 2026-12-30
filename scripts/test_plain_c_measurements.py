@@ -6,8 +6,9 @@ import json
 from pathlib import Path
 import tempfile
 import unittest
-from unittest.mock import patch
+from unittest.mock import Mock, patch
 
+import check_plain_c_baselines as baselines
 from check_plain_c_baselines import load_profile
 
 ROOT = Path(__file__).resolve().parents[1]
@@ -37,6 +38,32 @@ def group(pair=0):
 
 
 class PlainCMeasurements(unittest.TestCase):
+    def test_valgrind_log_keeps_every_profile_between_checkpoints(self):
+        def profile(name):
+            cases, module = load_profile(name)
+            cases.cases = lambda smoke: [{"case": "tiny-test", "scalar": True, "pad": True}]
+            module.native_test = Mock(return_value={"rows": []})
+            module.plain_c = Mock(return_value=Mock(native_test=Mock(return_value={})))
+            return cases, module
+
+        with tempfile.TemporaryDirectory() as tmp:
+            prefix = Path(tmp).resolve()
+            for name in ("lib/libopenblas.a", "include/cblas.h", "include/openblas_config.h"):
+                (prefix / name).parent.mkdir(exist_ok=True)
+                (prefix / name).touch()
+            output = prefix / "results"
+            argv = ["check_plain_c_baselines", "--prefix", tmp, "--output", str(output), "--valgrind"]
+            with (patch("sys.argv", argv), patch("sys.stdout", new_callable=io.StringIO),
+                  patch.object(baselines, "load_profile", side_effect=profile),
+                  patch("subprocess.check_output", return_value="test"),
+                  patch("subprocess.run", return_value=Mock(returncode=0, stdout="", stderr="checked"))):
+                baselines.main()
+            commands = json.loads((output / "commands.json").read_text())
+            profiles = [Path(c["command"][-2]).relative_to(output / "cases").parts[0] for c in commands]
+            self.assertEqual(profiles, list(baselines.PROFILES))
+            self.assertTrue(all(c["phase"] == "plain_c_valgrind" and c["stderr"] == "checked" for c in commands))
+            self.assertTrue((output / "inputs/cli/Runtime/Gemm.lean").is_file())
+
     def test_shared_build_utilities_have_no_eager_timing_dependency(self):
         original = importlib.util.spec_from_file_location
 

@@ -311,7 +311,7 @@ static void pack_empty(uint8_t scalar) {
     vstorage_delete(a);
 }
 
-/* Fills longer than one 4096-byte block, contiguous and padded, at element
+/* Short and multi-page fills, contiguous and padded, at element
  * offsets: every cell inside holds the exact payload bits (here NaN payloads,
  * which no float evaluation may change) and every cell outside keeps its bits. */
 static void fill_runs(uint8_t scalar) {
@@ -324,9 +324,10 @@ static void fill_runs(uint8_t scalar) {
     assert(a && vstorage_allocate(a,0,scalar,count) == VS_OK);
     const VStorageLayout whole = {0,count,1,count,0};
     const VStorageLayout views[] = {
-        {3*width,2900,1,2900,0},  /* one run: whole blocks and a partial tail */
+        {3*width,2901,1,2901,0},  /* one long run with an odd tail */
         {5*width,1100,2,1100,0},  /* unpadded columns form one run */
-        {7*width,1300,2,1301,0},  /* padded columns longer than one block */
+        {7*width,1301,2,1302,0},  /* successive columns start at different offsets */
+        {width,5,300,7,0},        /* short vector runs, a tail and padding */
         {width,3,700,4,0},        /* many short padded columns */
     };
     for (unsigned v = 0; v < sizeof(views)/sizeof(views[0]); ++v) {

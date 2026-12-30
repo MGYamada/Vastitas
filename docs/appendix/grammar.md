@@ -153,7 +153,7 @@ EffectClause -> EffectStream `(` IDENTIFIER `)`
     | `result` `(` ( ResultEffect ( `,` ResultEffect )* `,`? )? `)`
     | `borrow` `(` IDENTIFIER `)`
     | `mutation` `::` `write` `(` IDENTIFIER `)`
-ResultEffect -> EffectStream | `io` `.` `fs` | `effects` `(` IDENTIFIER `)`
+ResultEffect -> EffectStream | `io` `.` ( `fs` | `file` ) | `effects` `(` IDENTIFIER `)`
 EffectStream -> `io` `.` ( `stdin` | `stdout` | `stderr` )
 ```
 

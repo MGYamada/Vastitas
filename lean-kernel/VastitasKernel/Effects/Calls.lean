@@ -60,7 +60,7 @@ def call (ctx : Context) (infer : Infer) (site : Span) (n : Nat) (args : Array E
       if ty.obligation then modify fun s => { s with pending := some ty }
   modify fun s => { s with pending := before.pending, reserved := before.reserved, streams := before.streams }
   -- Substitute caller bounds before leaving the callee's parameter scope.
-  let mut effects : EffectBound := { streams := proc.effects.streams, fs := proc.effects.fs }
+  let mut effects := { proc.effects with sources := 0 }
   for (i, v) in data do
     if proc.effects.sources.testBit i then effects := effects.union v.effects
     valid v site
@@ -113,8 +113,7 @@ private def fromFn (ctx : Context) (infer : Infer) (name : Tok) (args : Array Ex
     captured := #[if p.ty.ownsFile then .op (.box 0) #[v.term] else v.term]
   if proc.origin == some .stdin then source := some (← loan .stdin)
   -- The callback cannot receive an action as its data argument.
-  let effects : EffectBound := { streams := merge fn.contract.streams proc.effects.streams,
-                                 fs := fn.contract.fs || proc.effects.fs }
+  let effects := fn.contract.delayed proc.effects
   return { ty := .action fn.result, term := .op (.fromFn i) captured, effects, loan := source }
 
 private def bindAction (ctx : Context) (infer : Infer) (name : Tok) (args : Array Expr) : M Value := do
@@ -134,8 +133,7 @@ private def bindAction (ctx : Context) (infer : Infer) (name : Tok) (args : Arra
   -- The sole continuation argument comes from the input. Its bound
   -- already includes the effects of any nested action passed on to it.
   let contract := ctx.program.bodies[i]!.decl.contract
-  let effects := input.effects.union { streams := merge contract.streams proc.effects.streams,
-                                       fs := contract.fs || proc.effects.fs }
+  let effects := input.effects.union (contract.delayed proc.effects)
   return { ty := result, term := .op (.bind i) #[input.term], effects, loan := held }
 
 private def readInput (ctx : Context) (infer : Infer) (name : Tok) (args : Array Expr)

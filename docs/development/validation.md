@@ -631,7 +631,7 @@ compiler and kernel, run these commands on macOS arm64 or Linux x86-64.
 ```sh
 lake test -- --file file_io --include-ignored --test-threads 1
 lake test -- --file stdio --file stdlib --test-threads 1
-python3 scripts/benchmark_file_io.py --rounds 9 --output target/file-io.json \
+python3 scripts/benchmark_file_io.py --rounds 16 --output target/file-io.json \
   --evidence target/file-io-evidence
 ```
 
@@ -669,7 +669,14 @@ A fixed seed produces different bytes in successive blocks. The programs
 alternate order. Timing includes startup and IO. The script also measures
 startup alone and checks every output byte after each run. The JSON
 records the raw times, range, median, ratio of medians and peak resident
-memory from a separate run of each executable.
+memory from a separate run of each executable. Each of the 16 rounds
+pairs one run of each program. The `paired` field gives the median **of
+the ratios** and its 95% bootstrap interval over 5,000 resamples of the
+pairs with seed 753. It is absent as a measurement (`null`) below 12
+pairs or if a time is below the clock resolution. For short calls use
+the median time difference, `median_delta_ms`. These measurements follow
+the [sampling convention](../storage-ownership.md#performance-evidence-and-acceptance).
+File transfers have no release acceptance threshold.
 
 The `api` rows use a separate caller with two monotonic clock readings.
 For whole files the interval starts just before `fs::read` opens the

@@ -59,6 +59,12 @@ file with `&mut f`. A caller can lend two different files to
 space and returns a `U64` byte count. Use `dst.flush()?` to deliver any
 pending bytes. Acquiring an open handle does not authorize another open.
 
+If `f` carries a file inside `Option`, `Result` or `IntoInnerError`, the
+parameter still requires `io.file(f)`. A callback can take ownership of
+such a value. Declare the effect of running that callback in the returned
+action's `result(io.file)` bound. The separate `io.fs` effect covers
+opening paths.
+
 ### Transfers
 
 - `read(&mut slice)?` and `write(slice)?` return a `USize` byte count.

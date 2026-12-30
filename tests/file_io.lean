@@ -358,6 +358,65 @@ pub fn plan() -> StdIO<Int> !{result(io.fs)} {
       (if bad.contains "from_fn(later)" then "E_FUNCTION" else "E_EFFECT")
   expect! !(← (s.path / "never").pathExists)
 
+@[test] def wrapped_owners_and_deferred_callbacks_keep_their_file_authority : IO Unit := do
+  let s ← Scratch.empty "file effects through bind"
+  let source := uses "monad" ++ r#"
+use monad::error::exit_status;
+fn acquire() -> Result<File, IOError> !{io.fs} { File::create("data") }
+fn emit_bytes(item: Result<File, IOError>) -> Result<Int, IOError> !{io.file(item)} {
+    let mut f = item?;
+    f.write_all(&[65,0,255])?;
+    Ok(0)
+}
+pub fn defer_write(item: Result<File, IOError>) -> StdIO<Int> !{io.file(item), result(io.file)} {
+    bind(StdIO::from_fn(emit_bytes, item), exit_status)
+}
+pub fn relay(action: StdIO<Int>) -> StdIO<Int> !{result(effects(action))} { action }
+pub fn plan() -> StdIO<Int> !{result(io.fs, io.file)} {
+    relay(bind(StdIO::from_fn(acquire), defer_write))
+}
+fn forward(n: Int) -> StdIO<Int> { plan() }
+pub fn start() -> StdIO<Int> !{result(io.file, io.fs)} { bind(pure(0), forward) }
+fn main() -> StdIO<Int> { start() }
+"#
+  let exe ← compile s source
+  let result ← trace exe "previous".toUTF8
+  expect! result == ⟨"", ⟨#[65,0,255]⟩⟩
+  let compiler ← s.cli
+  for bad in #[
+      source.replace "!{io.file(item)}" "",
+      source.replace "!{io.file(item)}" "!{io.fs}",
+      source.replace "result(io.file)" "result()",
+      source.replace "result(io.file)" "result(io.file, io.file)",
+      source.replace "result(io.fs, io.file)" "result(io.fs)",
+      source.replace "result(io.fs, io.file)" "result(io.file)",
+      source.replace "result(io.file, io.fs)" "result(io.fs)",
+      source.replace "effects(action)" "io.stdin, io.stdout, io.stderr, io.fs",
+      source ++ "fn hidden(opt: Option<File>) -> Unit {}",
+      source ++ "fn hidden(opt: Option<Result<File, IOError>>) -> Unit {}",
+      source ++ "use monad::io::IntoInnerError; " ++
+        "fn hidden(e: IntoInnerError<BufWriter<File>>) -> Unit { let w = e.into_inner(); }"] do
+    let src ← s.write "bad.vast" bad
+    let args := #[src.toString, "--dep", s!"monad={(← root) / "monad"}"]
+    for flags in #[#["check"], #["check","--native"]] do
+      discard <| expectCode (← (compiler.args (flags ++ args)).output) "E_EFFECT"
+
+@[test] def a_writer_view_keeps_its_origin_through_a_public_helper : IO Unit := do
+  let view := r#"
+pub fn pending(w: &mut BufWriter<File>) -> &[U8] !{io.file(w), borrow(w)} {
+    w.buffer()
+}"#
+  let setup := r#"
+    let mut w = BufWriter::with_capacity(8, File::create("data")?);
+    w.write_all(&[1,2,3])?;
+    let data = pending(&mut w);"#
+  checkData (setup ++ " println!(\"{}\", data.len()); w.flush()?;")
+    "3\n" .empty ⟨#[1,2,3]⟩ view
+  let s ← Scratch.empty "writer borrow"
+  let src ← s.write "bad.vast" (program (setup ++ " w.flush()?; let _ = data.len();") view)
+  let args := #["check",src.toString,"--dep",s!"monad={(← root) / "monad"}"]
+  discard <| expectCode (← ((← s.cli).args args).output) "E_BORROW"
+
 @[test] def a_move_or_exclusive_borrow_invalidates_stale_uses : IO Unit := do
   let s ← Scratch.empty "file ownership"
   let previous ← s.write "keep" "previous"

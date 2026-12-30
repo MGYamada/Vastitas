@@ -97,7 +97,7 @@ For example, splicing `left` next to `right` gives `"left right"`.
 >     | `result` `(` ( ResultEffect ( `,` ResultEffect )* `,`? )? `)`
 >     | `borrow` `(` IDENTIFIER `)`
 >     | `mutation` `::` `write` `(` IDENTIFIER `)`
-> ResultEffect -> EffectStream | `io` `.` `fs` | `effects` `(` IDENTIFIER `)`
+> ResultEffect -> EffectStream | `io` `.` ( `fs` | `file` ) | `effects` `(` IDENTIFIER `)`
 > EffectStream -> `io` `.` ( `stdin` | `stdout` | `stderr` )
 > ```
 
@@ -122,6 +122,10 @@ during one operation. The binding determines the target of a macro.
   Write `result()` for an empty bound. The compiler infers the bound for
   private functions and the entry point. It combines the effects of both
   stages of a bind. The type stays `StdIO<T>`.
+- Use `result(io.file)` for an action that operates on an already open
+  file passed to a callback or continuation. If the action also opens a
+  path, declare `result(io.fs, io.file)`. The action owns any file it
+  captures. It cannot capture a mutable reference to a file.
 - The clause `result(effects(m), io.stderr)` allows the effects of the
   action parameter `m` and standard error. For example, passing `pure(5)`
   leaves only standard error in this bound. Passing an action that reads
@@ -325,6 +329,10 @@ it reports failure through the exit status and leaves the file intact.
   files. The same rule applies to `BufReader<File>` and `BufWriter<File>`.
   An open file gives its holder access only to that handle. Moving it
   into a buffer or result transfers responsibility for closing it.
+  A parameter `item` carrying an owner inside `Option`, `Result` or
+  `IntoInnerError` also requires `io.file(item)`. A public helper that
+  borrows buffered bytes from `w: &mut BufWriter<File>` declares
+  `!{io.file(w), borrow(w)}`. Writing to `w` ends the loan.
 - The [file operations](https://github.com/MGYamada/Vastitas/blob/main/monad/docs/fs.md) accept text and Unix
   paths. `std::path::Path` and `std::ffi::OsStr` name borrowed views.
   `PathBuf` and `OsString` own their bytes. Pass `&path` to keep an owner

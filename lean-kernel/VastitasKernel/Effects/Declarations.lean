@@ -13,24 +13,25 @@ abbrev Streams := List Stream
 
 def merge (a b : Streams) : Streams := b.foldl (fun l k => if l.contains k then l else k :: l) a
 
-/-- An upper bound on the streams used when an action runs. One bit per
+/-- An upper bound on the effects when an action runs. One bit per
 parameter refers to the bound on the actual argument. Ordinals are local
 to this declaration and bounded by the parameter limit. -/
 structure EffectBound where
   streams : Streams := []
   sources : Nat := 0
   fs : Bool := false
+  file : Bool := false
   deriving Inhabited
 
 def EffectBound.parameter (i : Nat) : EffectBound := { sources := 1 <<< i }
 
 def EffectBound.union (a b : EffectBound) : EffectBound :=
-  ⟨merge a.streams b.streams, a.sources ||| b.sources, a.fs || b.fs⟩
+  ⟨merge a.streams b.streams, a.sources ||| b.sources, a.fs || b.fs, a.file || b.file⟩
 
 def EffectBound.covers (bound actual : EffectBound) : Bool :=
-  (!actual.fs || bound.fs) && actual.streams.all bound.streams.contains &&
+  (!actual.fs || bound.fs) && (!actual.file || bound.file) && actual.streams.all bound.streams.contains &&
     ((bound.sources ||| actual.sources) == bound.sources ||
-    (bound.fs && [Stream.input, .output, .err].all bound.streams.contains))
+    (bound.fs && bound.file && [Stream.input, .output, .err].all bound.streams.contains))
 
 structure Contract where
   streams : Streams := []
@@ -41,6 +42,17 @@ structure Contract where
   /-- The sole source named by a returned borrow, when explicit. -/
   borrow : Option String := none
   deriving Inhabited
+
+/-- Running a callback includes its immediate effects and those of any
+action it returns. The caller substitutes action arguments separately. -/
+def Contract.delayed (c : Contract) (nested : EffectBound) : EffectBound :=
+  { streams := merge c.streams nested.streams, fs := c.fs || nested.fs,
+    file := !c.files.isEmpty || nested.file }
+
+/-- Moving an owner through an enum also transfers the file authority,
+including the buffered writer inside a recoverable error. -/
+def Ty.fileParameter (ty : Ty) : Bool :=
+  ty.ownsFile || (ty matches .handle _ true)
 
 structure Function where
   name : Tok
@@ -107,7 +119,7 @@ private def contract (ts : Tokens) (params : Array Param) (result : Ty) (isPubli
         continue
       if e.val 1 == "." && e.val 2 == "file" then
         unless e.size == 6 && e.val 3 == "(" && !c.files.contains (e.val 4) &&
-            params.any (fun p => p.name.text == e.val 4 && p.ty.handleKind?.isSome) do throw bad
+            params.any (fun p => p.name.text == e.val 4 && p.ty.fileParameter) do throw bad
         c := {c with files := e.val 4 :: c.files}
         continue
       let s ← stream e
@@ -133,6 +145,9 @@ private def contract (ts : Tokens) (params : Array Param) (result : Ty) (isPubli
         else if item.val 0 == "io" && item.val 1 == "." && item.val 2 == "fs" then
           unless item.size == 3 && !bound.fs do throw bad
           bound := {bound with fs := true}
+        else if item.val 0 == "io" && item.val 1 == "." && item.val 2 == "file" then
+          unless item.size == 3 && !bound.file do throw bad
+          bound := {bound with file := true}
         else
           let s ← stream item
           unless item.size == 3 && !bound.streams.contains s do throw bad
@@ -142,11 +157,12 @@ private def contract (ts : Tokens) (params : Array Param) (result : Ty) (isPubli
       unless e.size == 4 && e.val 1 == "(" && result.borrowed && c.borrow.isNone do throw bad
       let src := e.val 2
       unless (src == "stdin" && result.computation) || params.any (fun p =>
-        p.name.text == src && (p.ty.borrowed || p.ty == .stream .input || p.ty == .handle .reader true)) do throw bad
+        p.name.text == src && (p.ty.borrowed || p.ty == .stream .input ||
+          (p.ty matches .handle .reader true | .handle .writer true))) do throw bad
       c := { c with borrow := some src }
     | _ => throw bad
   for p in params do
-    if p.ty.handleKind?.isSome then
+    if p.ty.fileParameter then
       requireAt (c.files.contains p.name.text) p.name.span "bind the file parameter with io.file" "E_EFFECT"
     if let .stream kind := p.ty then
       requireAt (c.streams.contains kind) p.name.span "bind the stream parameter to its effect" "E_EFFECT"

@@ -21,6 +21,9 @@ from time import perf_counter_ns
 
 ROOT = Path(__file__).resolve().parents[1]
 FIXTURE = ROOT / "tests" / "fixtures" / "file-io"
+# Match the paired sampling convention in docs/storage-ownership.md.
+# This diagnostic is also shipped without the experiments/ directory.
+BOOTSTRAP = dict(resamples=5000, seed=753, confidence=0.95, minimum_pairs=12)
 SIZES = [0, 8191, 8192, 8193, 65535, 65536, 65537, 2**20, 64 * 2**20 + 1, 128 * 2**20]
 CFLAGS = ["-O3", "-std=c11", "-Wall", "-Wextra", "-Werror"]
 COUNTERS = ["allocations", "allocated_bytes", "copies", "copied_bytes"]
@@ -61,7 +64,7 @@ def configuration(compiler):
                 allocators=["malloc", "lean_alloc_object", "lean_alloc_small_object_core"],
                 warmup="one instrumented run and one RSS run per implementation",
                 order="alternate Vastitas/C and C/Vastitas each round",
-                harness_sha256=digest(Path(__file__)))
+                paired_bootstrap=BOOTSTRAP, harness_sha256=digest(Path(__file__)))
 
 
 def timed_program(program, mode):
@@ -188,7 +191,7 @@ def execute(exe, kind="timed", idle=False):
         cmd = ["/usr/bin/time", *flags, exe]
     elif kind == "valgrind":
         cmd = ["valgrind", "--track-fds=yes", "--error-exitcode=91", "--leak-check=full", "--track-origins=yes",
-               "--errors-for-leak-kinds=definite,indirect", exe]
+               "--show-leak-kinds=all", "--errors-for-leak-kinds=definite,indirect", exe]
     elif kind in ("count", "api"):
         cmd = [work / (exe.name + "-" + kind)]
     env = {**os.environ, "LC_ALL": "C"}
@@ -246,18 +249,37 @@ def measure(work, executables, size, rounds):
     return result
 
 
+def paired_estimate(pairs):
+    """Bootstrap the median of per-round ratios, resampling entire pairs."""
+    if len(pairs) < BOOTSTRAP["minimum_pairs"] or any(min(pair) <= 0 for pair in pairs):
+        return None
+    ratios = [vast / c for vast, c in pairs]
+    generator = random.Random(BOOTSTRAP["seed"])
+    n = BOOTSTRAP["resamples"]
+    samples = sorted(median(generator.choices(ratios, k=len(ratios))) for _ in range(n))
+    tail = round(n * (1 - BOOTSTRAP["confidence"]) / 2)
+    return dict(median_ratio=median(ratios), interval=[samples[tail - 1], samples[n - tail - 1]])
+
+
 def summarize(rows):
     for row in rows.values():
         samples = row["samples_ms"]
         row.update(min_ms=min(samples), median_ms=median(samples), max_ms=max(samples))
-    return dict(**rows, ratio=rows["vast"]["median_ms"] / rows["c"]["median_ms"])
+    a, b = rows["vast"], rows["c"]
+    pairs = list(zip(a["samples_ms"], b["samples_ms"], strict=True))
+    return dict(**rows, ratio=a["median_ms"] / b["median_ms"] if b["median_ms"] else None,
+                median_delta_ms=median(vast - c for vast, c in pairs), paired=paired_estimate(pairs))
+
+
+def ratio_text(result):
+    return "n/a" if result["ratio"] is None else f"{result['ratio']:.2f}"
 
 
 def main():
     parser = argparse.ArgumentParser(description=__doc__)
     parser.add_argument("--compiler", type=Path, default=ROOT / "target/lake/release/vastitas")
     parser.add_argument("--sizes", type=int, nargs="+", default=SIZES)
-    parser.add_argument("--rounds", type=int, default=7)
+    parser.add_argument("--rounds", type=int, default=16)
     parser.add_argument("--output", type=Path)
     parser.add_argument("--valgrind", action="store_true")
     parser.add_argument("--evidence", type=Path, help="save fixture sources and emitted LLVM modules")
@@ -292,12 +314,12 @@ def main():
                 row = measure(work, executables, size, args.rounds)
                 rows.append(row)
                 a, b = row["vast"], row["c"]
-                print(mode, size, f"{a['median_ms']:.3f} {b['median_ms']:.3f} {row['ratio']:.2f}",
+                print(mode, size, f"{a['median_ms']:.3f} {b['median_ms']:.3f} {ratio_text(row)}",
                       f"{a['peak_rss_bytes']/2**20:.2f} {b['peak_rss_bytes']/2**20:.2f}",
                       a["allocations"], b["allocations"], a["copied_bytes"], b["copied_bytes"], flush=True)
                 api = row["api"]
                 print("api", mode, size, f"{api['vast']['median_ms']:.4f}", f"{api['c']['median_ms']:.4f}",
-                      f"{api['ratio']:.2f}", flush=True)
+                      ratio_text(api), flush=True)
             if mode == "copy" and len({row["vast"]["allocated_bytes"] for row in rows}) != 1:
                 raise RuntimeError("copy allocation budget depends on file length")
     if args.output:

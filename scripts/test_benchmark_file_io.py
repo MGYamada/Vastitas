@@ -3,7 +3,7 @@ from pathlib import Path
 import tempfile
 import unittest
 
-from benchmark_file_io import check_footprint, memcheck_report, seed, timed_program
+from benchmark_file_io import check_footprint, memcheck_report, seed, summarize, timed_program
 
 
 REPORT = """==1== FILE DESCRIPTORS: 9 open (3 std) at exit.
@@ -29,6 +29,22 @@ class FileMeasurementTests(unittest.TestCase):
             for bad in (declaration, body + "\n" + call(start), body.replace(call(stop), "")):
                 with self.assertRaises(RuntimeError):
                     timed_program(bad, mode)
+
+    def test_ratios_use_the_matching_round_and_preserve_unmeasurable_samples(self):
+        def compare(a, b):
+            return summarize(dict(vast=dict(samples_ms=a), c=dict(samples_ms=b)))
+        a, b = [2, 10, 30] * 8, [1, 10, 15] * 8
+        row = compare(a, b)
+        self.assertEqual(row["ratio"], 1)
+        self.assertEqual(row["paired"]["median_ratio"], 2)
+        self.assertEqual(row["median_delta_ms"], 1)
+        self.assertEqual(row["paired"], compare(a, b)["paired"])
+        self.assertEqual(compare([6] * 12, [4] * 12)["paired"]["interval"], [1.5, 1.5])
+        self.assertIsNone(compare([1], [2])["paired"])
+        self.assertIsNone(compare(a, [0] * len(a))["ratio"])
+        self.assertIsNone(compare(a, [0] + b[1:])["paired"])
+        with self.assertRaises(ValueError):
+            compare(a[:-1], b)
 
     def test_unreported_or_failed_checks_are_not_success(self):
         for bad in (REPORT.split("ERROR SUMMARY")[0], REPORT.split("LEAK SUMMARY")[1],

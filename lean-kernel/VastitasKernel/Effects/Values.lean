@@ -1,4 +1,5 @@
 import VastitasKernel.Effects.Calls
+import VastitasKernel.SourceTyping
 
 set_option autoImplicit false
 
@@ -56,30 +57,65 @@ private def construct (infer : Infer) (t : Tok) (args : Array Expr) (expected : 
 private def profile (ctx : Context) (site : Span) : M Unit :=
   requireAt ctx.native site "write `float NativeFast { … }` around the expression" "E_OPERATOR"
 
-private def numeric (ctx : Context) (infer : Infer) (t : Tok) (op : Arithmetic) (args : Array Expr)
-    (expected : Option Ty) : M Value := do
+/-- Only the shared value types enter the ordinary operator rules.
+In particular I64 is neither Int nor Nat, and text equality is local. -/
+private def scalar? : Ty → Option Indexed.Core.DataType
+  | .nat => some (.pure .nat)
+  | .int => some (.pure .int)
+  | .bool => some (.pure .bool)
+  | .unit => some (.pure .unit)
+  | .real f => some (.pure (.real f))
+  | .complex f => some (.pure (.complex f))
+  | _ => none
+
+/-- A literal tree cannot borrow a stream, read a variable or call user
+code. Only such trees may take a hint from the operand on the right. -/
+private def literalLike : Nat → Bool → Expr → Bool
+  | 0, _, _ => false
+  | _, floats, .atom t => t.floating || (!floats && t.number)
+  | fuel+1, floats, .call t args _ =>
+    if t.text == "negate" then args.size == 1 && literalLike fuel floats args[0]!
+    else if ["+", "-", "*", "/"].contains t.text && args.size == 2 then
+      let floats := floats || t.text == "/"
+      literalLike fuel floats args[0]! && literalLike fuel floats args[1]!
+    else false
+  | _, _, _ => false
+
+private def intOperand (v : Value) : Term :=
+  if v.ty == .nat then .op .cast #[v.term] else v.term
+
+private def numeric (ctx : Context) (infer : Infer) (t : Tok) (operator : BinaryOp)
+    (op : Arithmetic) (args : Array Expr) (expected : Option Ty) : M Value := do
   arity args 2 t
-  let hint := if op.comparison then none else expected
-  let (a, b) ← if hint.isNone && args[0]!.head.floating && !args[1]!.head.floating then do
-    let b ← infer args[1]! none
-    pure (← infer args[0]! b.ty, b)
-  else do
-    let a ← infer args[0]! hint
-    pure (a, ← infer args[1]! (if a.ty.text then none else some a.ty))
+  let floating := fun ty => (scalar? ty).any (·.scalar)
+  let (a, b) ← SourceTyping.operands (m := M) (β := Value) operator expected floating
+    (fun v => if v.ty.text then none else some v.ty)
+    (fun division => pure (literalLike maxDepth division args[0]! && !literalLike maxDepth false args[1]!))
+    (infer args[0]!) (infer args[1]!)
   valid a t.span
-  if let .real f := a.ty then
-    profile ctx t.span
-    return emit (if op.comparison then .bool else a.ty) (.floating f op) #[a.term,b.term]
-  if let .complex f := a.ty then
-    profile ctx t.span
-    requireAt (!op.comparison || op == .eq || op == .ne) t.span "complex values have no order" "E_OPERATOR"
-    return emit (if op.comparison then .bool else a.ty) (.complexOp f op) #[a.term,b.term]
-  if (op == .eq || op == .ne) && ((a.ty.text && b.ty.text) || a.ty == .bool) then
-    let eq := emit .bool (if a.ty == .bool then .equalBool else .equalText) #[a.term, b.term]
+  let equality := op == .eq || op == .ne
+  if equality && a.ty.text && b.ty.text then
+    let eq := emit .bool .equalText #[a.term, b.term]
     return if op == .eq then eq else emit .bool .not #[eq.term]
-  requireAt (a.ty.integer && b.ty == a.ty) t.span "expected two integers of the same type" "E_TYPE"
-  requireAt (a.ty != .i64 || op.comparison) t.span "convert I64 to Int with int before arithmetic" "E_TYPE"
-  return emit (if op.comparison then .bool else a.ty) (.numeric (a.ty == .nat) op) #[a.term, b.term]
+  if a.ty == .i64 then
+    requireAt (op.comparison && b.ty == .i64) t.span "convert I64 to Int with int before arithmetic" "E_TYPE"
+    return emit .bool (.numeric false op) #[a.term,b.term]
+  if a.ty matches .real _ | .complex _ then profile ctx t.span
+  let result := do SourceTyping.binary? operator (← scalar? a.ty) (← scalar? b.ty)
+  let some ty := result
+    | if let .complex _ := a.ty then throw (problem "E_OPERATOR" "complex values have no order" t.span)
+      else if a.ty == b.ty then throw (problem "E_OPERATOR" s!"operator '{t.text}' is unavailable for {a.ty.display}" t.span)
+      else throw (problem "E_TYPE" "expected two integers of the same type" t.span)
+  if ty == .pure .int then
+    return emit .int (.numeric false op) #[intOperand a, intOperand b]
+  let out := if ty == .pure .bool then Ty.bool else a.ty
+  match a.ty with
+  | .real f => return emit out (.floating f op) #[a.term,b.term]
+  | .complex f => return emit out (.complexOp f op) #[a.term,b.term]
+  | .bool | .unit =>
+    let eq := emit .bool .equalBool #[a.term, b.term]
+    return if op == .eq then eq else emit .bool .not #[eq.term]
+  | _ => return emit out (.numeric (a.ty == .nat) op) #[a.term, b.term]
 
 private def sequence (infer : Infer) (t : Tok) (args : Array Expr) (expected : Option Ty) : M Value := do
   if t.text == "@vec" then
@@ -136,7 +172,9 @@ private def textOp (infer : Infer) (t : Tok) (args : Array Expr) : M Value := do
   | _ => throw (problem "E_NAME" "unknown text operation" t.span)
 
 def operation (ctx : Context) (infer : Infer) (t : Tok) (args : Array Expr) (expected : Option Ty) : M Value := do
-  if let some op := Arithmetic.ofName t.text then return ← numeric ctx infer t op args expected
+  if let some operator := BinaryOp.ofString? t.text then
+    if let some op := Arithmetic.ofBinary operator then
+      return ← numeric ctx infer t operator op args expected
   if t.text.startsWith "IOError::" || ["Ok", "Err", "Some"].contains t.text then
     return ← construct infer t args expected
   match t.text with
@@ -154,13 +192,14 @@ def operation (ctx : Context) (infer : Infer) (t : Tok) (args : Array Expr) (exp
         t.span "I64 literal out of range" "E_TYPE"
       return emit .i64 .negate #[.op (.integer false s) #[]]
     let v ← infer args[0]! expected
+    unless ((scalar? v.ty).bind (SourceTyping.unary? .neg)).isSome do
+      expect v.ty (some .int) t.span
     if let .real f := v.ty then
       unless args[0]!.head.floating do profile ctx t.span
       return emit v.ty (.realNeg f) #[v.term]
     if let .complex f := v.ty then
       profile ctx t.span
       return emit v.ty (.complexNeg f) #[v.term]
-    expect v.ty (some .int) t.span
     return emit .int .negate #[v.term]
   | "@set" =>
     let l ← find args[0]!.head
@@ -203,10 +242,12 @@ def operation (ctx : Context) (infer : Infer) (t : Tok) (args : Array Expr) (exp
     return if a.ty == .nat then emit .int .cast #[a.term] else value .int a.term
   | "pair" =>
     arity args 2 t
-    let a ← infer args[0]! (expected.bind Ty.element?)
-    requireAt (a.ty == .nat || a.ty == .int) t.span "Pair requires Int or Nat elements" "E_TYPE"
-    let b ← infer args[1]! a.ty
-    return emit (.pair a.ty) (.pair (a.ty == .nat)) #[a.term, b.term]
+    let a ← infer args[0]! none
+    let b ← infer args[1]! none
+    let element := do SourceTyping.pairElement? (← scalar? a.ty) (← scalar? b.ty)
+    let some element := element
+      | throw (problem "E_TYPE" "pair operands must independently infer the same Nat or Int type" t.span)
+    return emit (.pair a.ty) (.pair (element == .nat)) #[a.term, b.term]
   | "pair_first" | "pair_second" =>
     arity args 1 t
     let v ← infer args[0]! none

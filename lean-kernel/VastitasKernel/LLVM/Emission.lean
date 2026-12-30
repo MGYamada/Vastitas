@@ -204,21 +204,23 @@ private def supported {α : Type} (o : Option α) (reason : Unit → Diagnostic)
   | some result => .ok result
   | none => .error (reason ())
 
-/-- Look only in the root module of the root package. A dependency or a
-nested module may publish a function named main without making the root an executable. -/
-def declaresEntry (p : ResourceSource.Program) : Bool :=
-  p.packages.any fun pkg => pkg.id.source == p.root && pkg.modules.any fun m =>
-    m.pureModule.module.path.isEmpty && (m.pureModule.functions.any (·.name == "main") ||
-      m.functions.any (·.name == "main"))
+abbrev declaresEntry := ResourceSource.Program.declaresEntry
+
+/-- The backend takes the checked program, including its entry rule.
+No consumer decodes the wire or performs another source audit here. -/
+def emit {json : Json} {main : Bool} (req : Wire.CheckedInput json main)
+    (header : TargetHeader) (requireExecutable : Bool) : Except Diagnostic (Output json header) :=
+  match main with
+  | true => supported (app req header) (fun _ => refusal req header)
+  | false => do
+    if requireExecutable then throw {code := "E_MAIN", message := "entry point must have signature fn main() -> Int"}
+    supported (library req header) (fun _ => libraryRefusal req header)
 
 private def checkInput {json : Json} {p : ResourceSource.Program} (decoded : Wire.program json = .ok p)
     (header : TargetHeader) (requireExecutable : Bool) : Except Diagnostic (Output json header) := do
   if declaresEntry p then
-    let req ← Wire.checkDecoded decoded true
-    return ← supported (app req header) (fun _ => refusal req header)
-  let req ← Wire.checkDecoded decoded false
-  if requireExecutable then throw {code := "E_MAIN", message := "entry point must have signature fn main() -> Int"}
-  supported (library req header) (fun _ => libraryRefusal req header)
+    return ← emit (← Wire.checkDecoded decoded true) header requireExecutable
+  emit (← Wire.checkDecoded decoded false) header requireExecutable
 
 def check (json : Json) (header : TargetHeader) (requireExecutable : Bool) : Except Diagnostic (Output json header) :=
   match decoded : Wire.program json with
@@ -236,6 +238,16 @@ private theorem check_of_decoded {json : Json} {p : ResourceSource.Program} (dec
     cases Except.ok.inj (h.symm.trans decoded)
     rfl
 
+/-- A consumer reusing the type check gets precisely the result of the
+public emitter, including its diagnostics and its library entry rule. -/
+theorem emit_eq_check {json : Json} {main : Bool} {req : Wire.CheckedInput json main}
+    (accepted : Wire.check json main = .ok req) (entry : main = declaresEntry req.input)
+    (header : TargetHeader) (requireExecutable : Bool) :
+    emit req header requireExecutable = check json header requireExecutable := by
+  rw [check_of_decoded req.decoded]
+  rw [Wire.check_of_decoded req.decoded] at accepted
+  cases main <;> simp [checkInput, ← entry, accepted, bind, Except.bind]
+
 /-- The program of an accepted executable request is the public result,
 with the UTF-8 string accepted by its parser. This proof applies to the current
 wire result without reducing a concrete program's manifest, Core or revision. -/
@@ -252,7 +264,7 @@ theorem check_program {json : Json} {header : TargetHeader} {req : Wire.CheckedI
   have parseBytes : ExactFlow.parse text.toByteArray.data.toList = some a.model := parsed
   rw [Wire.check_of_decoded req.decoded] at accepted
   rw [check_of_decoded req.decoded]
-  simp [checkInput, declared, accepted, app, compiled, checkedText, rendered, parseBytes, supported,
+  simp [checkInput, emit, declared, accepted, app, compiled, checkedText, rendered, parseBytes, supported,
     bind, Except.bind, Option.bind]
 
 /-- A checked request without an entry publishes the compiled library
@@ -270,7 +282,7 @@ theorem check_library {json : Json} {header : TargetHeader} {req : Wire.CheckedI
   have parseBytes : ExactFlow.parse text.toByteArray.data.toList = some a.model := parsed
   rw [Wire.check_of_decoded req.decoded] at accepted
   rw [check_of_decoded req.decoded]
-  simp [checkInput, declared, accepted, library, compiled, checkedText, rendered, parseBytes, supported,
+  simp [checkInput, emit, declared, accepted, library, compiled, checkedText, rendered, parseBytes, supported,
     bind, Except.bind, Option.bind]
 
 /-- A build returns the program of its accepted executable request, and that
@@ -284,7 +296,7 @@ theorem check_executable {json : Json} {header : TargetHeader} {o : Output json 
   split at built
   · contradiction
   · rename_i input decoded
-    simp only [checkInput, bind, Except.bind] at built
+    simp only [checkInput, emit, bind, Except.bind] at built
     split at built
     · split at built
       · contradiction
@@ -305,7 +317,7 @@ theorem check_build_entry {json : Json} {p : ResourceSource.Program} (decoded : 
     (entry : declaresEntry p = true) (header : TargetHeader) :
     check json header false = check json header true := by
   rw [check_of_decoded decoded, check_of_decoded decoded]
-  simp [checkInput, entry]
+  simp [checkInput, emit, entry]
 
 /-- A successful executable build can be replayed by the public check action. -/
 theorem check_of_build {json : Json} {header : TargetHeader} {o : Output json header}
@@ -317,7 +329,7 @@ theorem check_of_build {json : Json} {header : TargetHeader} {o : Output json he
     cases entry : declaresEntry input with
     | true => exact (check_build_entry decoded entry header).trans (by rwa [check_of_decoded decoded])
     | false =>
-      simp [checkInput, entry, bind, Except.bind] at built
+      simp [checkInput, emit, entry, bind, Except.bind] at built
       split at built <;> contradiction
 
 end VastitasKernel.LLVM.Emission

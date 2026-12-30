@@ -1,4 +1,4 @@
-import VastitasKernel.ResourceProtocol
+import VastitasKernel.TypeChecker
 import VastitasKernel.Effects.LLVM
 import VastitasKernel.LLVM.Emission
 import VastitasKernel.WireScan
@@ -45,32 +45,81 @@ private def llvmResponse (header : LLVM.TargetHeader) (kind : String)
     ("verification_endpoint", "modeled-llvm-bytes"), ("verifier", "compiled-lean-checker"),
     ("official_kernel_checked", false), ("native_generated", false)]
 
-/-- The revision retains the complete input, including the token table.
-Its indexed specialization fields come from the checked dependencies. -/
-private def effectsRevision (j : Lean.Json) : Lean.Json :=
-  match ResourceSource.Wire.checkEffects j false with
-  | .error d => failureJson d
-  | .ok receipt =>
-    let artifact := ResourceSource.FunctionRevision.artifact
-      (ResourceSource.Wire.revisionInput j) receipt.source.dependencies.checked
-    if ResourceSource.FunctionRevision.bounded artifact then
-      successJson.setObjVal! "function_revision" artifact
-    else failureJson {code := "E_LIMIT", message := "function revision exceeds its 64 MiB output limit"}
+private def Action.goal : Action → ResourceSource.Wire.Goal
+  | .check => .check
+  | .entry => .entry
+  | .revision => .revision
+  | .llvm _ _ false => .native
+  | .llvm _ _ true => .proof
+  | .midir _ | .census => .inspect
 
-/-- An effect entry cannot be proved by checking its header projection. -/
-private def effects (mode : Action) (j : Lean.Json) : Lean.Json :=
-  match mode with
-  | .check | .entry =>
-    let requireMain := match mode with | .entry => true | _ => false
-    match ResourceSource.Wire.checkEffects j requireMain with
-    | .error d => failureJson d
-    | .ok _ => successJson
-  | .llvm header _ false =>
-    match Effects.Native.check j header with
-    | .error d => failureJson d
-    | .ok artifact => llvmResponse header "program" ["exact", "stdio"] [] [] #[] false false false artifact.text
-  | _ => failureJson {code := "E_UNSUPPORTED", message :=
-      "effect programs do not yet support MidIR inspection or proof input"}
+private def responseOf {json header} (artifact : LLVM.Emission.Output json header) : Lean.Json :=
+  llvmResponse header artifact.kind artifact.runtime artifact.omitted artifact.unreachable
+    artifact.originals artifact.loops artifact.stops artifact.externalCells artifact.text
+
+private def answer (json : Lean.Json) (acknowledge : Lean.Json → Lean.Json) :
+    (mode : Action) → (typed : ResourceSource.Wire.TypedProgram json mode.goal) →
+    ResourceSource.Wire.typeCheck json mode.goal = .ok typed → Lean.Json
+  | .check, _, _ | .entry, _, _ => acknowledge successJson
+  | .revision, typed, _ => Id.run do
+    let artifact := ResourceSource.FunctionRevision.artifact
+      (ResourceSource.Wire.revisionInput json) typed.request.checked
+    unless ResourceSource.FunctionRevision.bounded artifact do
+      return failureJson {code := "E_LIMIT", message := "function revision exceeds its 64 MiB output limit"}
+    return acknowledge <| successJson.setObjVal! "function_revision" artifact
+  | .llvm header requireExecutable false, typed, checked => Id.run do
+    match selected : typed.effects with
+    | some _ =>
+      match Effects.Native.emitChecked checked selected header with
+      | .error d => return failureJson d
+      | .ok a => return acknowledge (llvmResponse header "program" ["exact", "stdio"] [] [] #[] false false false a.text)
+    | none =>
+      match LLVM.Emission.emit typed.request header requireExecutable with
+      | .error d => return failureJson d
+      | .ok artifact => return acknowledge (responseOf artifact)
+  | .llvm header requireExecutable true, typed, _ => Id.run do
+    if let .tokens .. := typed.source then
+      if let .error d := ResourceSource.Wire.dependencySource typed then return failureJson d
+    match LLVM.Emission.emit typed.request header requireExecutable with
+    | .error d => return failureJson d
+    | .ok artifact =>
+      let some fields := ResourceSource.FunctionRevision.derivedFields? artifact.revision
+        | return failureJson {code := "E_PROTOCOL", message := "invalid LLVM artifact revision"}
+      return (responseOf artifact).setObjVal! "function_revision" fields
+  | .midir header, typed, _ => Id.run do
+    -- The dumps of the modules behind the checked preview output. Each one
+    -- reads back as the same module; neither carries acceptance authority.
+    match LLVM.Emission.emit typed.request header false with
+    | .error d => return failureJson d
+    | .ok output =>
+      let (opt, exe) := output.midir
+      let (some _, some _) := (MidIR.Dump.print opt, MidIR.Dump.print exe)
+        | return failureJson {code := "E_LIMIT", message :=
+            s!"MidIR dump exceeds its {MidIR.Dump.maxBytes}-byte or {MidIR.Dump.maxDepth}-level bound"}
+      let (some optimization, some execution) := (MidIR.Dump.roundTrips opt, MidIR.Dump.roundTrips exe)
+        | return failureJson {code := "E_INTERNAL_DUMP", message := "a MidIR dump does not read back as its module"}
+      -- The registry tags both modules use: an observation for the
+      -- coverage fixtures, with no more authority than the dumps.
+      let tags := (MidIR.Registry.moduleTags opt ++ MidIR.Registry.moduleTags exe).mergeSort
+        (fun a b => decide (a ≤ b)) |>.eraseDups
+      -- The kernel constructors of the checked input (`LLVM.Census`), an
+      -- observation of the same kind.
+      let some origins := LLVM.Census.census output MidIR.Dump.maxBytes
+        | return failureJson {code := "E_LIMIT", message :=
+            s!"the constructor census exceeds its {MidIR.Dump.maxBytes}-byte bound"}
+      return acknowledge <| successJson.setObjVal! "midir"
+        (Lean.Json.mkObj [("optimization", optimization), ("execution", execution),
+          ("tags", Lean.toJson tags), ("origins", Lean.toJson origins)])
+  | .census, typed, _ => Id.run do
+    -- The constructors of a checked input whatever the LLVM preview
+    -- decides (`LLVM.Census.checked`): an observation for the rejected
+    -- rows of the coverage ledger, with no acceptance authority.
+    match LLVM.Census.checked typed.request MidIR.Dump.maxBytes with
+    | none => return failureJson {code := "E_LIMIT", message :=
+        s!"the constructor census exceeds its {MidIR.Dump.maxBytes}-byte bound"}
+    | some origins =>
+      return acknowledge <| successJson.setObjVal! "census"
+        (Lean.Json.mkObj [("origins", Lean.toJson origins)])
 
 private def process (mode : Action) (input : String) : Lean.Json := Id.run do
   if let .error message := WireScan.scan input then
@@ -89,89 +138,9 @@ private def process (mode : Action) (input : String) : Lean.Json := Id.run do
       if (json.getObjVal? "expected_function_revision").isOk &&
           (response.getObjVal? "ok").toOption == some (.bool true) then
         response.setObjVal! "function_revision_matched" true else response
-    let mut checked := json
-    if (json.getObjVal? "effects").isOk then
-      if let .revision := mode then return acknowledge (effectsRevision json)
-      match ResourceSource.Wire.hasSurfaceEntry json with
-      | .error message => return failureJson { code := "E_PROTOCOL", message }
-      | .ok true => return acknowledge (effects mode json)
-      | .ok false =>
-        -- Only dependencies contain quoted syntax. Check every one before
-        -- passing the exact projection to the ordinary entry compiler.
-        match ResourceSource.Wire.checkEffects json false with
-        | .error d => return failureJson d
-        | .ok receipt =>
-          match mode with
-          | .llvm _ _ true =>
-            if (json.getObjVal? "expected_function_revision").isOk then
-              return failureJson {code := "E_ARGUMENT", message := "proof input requires the original compilation request"}
-            if let .error d := ResourceSource.Wire.dependencySource receipt then return failureJson d
-          | _ => pure ()
-          checked := receipt.source.input.projection
-    let json := checked
-    match mode with
-    | .llvm header requireExecutable proofInput =>
-      if proofInput && (json.getObjVal? "expected_function_revision").isOk then
-        return failureJson {code := "E_ARGUMENT", message := "proof input requires the original compilation request"}
-      match LLVM.Emission.check json header requireExecutable with
-      | .error d => return failureJson d
-      | .ok artifact =>
-        let response := llvmResponse header artifact.kind artifact.runtime artifact.omitted artifact.unreachable
-          artifact.originals artifact.loops artifact.stops artifact.externalCells artifact.text
-        if proofInput then
-          let some fields := ResourceSource.FunctionRevision.derivedFields? artifact.revision
-            | return failureJson {code := "E_PROTOCOL", message := "invalid LLVM artifact revision"}
-          return response.setObjVal! "function_revision" fields
-        return acknowledge response
-    | .midir header =>
-      -- The dumps of the modules behind the checked preview output. Each one
-      -- reads back as the same module; neither carries acceptance authority.
-      match LLVM.Emission.check json header false with
-      | .error d => return failureJson d
-      | .ok output =>
-        let (opt, exe) := output.midir
-        let (some _, some _) := (MidIR.Dump.print opt, MidIR.Dump.print exe)
-          | return failureJson {code := "E_LIMIT", message :=
-              s!"MidIR dump exceeds its {MidIR.Dump.maxBytes}-byte or {MidIR.Dump.maxDepth}-level bound"}
-        let (some optimization, some execution) := (MidIR.Dump.roundTrips opt, MidIR.Dump.roundTrips exe)
-          | return failureJson {code := "E_INTERNAL_DUMP", message := "a MidIR dump does not read back as its module"}
-        -- The registry tags both modules use: an observation for the
-        -- coverage fixtures, with no more authority than the dumps.
-        let tags := (MidIR.Registry.moduleTags opt ++ MidIR.Registry.moduleTags exe).mergeSort
-          (fun a b => decide (a ≤ b)) |>.eraseDups
-        -- The kernel constructors of the checked input (`LLVM.Census`), an
-        -- observation of the same kind.
-        let some origins := LLVM.Census.census output MidIR.Dump.maxBytes
-          | return failureJson {code := "E_LIMIT", message :=
-              s!"the constructor census exceeds its {MidIR.Dump.maxBytes}-byte bound"}
-        return acknowledge <| successJson.setObjVal! "midir"
-          (Lean.Json.mkObj [("optimization", optimization), ("execution", execution),
-            ("tags", Lean.toJson tags), ("origins", Lean.toJson origins)])
-    | .census =>
-      -- The constructors of a checked input whatever the LLVM preview
-      -- decides (`LLVM.Census.checked`): an observation for the rejected
-      -- rows of the coverage ledger, with no acceptance authority.
-      match LLVM.Census.checked json MidIR.Dump.maxBytes with
-      | .error d => return failureJson d
-      | .ok none => return failureJson {code := "E_LIMIT", message :=
-          s!"the constructor census exceeds its {MidIR.Dump.maxBytes}-byte bound"}
-      | .ok (some origins) =>
-        return acknowledge <| successJson.setObjVal! "census"
-          (Lean.Json.mkObj [("origins", Lean.toJson origins)])
-    | .entry =>
-      match ResourceSource.Wire.check json true with
-      | .error diagnostic => return failureJson diagnostic
-      | .ok _ => return acknowledge successJson
-    | .check | .revision =>
-      match ResourceSource.Wire.check json false with
-      | .error diagnostic => return failureJson diagnostic
-      | .ok input =>
-        if let .revision := mode then
-          let artifact := ResourceSource.FunctionRevision.artifact (ResourceSource.Wire.revisionInput json) input.checked
-          unless ResourceSource.FunctionRevision.bounded artifact do
-            return failureJson { code := "E_LIMIT", message := "function revision exceeds its 64 MiB output limit" }
-          return acknowledge <| successJson.setObjVal! "function_revision" artifact
-        return acknowledge successJson
+    match checked : ResourceSource.Wire.typeCheck json mode.goal with
+    | .error d => return failureJson d
+    | .ok typed => return answer json acknowledge mode typed checked
 
 /-- Stop reading past the byte bound, so an oversized request is never
 buffered whole; `main` then answers it with `E_PROTOCOL`. -/

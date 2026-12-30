@@ -5,6 +5,7 @@ import VastitasOracle.ResourceSource
 import VastitasOracle.IndexedDispatch
 import VastitasOracle.IndexedReverseCore
 import VastitasKernel.LLVM.Emission
+import VastitasKernel.TypeChecker
 
 set_option autoImplicit false
 
@@ -65,7 +66,9 @@ structure CaptureAt (wire : Lean.Json) (header : TargetHeader) (main : Bool) whe
 
 /-- Capture all fields in one execution of the real public emitter. The typed
 publication equation stays available to the composition theorem. -/
-def captureAt (wire : Lean.Json) (header : TargetHeader) (requireMain : Bool) :
+def captureOutput {wire : Lean.Json} {header : TargetHeader} {requireMain : Bool}
+    (output : Except Diagnostic (Emission.Output wire header))
+    (published : Emission.check wire header requireMain = output) :
     Option (CaptureAt wire header requireMain) :=
   let subject {main : Bool} {req : ResourceSource.Wire.CheckedInput wire main}
       (a : LLVM.ExactFlow.Artifact req header) (text : String)
@@ -79,20 +82,29 @@ def captureAt (wire : Lean.Json) (header : TargetHeader) (requireMain : Bool) :
           a.model, text.toUTF8.data.toList, value, transfers⟩
         some ⟨s, ⟨main, req, a, text, parsed, returned, rfl, rfl, plain⟩, rfl, rfl, h, rfl⟩
     else none
-  match h : Emission.check wire header requireMain with
+  match output with
   | .ok (.program a text parsed) =>
     match ran : a.run with
-    | .evaluated run => subject a.toArtifact text parsed (.program a text parsed run ran h)
+    | .evaluated run => subject a.toArtifact text parsed (.program a text parsed run ran published)
     | .exchanged run =>
       match result : run.value with
       | none => none
       | some n =>
         if closed : run.stages.log.inputs = [] then
-          subject a.toArtifact text parsed (.exchange a text parsed run ran n result closed h)
+          subject a.toArtifact text parsed (.exchange a text parsed run ran n result closed published)
         else none
     -- No certificate covers a run that stops at a guard or passes the limits.
     | .stopped _ | .exhausted _ => none
-  | .ok (.library a text parsed) => subject a.toArtifact text parsed (.library a text parsed h)
+  | .ok (.library a text parsed) => subject a.toArtifact text parsed (.library a text parsed published)
+  | _ => none
+
+def captureAt (wire : Lean.Json) (header : TargetHeader) (requireMain : Bool) :
+    Option (CaptureAt wire header requireMain) := do
+  let checked ← (ResourceSource.Wire.typeCheck wire .proof).toOption
+  match checked with
+  | ⟨.direct, _, req, entry, admitted, _, _, _⟩ =>
+    captureOutput (Emission.emit req header requireMain)
+      (Emission.emit_eq_check admitted entry header requireMain).symm
   | _ => none
 
 def capture (wire : Lean.Json) (header : TargetHeader) (requireMain : Bool) :

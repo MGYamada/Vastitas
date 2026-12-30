@@ -1,4 +1,4 @@
-import VastitasKernel.Effects.Elaborate
+import VastitasKernel.TypeChecker
 import VastitasKernel.LLVM.ExactFlowPrint
 import VastitasKernel.ComplexDivision
 
@@ -560,22 +560,23 @@ def compile (m : Module) (header : LLVM.TargetHeader) : Check Image := do
 /-- This equality concerns the bytes of the instruction image. It does
 not assert a theorem about LLVM, the runtime ABI or native execution. -/
 structure Output (j : Lean.Json) (header : LLVM.TargetHeader) where
-  request : ResourceSource.Wire.CheckedEffects j true
-  accepted : ResourceSource.Wire.checkEffects j true = .ok request
+  request : ResourceSource.Wire.TypedProgram j .native
+  accepted : ResourceSource.Wire.typeCheck j .native = .ok request
+  module : Module
+  selected : request.effects = some module
   image : Image
-  lowered : compile request.module header = .ok image
+  lowered : compile module header = .ok image
   text : String
   exactBytes : text.toUTF8 = image.bytes
 
-def check (j : Lean.Json) (header : LLVM.TargetHeader) : Check (Output j header) := do
-  match accepted : ResourceSource.Wire.checkEffects j true with
+def emitChecked {j : Lean.Json} {request : ResourceSource.Wire.TypedProgram j .native}
+    (accepted : ResourceSource.Wire.typeCheck j .native = .ok request)
+    {m : Module} (selected : request.effects = some m) (header : LLVM.TargetHeader) : Check (Output j header) := do
+  match lowered : compile m header with
   | .error d => throw d
-  | .ok req =>
-    match lowered : compile req.module header with
-    | .error d => throw d
-    | .ok image =>
-      let some text := String.fromUTF8? image.bytes | throw (problem "E_INTERNAL" "invalid LLVM bytes")
-      if exactBytes : text.toUTF8 = image.bytes then return ⟨req, accepted, image, lowered, text, exactBytes⟩
-      throw (problem "E_INTERNAL" "LLVM text differs from the checked image")
+  | .ok image =>
+    let some text := String.fromUTF8? image.bytes | throw (problem "E_INTERNAL" "invalid LLVM bytes")
+    if exactBytes : text.toUTF8 = image.bytes then return ⟨request, accepted, m, selected, image, lowered, text, exactBytes⟩
+    throw (problem "E_INTERNAL" "LLVM text differs from the checked image")
 
 end VastitasKernel.Effects.Native

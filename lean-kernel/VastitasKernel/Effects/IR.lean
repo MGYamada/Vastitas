@@ -11,18 +11,11 @@ inductive Arithmetic where
   | add | sub | mul | div | eq | ne | lt | le | gt | ge
   deriving Inhabited, BEq
 
-def Arithmetic.ofName : String → Option Arithmetic
-  | "+" => some .add
-  | "-" => some .sub
-  | "*" => some .mul
-  | "/" => some .div
-  | "==" => some .eq
-  | "!=" => some .ne
-  | "<" => some .lt
-  | "<=" => some .le
-  | ">" => some .gt
-  | ">=" => some .ge
-  | _ => none
+def Arithmetic.ofBinary : BinaryOp → Option Arithmetic
+  | .add => some .add | .sub => some .sub | .mul => some .mul | .div => some .div
+  | .eq => some .eq | .ne => some .ne
+  | .lt => some .lt | .le => some .le | .gt => some .gt | .ge => some .ge
+  | .and | .or | .complex _ => none
 
 def Arithmetic.comparison : Arithmetic → Bool
   | .add | .sub | .mul | .div => false

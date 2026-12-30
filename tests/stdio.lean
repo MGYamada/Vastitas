@@ -202,6 +202,32 @@ pub fn value() -> Int { imported() + super::super::super::helper() }"#
   discard <| s.write leaf (source.replace "helper()" "super::helper()")
   discard <| expectCode (← s.checkManifest manifest) "E_NAME"
 
+@[test] def scalar_operators_and_pairs_share_typing_across_entry_forms : IO Unit := do
+  let s ← Scratch.empty "shared value typing"
+  let file := s.path / "main.vast"
+  let compiler ← cli
+  for prefixText in #["", "let _ = stringify!(force_tokens); "] do
+    let write := fun body => s.write "main.vast" ("fn main() -> Int { " ++ prefixText ++ body ++ " }")
+    discard <| write "let p = pair(-6, 7); let n: Nat = 3; let q: Pair<Nat> = pair(n, n);
+      let one: Nat = n / pair_first(q);
+      if pair_first(p) < 0 && 0 < n && () == () && int(one) == 1 {
+        -pair_first(p) * pair_second(p) + (-7 / n) + (n / 2) + (7 / n)
+      } else { 0 }"
+    run (← compile s #[file.toString] true) .empty (exits 42)
+    for (body, code) in #[("let _ = pair(true, false); 0", "E_TYPE"),
+        ("let p: Pair<Nat> = pair(0, 1); 0", "E_TYPE"),
+        ("let n: Nat = 1; let _ = pair(n, 1); 0", "E_TYPE"),
+        ("let n: Nat = 1; let q: Nat = n / 2; 0", "E_TYPE"),
+        ("let _ = true + false; 0", "E_OPERATOR"),
+        ("let _ = pair(1, 2) == pair(1, 2); 0", "E_OPERATOR"),
+        ("let n: Nat = 1; let _ = -n; 0", "E_TYPE")] do
+      discard <| write body
+      for mode in #["check", "build"] do
+        let args := if mode == "build" then #["-o", (s.path / "invalid").toString] else #[]
+        let out ← (((compiler.arg mode).arg file).args args).output
+        discard <| expectCode out code
+      expect! !(← (s.path / "invalid").pathExists)
+
 @[test] def streamless_callbacks_work_with_and_without_macros : IO Unit := do
   let s ← Scratch.empty "streamless callbacks"
   let header := r#"
@@ -823,6 +849,39 @@ fn main() -> Int { ping(); (); let _ = 23; let _ = 42; 7 }"#
     discard <| expectCode (← (check.args opts).output) "E_FUNCTION_REVISION"
     discard <| expectCode (← build.output) "E_FUNCTION_REVISION"
   run (s.path / "program") .empty {status := 0, stdout := "42\n"}
+
+@[test] def every_action_checks_the_same_mixed_package : IO Unit := do
+  let s ← Scratch.empty "mixed source checking"
+  let lib := "pub macro identity($x: expr) -> expr { quote { $x } }\nfn unused() -> Int { identity!(1) }"
+  s.writePackage "library" lib ""
+  s.writePackage "app" "fn main() -> Int { 42 }" "tools={path='../library'}"
+  let cmd ← s.command "check" "app/Vastitas.toml"
+  let wire ← capturedWire cmd 10
+  let target := #["x86_64-unknown-linux-gnu", "e-m:e-i64:64-n8:16:32:64-S128"]
+  let actions := #[#["check"], #["check-entry"], #["function-revision"], #["census"],
+    #["midir-dump"] ++ target, #["llvm-check"] ++ target, #["llvm-build"] ++ target]
+  let proof := #["llvm-proof-input"] ++ target
+  let revision := (← kernel wire "function-revision")["function_revision"]
+  expect! revision["input"] == wire
+  let replay ← Place.of wire
+  replay["expected_function_revision"].set revision
+  for args in actions do
+    let response ← kernelWithArgs (← replay.get) args
+    expect! response["ok"] == true && response["function_revision_matched"] == true, response.compress
+  assertWireRejected (← kernelWithArgs (← replay.get) proof) "E_ARGUMENT"
+  let generated ← kernelWithArgs wire (#["llvm-build"] ++ target)
+  expect! generated["llvm"] == (← kernelWithArgs wire proof)["llvm"]
+  discard <| s.write "library/main.vast" (lib.replace "identity!(1)" "identity!(false)")
+  let bad ← capturedWire cmd 10
+  for args in actions.push proof do
+    assertWireRejected (← kernelWithArgs bad args) "E_TYPE"
+  discard <| s.write "library/main.vast" lib
+  discard <| s.write "app/main.vast" "pub fn answer() -> Int { 42 }"
+  let library ← capturedWire cmd 10
+  expect! (← kernel library "check")["ok"] == true
+  assertWireRejected (← kernel library "check-entry") "E_MAIN"
+  expect! (← kernelWithArgs library (#["llvm-check"] ++ target))["llvm"]["kind"] == "library"
+  assertWireRejected (← kernelWithArgs library (#["llvm-build"] ++ target)) "E_MAIN"
 
 @[test] def proof_inputs_of_indexed_entries_retain_every_macro_dependency : IO Unit := do
   let s ← Scratch.empty "complete proof revision"

@@ -839,6 +839,13 @@ def definitionsMatch {input : Program} {main : Bool} (checked : Checked input ma
   resolvedSublist (writtenDefinitions input index) actual &&
     finiteEntriesMatch index (finiteDeclarations input) actual
 
+/-- Look only in the root module of the root package. A dependency or a
+nested module may publish a function named main without making the root an executable. -/
+def _root_.VastitasKernel.ResourceSource.Program.declaresEntry (p : ResourceSource.Program) : Bool :=
+  p.packages.any fun pkg => pkg.id.source == p.root && pkg.modules.any fun m =>
+    m.pureModule.module.path.isEmpty && (m.pureModule.functions.any (·.name == "main") ||
+      m.functions.any (·.name == "main"))
+
 structure CheckedInput (json : Json) (requireMain : Bool) where
   input : Program
   decoded : program json = .ok input

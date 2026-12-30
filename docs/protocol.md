@@ -104,7 +104,7 @@ come before it. A request of the epoch goes to one decoder and one checker:
 
 | Version | Decoder | Checker | Emit |
 | --- | --- | --- | --- |
-| 10 | `ResourceSource.Wire.program` in `ResourceProtocol.lean` | `ResourceSource.Wire.check` | `LLVM.Emission.check` |
+| 10 | `ResourceSource.Wire.program` in `ResourceProtocol.lean` | `ResourceSource.Wire.typeCheck` | `LLVM.Emission.emit` or `Effects.Native.emitChecked` |
 
 `ResourceSource.Wire.program` decodes each module with the decoders of
 `IndexedProtocol.lean` (`Indexed.Wire.module` and `Indexed.Wire.package`), its
@@ -186,8 +186,10 @@ bindings. The parts contribute names to one scope. Only part 0 can
 define the entry. The driver keeps the user's paths for diagnostics and
 protects every actual input from output overwrites.
 
-`ResourceSource.Wire.checkSurface` checks that module projection and
-replays the ordinary authority and dependency checks. The projection
+`ResourceSource.Wire.typeCheck` reconstructs the module projection with
+`Wire.surface` and runs the ordinary authority and dependency checks on
+it. The entry rule comes from the action and the root module. Revision
+comparison uses the original request, including its tokens. The projection
 keeps module headers, line feeds and byte extent. Token-bearing bodies
 are checked from their original text. An entry using this language cannot
 select `legacy_geometry`. The checker also audits token-bearing library

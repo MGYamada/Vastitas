@@ -343,23 +343,4 @@ def surface (j : Json) : Effects.Check SurfaceInput := do
     project ← dataSources layout decoded files roots extended work
   return ⟨project, ← readEffects (replaceSources (revisionInput j) projection), entry⟩
 
-structure SurfaceChecked (j : Json) where
-  input : SurfaceInput
-  decoded : surface j = .ok input
-  dependencies : CheckedInput input.projection false
-  admitted : check input.projection false = .ok dependencies
-  /-- The replay input includes all original files, including quoted modules. -/
-  revision : RevisionMatches j dependencies.checked
-
-def checkSurface (j : Json) : Effects.Check (SurfaceChecked j) :=
-  match h : surface j with
-  | .error e => .error e
-  | .ok input =>
-    match checked : check input.projection false with
-    | .error e => .error e
-    | .ok p =>
-      if matchesInput : RevisionMatches j p.checked then .ok ⟨input, h, p, checked, matchesInput⟩
-      else .error {code := "E_FUNCTION_REVISION", message :=
-        "supplied function revision differs from the checked input or its selected methods"}
-
 end VastitasKernel.ResourceSource.Wire

@@ -202,42 +202,4 @@ namespace VastitasKernel.ResourceSource.Wire
 def elaborateEffects (project : Effects.Project) (requireMain : Bool) : Effects.Check Effects.Module := do
   Effects.Audit.elaborate (← Effects.Expand.program project) requireMain
 
-structure CheckedEffects (j : Lean.Json) (requireMain : Bool) where
-  source : SurfaceChecked j
-  admitted : checkSurface j = .ok source
-  module : Effects.Module
-  elaborated : elaborateEffects source.input.project requireMain = .ok module
-
-def checkEffects (j : Lean.Json) (requireMain : Bool) : Effects.Check (CheckedEffects j requireMain) :=
-  match h : checkSurface j with
-  | .error e => .error e
-  | .ok source =>
-    match k : elaborateEffects source.input.project requireMain with
-    | .error e => .error e
-    | .ok m => .ok ⟨source, h, m, k⟩
-
-/-- For an ordinary entry the source certificate reads every physical
-byte, including the original dependency bodies. Only the redundant token
-rows are absent in its decoder input. The emitter separately consumes the
-checked header projection. This witness keeps those two inputs distinct. -/
-structure DependencySource (j : Lean.Json) where
-  checked : CheckedEffects j false
-  ordinary : checked.source.input.entry = false
-  wire : Lean.Json
-  original : without j "effects" = .ok wire
-  raw : Program
-  decoded : program wire = .ok raw
-
-def dependencySource {j : Lean.Json} (checked : CheckedEffects j false) :
-    Effects.Check (DependencySource j) := do
-  if h : checked.source.input.entry = false then
-    match stripped : without j "effects" with
-    | .error msg => throw {code := "E_PROTOCOL", message := msg}
-    | .ok wire =>
-      match parsed : program wire with
-      | .ok raw => return ⟨checked, h, wire, stripped, raw, parsed⟩
-      | .error msg => throw {code := "E_UNSUPPORTED", message :=
-          "the original dependency sources are outside the certified fragment: " ++ msg}
-  else throw {code := "E_UNSUPPORTED", message := "cannot certify an effect entry as an indexed entry"}
-
 end VastitasKernel.ResourceSource.Wire

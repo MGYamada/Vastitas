@@ -5,6 +5,7 @@ on:
   push:
     paths:
       - '.github/workflows/file-io.yml'
+      - 'cli/Frontend/Surface.lean'
       - 'cli/Runtime/File*.lean'
       - 'cli/Runtime/IOError.lean'
       - 'cli/Runtime/Text.lean'

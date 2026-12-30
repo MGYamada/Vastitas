@@ -11,6 +11,16 @@ private def types := ["String", "I64", "U8", "USize", "U64", "I32", "Path", "Pat
 private def markers := ["macro", "stringify", "match",
   "read_token", "next_token", "read_token_into", "next_token_into", "read_vec"]
 
+/-- Look past `newmath` at the start of an argument. A plain variable
+or a subtraction without a block does not select scoped division. -/
+private def divisionArgument (file : Source) (p : Position) : Bool := Id.run do
+  let .ok (first, next) := lexQuoted file p | return false
+  let .ok (key, after) := if first.value == "-" then lexQuoted file next else .ok (first, next)
+    | return false
+  unless key.kind == .number || key.kind == .name do return false
+  let .ok (brace, _) := lexQuoted file after | return false
+  return brace.value == "{"
+
 /-- Decide from the token stream before semantic checking. Let the lexer
 skip comments once instead of searching the full file for each marker. -/
 def needed (file : Source) (packages : Std.HashSet String := {}) : Bool := Id.run do
@@ -52,6 +62,9 @@ def needed (file : Source) (packages : Std.HashSet String := {}) : Bool := Id.ru
     -- followed by named binds. Branches returning actions, nested blocks
     -- and inline continuations use the general expression grammar.
     if action && body == 1 then
+      -- A scoped division in an action argument needs the indexed parser.
+      -- A later binding must still be checked against the pending action.
+      if t.value == "newmath" && previous == "(" && divisionArgument file next then return false
       -- A leading 'if' can be an indexed statement before a final
       -- action. A final conditional (two closing braces) is an expression.
       if ["{", ";"].contains previous && ["{", "("].contains t.value then return true
@@ -82,7 +95,12 @@ def needed (file : Source) (packages : Std.HashSet String := {}) : Bool := Id.ru
     if t.kind == .name then
       if previous == "::" && ["io", "utf8", "error", "fs"].contains t.value then return true
       let marker := !["::", "fn", "let", "mut", "."].contains previous && markers.contains t.value
-      let typePosition := [":", "->", "<", "&"].contains previous || (before == "&" && previous == "mut")
+      -- In Object<OsStr, X>, OsStr is an indexed path. Only type
+      -- constructors of the IO grammar take an IO type after '<'.
+      let typeArgument := previous == "<" &&
+        ["Option", "Result", "StdIO", "Vec", "BufReader", "BufWriter", "IntoInnerError"].contains before
+      let typePosition := [":", "->", "&"].contains previous || typeArgument ||
+        (before == "&" && previous == "mut")
       if marker || (typePosition && types.contains t.value) then
         -- A path such as match::g or Option::generic::q can name an
         -- indexed family. Its first segment alone selects no IO syntax.

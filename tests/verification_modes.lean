@@ -260,7 +260,14 @@ def replay (s : Scratch) (input : Array String) (tokenDependencies := false) : I
   let fast ← receipt "fast"
   let official ← receipt "official"
   if tokenDependencies then
-    expect! fast["replayed_dependency_files"] == 2
+    -- Both fixtures import monad::float. The proof input must retain
+    -- each token-bearing sibling, including the unused filesystem API.
+    let proof ← ((← s.cli).args #["check", "--llvm-proof-input"] |>.args input |>.args TARGET).output
+    success proof
+    let published ← parseBytes proof.stdout
+    let files ← published["revision"]["input"]["effects"]["files"].items
+    expect! files.map (fun f => f["path"]) == #[json% ["io"], json% ["fs"], json% ["error"]]
+    expect! fast["replayed_dependency_files"] == toJson files.size
     expect! fast["replayed_dependency_files"] == official["replayed_dependency_files"]
     expect! !fast["source_revision_sha256"].isNull
     expect! fast["source_revision_sha256"] != fast["revision_sha256"]

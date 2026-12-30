@@ -167,6 +167,21 @@ class RuleTests(unittest.TestCase):
             self.assertEqual(self.names(Node("Expression", [call])),
                              ["arguments after a conditional without a value"] if broken else [])
 
+    def test_only_a_comma_after_a_valueless_float_statement_forms_a_tuple(self):
+        def call(result, *args):
+            block = Node("BlockExpression", ["{", *result, "}"])
+            callee = Node("Expression", [Node("FloatExpression", ["float", "NativeFast", block])])
+            return Node("Expression", [Node("CallExpression", [callee, "(", Node("CallArguments", list(args)), ")"])])
+
+        pair = [expression("x"), ",", expression("y")]
+        invalid = call([], *pair)
+        block = Node("BlockExpression", ["{", invalid, "}"])
+        self.assertEqual(self.names(block), ["tuple after a floating-point statement"])
+        self.assertEqual(self.names(call([], expression("x"))), [])
+        self.assertEqual(self.names(call([expression("f")], *pair)), [])
+        self.assertEqual(self.names(Node("Initializer", [invalid])), [])
+        self.assertEqual(self.names(invalid, "flat"), ["floating-point block in flat mode"])
+
     def test_a_result_in_a_loop_begins_with_no_exit(self):
         def block(*children):
             return Node("BlockExpression", ["{", *children, "}"])

@@ -165,7 +165,9 @@ This program assigns to a binding without `mut`:
 ## Floating-point statements
 
 A [`float NativeFast` block](expressions.md#floating-point-blocks-with-float)
-of type `Unit` can stand before another statement or a block result. Changes to
+of type `Unit` can stand before another statement or a block result.
+At the start of a statement, a block without a value ends before a following
+`(`. The parentheses start a separate expression. Changes to
 outer mutable variables survive the block. The floating-point profile and local
 bindings end at its closing brace. Inside a loop, `break` and `continue` still
 refer to the enclosing loop.

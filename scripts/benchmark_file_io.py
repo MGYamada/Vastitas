@@ -10,6 +10,7 @@ import json
 import os
 from pathlib import Path
 import platform
+import random
 import re
 from statistics import median
 import subprocess
@@ -19,7 +20,7 @@ from time import perf_counter_ns
 
 ROOT = Path(__file__).resolve().parents[1]
 FIXTURE = ROOT / "tests" / "fixtures" / "file-io"
-SIZES = [0, 8191, 8192, 8193, 65535, 65536, 65537, 2**20, 64 * 2**20 + 1]
+SIZES = [0, 8191, 8192, 8193, 65535, 65536, 65537, 2**20, 64 * 2**20 + 1, 128 * 2**20]
 COUNTERS = ["allocations", "allocated_bytes", "copies", "copied_bytes"]
 INTERPOSE = {
     "malloc": "count_malloc",
@@ -48,7 +49,8 @@ exec "$BENCH_CC" "$@"
     native = work / "vast"
     c = work / "c"
     env = {**os.environ, "OBSERVE": str(work), "BENCH_CC": cc[0]}
-    baseline = [*cc, f"-DWHOLE={int(mode == 'whole')}", FIXTURE / "baseline.c"]
+    baseline = [*cc, f"-DWHOLE={int(mode == 'whole')}", f"-DIDLE={int(mode == 'idle')}",
+                FIXTURE / "baseline.c"]
     counted = work / "instrumented.ll"
     obj = work / "count.o"
     for args in ([compiler, "check", *src],
@@ -75,23 +77,49 @@ exec "$BENCH_CC" "$@"
 
 
 def seed(work, size):
-    chunk = bytes(range(256)) * 4096
+    # Different blocks must not mask a repeated or reordered transfer.
+    generator = random.Random(1)
     with (work / "input").open("wb") as out:
         while size:
-            size -= out.write(chunk[:size])
+            size -= out.write(generator.randbytes(min(size, 2**20)))
 
 
-def execute(exe, kind="timed"):
+def memcheck_report(log):
+    """Keep the live runtime footprint visible, including possible leaks."""
+    def count(label, suffix):
+        found = re.search(re.escape(label) + r":\s+([0-9,]+) " + suffix, log)
+        if not found:
+            raise RuntimeError(f"missing {label} in Memcheck report")
+        return int(found[1].replace(",", ""))
+
+    if count("ERROR SUMMARY", "errors?") != 0:
+        raise RuntimeError("Memcheck reported an error")
+    report = {name.replace(" ", "_") + "_bytes": count(name, "bytes?")
+              for name in ("definitely lost", "indirectly lost", "possibly lost", "still reachable")}
+    report["open_fds"] = count("FILE DESCRIPTORS", "open")
+    if report["definitely_lost_bytes"] or report["indirectly_lost_bytes"]:
+        raise RuntimeError("Memcheck found leaked memory")
+    return report
+
+
+def check_footprint(mode, sample, control):
+    for field in ("open_fds", "possibly_lost_bytes"):
+        if sample[field] > control[field]:
+            raise RuntimeError(f"{mode} increased {field}: {sample} vs {control}")
+
+
+def execute(exe, kind="timed", idle=False):
     work = exe.parent
     output = work / "output"
     # Begin each execution with the same pre-existing, nonempty destination.
-    output.write_bytes(b"previous output")
+    previous = b"previous output"
+    output.write_bytes(previous)
     cmd = [exe]
     if kind == "rss":
         flags = ["-l"] if sys.platform == "darwin" else ["-f", "%M"]
         cmd = ["/usr/bin/time", *flags, exe]
     elif kind == "valgrind":
-        cmd = ["valgrind", "--error-exitcode=91", "--leak-check=full", "--track-origins=yes",
+        cmd = ["valgrind", "--track-fds=yes", "--error-exitcode=91", "--leak-check=full", "--track-origins=yes",
                "--errors-for-leak-kinds=definite,indirect", exe]
     elif kind == "count":
         cmd = [work / (exe.name + "-count")]
@@ -102,7 +130,8 @@ def execute(exe, kind="timed"):
     if outcome.returncode or outcome.stdout or (kind == "timed" and outcome.stderr):
         raise RuntimeError(f"{cmd}: status {outcome.returncode}, {outcome.stdout!r}, {outcome.stderr!r}")
     filecmp.clear_cache()
-    if not filecmp.cmp(work / "input", output, shallow=False):
+    valid = output.read_bytes() == previous if idle else filecmp.cmp(work / "input", output, shallow=False)
+    if not valid:
         raise RuntimeError(f"output differs for {cmd}")
     if kind == "rss":
         if sys.platform == "darwin":
@@ -117,19 +146,23 @@ def execute(exe, kind="timed"):
             raise RuntimeError(f"unexpected instrumentation report {outcome.stderr!r}")
         return dict(zip(COUNTERS, map(int, fields), strict=True))
     if kind == "valgrind":
-        print(outcome.stderr.decode(), end="", flush=True)
+        log = outcome.stderr.decode()
+        print(log, end="", flush=True)
+        return memcheck_report(log)
     return elapsed
 
 
 def measure(work, executables, size, rounds):
-    seed(work, size)
+    idle = size is None
+    if not idle:
+        seed(work, size)
     rows = {}
     for exe in executables:
-        counts = execute(exe, "count")
-        rows[exe.name] = dict(counts, peak_rss_bytes=execute(exe, "rss"), samples_ms=[])
+        counts = execute(exe, "count", idle)
+        rows[exe.name] = dict(counts, peak_rss_bytes=execute(exe, "rss", idle), samples_ms=[])
     for i in range(rounds):
         for exe in (reversed(executables) if i % 2 else executables):
-            rows[exe.name]["samples_ms"].append(execute(exe))
+            rows[exe.name]["samples_ms"].append(execute(exe, idle=idle))
     for row in rows.values():
         samples = row["samples_ms"]
         row.update(min_ms=min(samples), median_ms=median(samples), max_ms=max(samples))
@@ -151,13 +184,22 @@ def main():
     print("mode bytes vast_ms c_ms ratio vast_MiB c_MiB vast_alloc c_alloc vast_copy_B c_copy_B")
     with tempfile.TemporaryDirectory(prefix="vastitas-file-io-") as tmp:
         work = Path(tmp)
+        idle = build(args.compiler.resolve(), work, "idle")
+        startup = report["startup"] = measure(work, idle, None, args.rounds)
+        print("idle -", *(f"{startup[name]['median_ms']:.3f}" for name in ("vast", "c")), flush=True)
+        if args.valgrind:
+            control = execute(idle[0], "valgrind", idle=True)
+            report["memcheck"] = {"startup": control}
         for mode in ("whole", "copy"):
             executables = build(args.compiler.resolve(), work, mode)
             rows = report["modes"][mode] = []
             if args.valgrind:
+                results = report["memcheck"][mode] = []
                 for n in (0, 131073):
                     seed(work, n)
-                    execute(executables[0], "valgrind")
+                    sample = execute(executables[0], "valgrind")
+                    results.append(dict(size=n, **sample))
+                    check_footprint(mode, sample, control)
             for size in args.sizes:
                 row = measure(work, executables, size, args.rounds)
                 rows.append(row)

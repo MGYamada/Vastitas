@@ -327,7 +327,8 @@ it reports failure through the exit status and leaves the file intact.
   into a buffer or result transfers responsibility for closing it.
 - The [file operations](https://github.com/MGYamada/Vastitas/blob/main/monad/docs/fs.md) accept text and Unix
   paths. `std::path::Path` and `std::ffi::OsStr` name borrowed views.
-  `PathBuf` and `OsString` own their bytes. Non-UTF-8 names can reach the
+  `PathBuf` and `OsString` own their bytes. Pass `&path` to keep an owner
+  after a call such as `fs::read(&path)`. Non-UTF-8 names can reach the
   OS unchanged. A zero byte inside a path yields `InvalidInput`.
 - [Stream operations](https://github.com/MGYamada/Vastitas/blob/main/monad/docs/io.md) return a `Result` for
   fallible transfers. Check `e.kind()` and include a wildcard arm when

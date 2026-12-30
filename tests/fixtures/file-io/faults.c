@@ -13,11 +13,13 @@
 
 enum channel {
     INPUT, OUTPUT, EARLY, ZERO, RECOVER, PROPAGATE, RETRY, PARTIAL,
-    COPYSRC, COPYDST, LOOP, READFAIL, READTEXT, COUNT
+    COPYSRC, COPYDST, LOOP, READFAIL, READTEXT,
+    BROKEN_SRC, SINK, SOURCE, BROKEN_DST, FLUSH_SRC, FLUSH_DST, COUNT
 };
 static const char *paths[] = {
     "input", "output", "early", "zero", "recover", "propagate", "retry",
-    "partial", "copysrc", "copydst", "loop", "readfail", "readtext"
+    "partial", "copysrc", "copydst", "loop", "readfail", "readtext",
+    "broken_src", "sink", "source", "broken_dst", "flush_src", "flush_dst"
 };
 struct channel_state {
     int live, opened, closed, attempts, failed;
@@ -61,7 +63,8 @@ int fixture_close(int fd) {
     struct channel_state *s = &channels[which];
     if (which == OUTPUT || which == RECOVER || which == RETRY || which == COPYDST)
         CHECK(s->offset == sizeof contents);
-    if (which == PARTIAL) CHECK(s->offset == 1);
+    if (which == PARTIAL || which == SINK || which == BROKEN_DST) CHECK(s->offset == 1);
+    if (which == FLUSH_DST) CHECK(s->failed && s->offset == sizeof contents);
     if (which == ZERO) CHECK(!s->offset);
     s->live = 0;
     s->closed++;
@@ -75,13 +78,14 @@ int fixture_close(int fd) {
 ssize_t fixture_read(int fd, void *to, size_t n) {
     int which = active(fd);
     struct channel_state *s = &channels[which];
-    CHECK(which == INPUT || which == COPYSRC || which == READFAIL || which == READTEXT);
+    CHECK(which == INPUT || which == COPYSRC || which == READFAIL || which == READTEXT ||
+          which == BROKEN_SRC || which == SOURCE || which == FLUSH_SRC);
     if (!n) return 0;
     if (++s->attempts % 2) {
         errno = EINTR;
         return -1;
     }
-    if ((which == READFAIL || which == READTEXT) && s->offset == 1) {
+    if ((which == READFAIL || which == READTEXT || which == BROKEN_SRC) && s->offset == 1) {
         errno = EIO;
         return -1;
     }
@@ -99,7 +103,8 @@ ssize_t fixture_write(int fd, const void *from, size_t n) {
         errno = EINTR;
         return -1;
     }
-    if ((which == RECOVER || which == PROPAGATE || which == RETRY || which == PARTIAL)
+    if ((which == RECOVER || which == PROPAGATE || which == RETRY || which == PARTIAL ||
+         which == BROKEN_DST || which == FLUSH_DST)
         && s->offset == 1 && !s->failed++) {
         errno = EIO;
         return -1;

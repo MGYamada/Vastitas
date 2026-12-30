@@ -1,0 +1,10 @@
+// Keep the same entry and runtime as the two file workloads.
+use monad::error::exit_status;
+
+fn run() -> Result<Int, IOError> {
+    Ok(0)
+}
+
+fn main() -> StdIO<Int> {
+    bind(StdIO::from_fn(run), exit_status)
+}

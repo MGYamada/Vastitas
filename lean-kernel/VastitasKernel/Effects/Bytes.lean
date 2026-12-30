@@ -54,7 +54,7 @@ private def byteView (infer : Infer) (e : Expr) (edit : Bool) : M Value := do
   requireAt (l.ty == .mutVec || l.ty == .mutBytes || (l.ty == .vec .u8 && l.mutable))
     name.span "expected a mutable byte destination" "E_BORROW"
   let some held := source | throw (problem "E_BORROW" "missing byte owner" name.span)
-  let fresh ← beginEdit held.origin
+  let fresh ← if l.ty == .mutBytes then renewSlice l else beginEdit held.origin
   return {v with ty := .mutBytes, loan := some fresh}
 
 /-- The bracket operation selects bytes, not Unicode scalars. A subview

@@ -40,7 +40,7 @@ private def openPath (ctx : Context) (infer : Infer) (t : Tok) (args : Array Exp
   arity args (if named then 2 else 1) t
   let opts ← if named then builder infer args[0]! false else
     pure (options (if t.text == "File::open" then 1 else if t.text == "File::create" then 26 else 35))
-  let path ← pathArg infer args.back!
+  let path ← pathArg infer args.back! true
   valid opts t.span
   return fileOp (fallible rawFile) .open #[opts.term,path.term]
 

@@ -88,6 +88,20 @@ def beginEdit (origin : Origin) : M Loan := do
   modify fun s => {s with exclusive := s.exclusive.insert origin}
   loan origin
 
+/-- All still-live exclusive views of one generation form a chain in
+declaration order. Access through an earlier view ends its descendants.
+Only that view and its ancestors can follow a new generation. -/
+def renewSlice (l : Local) : M Loan := do
+  let some held := l.loan | throw (problem "E_BORROW" "missing slice owner" l.name.span)
+  requireAt (held == (← loan held.origin)) l.name.span "the byte owner has changed" "E_BORROW"
+  charge (← get).locals.size l.name.span
+  let fresh ← beginEdit held.origin
+  modify fun s => {s with locals := s.locals.map fun x =>
+    if x.slot ≤ l.slot && x.ty == .mutBytes && x.loan == some held then
+      {x with loan := some fresh}
+    else x}
+  return fresh
+
 private def unused (ty : Ty) (site : Span) : Diagnostic :=
   problem "E_UNUSED" s!"{ty.display} must be consumed on every path" site
 
@@ -143,6 +157,7 @@ def introduce (name : Tok) (v : Value) (mutable := false) : M (Option Nat × Ter
 
 def lookup (name : Tok) (move := true) : M Value := do
   let l ← find name
+  requireAt (!move || l.ty != .mutVec) name.span "cannot move a vector out of a mutable borrow" "E_BORROW"
   requireAt (!(l.ty matches .stream _ | .handle _ true))
     name.span "use a stream or file reference only as an explicit capability argument" "E_EFFECT"
   requireAt (!(← get).reserved.contains (.cell l.slot)) name.span
@@ -151,13 +166,17 @@ def lookup (name : Tok) (move := true) : M Value := do
     requireAt (!(← get).reserved.contains source.origin) name.span
       "a previous argument holds the owner" "E_BORROW"
   if (← get).exclusive.contains (.cell l.slot) then invalidate (.cell l.slot)
+  let mut held := l.loan
+  if l.ty == .mutBytes && (move || (← get).locals.any (fun x =>
+      x.slot > l.slot && x.ty == .mutBytes && !x.spent && x.loan == l.loan)) then
+    held := some (← renewSlice l)
   let readCell := l.mutable || l.ty.ownsFile || l.ty == .mutString || l.ty == .mutVec
   let term := Term.localVar l.slot
   let consume := l.ty.obligation || (move && l.ty.affine)
   let getCell := if consume && l.ty.ownsFile then Operation.takeCell else .unbox
   let v : Value := { ty := if l.ty == .mutString then .string else if l.ty == .mutVec then .vec .u8 else l.ty
                      term := if readCell then .op getCell #[term] else term
-                     effects := l.effects, loan := l.loan }
+                     effects := l.effects, loan := held }
   valid v name.span
   if consume then
     if l.ty.affine then invalidate (.cell l.slot)
@@ -181,9 +200,12 @@ def sourceLoan (e : Expr) (v : Value) : M (Option Loan) := do
 
 /-- A Path or OsStr view, including one borrowed from a standard-input
 token, keeps the source generation until the last use. -/
-def pathArg (infer : Infer) (e : Expr) : M Value := do
-  let v ← inspectValue infer e
+def pathArg (infer : Infer) (e : Expr) (byValue := false) : M Value := do
+  let v ← if byValue then infer e none else inspectValue infer e
   requireAt v.ty.pathLike e.head.span "expected a path, OS string or text" "E_TYPE"
+  -- The public filesystem calls take an AsRef argument by value. Passing
+  -- a PathBuf or OsString transfers it. An explicit view retains its loan.
+  if byValue && v.ty.affine then return {v with ty := .path}
   return {v with ty := .path, loan := ← sourceLoan e v}
 
 /-- The whole-file write helper borrows a byte sequence or text for
@@ -200,11 +222,7 @@ def byteDestination (ctx : Context) (infer : Infer) (arg : Expr) : M Value := do
       let l ← find name
       requireAt (l.ty == .mutBytes) name.span "expected &mut [U8]" "E_BORROW"
       let view ← lookup name false
-      let some old := view.loan | throw (problem "E_BORROW" "missing byte owner" name.span)
-      let fresh ← beginEdit old.origin
-      modify fun s => {s with locals := s.locals.map fun x =>
-        if x.slot == l.slot then {x with loan := some fresh} else x}
-      pure {view with loan := some fresh}
+      pure {view with loan := some (← renewSlice (← find name))}
     | _ => infer arg (some .mutBytes)
   let some held := v.loan | throw (problem "E_BORROW" "expected a byte destination" arg.head.span)
   if let .parameter i := held.origin then
@@ -289,6 +307,9 @@ def independentOfInput (held : Option Loan) (site : Span) : M Unit := do
 def restart (base : State) : M Unit := do
   modify fun s => {base with work := s.work, next := s.next, independent := s.independent}
 
+def currentLoan (s : State) (l : Local) : Bool :=
+  l.loan.any fun held => held.version == s.versions.getD held.origin 0
+
 def join (x y : State) (site : Span) : M State := do
   charge x.locals.size site
   for a in x.locals, b in y.locals do
@@ -296,7 +317,14 @@ def join (x y : State) (site : Span) : M State := do
       "all branches must transfer the same outstanding Result and StdIO values" "E_MOVE"
   let mut versions := x.versions
   for (origin, n) in y.versions do versions := versions.insert origin (max n (versions.getD origin 0))
-  return { x with versions, exclusive := x.exclusive.union y.exclusive }
+  -- Keep an exclusive view live after a branch only if both arms
+  -- returned it to the same owner. Shared views keep their old version.
+  let locals := x.locals.zipWith (fun a b =>
+    if a.ty != .mutBytes || !currentLoan x a then a
+    else if !currentLoan y b then b
+    else {a with loan := a.loan.map fun held =>
+      {held with version := versions.getD held.origin 0}}) y.locals
+  return { x with locals, versions, exclusive := x.exclusive.union y.exclusive }
 
 def mergeValue (left right : Value) (site : Span) : Check Value := do
   expect right.ty left.ty site

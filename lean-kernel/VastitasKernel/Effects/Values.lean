@@ -105,7 +105,7 @@ private def numeric (ctx : Context) (infer : Infer) (t : Tok) (operator : Binary
       if let .atom name := e then
         if identifier name.text && !name.literal && name.text != "None" then
           let ty := (← find name).ty
-          if ty.byteSequence || ty.pathLike then
+          if ty.byteSequence || ty == .mutVec || ty.pathLike then
             let a ← lookup name false
             return {a with loan := ← sourceLoan e a}
     infer e hint

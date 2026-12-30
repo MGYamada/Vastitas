@@ -23,6 +23,27 @@ fn propagate() -> Result<File, IOError> !{io.fs} {
     Ok(w.into_inner()?)
 }
 
+fn copy_errors() -> Result<Int, IOError> !{io.fs} {
+    let mut broken = File::open("broken_src")?;
+    let mut sink = File::create("sink")?;
+    let read_error = match io::copy(&mut broken, &mut sink) {
+        Ok(_) => 0, Err(e) => raw(e)
+    };
+    let mut source = File::open("source")?;
+    let mut bad = File::create("broken_dst")?;
+    let write_error = match io::copy(&mut source, &mut bad) {
+        Ok(_) => 0, Err(e) => raw(e)
+    };
+    let mut input = File::open("flush_src")?;
+    let mut output = BufWriter::with_capacity(8, File::create("flush_dst")?);
+    let copied = io::copy(&mut input, &mut output)?;
+    let flush_error = match output.flush() { Ok(_) => 0, Err(e) => raw(e) };
+    let pending = output.buffer() == &[0,255,66];
+    output.flush()?;
+    let ok = read_error == 5 && write_error == 5 && flush_error == 5 && copied == 4 && pending;
+    Ok(if ok { 0 } else { 1 })
+}
+
 fn program(out: &mut StdOut) -> Result<Int, IOError> !{io.stdout(out), io.fs} {
     let early = match early_return() { Err(e) => raw(e), Ok(_) => 0 };
     for i in 0..768 {
@@ -79,7 +100,7 @@ fn program(out: &mut StdOut) -> Result<Int, IOError> !{io.stdout(out), io.fs} {
     let mut text = "before";
     let failed = match chars.read_to_string(&mut text) { Err(e) => raw(e), Ok(_) => 0 };
     println!("{binary} {} {failed} {text}", vec == &[1,65]);
-    Ok(0)
+    copy_errors()
 }
 
 fn main() -> StdIO<Int> { bind(StdIO::from_fn(program), exit_status) }

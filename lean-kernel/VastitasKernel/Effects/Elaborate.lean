@@ -89,6 +89,18 @@ private def recover (ctx : Context) (infer : Infer) (t : Tok) (args : Array Expr
   let binding := if unwrap then {e with text := "_"} else e
   cases infer t.span v #[(.alt yes (some (.var x)), ok), (.alt no (some (.var binding)), fallback)] result
 
+/-- Only a constructor needs a result hint to type its missing side.
+A known Result keeps its own error type until propagation. Conditional
+and match expressions infer the subsequent arms from the first one. -/
+private def needsResultHint : Nat → Expr → Bool
+  | 0, _ => false
+  | n+1, .block _ _ body => needsResultHint n body
+  | n+1, .cases _ _ arms => arms[0]?.any fun arm => needsResultHint n arm.2
+  | n+1, .call t args _ =>
+    if t.text == "if" then args[1]?.any (needsResultHint n)
+    else t.text == "Ok" || t.text == "Err"
+  | _, _ => false
+
 private def application (ctx : Context) (infer : Infer) (t : Tok) (args : Array Expr) (types : Array Ty)
     (expected : Option Ty) : M Value := do
   requireAt (types.isEmpty || (t.callee.isNone && ["read", "read_vec"].contains t.text))
@@ -102,7 +114,7 @@ private def application (ctx : Context) (infer : Infer) (t : Tok) (args : Array 
     let hint := match expected, ctx.decl.result.failure? with
       | some ty, some err => some (.result ty err)
       | _, _ => none
-    let hint := if args[0]!.head.text == ".into_inner" then none else hint
+    let hint := if needsResultHint maxDepth args[0]! then hint else none
     propagation ctx (← infer args[0]! hint) t.span
   | _ =>
     if let some v ← io ctx infer t args types expected then return v
@@ -114,7 +126,8 @@ next iteration after its owner has been changed. -/
 private def loopEdge (base : State) (site : Span) : M Unit := do
   let current ← get
   discard (join base current site)
-  for l in base.locals do
+  for l in base.locals, after in current.locals do
+    if l.ty == .mutBytes && currentLoan current after then continue
     if let some held := l.loan then
       if !l.spent && base.versions.getD held.origin 0 != current.versions.getD held.origin 0 then
         throw (problem "E_BORROW" "a loop cannot invalidate an outer loan" site)

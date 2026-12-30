@@ -13,7 +13,7 @@ structure Body where
   decl : Function
   calls : Array Nat
   work : Nat
-  fsWrite : Bool
+  fsPath : Bool
   deriving Inhabited
 
 structure Program where
@@ -204,9 +204,9 @@ def program (project : Project) : Check Program := do
     let stderr := if f.contract.streams.contains .err then
         (f.params.find? (·.ty == .stream .err)).map (·.name) else none
     let (body, next) ← (resolve index maxDepth f.body).run { state with calls := #[], stderr }
-    let fsWrite := project.packages[f.name.scope.owner]? == some "vastitas_monad" &&
-      f.name.scope.path == ["fs"] && f.name.text == "write"
-    bodies := bodies.push (Body.mk { f with body } next.calls (next.work-state.work) fsWrite)
+    let fsPath := project.packages[f.name.scope.owner]? == some "vastitas_monad" &&
+      f.name.scope.path == ["fs"] && ["read", "read_to_string", "write"].contains f.name.text
+    bodies := bodies.push (Body.mk { f with body } next.calls (next.work-state.work) fsPath)
     state := next
   return ⟨bodies, ← order bodies, index.main⟩
 

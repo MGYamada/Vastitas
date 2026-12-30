@@ -1,0 +1,46 @@
+"""Resource checks for the file transfer comparison."""
+from pathlib import Path
+import tempfile
+import unittest
+
+from benchmark_file_io import check_footprint, memcheck_report, seed
+
+
+REPORT = """==1== FILE DESCRIPTORS: 9 open (3 std) at exit.
+==1== LEAK SUMMARY:
+==1==    definitely lost: 0 bytes in 0 blocks
+==1==    indirectly lost: 0 bytes in 0 blocks
+==1==      possibly lost: 304 bytes in 1 blocks
+==1==    still reachable: 17,504 bytes in 20 blocks
+==1== ERROR SUMMARY: 0 errors from 0 contexts (suppressed: 0 from 0)
+"""
+
+
+class FileMeasurementTests(unittest.TestCase):
+    def test_unreported_or_failed_checks_are_not_success(self):
+        for bad in (REPORT.split("ERROR SUMMARY")[0], REPORT.split("LEAK SUMMARY")[1],
+                    REPORT.replace("0 errors", "1 errors"),
+                    REPORT.replace("definitely lost: 0", "definitely lost: 1"),
+                    REPORT.replace("indirectly lost: 0", "indirectly lost: 88")):
+            with self.subTest(report=bad), self.assertRaises(RuntimeError):
+                memcheck_report(bad)
+
+    def test_idle_runtime_cannot_mask_an_extra_handle_or_possible_leak(self):
+        idle = memcheck_report(REPORT)
+        self.assertEqual(idle["still_reachable_bytes"], 17504)
+        check_footprint("copy", idle, idle)
+        for key in ("open_fds", "possibly_lost_bytes"):
+            with self.subTest(key=key), self.assertRaises(RuntimeError):
+                check_footprint("copy", {**idle, key: idle[key] + 1}, idle)
+
+    def test_repeatable_inputs_distinguish_consecutive_blocks(self):
+        with tempfile.TemporaryDirectory() as tmp:
+            work = Path(tmp)
+            seed(work, 131073)
+            data = (work / "input").read_bytes()
+            self.assertEqual(len(data), 131073)
+            self.assertNotEqual(data[:65536], data[65536:131072])
+            seed(work, len(data))
+            self.assertEqual((work / "input").read_bytes(), data)
+            seed(work, 0)
+            self.assertEqual((work / "input").stat().st_size, 0)

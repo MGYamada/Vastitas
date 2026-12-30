@@ -1,8 +1,10 @@
 # `monad::fs`
 
-The path operations require `!{io.fs}`. A path argument borrows text, a
-`Path`, a `PathBuf`, an `OsStr` or an `OsString`. On Unix a path retains its
-original bytes. An embedded zero byte yields `ErrorKind::InvalidInput`.
+The path operations require `!{io.fs}`. They accept text, a `Path`,
+a `PathBuf`, an `OsStr` or an `OsString`. Passing an owned `PathBuf` or
+`OsString` moves it. Use `File::open(&path)` to reuse the name later.
+On Unix a path retains its original bytes. An embedded zero byte yields
+`ErrorKind::InvalidInput`.
 
 | Name | Kind | Contract |
 | --- | --- | --- |

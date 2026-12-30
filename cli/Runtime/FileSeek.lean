@@ -36,7 +36,12 @@ private def seek := fn (api "seek") [obj,obj] obj do
   let origin ← save (.tag (p 1))
   let pos ← save (.field (p 1) false)
   whenE (origin.eq (n8 0)) do
-    reject (scalar pos).negated (error (osError 22))
+    whenE (scalar pos).negated do
+      -- The writer must deliver its prefix before any attempted seek,
+      -- including one outside the range of the signed host offset.
+      let code ← save (flush f)
+      rejectError code
+      ret (error (osError 22))
     ret (.call "vs_seek" [f,unbox pos,0,.const .bit 0])
   ret (.call "vs_seek" [f,.call "vs_seek_signed" [pos],origin.word,.const .bit 0])
 

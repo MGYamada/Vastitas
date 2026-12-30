@@ -51,8 +51,9 @@ def call (ctx : Context) (infer : Infer) (site : Span) (n : Nat) (args : Array E
       cells := cells.push l.slot
       operands := operands.push (Term.localVar l.slot)
     | ty =>
-      let v ← if ty == .path then pathArg infer arg
-        else if ty == .bytes && ctx.program.bodies[n]!.fsWrite then contentsArg infer arg
+      let fsPath := ctx.program.bodies[n]!.fsPath
+      let v ← if ty == .path then pathArg infer arg fsPath
+        else if ty == .bytes && fsPath && decl.name.text == "write" then contentsArg infer arg
         else infer arg ty
       operands := operands.push (if ty.ownsFile then .op (.box 0) #[v.term] else v.term)
       data := data.push (i, v)

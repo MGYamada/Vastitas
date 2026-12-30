@@ -22,8 +22,13 @@ def write (f src size : E) := E.call "vs_file_write" [f,src,size]
 private def readSome := helper "vs_file_read" [filePtr,wo,.i64] .i64 do
   let f := p 0
   let size := p 2
-  let direct := (unread f).eq 0 &&& size.ge (capacity f)
-  reject ((reader f).negated ||| direct) (raw true f (p 1) size)
+  reject (reader f).negated (raw true f (p 1) size)
+  whenE ((unread f).eq 0 &&& size.ge (capacity f)) do
+    -- A direct read advances the descriptor past the old buffer. Even
+    -- its consumed prefix can no longer satisfy a backwards relative seek.
+    set64 f 24 0
+    set64 f 32 0
+    ret (raw true f (p 1) size)
   let available ← save (fill f)
   reject (failed available) available
   let count ← save (.mux (size.lt available) size available)

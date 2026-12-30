@@ -8,11 +8,18 @@ on:
       - 'cli/Runtime/File*.lean'
       - 'cli/Runtime/IOError.lean'
       - 'cli/Runtime/Text.lean'
+      - 'cli/Runtime/Values.lean'
+      - 'cli/Runtime/Streams.lean'
       - 'lean-kernel/VastitasKernel/Effects/**'
       - 'monad/src/fs/**'
+      - 'monad/src/io/**'
+      - 'stdlib/src/path/**'
+      - 'stdlib/src/ffi/**'
+      - 'stdlib/src/os/unix/ffi/**'
       - 'tests/file_io.lean'
       - 'tests/fixtures/file-io/**'
       - 'scripts/benchmark_file_io.py'
+      - 'scripts/test_benchmark_file_io.py'
 
 permissions:
   contents: read
@@ -48,12 +55,15 @@ jobs:
         run: |
           lake -d lean-kernel build vastitas-kernel
           lake build vastitas vastitas-check cli.Tests
+          lake build libraryProofs
+          python3 scripts/check_boundaries.py
+          python3 -m unittest discover scripts -p test_benchmark_file_io.py
       - name: Test the checked programs and inject POSIX transfer faults under Valgrind
         env:
           VASTITAS_FILE_IO_VALGRIND: '1'
         run: |
           lake test -- --file file_io --include-ignored --test-threads 1
-          lake test -- --file stdio --test-threads 1
+          lake test -- --file stdio --file stdlib --test-threads 1
       - name: Check whole files and bounded copies under Valgrind and measure against C
         run: |
           python3 scripts/benchmark_file_io.py --valgrind --rounds 9 \

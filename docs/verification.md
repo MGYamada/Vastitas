@@ -266,6 +266,16 @@ different evidence.
   measures execution and checks each value. These results assume the
   host ABI, LLVM, Lean runtime, allocation and system IO. They do not
   prove a native refinement, a resource bound or an IO law.
+- **Checked and tested for files.** The same kernel checks `io.fs`,
+  `io.file(f)`, transfers of ownership, byte loans and the mutation of
+  destinations, including in unused functions. The
+  [file tests](development/validation.md#file-io) exercise those checks,
+  compare native observations with Rust on the same host and replace
+  host calls to count closes and inject errors. The tests assume the
+  [runtime layout](internals/driver.md#the-generated-runtime), the host
+  ABI and the operating system's file semantics. The stream models above
+  have no file descriptors, seek positions or buffered writers. No theorem
+  identifies a file operation with its Rust or POSIX implementation.
 
 ## Closed finite LLVM executables
 

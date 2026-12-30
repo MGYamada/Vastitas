@@ -555,4 +555,232 @@ def unix_files_follow_host_path_rules_without_lossy_conversion : IO Unit := do
     File::create("data")?.write_all(&v)?;"#
     "6 3 4 0\n13 true\n" data data
 
+/-- Exercise all six open flags against both an absent and an existing
+entry. Compare outcomes and file contents without inspecting OS flag bits. -/
+private def openMatrix (existing : Bool) : String := Id.run do
+  let names := #["read","write","append","truncate","create","create_new"]
+  let mut out := ""
+  for bits in [:64] do
+    let path := reprStr ("choice" ++ toString bits)
+    if existing then out := out ++ statement "" (call "fs::write" [path,"&[65]"] ++ "?")
+    let mut builder := call "OpenOptions::new" []
+    for flag in names, j in [:names.size] do
+      if bits.testBit j then builder := call (builder ++ "." ++ flag) ["true"]
+    let request := call (builder ++ ".open") [path]
+    let error := "match " ++ call "e.kind" [] ++
+      " { ErrorKind::InvalidInput => 1, ErrorKind::AlreadyExists => 2, ErrorKind::NotFound => 3, _ => 4 }"
+    out := out ++ observe ("match " ++ request ++ " { Ok(_) => 0, Err(e) => " ++ error ++ " }")
+    let after := call "fs::read" [path]
+    out := out ++ observe ("match " ++ after ++ " { Ok(b) => " ++ call "b.len" [] ++ ", Err(_) => 2 }")
+  return out
+
+private def compareWithRust (scriptBody : String) (values : Array ByteArray)
+    (place : String := by exact here%) : IO Unit := do
+  let s ← Scratch.empty "differential file IO"
+  let actual ← compile s (program scriptBody)
+  let rust ← reference s scriptBody
+  for input in values do
+    let observed ← trace actual input
+    let expected ← trace rust input
+    unless observed == expected do
+      Harness.fail place s!"{input.size} input bytes\nRust {repr expected}\nVastitas {repr observed}"
+
+@[test ignore "requires the pinned Rust toolchain"]
+def every_open_options_combination_has_the_same_effect_as_rust : IO Unit := do
+  for existing in #[false,true] do compareWithRust (openMatrix existing) #[.empty]
+
+private def probeKind (operation kind : String) :=
+  observe ("match " ++ operation ++ " { Ok(_) => 0, Err(e) => if " ++
+    call "e.kind" [] ++ " == ErrorKind::" ++ kind ++ " { 1 } else { 2 } }")
+
+/-- Use only guaranteed observations. A short read and the amount of
+read-ahead are not specified. Rewind after any failed exact read. -/
+private def readOperations (cap : Nat) :=
+  let source := call "File::open" ["\"data\""] ++ "?"
+  let ctor := call "BufReader::with_capacity" [toString cap,source]
+  let seek := fun pos => call "r.seek" [pos] ++ "?"
+  let read := fun fnName => call ("r." ++ fnName)
+  let vector := call "Vec::new" []
+  let string := call "String::new" []
+  let line := call "r.read_line" ["&mut line"]
+  let exact := call "raw.read_exact" ["&mut part"]
+  let empty := call "r.fill_buf" [] ++ "?.len() == 0"
+  statement "mut r" ctor ++
+    statement "empty" empty ++ observe "empty" ++
+    "if !empty { " ++ statement "" (call "r.consume" ["1"]) ++ " }\n" ++
+    observe (read "stream_position" [] ++ "?") ++
+    observe (seek (call "SeekFrom::Current" ["0"])) ++
+    statement "mut tail" vector ++
+    observe (read "read_until" ["10","&mut tail"] ++ "?") ++
+    observe (call "tail.len" []) ++
+    statement "" (read "rewind" [] ++ "?") ++
+    statement "mut line" string ++ probeKind line "InvalidData" ++
+    observe (call (call "line.as_bytes" [] ++ ".len") []) ++
+    statement "" (read "rewind" [] ++ "?") ++
+    statement "mut text" string ++ probeKind (read "read_to_string" ["&mut text"]) "InvalidData" ++
+    observe (call (call "text.as_bytes" [] ++ ".len") []) ++
+    probeKind (call "fs::read_to_string" ["\"data\""]) "InvalidData" ++
+    observe (seek (call "SeekFrom::End" ["0"])) ++
+    probeKind (call "r.seek" [call "SeekFrom::Start" ["18446744073709551615"]]) "InvalidInput" ++
+    statement "" (read "rewind" [] ++ "?") ++
+    statement "mut raw" (read "into_inner" []) ++ statement "mut part" "[0; 4]" ++
+    probeKind exact "UnexpectedEof" ++ statement "" (call "raw.rewind" [] ++ "?") ++
+    statement "mut all" vector ++ observe (call "raw.read_to_end" ["&mut all"] ++ "?") ++
+    statement "mut w" (call "BufWriter::with_capacity" [toString cap,call "File::create" ["\"data\""] ++ "?"]) ++
+    statement "" (call "w.write_all" ["&all"] ++ "?") ++
+    observe (call "w.seek" [call "SeekFrom::Start" ["0"]] ++ "?") ++
+    statement "" (call "w.write_all" ["&[33]"] ++ "?") ++
+    statement "mut inner" (call "w.into_inner" [] ++ "?") ++
+    observe (call "inner.stream_position" [] ++ "?") ++ statement "" (call "inner.flush" [] ++ "?")
+
+@[test ignore "requires the pinned Rust toolchain"]
+def reads_seeks_utf8_and_writer_recovery_agree_with_rust : IO Unit := do
+  let cases := inputs ++ #["a\n".toUTF8,"a\r\nb".toUTF8,"あβ\n🍐".toUTF8,
+    ⟨#[0,255,10]⟩,⟨#[97,10,0xe3,0x81]⟩,⟨#[0xe0,0x80,0x80]⟩]
+  for cap in #[1,4,65536] do compareWithRust (readOperations cap) cases
+
+@[test] def a_mutable_slice_can_be_reborrowed_and_returned_to_its_owner : IO Unit := do
+  let bytes := "abcdefghi".toUTF8
+  checkData r#"
+    let mut f = File::open("data")?;
+    let mut data: Vec<U8> = [0; 3];
+    let dst = &mut data;
+    refill(&mut f, dst)?;
+    let again = &mut dst[0..1];
+    f.read_exact(again)?;
+    f.read_exact(&mut dst[1..3])?;
+    println!("{} {}", dst.len(), data == &[103,104,105]);"#
+    "3 true\n" bytes bytes r#"
+fn refill(f: &mut File, dst: &mut [U8]) -> Result<Unit, IOError>
+    !{io.file(f), mutation::write(dst)} {
+    for i in 0..2 {
+        if i == 0 { f.read_exact(&mut dst[..])?; }
+        else { f.read_exact(dst)?; }
+    }
+    let _ = dst.len();
+    Ok(())
+}"#
+
+@[test] def propagation_converts_a_writers_error_after_binding_or_forwarding : IO Unit := do
+  checkData r#"
+    let mut w = BufWriter::new(File::create("data")?);
+    w.write_all(&[65])?;
+    let pending = w.into_inner();
+    let f: File = pending?;
+    let mut next = BufWriter::new(f);
+    next.write_all(&[66])?;
+    let mut raw: File = finish(next)?;
+    println!("{}", raw.stream_position()?);"#
+    "2\n" .empty "AB".toUTF8 r#"
+use monad::io::IntoInnerError;
+fn finish(w: BufWriter<File>) -> Result<File, IntoInnerError<BufWriter<File>>> !{io.file(w)} {
+    let result = w.into_inner();
+    let file: File = result?;
+    Ok(file)
+}"#
+
+@[test] def mutable_destinations_never_grant_a_second_owner_or_a_stale_alias : IO Unit := do
+  let s ← Scratch.empty "reborrow rejection"
+  let compiler ← s.cli
+  let bad := #[
+    "fn move_out(dst: &mut Vec<U8>) -> Vec<U8> { dst }",
+    "fn leak(dst: &mut Vec<U8>) -> Unit { let mut alias = dst; }",
+    "fn old(p: &mut [U8]) -> Unit { let q = &mut p[..]; let _ = p.len(); let _ = q.len(); }",
+    "fn old(p: &mut [U8]) -> Unit { let q = &mut p[..]; let v = &q; let _ = &mut p; let _ = v; }",
+    "fn old(p: &mut [U8]) -> Unit { let q = &mut p; if true { let _ = &mut p; } let _ = q; }",
+    "fn two(a: &mut [U8], b: &mut [U8]) -> Unit {} " ++
+      "fn alias(p: &mut [U8]) -> Unit !{mutation::write(p)} { two(&mut p[..], p); }",
+    "fn old(f: &mut File, p: &mut [U8]) -> Result<Unit, IOError> !{io.file(f), mutation::write(p)} " ++
+      "{ let q = &p; f.read_exact({p})?; let _ = q; Ok(()) }"]
+  for helper in bad do
+    let src ← s.write "alias.vast" (program "" helper)
+    let args := #[src.toString, "--dep", s!"monad={(← root) / "monad"}"]
+    for flags in #[#["check"], #["check","--native"]] do
+      discard <| expectCode (← (compiler.args (flags ++ args)).output) "E_BORROW"
+
+/-- Use the stable names, collapsing any private or future classification
+to the wildcard. The OS number itself must round-trip even in that case. -/
+private def kindMatch (intTy : String) : String := Id.run do
+  let kinds := #[
+    "NotFound", "PermissionDenied", "ConnectionRefused", "ConnectionReset",
+    "HostUnreachable", "NetworkUnreachable", "ConnectionAborted", "NotConnected",
+    "AddrInUse", "AddrNotAvailable", "NetworkDown", "BrokenPipe",
+    "AlreadyExists", "WouldBlock", "NotADirectory", "IsADirectory",
+    "DirectoryNotEmpty", "ReadOnlyFilesystem", "StaleNetworkFileHandle", "InvalidInput",
+    "InvalidData", "TimedOut", "WriteZero", "StorageFull",
+    "NotSeekable", "QuotaExceeded", "FileTooLarge", "ResourceBusy",
+    "ExecutableFileBusy", "Deadlock", "CrossesDevices", "TooManyLinks",
+    "InvalidFilename", "ArgumentListTooLong", "Interrupted", "Unsupported",
+    "UnexpectedEof", "OutOfMemory", "Other"]
+  let mut arms := ""
+  for kind in kinds, i in [:kinds.size] do
+    arms := arms ++ "ErrorKind::" ++ kind ++ " => " ++ toString i ++ ",\n"
+  return "fn " ++ call "classify" ["kind: ErrorKind"] ++ " -> " ++ intTy ++
+    " { match kind {\n" ++ arms ++ "_ => -1 } }\n"
+
+@[test ignore "requires the pinned Rust toolchain"]
+def os_errors_keep_their_numbers_and_match_stable_rust_kinds : IO Unit := do
+  let s ← Scratch.empty "host error kinds"
+  let mut scriptBody := ""
+  for code in (Array.range 136).map toString ++ #["-1", "-2147483648", "2147483647"] do
+    let e := call "IOError::from_raw_os_error" [code]
+    let raw := "match " ++ call (e ++ ".raw_os_error") [] ++ " { Some(n) => n, None => -2 }"
+    scriptBody := scriptBody ++ observe raw ++ observe (call "classify" [call (e ++ ".kind") []])
+  let actual ← compile s (program scriptBody (kindMatch "Int"))
+  let rust ← reference s scriptBody ("use std::io::Error as IOError;\n" ++ kindMatch "i32")
+  let lhs := (← trace actual .empty).events.splitOn "\n"
+  let rhs := (← trace rust .empty).events.splitOn "\n"
+  expect! lhs.length == rhs.length
+  for v in lhs, r in rhs, i in [:lhs.length] do
+    expect! v == r, s!"entry {i/2}, field {i%2}: Vastitas {v}, Rust {r}"
+
+@[test] def a_direct_read_expires_the_consumed_prefix_for_relative_seeks : IO Unit := do
+  let bytes := "abcdef".toUTF8
+  checkData r#"
+    let mut r = BufReader::with_capacity(2, File::open("data")?);
+    let mut b: Vec<U8> = [0; 2];
+    let _ = r.fill_buf()?;
+    r.consume(2);
+    r.read_exact(&mut b)?;
+    r.seek_relative(-1)?;
+    r.read_exact(&mut b)?;
+    println!("{} {}", b == &[100,101], r.stream_position()?);
+    let mut w = BufWriter::new(File::create("data")?);
+    w.write_all(&[97,98])?;
+    let invalid = match w.seek(SeekFrom::Start(18446744073709551615)) {
+        Ok(_) => false, Err(e) => e.kind() == ErrorKind::InvalidInput
+    };
+    println!("{} {}", invalid, fs::read("data")? == &[97,98]);"#
+    "true 5\ntrue true\n" bytes "ab".toUTF8
+
+@[test] def empty_path_owners_become_empty_vectors_and_paths_move_by_value : IO Unit := do
+  prepareStdlibPackage
+  let s ← Scratch.empty "owned paths"
+  let src := program r#"
+    let path = PathBuf::from("data");
+    let mut f = File::open(&path)?;
+    let b = fs::read(&path)?;
+    let mut a = OsString::new().into_vec();
+    let mut c = PathBuf::new().into_os_string().into_vec();
+    let n = f.read_to_end(&mut a)?;
+    f.rewind()?;
+    let m = f.read_to_end(&mut c)?;
+    println!("{n} {} {m} {}", a == b, c == b);
+    fs::write(path, &b)?;"# r#"
+use std::ffi::OsString;
+use std::os::unix::ffi::OsStringExt;
+use std::path::PathBuf;
+"#
+  let bin ← compile s src true
+  let input : ByteArray := ⟨#[0,255,65]⟩
+  expect! (← trace bin input) == ⟨"3 true 3 true\n", input⟩
+  let compiler ← s.cli
+  for bad in #[src.replace "open(&path)" "open(path)", src.replace "read(&path)" "read(path)",
+      src.replace "write(path, &b)?;" "write(path, &b)?; let _ = path;",
+      (src.replace "PathBuf::from" "OsString::from").replace "open(&path)" "open(path)"] do
+    let file ← s.write "bad.vast" bad
+    let args := #["check", file.toString, "--dep", s!"monad={(← root) / "monad"}",
+      "--dep", s!"std={(← root) / "stdlib"}"]
+    discard <| expectCode (← (compiler.args args).output) "E_MOVE"
+
 end Vastitas.Test.FileIO

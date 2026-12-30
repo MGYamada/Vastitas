@@ -19,6 +19,9 @@ void count_copy(void *, const void *, size_t, _Bool);
 #define copy_bytes(to, src, n) memcpy(to, src, n)
 #endif
 
+#if IDLE
+int main(void) { return 0; }
+#else
 static int start(const char *path, int flags) {
     int fd;
     do fd = open(path, flags | O_CLOEXEC, 0666); while (fd < 0 && errno == EINTR);
@@ -83,3 +86,4 @@ int main(void) {
     free(buffer);
     return 0;
 }
+#endif

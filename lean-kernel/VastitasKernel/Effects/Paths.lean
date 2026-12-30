@@ -8,7 +8,7 @@ def pathOperation (infer : Infer) (t : Tok) (args : Array Expr) : M Value := do
   let name := t.text
   if name == "PathBuf::new" || name == "OsString::new" then
     arity args 0 t
-    return emit (if name == "PathBuf::new" then .pathBuf else .osString) (.string "")
+    return emit (if name == "PathBuf::new" then .pathBuf else .osString) (.vector .u8)
   arity args 1 t
   let e := args[0]!
   if name == "OsStr::from_bytes" then

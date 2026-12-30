@@ -11,15 +11,14 @@ sys.path.insert(0, str(ROOT / "scripts"))
 from native_programs import runtime_ir, runtime_object
 
 
-def observed_runtime(work, family, sanitize=False):
-    """Interpose only the probe's declared observers, in a private LLVM copy."""
-    module = runtime_ir(work, "storage", "gemm")
-    probe = (ROOT / "experiments" / family / "probe.c").read_text()
-    hooks = re.findall(r"^#define (vstorage_\w+) (storage_\w+_impl)$", probe, re.M)
-    if not hooks:
-        raise ValueError("no storage observers")
+def interpose(module, hooks):
+    """Send the calls of the flat `vq_` entries to the observers.
+
+    The runtime's own calls stay on the renamed implementations. A failed check
+    skips the drops of the program, and `vstorage_close` then frees the buffers
+    in the order of their numbers: no observer may read them on that path.
+    """
     for name, impl in hooks:
-        # Leave calls from flat entries routed through the observer.
         pattern = rf"^define (.+?) @{name}\((.*)\) \{{$"
         def wrap(match):
             result, params = match.groups()
@@ -28,6 +27,23 @@ def observed_runtime(work, family, sanitize=False):
         module, count = re.subn(pattern, wrap, module, flags=re.M)
         if count != 1:
             raise ValueError(f"missing generated definition of {name}")
+    def internal(match):
+        definition = match[0]
+        if not re.match(r"define [^\n]*? @vq_", definition):
+            for name, impl in hooks:
+                definition = definition.replace(f"@{name}(", f"@{impl}(")
+        return definition
+    return re.sub(r"^define .*?^\}$", internal, module, flags=re.M | re.S)
+
+
+def observed_runtime(work, family, sanitize=False):
+    """Interpose only the probe's declared observers, in a private LLVM copy."""
+    module = runtime_ir(work, "storage", "gemm")
+    probe = (ROOT / "experiments" / family / "probe.c").read_text()
+    hooks = re.findall(r"^#define (vstorage_\w+) (storage_\w+_impl)$", probe, re.M)
+    if not hooks:
+        raise ValueError("no storage observers")
+    module = interpose(module, hooks)
     stem = "shape" if family == "runtime_shapes" else "bench"
     return runtime_object(work, "observed", module, sanitize=sanitize, rename=[
         ("cblas_" + op, stem + "_" + op) for op in ("dgemm", "zgemm")])

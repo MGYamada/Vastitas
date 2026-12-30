@@ -77,6 +77,35 @@ class NumericalLLVM(unittest.TestCase):
                 with self.assertRaisesRegex(ValueError, 'no floating'):
                     inspect(code)
 
+    def test_observers_see_the_flat_entries_but_not_the_close_of_the_arena(self):
+        runtime = '''define i32 @vstorage_drop(ptr %p0, i32 %p1) {
+entry:
+  ret i32 0
+}
+
+define void @vstorage_close(ptr %p0) {
+entry:
+  %v0 = call i32 @vstorage_drop(ptr %p0, i32 0)
+  ret void
+}
+
+define i32 @vq_storage_drop(ptr %p0, i64 %p1) {
+entry:
+  %v0 = call i32 @vstorage_drop(ptr %p0, i32 0)
+  ret i32 %v0
+}
+'''
+        hooks = [('vstorage_drop', 'storage_drop_impl')]
+        observed = measurement.interpose(runtime, hooks)
+        close, entry = observed.index('@vstorage_close('), observed.index('@vq_storage_drop(')
+        self.assertIn('declare i32 @vstorage_drop(ptr, i32)\ndefine i32 @storage_drop_impl(ptr %p0, i32 %p1) {',
+                      observed[:close])
+        self.assertIn('call i32 @storage_drop_impl(', observed[close:entry])
+        self.assertNotIn('@vstorage_drop(', observed[close:entry])
+        self.assertIn('call i32 @vstorage_drop(', observed[entry:])
+        with self.assertRaisesRegex(ValueError, 'missing generated definition of vstorage_new'):
+            measurement.interpose(runtime, [('vstorage_new', 'storage_new_impl')])
+
     def test_runners_use_the_kernel_command_parser(self):
         seen = set()
         for name in (*measurement.PROFILES, 'runtime_shapes', 'source_workspace'):

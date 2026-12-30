@@ -199,6 +199,11 @@ private def useItem (ts : Tokens) (isPublic : Bool) : Check Use := do
     ts.name (splitAt+1)
   return ⟨name, target, isPublic⟩
 
+/-- Built-in operations that can also name a module, as in the ordinary parser.
+A path such as `complex::zero` names an item of the module. -/
+private def moduleSpellings : List String :=
+  ["Affine", "Base", "origin", "id", "compose", "apply", "dim", "complex"]
+
 /-- Find item boundaries without scanning the bodies of other items.
 A surface file cannot contain any unexamined classic declaration. -/
 def source (ts : Tokens) (scope : Scope) : Check Source := do
@@ -211,7 +216,7 @@ def source (ts : Tokens) (scope : Scope) : Check Source := do
     let item := ts.token j
     match item.text with
     | "mod" =>
-      let name ← ts.name (j+1)
+      let name ← if moduleSpellings.contains (ts.val (j+1)) then pure (ts.token (j+1)) else ts.name (j+1)
       ts.expect (j+2) ";"
       let stop := (ts.token (j+2)).span.end
       out := { out with

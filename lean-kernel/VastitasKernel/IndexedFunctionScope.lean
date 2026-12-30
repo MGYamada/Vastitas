@@ -110,12 +110,13 @@ mutual
   def blockBindings : Block → List (String × Span)
     | .mk statements result _ => statements.flatMap stmtBindings ++ exprBindings result
   def stmtBindings : Stmt → List (String × Span)
-    | .letE name _ value span | .mutE name _ value span => (name, span) :: exprBindings value
+    -- `_` binds nothing.
+    | .letE name _ value span => (if name == "_" then [] else [(name, span)]) ++ exprBindings value
+    | .mutE name _ value span => (name, span) :: exprBindings value
     | .unpack value witness fields span => ((witness :: fields).map (·, span)) ++ exprBindings value
     | .assign _ value _ | .breakE (some value) _ => exprBindings value
     | .ifE condition yes no _ => exprBindings condition ++ blockBindings yes ++
         (match no with | some body => blockBindings body | none => [])
-    -- `_` binds nothing.
     | .forE name first last _ body span => (if name == "_" then [] else [(name, span)]) ++
         exprBindings first ++ exprBindings last ++ blockBindings body
     | .whileE condition body _ => exprBindings condition ++ blockBindings body
@@ -145,7 +146,8 @@ mutual
   termination_by block => (sizeOf block, 0)
   def statementScopes (outer : List String) : List Stmt → Expr → List LambdaScope
     | [], result => lambdaScopes outer result
-    | .letE name _ value _ :: rest, result => lambdaScopes outer value ++ statementScopes (name :: outer) rest result
+    | .letE name _ value _ :: rest, result => lambdaScopes outer value ++
+        statementScopes (if name == "_" then outer else name :: outer) rest result
     | .unpack value witness fields _ :: rest, result =>
       lambdaScopes outer value ++ statementScopes (fields ++ witness :: outer) rest result
     | .mutE name _ value _ :: rest, result => lambdaScopes outer value ++ statementScopes (name :: outer) rest result

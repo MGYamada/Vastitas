@@ -51,6 +51,9 @@ Rules:
   (`E_SHADOW`). [Names of items](items.md#names-of-items) lists that
   namespace: the items with a name, and in manifest mode the child modules,
   the names that `use` binds and the dependency aliases.
+- The name `_` binds nothing. `let _ = e;` evaluates `e` and discards its
+  value, so a block can contain it more than once. `_` is no expression
+  (`E_NAME`).
 - [Reserved names](lexical-structure.md#reserved-names) says which names a
   binding must not have.
 - Blocks that do not contain one another may bind the same name. The two

@@ -123,6 +123,19 @@ private def halt (message : String) : M Unit := do
 
 def stopSize := halt "E_RUNTIME_EXTENT: vector size is out of range"
 def stopRange := halt "E_RUNTIME_RANGE: byte slice range is out of bounds"
+private def stopMemory := halt "E_RUNTIME_MEMORY: no memory for a vector or a string"
+
+/-- `lean_alloc_object` ends the process on a failure, and the buffered lines
+are lost. It takes its memory from `mi_malloc`, as `lean.h` does. Do the same,
+but test the result here (#1303). -/
+private def object := helper "vs_object" [.i64] obj do
+  let out ← save (.call "mi_malloc" [p 0])
+  whenE out.isNull stopMemory
+  clearSize out
+  ret out
+
+/-- Memory for a vector or a string of `size` bytes with its header. -/
+def allocate (size : E) := E.call "vs_object" [size]
 
 /-- A packed U8 owner has the pinned scalar-array header and one trailing
 zero outside the logical length. Reserve at least 32 bytes for the common
@@ -135,18 +148,18 @@ def finishVector (v size : E) : M Unit := do
 
 private def packed := helper "vs_byte_vector" [.i64] obj do
   whenE ((p 0).gt limit) stopSize
-  let out ← save (.call "lean_alloc_object" [24 + .mux ((p 0).lt 7) 8 (p 0+1)])
+  let out ← save (allocate (24 + .mux ((p 0).lt 7) 8 (p 0+1)))
   initHeap out (n8 248) 1
   set64 (arrayHeader out) 8 (p 0)
   finishVector out 0
   ret out
 
 private def arrays := [
-  stopWith,packed,
+  stopWith,object,packed,
   countOf,helper "vs_int" [.i64] obj (returnInt (p 0)),
   helper "vs_vector" [.bit,.i64] obj do
     whenE ((p 1).gt limit) stopSize
-    let out ← save (.call "lean_alloc_object" [24+8*p 1])
+    let out ← save (allocate (24+8*p 1))
     branch (p 0) (initHeap out (n8 248) 8) (initHeap out (n8 246) 0)
     put (arrayHeader out) 0
     set64 (arrayHeader out) 8 (p 1)

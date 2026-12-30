@@ -290,12 +290,13 @@ mutual
       for (stmt, i) in statements.zipIdx do
         match stmt with
         | .letE name annotation e span =>
-          bindLocal index scope slots locals name span
+          -- `_` binds nothing. Its slot has no name that a source can spell.
+          if name != "_" then bindLocal index scope slots locals name span
           let (t, val) ← expression (fuel - (i+1)) index scope slots locals e
           if let some explicit := annotation then
             unless (← typeOf slots explicit span) == t do Namespace.problem span "E_TYPE" "wrong symbolic let annotation"
           values := val :: values
-          locals := locals.push name t
+          locals := locals.push (if name == "_" then "" else name) t
         | .unpack _ _ _ span => Namespace.problem span "E_TYPE" "a finite arrow cannot be unpacked"
         | _ =>
           Namespace.problem stmt.span "E_UNSUPPORTED"

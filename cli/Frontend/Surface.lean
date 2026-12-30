@@ -15,11 +15,16 @@ private def modules := ["io", "utf8", "error", "fs"]
 private def qualifiers := ["Path", "PathBuf", "OsStr", "OsString", "ErrorKind", "IOError", "File",
   "OpenOptions", "BufReader", "BufWriter", "SeekFrom", "Vec"]
 
+/-- Functions of `monad::io` that a program can call without an import. -/
+private def inputs := ["read_token", "next_token", "read_token_into", "next_token_into", "read_vec"]
+
 /-- What a file declares and imports. An import maps the bound name to the
 first segment of its path, looked up in the imports before it. -/
 private structure Bindings where
   declared : Std.HashSet String := {}
   imports : Std.HashMap String String := {}
+  /-- Parameters and the names that statements bind, in any function. -/
+  locals : Std.HashSet String := {}
 
 private def bindings (file : Source) : Bindings := Id.run do
   let mut found : Bindings := {}
@@ -37,9 +42,12 @@ private def bindings (file : Source) : Bindings := Id.run do
         opened := none
       else if head.isEmpty then opened := some t.value
     else if t.value == "use" && ["", "pub", ";", "{", "}"].contains previous then opened := some ""
-    else if t.kind == .name && (previous == "mod" || before == "indexed" ||
+    else if t.kind == .name && (["mod", "fn"].contains previous || before == "indexed" ||
         (before == "abstract" && previous == "type")) then
       found := {found with declared := found.declared.insert t.value}
+    else if t.kind == .name && (["let", "for"].contains previous || (before == "let" && previous == "mut")) then
+      found := {found with locals := found.locals.insert t.value}
+    else if t.value == ":" then found := {found with locals := found.locals.insert previous}
     p := next
     before := previous
     previous := t.value
@@ -48,7 +56,7 @@ private def bindings (file : Source) : Bindings := Id.run do
 /-- The declared names of a file that would otherwise select the IO grammar. -/
 def declared (file : Source) : Array String :=
   (bindings file).declared.toArray.filter fun name => modules.contains name || types.contains name ||
-    qualifiers.contains name
+    qualifiers.contains name || inputs.contains name || name == "match"
 
 /-- The surroundings of a file. A name such as `fs` or `File` selects the IO
 grammar only when it can come from a library with macros or IO. -/
@@ -83,8 +91,14 @@ private def Names.choose (names : Names) (here : Bindings) (head name : String) 
       | none => .depends
       | some own => if own.get.contains name then .indexed else .tokens
 
-private def markers := ["macro", "stringify", "match",
-  "read_token", "next_token", "read_token_into", "next_token_into", "read_vec"]
+/-- Whether `match` before the token `next` begins an expression with arms.
+Before `(`, `{`, `[` and `-` a name can stand too, as in `match(x)`. -/
+private def beginsMatch (here : Bindings) (names : Names) (next : Token) : Bool :=
+  if ["(", "{", "[", "-"].contains next.value then
+    !here.locals.contains "match" && !here.imports.contains "match" &&
+      names.choose here "match" "match" != .indexed
+  else next.kind == .number || next.kind == .text || ["!", "&"].contains next.value ||
+    (next.kind == .name && next.value != "as")
 
 /-- Look past `newmath` at the start of an argument. A plain variable
 or a subtraction without a block does not select scoped division. -/
@@ -161,7 +175,8 @@ def choose (file : Source) (names : Names := {}) : Choice := Id.run do
       -- A vector literal needs no type annotation. Indexed pack and
       -- unpack also use brackets for their fields.
       if t.value == "[" && !(before == "fields" && previous == ":") then return .tokens
-      if previous == "let" && t.value == "_" then return .tokens
+      -- An action has no `let _` on the indexed path. A callback does.
+      if action && body == 1 && previous == "let" && t.value == "_" then return .tokens
       if t.kind == .text && !(previous == "(" && before == "!") then return .tokens
       if ["{", ";"].contains previous then
         exprStmt := t.value == "(" || (t.kind == .name && !reserved t.value &&
@@ -176,19 +191,25 @@ def choose (file : Source) (names : Names := {}) : Choice := Id.run do
       if previous == "::" && modules.contains t.value then
         let choice := names.choose here.get head t.value
         if choice != .indexed then return choice
-      let marker := !["::", "fn", "let", "mut", "."].contains previous && markers.contains t.value
+      -- An item can begin with `macro`. Elsewhere the word is a name.
+      let item := body == 0 && t.value == "macro" && ["", "pub", ";", "{", "}"].contains previous
+      let value := !["::", "fn", "let", "mut", "for", "."].contains previous
+      let input := value && inputs.contains t.value && !here.get.locals.contains t.value
       -- In Object<OsStr, X>, OsStr is an indexed path. Only type
       -- constructors of the IO grammar take an IO type after '<'.
       let typeArgument := previous == "<" &&
         ["Option", "Result", "StdIO", "Vec", "BufReader", "BufWriter", "IntoInnerError"].contains before
       let typePosition := [":", "->", "&"].contains previous || typeArgument ||
         (before == "&" && previous == "mut")
-      if marker || (typePosition && types.contains t.value) then
+      if item || input || (value && t.value == "match") || (typePosition && types.contains t.value) then
         -- A path such as match::g or Option::generic::q can name an
         -- indexed family. Its first segment alone selects no IO syntax.
         let .ok (following, _) := lexQuoted file next | return .indexed
         if following.value != "::" then
-          let choice := if marker then .tokens else names.choose here.get t.value t.value
+          let choice := if t.value == "macro" then
+              if following.kind == .name then .tokens else .indexed
+            else if t.value == "match" then if beginsMatch here.get names following then .tokens else .indexed
+            else names.choose here.get t.value t.value
           if choice != .indexed then return choice
     p := next
     before := previous

@@ -395,7 +395,9 @@ private def scalarCall (input : Input) (name : String) (args : List Expr) (span 
     let z ← data (← visit arg hint) span
     let .pure (.complex f) := z.result.type | error span "E_TYPE" s!"{name} needs a complex scalar"
     return ⟨Complex.project f (name == "imag_part") z, none, none⟩
-  unless input.native do error span "E_OPERATOR" representedHelp
+  unless input.native do
+    error span "E_OPERATOR"
+      s!"`{name}` belongs to `monad::float`; with `use monad::float;`, write a `float NativeFast \{ … }` block around the call"
   if name == "floor_int" then
     let x ← data (← visit arg none) span
     let .pure (.real f) := x.result.type | error span "E_TYPE" "floor_int needs a represented real"
@@ -933,7 +935,7 @@ mutual
         else if (divisionPolicyKey? name type source span).isSome then
           if input.native then error span "E_UNSUPPORTED" mixedDivision
           if ctx.any (·.source.name == name) then error span "E_DUPLICATE" "duplicate division policy"
-        else body (Source.Bodies.bindName input.body scope ctx.data name span)
+        else if name != "_" then body (Source.Bodies.bindName input.body scope ctx.data name span)
         let resolved ← type.mapM fun t => body (resolveType input.body scope ctx.data t span)
         let hint := resolved.bind Signature.dataHint
         let value ← expression fuel input.operand scope ctx source hint
@@ -947,7 +949,7 @@ mutual
           modify fun state => { state with functionLets := (symbol, s!"fn family {ref.target.owner.qualified}") :: state.functionLets }
         if printing then print input ⟨term, value.target, value.family⟩ symbol span
         body (Source.Bodies.nameObject term.result.reference name)
-        let inner := if printing then ctx else ctx ++
+        let inner := if printing || name == "_" then ctx else ctx ++
           [⟨⟨name, ⟨symbol, term.result⟩, span⟩, value.target, value.family, bound type source⟩]
         let value ← statementsThen fuel input scope inner rest output expected blockSpan
         return { value with term := .letE symbol term value.term }
@@ -983,7 +985,8 @@ mutual
     | fuel + 1, input, scope, ctx, exits, stmt => do
       let span := stmt.span
       let declared (name : String) (type : Option FnType) : M (Option Signature) := do
-        body (Source.Bodies.bindName input.body scope ctx.data name span)
+        -- `let _` binds nothing.
+        if name != "_" || stmt matches .mutE .. then body (Source.Bodies.bindName input.body scope ctx.data name span)
         type.mapM fun type => body (resolveType input.body scope ctx.data type span)
       let kept (term : Core.Term) : M Core.Term :=
         if exits.isSome then confined input term span else pure term
@@ -1015,6 +1018,7 @@ mutual
           let (piece, after, result) ← valuedLoop inner place hint
           let access := if stmt matches .mutE .. then Access.mutable else .fixed
           if access == .mutable then changing name result.result.type
+          else if name == "_" then return (piece, after)
           return (piece, after ++ [⟨⟨name, result, span⟩, none, none, access⟩])
       | .letE name type source _ => do
           let printing := printBinding name type span
@@ -1028,6 +1032,7 @@ mutual
           let symbol ← fresh
           if printing then
             print input ⟨term, value.target, value.family⟩ symbol span
+          if printing || name == "_" then
             return (.binding symbol term, ctx)
           return (.binding symbol term, ctx ++
             [⟨⟨name, ⟨symbol, term.result⟩, span⟩, value.target, value.family, bound type source⟩])

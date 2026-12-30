@@ -452,6 +452,15 @@ def initHeap (heap tag : E) (other : Nat) : M Unit := do
     let addr ← assign wo s!"getelementptr i8, {typed obj}, i64 {offset}"
     line s!"store {typed value}, {typed addr}, align 1"
 
+/-- Clear the field `m_cs_sz`. Only small objects of the allocator use it. -/
+def clearSize (heap : E) : M Unit := do
+  let obj ← lower heap
+  expect .object obj
+  let zero ← lower (n8 0)
+  for offset in [4,5] do
+    let addr ← assign wo s!"getelementptr i8, {typed obj}, i64 {offset}"
+    line s!"store {typed zero}, {typed addr}, align 1"
+
 def ret (value : E) : M Unit := do
   let x ← lower value
   expect (← get).sig.result x

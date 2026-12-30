@@ -172,18 +172,28 @@ files. It checks the module path, name, visibility and declaration span
 before adding a function to its defining scope. The dependency and its
 dependencies must use direct data functions and external modules.
 Dispatch families, indexed declarations, `Fn` parameters and resources
-remain on the indexed path. The standard UTF-8 predicates have a shared
+remain on the indexed path. A package that declares one of them, and
+each package that depends on it, stays in the program without its
+names. Naming one of its items from a token-bearing module is an error
+(`E_NAME`) that shows the declaration. The ordinary checker audits every
+body of such a dependency, and the kernel reads a body in the shared
+grammar only when the program calls the function. The standard UTF-8 predicates have a shared
 module with a checked interface.
 
 For a single file without named dependencies, the package keeps the
 reserved flat identity. With `--dep`, the driver instead puts a synthetic
 `vastitas_application@0.0.0/Vastitas.toml` first. The manifest declares
 edition 2026, root `entry.vast` and a dependency map keyed by the supplied
-aliases. A synthetic root declares `mod part0;`, `mod part1;` and so on for
-the entry file followed by the `--lib` files. The kernel checks both
-synthetic texts, the number and order of files and the external package
-bindings. The parts contribute names to one scope. Only part 0 can
-define the entry. The driver keeps the user's paths for diagnostics and
+aliases. When a file has macros or IO, a synthetic root declares
+`mod part0;`, `mod part1;` and so on for the entry file followed by the
+`--lib` files. The kernel checks both synthetic texts, the number and
+order of files and the external package bindings. The parts contribute
+names to one scope. Only part 0 can define the entry. When no file has
+macros or IO, the entry file is the root file `entry.vast` and there is
+no synthetic root. Each `--lib` file follows it in the physical table and
+contributes to the same root module. The kernel scans it for declarations
+as it scans the entry, and rejects an external module or an `assemble`
+block in it. No other package can have a second file for its root. The driver keeps the user's paths for diagnostics and
 protects every actual input from output overwrites.
 
 `ResourceSource.Wire.typeCheck` reconstructs the module projection with

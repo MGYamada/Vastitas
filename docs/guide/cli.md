@@ -55,7 +55,7 @@ Rules:
 | --- | --- | --- |
 | `INPUT.vast` | `check`, `build` | The entry file of [flat mode](../language/programs.md#flat-mode) |
 | `--lib LIBRARY.vast` | `check`, `build` | A library of flat mode. The option may repeat |
-| `--dep NAME=PATH` | `check`, `build` | A local package directory with a `Vastitas.toml` manifest. Repeat for distinct dependency names |
+| `--dep NAME=PATH` | `check`, `build` | A local package directory with a `Vastitas.toml` manifest. Repeat for distinct dependency names. A manifest with the same dependencies accepts the same source files |
 | `--manifest-path Vastitas.toml` | `check`, `build` | The root manifest of [manifest mode](../language/programs.md#manifest-mode) |
 | `-o OUTPUT` | `build` | The file of the executable. `build` requires it |
 | `--openblas-prefix PREFIX` | `build` | The directory of the OpenBLAS library for a [numerical build](#numerical-builds) |

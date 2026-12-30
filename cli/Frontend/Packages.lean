@@ -180,6 +180,13 @@ private def manifestName := "Vastitas.toml"
 private def relativeTo (directory : FilePath) (path : String) : FilePath :=
   if path.startsWith "/" then path.toUTF8 else Host.join directory path
 
+/-- What the dependencies of a package say about the grammar of its files. -/
+private def Loader.names (l : Loader) (dependencies : Array (String × String)) : Surface.Names :=
+  { quoted := .ofArray ((dependencies.filter (l.quotedRoots.contains ·.2)).map (·.1))
+    dependencies := .ofList (dependencies.map fun (alias, target) =>
+      (alias, l.libraries.contains target)).toList
+    own := none, shared := false }
+
 /-- Load one package after its dependencies, and return its label. -/
 private partial def package (manifest : FilePath) : Load String := do
   let manifest ← Inputs.canonical manifest
@@ -227,11 +234,7 @@ private partial def package (manifest : FilePath) : Load String := do
     height := max height ((← get).heights.getD target 0)
   let before := { ← get with undecided := false }
   let start := before.inputs.files.size
-  let names : Surface.Names := {
-    quoted := .ofArray ((dependencies.filter (before.quotedRoots.contains ·.2)).map (·.1))
-    dependencies := .ofList (dependencies.map fun (alias, target) =>
-      (alias, before.libraries.contains target)).toList
-    own := none, shared := false }
+  let names := before.names dependencies
   let walk := modules place (Host.parent root) root #[] true none #[] #[]
   let mut found ← walk names
   -- A module can use a name before the walk reaches its declaration. Load the
@@ -418,9 +421,10 @@ def load (manifest : FilePath) (output : Option Host.Files.Identity) : IO (Input
     return packages
   return (l.inputs, packages)
 
-/-- A dependency-bearing flat application has a single virtual manifest
-and one external module per physical input. The kernel checks both generated
-files, then gives the original entry and libraries their common flat scope. -/
+/-- A dependency-bearing flat application has a virtual manifest. Without macros
+and IO its files are the root module of an ordinary package. Otherwise each
+physical input is an external module of a virtual root. The kernel checks both
+generated files, then gives the entry and the libraries one flat scope. -/
 def appLabel := "vastitas_application@0.0.0/"
 
 private def virtualFile (label text : String) : Load Unit := do
@@ -454,21 +458,32 @@ private def loadFlat (paths deps : Array FilePath) : Load (Array Package) := do
     let target ← package (Host.join path.toUTF8 manifestName)
     dependencies := dependencies.push (alias, target)
   if (← get).manifests.contains source then fail "E_DUPLICATE: reserved flat application package"
-  let mut root := ""
-  for i in [:paths.size] do root := root ++ s!"mod part{i};\n"
-  virtualFile (appLabel ++ "entry.vast") root
-  let parsed ← accept (parseModule limits (← get).inputs.last.toSource #[] true none (← get).remaining)
-  let mut modules := parsed.modules
+  let before := (← get).inputs
+  let mut files := #[]
   let mut seen : Std.HashSet FilePath := {}
-  for path in paths, child in parsed.external do
+  for path in paths, i in [:paths.size] do
     unless Inputs.named path do fail s!"E_INPUT: source filename must have the .vast extension: {shown path}"
     let canonical ← Inputs.canonical path
     if seen.contains canonical then fail s!"E_INPUT: source file supplied more than once: {shown path}"
     seen := seen.insert canonical
-    let file ← read path (appLabel ++ child.path.back! ++ ".vast").toUTF8
-    let checked ← accept (Surface.read file source child.path)
-    modify fun l => { l with inputs := l.inputs.setLast fun _ => checked }
-    modules := modules.push { path := child.path, isPublic := false, span := child.span }
+    files := files.push (← read path (appLabel ++ (if i == 0 then "entry" else s!"part{i}") ++ ".vast").toUTF8)
+  let own := Thunk.mk fun _ => .ofArray (files.flatMap (Surface.declared ·.toSource))
+  let names := { (← get).names dependencies with own := some own, shared := true }
+  let modules ← if files.any (Surface.needed ·.toSource names) then do
+      -- The generated root goes before the inputs, which keep their texts.
+      modify fun l => { l with inputs := before }
+      virtualFile (appLabel ++ "entry.vast") (String.join ((List.range paths.size).map (s!"mod part{·};\n")))
+      let parsed ← accept (parseModule limits (← get).inputs.last.toSource #[] true none (← get).remaining)
+      let mut modules := parsed.modules
+      for file in files, child in parsed.external do
+        let inputs := (← get).inputs
+        let file := { file with offset := inputs.bytes + inputs.files.size, path := (appLabel ++ child.path.back! ++ ".vast").toUTF8 }
+        modify fun l => { l with inputs := { files := inputs.files.push file, bytes := inputs.bytes + file.text.utf8ByteSize } }
+        let checked ← accept (Surface.read file source child.path)
+        modify fun l => { l with inputs := l.inputs.setLast fun _ => checked }
+        modules := modules.push { path := child.path, isPublic := false, span := child.span }
+      pure modules
+    else (·.modules) <$> accept (parseUnit limits (files.map (·.toSource)) (← get).remaining)
   let app : Package := { source, name := "vastitas_application", version := "0.0.0", edition, dependencies, modules }
   let packages ← accept (prepare ((← get).packages.push app))
   accept (check packages source)

@@ -258,20 +258,37 @@ def expand (d : Decl) (args : Array Tokens) (mark : Nat) : Check Expansion := do
   let tokens ← out.tokens.group
   return { out with tokens }
 
+/-- Token trees that stand for a `tt`: an operand, a name, a type, an operator
+and a separator. -/
+private def trees : List (List String) :=
+  [["0"], ["sample"], ["Int"], ["-"], [","], ["(", "0", ")"], ["{", "0", "}"]]
+
 /-- Syntax audit even for an uncalled or nonwinning declaration. Use
-representative fragments, not executable specialization keys. -/
+representative fragments, not executable specialization keys. The syntax of a
+template can depend on a `tt`, and every expansion is parsed again. So reject
+only when each tree meets the same error in the text of the template. -/
 def audit (d : Decl) : Check Unit := do
-  let sample := fun p : Param =>
-    let s := match p.kind with
-      | .stringLiteral => "\"\""
-      | .ident => "sample"
-      | _ => "0"
-    #[{ d.name with text := s }]
-  let args := d.fixed.map sample
-  let args := match d.repeated with | some p => args.push (sample p) | none => args
-  let out ← expand d args 1
-  discard <| (Parse.expr maxDepth out.tokens).mapError fun e =>
-    if e.code == "E_PARSE" then { e with code := "E_MACRO", message := "invalid quote: " ++ e.message }
-    else e
+  let attempt := fun (tree : List String) => show Check Unit from do
+    let sample := fun p : Param =>
+      let words := match p.kind with
+        | .stringLiteral => ["\"\""]
+        | .ident => ["sample"]
+        | .tt => tree
+        | _ => ["0"]
+      words.toArray.map fun text => { d.name with text }
+    let args := d.fixed.map sample
+    let args := match d.repeated with | some p => args.push (sample p) | none => args
+    let out ← expand d args 1
+    discard <| (Parse.expr maxDepth out.tokens).mapError fun e =>
+      if e.code == "E_PARSE" then { e with code := "E_MACRO", message := "invalid quote: " ++ e.message }
+      else e
+  let .error first := attempt ["0"] | return
+  if first.code == "E_LIMIT" || !(d.fixed ++ d.repeated.toArray).any (·.kind == .tt) then throw first
+  if first.span == d.name.span then return
+  for tree in trees.drop 1 do
+    let .error e := attempt tree | return
+    if e.code == "E_LIMIT" then throw e
+    if e.span != first.span || e.message != first.message then return
+  throw first
 
 end VastitasKernel.Effects.Macro

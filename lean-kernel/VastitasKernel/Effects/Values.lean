@@ -68,6 +68,9 @@ private def construct (infer : Infer) (t : Tok) (args : Array Expr) (expected : 
 private def profile (ctx : Context) (site : Span) : M Unit :=
   requireAt ctx.native site "write `float NativeFast { … }` around the expression" "E_OPERATOR"
 
+private def conversion (ctx : Context) (t : Tok) : M Unit :=
+  requireAt ctx.native t.span s!"`{t.text}` needs a `float NativeFast \{ … }` block around the call" "E_OPERATOR"
+
 /-- Only the shared value types enter the ordinary operator rules.
 In particular I64 is neither Int nor Nat, and text equality is local. -/
 private def scalar? : Ty → Option Indexed.Core.DataType
@@ -81,11 +84,11 @@ private def scalar? : Ty → Option Indexed.Core.DataType
 
 /-- A literal tree cannot borrow a stream, read a variable or call user
 code. Only such trees may take a hint from the operand on the right. -/
-private def literalLike : Nat → Bool → Expr → Bool
+def literalLike : Nat → Bool → Expr → Bool
   | 0, _, _ => false
   | _, floats, .atom t => t.floating || (!floats && t.number)
   | fuel+1, floats, .call t args _ =>
-    if t.text == "negate" then args.size == 1 && literalLike fuel floats args[0]!
+    if t.text == "@negate" then args.size == 1 && literalLike fuel floats args[0]!
     else if ["+", "-", "*", "/"].contains t.text && args.size == 2 then
       let floats := floats || t.text == "/"
       literalLike fuel floats args[0]! && literalLike fuel floats args[1]!
@@ -225,7 +228,7 @@ def operation (ctx : Context) (infer : Infer) (t : Tok) (args : Array Expr) (exp
   | "!" =>
     arity args 1 t
     return emit .bool .not #[(← infer args[0]! (some .bool)).term]
-  | "negate" =>
+  | "@negate" =>
     arity args 1 t
     if expected == some .i32 && args[0]!.head.number then
       let s := digits args[0]!.head.text
@@ -255,12 +258,12 @@ def operation (ctx : Context) (infer : Infer) (t : Tok) (args : Array Expr) (exp
     return emit .unit .setCell #[.localVar l.slot, v.term]
   | "f32_of_int" | "f64_of_int" =>
     arity args 1 t
-    profile ctx t.span
+    conversion ctx t
     let f := if t.text == "f32_of_int" then BinaryFloat.Format.binary32 else .binary64
     return emit (.real f) (.ofInt f) #[(← infer args[0]! (some .int)).term]
   | "floor_int" =>
     arity args 1 t
-    profile ctx t.span
+    conversion ctx t
     let x ← infer args[0]! none
     let .real f := x.ty | throw (problem "E_TYPE" "floor_int needs a represented real" t.span)
     return emit .int (.floor f) #[x.term]

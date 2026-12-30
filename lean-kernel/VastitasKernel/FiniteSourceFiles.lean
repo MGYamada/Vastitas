@@ -262,9 +262,10 @@ def Item.kind (item : Item) : SiteKind :=
   | .singleton .. => .singleton
 
 /-- The flat frontend admits main only in the entry file. The other physical
-files under the same protected package identity are `--lib` inputs. -/
+files of the protected package, or of the root module of the generated one,
+are `--lib` inputs. -/
 def Item.inFile (item : Item) (index entry : Nat) : Bool :=
-  index == entry || item.packageSource != flatPackageId.source ||
+  index == entry || !(item.packageSource == flatPackageId.source || item.packageSource == appManifest) ||
     match item.syntax_ with
     | .singleton f _ | .function f => f.name != "main"
     | .indexed _ | .indexedHeader .. | .indexedFamily .. | .indexedMetricOrFrame .. | .indexedOperands .. | .indexedPrimitive .. | .affine _ | .namespaceImport _ | .namespaceModule _ | .abstractType _ | .subtype _ => true

@@ -477,30 +477,66 @@ pub fn pending(w: &mut BufWriter<File>) -> &[U8] !{io.file(w), borrow(w)} {
     assertWireRejected (← kernelWithArgs bad action) "E_EFFECT"
   expect! !(← (s.path / "not-during-check").pathExists)
 
-/-- Reuse both the checked program object and the production runtime.
-Only the POSIX symbols of that runtime are interposed. -/
-@[test] def host_faults_preserve_progress_handles_and_recoverable_writers : IO Unit := do
-  let s ← Scratch.empty "file faults"
+/-- Reuse both the checked program object and the production runtime. Only the
+symbols `names` of that runtime are interposed, by functions of `fixture`. -/
+private def interposed (s : Scratch) (source fixture : String) (names : Array String) : IO FilePath := do
   let repo ← root
   let wrapper ← s.write "observe" ("#!/bin/sh\nset -eu\n" ++
     "for arg do case \"$arg\" in */runtime.o) d=$(dirname \"$arg\")\n" ++
     "cp \"$d/runtime.ll\" \"$d/program.o\" \"$OBSERVE/\" ;; esac; done\nexec cc \"$@\"\n")
   chmod wrapper "700"
-  let build := (← cli).args #["build", "tests/fixtures/file-io/faults.vast", "--dep", "monad=./monad",
+  let build := (← cli).args #["build", source, "--dep", "monad=./monad",
     "--native-cc",wrapper.toString,"-o",(s.path / "probe").toString]
   success (← ((build.within repo).env "OBSERVE" s.path).output)
   let runtime := s.path / "runtime.ll"
   let mut ir ← read runtime
-  for name in #["open","close","read","write"] do
+  for name in names do
     expect! ir.contains s!"@{name}("
     ir := ir.replace s!"@{name}(" s!"@fixture_{name}("
   IO.FS.writeFile runtime ir
   let obj := s.path / "faults.o"
   let exe := s.path / "faults"
   success (← (((Command.new "cc").within repo).args #["-std=c11","-O2","-Wall","-Wextra","-Werror",
-    "-c","tests/fixtures/file-io/faults.c","-o",obj.toString]).output)
+    "-c",s!"tests/fixtures/file-io/{fixture}","-o",obj.toString]).output)
   success (← (((Command.new "leanc").within repo).args #["-O2",obj.toString,
     (s.path / "program.o").toString,runtime.toString,"-o",exe.toString]).output)
+  return exe
+
+/-- The lines before a failed allocation reach a redirected stdout, and the
+reason reaches stderr, for each kind of owner (#1303). -/
+@[test] def a_failed_allocation_keeps_the_output_and_names_the_cause : IO Unit := do
+  let s ← Scratch.empty "memory faults"
+  let source ← s.write "memory.vast" r#"
+use monad::io::println;
+use monad::error::exit_status;
+fn run(input: &mut StdIn, out: &mut StdOut) -> Result<Int, IOError> !{io.stdin(input), io.stdout(out)} {
+    println!("first line");
+    let kind = read::<Int>(&mut input)?;
+    if kind == 1 {
+        let bytes: Vec<U8> = Vec::with_capacity(100000);
+        println!("{}", bytes.len());
+    } else if kind == 2 {
+        let values = read_vec::<Int>(&mut input, 100000)?;
+        println!("{}", values.len());
+    } else {
+        let token = read_token(&mut input)?;
+        println!("{}", token);
+    }
+    Ok(0)
+}
+fn main() -> StdIO<Int> { bind(StdIO::from_fn(run), exit_status) }
+"#
+  let exe ← interposed s source.toString "memory.c" #["mi_malloc"]
+  let stderr := "E_RUNTIME_MEMORY: no memory for a vector or a string\n"
+  for input in #["1", "2 7", "3 " ++ "".pushn 'x' 30000] do
+    expect! (← ran (← ((Command.new exe).stdin input.toUTF8).output)) ==
+      {status := 1, stdout := "first line\n", stderr}
+  expect! (← ran (← ((Command.new exe).stdin "3 short".toUTF8).output)) ==
+    {status := 0, stdout := "first line\nshort\n"}
+
+@[test] def host_faults_preserve_progress_handles_and_recoverable_writers : IO Unit := do
+  let s ← Scratch.empty "file faults"
+  let exe ← interposed s "tests/fixtures/file-io/faults.vast" "faults.c" #["open","close","read","write"]
   let verify := (← IO.getEnv "VASTITAS_FILE_IO_VALGRIND") == some "1"
   let run := if verify then (Command.new "valgrind").args #["--error-exitcode=91","--leak-check=full",
     "--errors-for-leak-kinds=definite,indirect","--track-origins=yes",exe.toString] else Command.new exe

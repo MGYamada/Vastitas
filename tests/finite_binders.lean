@@ -293,6 +293,18 @@ partial def spanned (span : Json) : Json → Json
   | .arr items => .arr (items.map (spanned span))
   | value => value
 
+/-- #1282. `let _` binds nothing in a body with finite binders, too. The names
+after it keep their slots. -/
+@[test] def discarded_values_take_no_name_in_a_finite_template : IO Unit := do
+  let p ← Scratch.empty "finite binder discards"
+  p.writePackage "ops" (OPS.replace "let h: Hom<M,X,Z>" "let _ = g; let _ = f == f; let h: Hom<M,X,Z>") ""
+  let app ← chain "use ops::combine as after;
+        fn main() -> Int { if after(C::rightId, C::up) == C::up { 42 } else { 1 } }"
+  p.writePackage "app" app DEP
+  expect! (← p.checkBuildAndRun MANIFEST) == exits 42
+  p.writePackage "ops" (OPS.replace "if g == g" "let _ = g; if _ == g") ""
+  discard <| expectCode (← p.checkManifest MANIFEST) "E_NAME"
+
 /-- Replaces `slot`, keeping its source span on every new node. -/
 def forge (slot : Place) (with' : Json) : IO Unit := do
   slot.set (spanned (← slot["span"].get) with')

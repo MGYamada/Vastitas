@@ -21,6 +21,13 @@ def reservedSource (source : String) : Bool := source.startsWith "vastitas:compa
 every flat program (#533). -/
 def flatPackageId : Namespace.PackageId := ⟨"vastitas:compat:flat", "legacy_flat", "1.0.0"⟩
 
+/-- The label of the generated package that holds a flat unit with named
+dependencies. Its files are the entry and then the `--lib` files. -/
+def appLabel := "vastitas_application@0.0.0/"
+
+/-- The generated manifest of that package. -/
+def appManifest := appLabel ++ "Vastitas.toml"
+
 private def decodeIndex (j : Json) : Except String RawIndex := do
   match ← str j "kind" with
   | "name" => fields j ["kind", "name"]; pure (.name (← str j "name"))

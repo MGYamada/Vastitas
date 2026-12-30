@@ -1,5 +1,6 @@
 """Native CLI proof and rejection tests. Run from the checkout root."""
 import os
+import re
 from pathlib import Path
 from subprocess import PIPE, run
 from tempfile import TemporaryDirectory
@@ -92,14 +93,21 @@ class VDTS(unittest.TestCase):
         self.assertNotEqual(p.returncode, 0)
         self.assertIn("decide", p.stdout)
 
-    def test_surface_routing(self):
-        for name in ["match", "macro"]:
+    def test_macro_words_are_ordinary_parameter_names(self):
+        for name in ["match", "macro", "stringify", "fs"]:
             with self.subTest(name=name):
-                flat = self.path.with_suffix(".vast")
-                flat.write_text(f"fn step({name}: Int) -> Int {{ {name} + 1 }}")
-                p = run([CLI, "check", flat], text=True, capture_output=True, timeout=40)
-                self.assertNotEqual(p.returncode, 0)
-                self.invoke(STEP.replace("x", name), error="E_UNSUPPORTED")
+                proof = self.invoke(re.sub(r"\bx\b", name, STEP)).stdout
+                self.assertIn("(h : Pre x) : Post x (underlying x)", proof)
+
+    def test_macro_programs_are_not_contracts(self):
+        for source, error in [
+            ("macro_rules! one { () => { 1 } }\n" + STEP, "E_PARSE"),
+            ("use monad::io::println;\n" + STEP, "E_PARSE"),
+            (STEP.replace("x + 1", "x + one!()"), "E_NAME"),
+        ]:
+            with self.subTest(source=source):
+                self.assertNotEqual(source, STEP)
+                self.invoke(source, error=error)
 
     def test_wrong_kernel_build(self):
         kernel = self.path.parent / "kernel"

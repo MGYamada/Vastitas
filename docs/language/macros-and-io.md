@@ -259,6 +259,12 @@ boundaries may fall inside a scalar. A mutable destination takes
 `&mut [U8]` and requires a mutable owner. The length of a byte sequence
 has type `USize`. Use `int` to convert it to an exact integer.
 
+A range with `start > end` or an `end` beyond the length stops the program.
+So does a negative length in `[0; n]`. The host delivers the buffered
+standard output, writes `E_RUNTIME_RANGE` or `E_RUNTIME_EXTENT` to standard
+error and exits with status 1. It flushes no `BufWriter`. Compare the bounds
+with `len()` first to handle an invalid range in the program.
+
 `s.byte_len()` counts bytes, `s.scalar_len()` counts scalars
 and `s.is_boundary(i)` checks the start of a scalar or the end of the
 string. A scalar count need not equal the number of visible characters.
@@ -354,7 +360,10 @@ it reports failure through the exit status and leaves the file intact.
 ## Checking boundary
 
 The compiler accepts these items in single files, with `--lib` and in a
-manifest project using external modules. A module using this grammar
+manifest project using external modules. The names of the library modules
+and types, such as `io`, `fs` and `File`, select this grammar only when they
+can come from a library. A module or type of the same name in another package
+stays in the [indexed language](../indexed-source.md). A module using this grammar
 cannot also declare indexed families or resource functions. Use
 [indexed callbacks](programs.md#indexed-callbacks) for those programs.
 

@@ -700,6 +700,29 @@ def reads_seeks_utf8_and_writer_recovery_agree_with_rust : IO Unit := do
     ⟨#[0,255,10]⟩,⟨#[97,10,0xe3,0x81]⟩,⟨#[0xe0,0x80,0x80]⟩]
   for cap in #[1,4,65536] do compareWithRust (readOperations cap) cases
 
+/-- macOS rejects one transfer above INT_MAX bytes. Only the reserved space
+is that large here, so the test touches neither the memory nor the disk. -/
+@[test] def a_request_above_the_host_transfer_limit_still_reads : IO Unit := do
+  checkData r#"
+    let mut v = Vec::with_capacity(2147483648);
+    let n = File::open("data")?.read_to_end(&mut v)?;
+    println!("{n} {}", v == &[97,98,99]);"#
+    "3 true\n" "abc".toUTF8 "abc".toUTF8
+
+/-- The lines before an invalid range or size reach a redirected stdout, and
+the reason reaches stderr. -/
+@[test] def an_invalid_range_or_size_keeps_the_output_and_names_the_cause : IO Unit := do
+  let range := "E_RUNTIME_RANGE: byte slice range is out of bounds\n"
+  let extent := "E_RUNTIME_EXTENT: vector size is out of range\n"
+  for (body, stderr) in #[
+      ("let s = &v[1..n];", range), ("let s = &v[n..];", range), ("let s = &v[2..1];", range),
+      ("let s = &mut v[..n];", range), ("let s = &v[(0-1)..];", range),
+      ("let w: Vec<U8> = [0; 0-n];", extent)] do
+    let s ← Scratch.empty "invalid byte range"
+    let exe ← compile s (program (s!"let mut v: Vec<U8> = [7,8,9]; let n = 4;
+      println!(\"first line\"); {body} println!(\"unreachable\");"))
+    expect! (← ran (← (Command.new exe).output)) == {status := 1, stdout := "first line\n", stderr}
+
 @[test] def a_mutable_slice_can_be_reborrowed_and_returned_to_its_owner : IO Unit := do
   let bytes := "abcdefghi".toUTF8
   checkData r#"

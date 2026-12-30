@@ -93,7 +93,8 @@ private def rawTransfer (reading : Bool) :=
   let name := if reading then "read" else "write"
   helper ("vs_file_raw_" ++ name) [filePtr,if reading then wo else ro,.i64] .i64 do
     let host ← targetHost
-    let result ← save (.call name [fd (p 0),p 1,p 2])
+    let size ← save (Output.transferSize host (p 2))
+    let result ← save (.call name [fd (p 0),p 1,size])
     reject (failed result) (0 - errnoCode host)
     ret result
 
@@ -141,7 +142,7 @@ private def setFlag := fn (api "option") [obj,obj,obj] obj do
 private def buffer (reading : Bool) :=
   fn (api (if reading then "reader" else "writer")) [obj,obj] obj do
     let f ← save (state (p 1))
-    whenE (scalar (p 0)).negated Output.terminate
+    whenE (scalar (p 0)).negated stopSize
     let cap ← save (unbox (p 0))
     put f (byteVector cap)
     set64 f 16 cap

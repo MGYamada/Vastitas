@@ -96,6 +96,44 @@ def native (s : Scratch) (expected : Run) : IO Unit := do
       "math = { path = '../lib' }\nalias = { path = '../lib/.' }"
   native s (exits 42)
 
+/-- The names of the IO modules and types of `monad` and `std` stay available
+to a program that uses neither library (#1281). -/
+@[test] def library_module_names_are_ordinary_in_other_packages : IO Unit := do
+  let twice := "pub fn twice(f: Fn<Int, Int>, x: Int) -> Int {
+    let mut y = x; let mut i = 0; while i < 2 { y = f(y); i = i + 1; } y }"
+  let step := "fn step(x: Int) -> Int { x + 1 }"
+  for name in #["io", "utf8", "error", "fs"] do
+    let s ← Scratch.empty "ordinary module names"
+    package s "app" s!"mod {name}; use self::{name}::twice; {step} fn main() -> Int \{ twice(step, 40) }" ""
+    discard <| s.write s!"app/src/{name}.vast" twice
+    if name == "fs" then native s (exits 42) else success (← check s)
+    -- `first` names the module before the loader reaches its declaration.
+    package s "app" "mod first; mod net; fn main() -> Int { first::run() }" ""
+    discard <| s.write "app/src/first.vast"
+        s!"use package::net::{name}::twice; {step} pub fn run() -> Int \{ twice(step, 40) }"
+    discard <| s.write "app/src/net.vast" s!"pub mod {name};"
+    discard <| s.write s!"app/src/net/{name}.vast" twice
+    success (← check s)
+    package s "lib" s!"pub mod {name} \{ {twice} }" ""
+    package s "app" s!"use lib::{name}::twice; {step} fn main() -> Int \{ twice(step, 40) }"
+        "lib = { path = '../lib' }"
+    success (← check s)
+
+@[test] def library_type_names_are_ordinary_for_declared_carriers : IO Unit := do
+  for name in #["File", "Path", "ErrorKind", "SeekFrom"] do
+    let s ← Scratch.empty "ordinary type names"
+    let carrier := s!"pub indexed finite {name} \{ a; b; }"
+    let use := s!"fn same(x: {name}<>) -> {name}<> \{ x }
+fn main() -> Int \{ if same({name}::a) == {name}::a \{ 42 } else \{ 1 } }"
+    package s "app" s!"mod board; use self::board::{name}; {use}" ""
+    discard <| s.write "app/src/board.vast" carrier
+    if name == "File" then native s (exits 42) else success (← check s)
+    package s "app" s!"{use} {carrier}" ""
+    success (← check s)
+    package s "lib" carrier ""
+    package s "app" s!"use lib::{name}; {use}" "lib = { path = '../lib' }"
+    success (← check s)
+
 @[test] def distinct_versions_never_merge_owners : IO Unit := do
   let s ← Scratch.empty "packages"
   package s "left" "pub fn value() -> Int { 10 }" ""

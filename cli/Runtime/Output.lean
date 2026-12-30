@@ -22,13 +22,20 @@ def terminate : M Unit := do
   invoke "_Exit" [n32 1]
   unreachableCode
 
+/-- macOS rejects a transfer above INT_MAX bytes, and Linux shortens it.
+Every caller already continues after a short count. -/
+def transferSize (host : Host) (size : E) : E :=
+  if host == .darwin then .mux (size.gt 2147483647) 2147483647 size else size
+
 def writeBytes := helper "vs_write" [.i32,ro,.i64] .i32 do
   let off ← save (.stack 8)
   put off 0
-  let err := errno (← targetHost)
+  let host ← targetHost
+  let err := errno host
   whileE ((off.get 0).lt (p 2)) do
     let start ← save (off.get 0)
-    let sent ← save (.call "write" [p 0,.addr (p 1) start,p 2 - start])
+    let size ← save (transferSize host (p 2 - start))
+    let sent ← save (.call "write" [p 0,.addr (p 1) start,size])
     reject (sent.eq 0) (n32 5)
     branch (.bin .slt sent 0)
       (do

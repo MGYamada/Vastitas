@@ -51,7 +51,7 @@ def binding (s : String) : Bool :=
   identifier s && s != "_" && !s.startsWith "__vastitas_" && !strictKeywords.contains s &&
     !["macro", "quote", "match", "package", "self", "super", "use", "mod", "pub",
       "Int", "Nat", "Unit", "Bool", "Pair", "Fn", "String", "StdIO", "StdIn", "StdOut", "StdErr",
-      "I64", "Result", "Option", "IOError", "UTF8Error", "Vec", "Some", "None", "Ok", "Err",
+      "U8", "USize", "U64", "I32", "I64", "Result", "Option", "IOError", "UTF8Error", "Vec", "Some", "None", "Ok", "Err",
       "int", "pair", "pair_first", "pair_second",
       "f32_of_int", "f64_of_int", "floor_int", "complex", "real_part", "imag_part",
       "Affine", "Base", "origin", "id", "compose",
@@ -76,6 +76,7 @@ def Tok.readString (t : Tok) : Check String := do
   for c in (t.text.drop 1).dropEnd 1 do
     if escape then
       let ch ← match c with
+        | '0' => pure (Char.ofNat 0)
         | 'n' => pure '\n'
         | 't' => pure '\t'
         | 'r' => pure '\r'
@@ -270,8 +271,21 @@ def Stream.ofName : String → Option Stream
   | "stderr" => some .err
   | _ => none
 
+inductive HandleKind where
+  | file | reader | writer
+  deriving Repr, Inhabited, BEq, DecidableEq
+
+def HandleKind.display : HandleKind → String
+  | .file => "File"
+  | .reader => "BufReader<File>"
+  | .writer => "BufWriter<File>"
+
 inductive Ty where
   | int | nat | bool | unit | i64 | string | token | mutString | ioError | utf8Error
+  | u8 | usize | u64 | i32 | bytes | mutBytes | mutVec
+  | path | pathBuf | osStr | osString | errorKind
+  | handle (kind : HandleKind) (byRef : Bool)
+  | options | optionsRef | seekFrom | intoInnerError
   | real (format : BinaryFloat.Format)
   | complex (format : BinaryFloat.Format)
   | stream (kind : Stream)
@@ -290,6 +304,23 @@ def display : Ty → String
   | .bool => "Bool"
   | .unit => "Unit"
   | .i64 => "I64"
+  | .i32 => "I32"
+  | .handle kind byRef => (if byRef then "&mut " else "") ++ kind.display
+  | .options => "OpenOptions"
+  | .optionsRef => "&mut OpenOptions"
+  | .seekFrom => "SeekFrom"
+  | .intoInnerError => "IntoInnerError<BufWriter<File>>"
+  | .path => "&Path"
+  | .pathBuf => "PathBuf"
+  | .osStr => "&OsStr"
+  | .osString => "OsString"
+  | .errorKind => "ErrorKind"
+  | .u8 => "U8"
+  | .usize => "USize"
+  | .u64 => "U64"
+  | .bytes => "&[U8]"
+  | .mutBytes => "&mut [U8]"
+  | .mutVec => "&mut Vec<U8>"
   | .real f => f.label ++ "<RR>"
   | .complex f => f.label ++ "<CC>"
   | .string => "String"
@@ -305,11 +336,11 @@ def display : Ty → String
   | .action t => "StdIO<" ++ t.display ++ ">"
 
 def capability : Ty → Bool
-  | .stream _ | .mutString => true
+  | .stream _ | .mutString | .mutVec | .mutBytes | .handle _ true | .optionsRef => true
   | _ => false
 
 def borrowed : Ty → Bool
-  | .token => true
+  | .token | .bytes | .mutBytes | .path | .osStr => true
   | .option t | .action t => t.borrowed
   | .result t e => t.borrowed || e.borrowed
   | _ => false
@@ -317,6 +348,36 @@ def borrowed : Ty → Bool
 def obligation : Ty → Bool
   | .result .. | .action _ => true
   | .option t => t.obligation
+  | _ => false
+
+/-- An owner can leave scope unused, but cannot be duplicated. -/
+def affine : Ty → Bool
+  | .vec .u8 | .mutBytes | .pathBuf | .osString | .handle _ false | .options | .intoInnerError => true
+  | .option t => t.affine
+  | .result a b => a.affine || b.affine
+  | _ => false
+
+def handleKind? : Ty → Option HandleKind
+  | .handle k _ => some k
+  | _ => none
+
+def ownsFile : Ty → Bool
+  | .handle _ false | .intoInnerError => true
+  | .option t => t.ownsFile
+  | .result a b => a.ownsFile || b.ownsFile
+  | _ => false
+
+def unsigned : Ty → Bool
+  | .u8 | .usize | .u64 => true
+  | _ => false
+
+def pathLike : Ty → Bool
+  | .path | .pathBuf | .osStr | .osString => true
+  | .string | .token => true
+  | _ => false
+
+def byteSequence : Ty → Bool
+  | .vec .u8 | .bytes | .mutBytes => true
   | _ => false
 
 def computation : Ty → Bool
@@ -330,7 +391,7 @@ def text : Ty → Bool
   | _ => false
 
 def integer : Ty → Bool
-  | .int | .nat | .i64 => true
+  | .int | .nat | .i64 | .i32 | .u8 | .usize | .u64 => true
   | _ => false
 
 def parse : Nat → Tokens → Check Ty
@@ -345,11 +406,31 @@ def parse : Nat → Tokens → Check Ty
       | "Unit" => return .unit
       | "String" => return .string
       | "I64" => return .i64
+      | "I32" => return .i32
+      | "PathBuf" => return .pathBuf
+      | "OsString" => return .osString
+      | "ErrorKind" => return .errorKind
+      | "File" => return .handle .file false
+      | "OpenOptions" => return .options
+      | "SeekFrom" => return .seekFrom
+      | "U8" => return .u8
+      | "USize" => return .usize
+      | "U64" => return .u64
       | "IOError" => return .ioError
       | "UTF8Error" => return .utf8Error
       | _ => throw invalid
     if ts.val 0 == "&" then
       if ts.size == 2 && ts.val 1 == "String" then return .token
+      match ts.toList.map (·.text) with
+      | ["&","mut","File"] => return .handle .file true
+      | ["&","mut","BufReader","<","File",">"] => return .handle .reader true
+      | ["&","mut","BufWriter","<","File",">"] => return .handle .writer true
+      | ["&","Path"] => return .path
+      | ["&","OsStr"] => return .osStr
+      | ["&","[","U8","]"] => return .bytes
+      | ["&","mut","[","U8","]"] => return .mutBytes
+      | ["&","mut","Vec","<","U8",">"] => return .mutVec
+      | _ => pure ()
       unless ts.size == 3 && ts.val 1 == "mut" do throw invalid
       match ts.val 2 with
       | "StdIn" => return .stream .input
@@ -368,9 +449,12 @@ def parse : Nat → Tokens → Check Ty
     let types ← args.mapM (parse fuel)
     if types.any (·.capability) then throw (problem "E_EFFECT" "a capability cannot escape its call" ts.site)
     match ts.val 0, types.toList with
+    | "BufReader", [.handle .file false] => return .handle .reader false
+    | "BufWriter", [.handle .file false] => return .handle .writer false
+    | "IntoInnerError", [.handle .writer false] => return .intoInnerError
     | "Result", [a, b] => return .result a b
     | "Pair", [a] => if a == .nat || a == .int then return .pair a else throw invalid
-    | "Vec", [a] => if a == .int || a == .i64 then return .vec a else throw invalid
+    | "Vec", [a] => if a == .int || a == .i64 || a == .u8 then return .vec a else throw invalid
     | "Option", [a] => return .option a
     | "StdIO", [a] => return .action a
     | _, _ => throw invalid

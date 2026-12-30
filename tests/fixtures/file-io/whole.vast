@@ -1,0 +1,12 @@
+use monad::fs;
+use monad::error::exit_status;
+
+fn run() -> Result<Int, IOError> !{io.fs} {
+    let content = fs::read("input")?;
+    fs::write("output", &content)?;
+    Ok(0)
+}
+
+fn main() -> StdIO<Int> {
+    bind(StdIO::from_fn(run), exit_status)
+}

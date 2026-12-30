@@ -39,15 +39,17 @@ structure Window where
   start : E
   size : E
 
-def Window.data (w : Window) := E.addr (bytes w.owner) w.start
+def Window.data (w : Window) :=
+  E.addr (.mux (isString w.owner) (bytes w.owner) (items w.owner)) w.start
 
 def window (x : E) : M Window := do
-  let whole ← save (isString x)
+  let text ← save (isString x)
+  let whole ← save (text ||| (E.tag x).eq (n8 248))
   let owner ← save (.call "vs_owner" [x])
   let slice := E.payload .slice x
-  -- Both the string and slice records extend through byte 31.
+  -- Whole strings, packed bytes and slices all extend through byte 31.
   return ⟨owner,← save (.mux whole 0 (slice.get 0)),
-    ← save (.mux whole (stringSize owner - 1) (slice.get 8))⟩
+    ← save (.mux whole (stringSize owner - text.word) (slice.get 8))⟩
 
 private def boundary := helper "vs_boundary" [ro,.i64,.i64] .bit do
   reject ((p 2).ge (p 1)) ((p 2).eq (p 1))
@@ -70,37 +72,77 @@ private def slice := fn (entry "slice") [obj,obj,obj] obj do
   set64 (.payload .slice result) 8 (j-i)
   ret (wrap 1 result)
 
-private def asBytes := fn (entry "bytes_of") [obj] obj do
+private def subBytes := fn (entry "sub_bytes") [obj,obj,obj] obj do
   let w ← window (p 0)
-  let out ← save (vector (.const .bit 0) w.size)
-  each w.size fun i => poke (.arraySlot out i) (.box ((E.addr w.data i).get8 0))
-  put (arrayHeader out) w.size
-  ret out
+  let lo ← save (count (p 1))
+  let hi ← save (.call "vs_upper" [p 2,w.size])
+  whenE (lo.gt hi ||| hi.gt w.size) Output.terminate
+  let result ← small 32 (n8 0) 1
+  keep w.owner
+  poke (.refSlot result) w.owner
+  put (.payload .slice result) (w.start+lo)
+  set64 (.payload .slice result) 8 (hi-lo)
+  ret result
 
-private def fromBytes := fn (entry "from_bytes") [obj] obj do
-  let size ← save ((arrayHeader (p 0)).get 0)
+/-- Validate a contiguous, initialized byte interval. On failure report
+the start of the first ill-formed code point, including an incomplete tail. -/
+private def validate := helper "vs_validate_bytes" [ro,.i64] obj do
+  let size := p 1
   let pos ← save (.stack 8)
   let chars ← save (.stack 8)
   put pos 0
   put chars 0
   whileE ((pos.get 0).lt size) do
     let i ← save (pos.get 0)
-    let lead ← save (count (item (p 0) i))
+    let lead ← save ((E.addr (p 0) i).get8 0)
     let n ← save (width lead)
     reject (n.eq 0 ||| n.gt (size-i)) (error (.box i))
     each (n-1) fun j => do
-      let b ← save (count (item (p 0) (i+1+j)))
+      let b ← save ((E.addr (p 0) (i+1+j)).get8 0)
       reject (continuation lead (j+1) b).negated (error (.box i))
     put pos (i+n)
     put chars (chars.get 0+1)
-  let out ← string (size+1)
-  each size fun i => put (.addr (bytes out) i) (unbox (item (p 0) i)).byte
-  finishText out size (chars.get 0)
-  ret (ok out)
+  ret (ok (.box (chars.get 0)))
+
+private def decode := helper "vs_decode_bytes" [ro,.i64] obj do
+  let checked ← save (.call "vs_validate_bytes" [p 0,p 1])
+  reject ((E.tag checked).ne (n8 0)) checked
+  let chars ← save (unbox (.field checked false))
+  drop checked
+  ret (ok (.call "lean_mk_string_unchecked" [p 0,p 1,chars]))
 
 def textFunctions := [
+  validate, decode, subBytes,
+  fn (entry "as_text") [obj] obj do
+    let w ← window (p 0)
+    let checked ← save (.call "vs_validate_bytes" [w.data,w.size])
+    let bad ← save ((E.tag checked).ne (n8 0))
+    drop checked
+    reject bad unit
+    keep (p 0)
+    ret (wrap 1 (p 0)),
+  helper "vs_upper" [obj,.i64] .i64 do
+    reject (p 0).isNull (p 1)
+    ret (count (p 0)),
+  fn (entry "bytes_of") [obj] obj do
+    keep (p 0)
+    ret (p 0),
+  fn (entry "copy_bytes") [obj] obj do
+    let w ← window (p 0)
+    let out ← save (byteVector w.size)
+    memcpy (items out) w.data w.size
+    finishVector out w.size
+    ret out,
+  fn (entry "byte_at") [obj,obj] obj do
+    let w ← window (p 0)
+    let i ← save (count (p 1))
+    reject (i.ge w.size) unit
+    ret (wrap 1 (.box ((E.addr w.data i).get8 0))),
+  fn (entry "from_bytes") [obj] obj do
+    let w ← window (p 0)
+    ret (.call "vs_decode_bytes" [w.data,w.size]),
   helper "vs_owner" [obj] obj do
-    reject (isString (p 0)) (p 0)
+    reject (isString (p 0) ||| (E.tag (p 0)).eq (n8 248)) (p 0)
     ret (.field (p 0) false),
   fn (entry "text") [ro,.i64,.i64] obj do
     ret (.call "lean_mk_string_unchecked" [p 0,p 1,p 2]),
@@ -119,6 +161,6 @@ def textFunctions := [
     ret (.box (chars.get 0)),
   boundary,
   fn (entry "boundary") [obj,obj] obj do ret (boolVal (valid (← window (p 0)) (count (p 1)))),
-  slice,asBytes,fromBytes]
+  slice]
 
 end Vastitas.Runtime.Streams

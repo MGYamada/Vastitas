@@ -19,6 +19,7 @@ import tests.emit_golden
 import tests.exact_affine_models
 import tests.exact_operators
 import tests.examples
+import tests.file_io
 import tests.finite_binders
 import tests.finite_categories
 import tests.finite_functors

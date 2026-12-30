@@ -1,0 +1,29 @@
+use monad::fs::File;
+use monad::io;
+use monad::io::BufReader;
+use monad::io::BufWriter;
+use monad::io::Write;
+use monad::io::println;
+use monad::error::exit_status;
+
+fn transfer(src: &mut BufReader<File>, dst: &mut BufWriter<File>)
+    -> Result<U64, IOError> !{io.file(src), io.file(dst)} {
+    let count = io::copy(src, dst)?;
+    dst.flush()?;
+    Ok(count)
+}
+
+fn run(input: &mut StdIn, out: &mut StdOut) -> Result<Int, IOError>
+    !{io.stdin(input), io.stdout(out), io.fs} {
+    let source = read_token(input)?;
+    let mut src = BufReader::new(File::open(source)?);
+    let target = read_token(input)?;
+    let mut dst = BufWriter::new(File::create_new(target)?);
+    let copied = transfer(&mut src, &mut dst)?;
+    println!("{copied}");
+    Ok(0)
+}
+
+fn main() -> StdIO<Int> {
+    bind(StdIO::from_fn(run), exit_status)
+}

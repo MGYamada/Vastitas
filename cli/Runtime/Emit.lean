@@ -193,6 +193,31 @@ private def lower : E → M Reg
       throw "invalid null type"
     return ⟨t,"null",none⟩
   | .string text => literal text
+  | .fileAlloc => do
+    let base ← applyCall "malloc" [⟨.i64,toString Shape.file.size,none⟩]
+    expect allocationPtr base
+    assign filePtr s!"getelementptr i8, {typed base}, i64 0"
+  | .fileObject state => do
+    let data ← lower state
+    expect filePtr data
+    let s ← get
+    unless s.signatures["vs_file_finalize"]? == some (Sig.mk "vs_file_finalize" .void [filePtr] false) &&
+        s.signatures["vs_file_visit"]? == some (Sig.mk "vs_file_visit" .void [filePtr,.object] false) do
+      throw "missing file external class"
+    let obj ← applyCall "lean_alloc_small_object_core" [⟨.i32,"24",none⟩]
+    expect .object obj
+    -- lean_external_object on LP64. Bytes 4 and 5 belong to the allocator.
+    line s!"store i32 1, {typed obj}, align 1"
+    for (offset,v) in [(6,⟨Ty.i8,"0",none⟩),(7,⟨.i8,"254",none⟩),
+                        (8,⟨ro,"@vs_file_class",none⟩),(16,data)] do
+      let ptr ← assign wo s!"getelementptr i8, {typed obj}, i64 {offset}"
+      line s!"store {typed v}, {typed ptr}, align 1"
+    return obj
+  | .fileState heap => do
+    let obj ← lower heap
+    expect .object obj
+    let ptr ← assign ro s!"getelementptr i8, {typed obj}, i64 16"
+    assign filePtr s!"load ptr, {typed ptr}, align 8"
   | .backendOnce => do
     let s ← get
     unless s.signatures["vg_initialize"]? == some (Sig.mk "vg_initialize" .void [] false) &&
@@ -590,6 +615,11 @@ def emit (host : Host) (externals : List Sig) (functions : List Function)
     if signatures.contains sig.name then throw s!"duplicate function {sig.name}"
     signatures := signatures.insert sig.name sig
   let mut module := header
+  if signatures.contains "vs_file_finalize" then
+    unless signatures["vs_file_finalize"]? == some (Sig.mk "vs_file_finalize" .void [filePtr] false) &&
+        signatures["vs_file_visit"]? == some (Sig.mk "vs_file_visit" .void [filePtr,.object] false) &&
+        !signatures.contains "vs_file_class" do throw "invalid file external class"
+    module := module ++ "@vs_file_class = internal constant {ptr,ptr} {ptr @vs_file_finalize,ptr @vs_file_visit}, align 8\n"
   for sig in externals do
     module := module ++ s!"declare {sig.result.result} @{sig.name}({parameterList host sig false})\n"
   let mut strings := {}

@@ -137,17 +137,23 @@ EffectFunction -> `fn` IDENTIFIER EffectSignature EffectBlock
 EffectSignature -> `(` ( EffectParameter ( `,` EffectParameter )* `,`? )? `)`
     `->` EffectType EffectContract?
 EffectParameter -> IDENTIFIER `:` EffectType
-EffectType -> ScalarType | PairType | RepresentedType | `I64` | `String` | `IOError` | `UTF8Error`
+EffectType -> ScalarType | PairType | RepresentedType | `I64` | `I32` | `U8` | `USize` | `U64`
+    | `String` | `IOError` | `UTF8Error` | `ErrorKind` | `OpenOptions` | `SeekFrom`
+    | `PathBuf` | `OsString` | `&` ( `Path` | `OsStr` )
+    | ( `&` `mut` )? FileHandle | `IntoInnerError` `<` `BufWriter` `<` `File` `>` `>`
     | `&` `String` | `&` `mut` ( `String` | `StdIn` | `StdOut` | `StdErr` )
     | ( `Option` | `StdIO` ) `<` EffectType `>`
-    | `Vec` `<` ( `Int` | `I64` ) `>`
+    | `Vec` `<` ( `Int` | `I64` | `U8` ) `>`
+    | `&` `mut`? `[` `U8` `]` | `&` `mut` `Vec` `<` `U8` `>`
     | `Result` `<` EffectType `,` EffectType `>`
+FileHandle -> `File` | ( `BufReader` | `BufWriter` ) `<` `File` `>`
 EffectContract -> `!` `{` ( EffectClause ( `,` EffectClause )* `,`? )? `}`
 EffectClause -> EffectStream `(` IDENTIFIER `)`
+    | `io` `.` `fs` | `io` `.` `file` `(` IDENTIFIER `)`
     | `result` `(` ( ResultEffect ( `,` ResultEffect )* `,`? )? `)`
     | `borrow` `(` IDENTIFIER `)`
     | `mutation` `::` `write` `(` IDENTIFIER `)`
-ResultEffect -> EffectStream | `effects` `(` IDENTIFIER `)`
+ResultEffect -> EffectStream | `io` `.` `fs` | `effects` `(` IDENTIFIER `)`
 EffectStream -> `io` `.` ( `stdin` | `stdout` | `stderr` )
 ```
 
@@ -164,6 +170,7 @@ EffectExpression -> EffectOperand ( BinaryOperator EffectOperand )*
 EffectOperand -> ( `-` | `!` | `&` `mut`? )* EffectPrimary EffectSuffix*
 EffectPrimary -> INTEGER_LITERAL | FLOAT_LITERAL | TEXT_LITERAL | `true` | `false` | Path | MacroCall
     | `(` EffectExpression? `)` | `[` EffectArguments? `]` | EffectBlock
+    | `[` EffectExpression `;` EffectExpression `]`
     | Path ( `::` `<` EffectType `>` )? `(` EffectArguments? `)`
     | `fn` EffectSignature EffectBlock | EffectConditional | EffectFloat
     | `match` EffectExpression `{` MatchArm ( `,` MatchArm )* `,`? `}`
@@ -171,6 +178,7 @@ EffectArguments -> EffectExpression ( `,` EffectExpression )* `,`?
 EffectConditional -> `if` EffectExpression `{` EffectStatement* `}`
     | `if` EffectExpression EffectBlock `else` ( EffectBlock | EffectConditional )
 EffectSuffix -> `?` | `[` EffectExpression `]` | `.` IDENTIFIER ( `(` EffectArguments? `)` )?
+    | `[` EffectExpression? `..` EffectExpression? `]`
 MatchArm -> EffectPattern `=>` EffectExpression
 EffectPattern -> `true` | `false` | Path ( `(` EffectPattern `)` )?
 ```

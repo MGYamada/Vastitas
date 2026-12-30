@@ -6,7 +6,7 @@ discovers and protects the entire package graph. It parses the module
 headers, leaving the quoted syntax and the bodies to the kernel. -/
 namespace Vastitas.Frontend.Surface
 
-private def types := ["String", "I64", "StdIn", "Result", "IOError", "UTF8Error", "Option"]
+private def types := ["String", "I64", "U8", "USize", "U64", "I32", "Path", "PathBuf", "OsStr", "OsString", "ErrorKind", "File", "OpenOptions", "BufReader", "BufWriter", "SeekFrom", "StdIn", "Result", "IOError", "UTF8Error", "Option"]
 
 private def markers := ["macro", "stringify", "match",
   "read_token", "next_token", "read_token_into", "next_token_into", "read_vec"]
@@ -31,6 +31,10 @@ def needed (file : Source) (packages : Std.HashSet String := {}) : Bool := Id.ru
     if t.value == "::" && packages.contains previous then return true
     -- These type spellings can also be variable names on the indexed path.
     if t.value == "new" && previous == "::" && before == "String" then return true
+    if t.value == "[" && (previous == "&" || (previous == "mut" && before == "&")) then return true
+    if t.value == "::" && ["Path", "PathBuf", "OsStr", "OsString", "ErrorKind", "IOError", "File",
+        "OpenOptions", "BufReader", "BufWriter", "SeekFrom", "Vec"].contains previous then return true
+    if before == "io" && previous == "." && ["file","fs"].contains t.value then return true
     if t.value == "StdIO" && [":", "<"].contains previous then return true
     -- In the ordinary value language, a call or a value can be a Unit
     -- statement. Keep schema strings, stream methods and loops on the
@@ -72,11 +76,11 @@ def needed (file : Source) (packages : Std.HashSet String := {}) : Bool := Id.ru
       if ["=", ".", "!", "}", "{", "+", "-", "*"].contains t.value then exprStmt := false
       if t.value == ";" && exprStmt then return true
       if t.value == "}" then body := body - 1
-    if before == "Vec" && previous == "<" && ["Int", "I64"].contains t.value then return true
+    if before == "Vec" && previous == "<" && ["Int", "I64", "U8"].contains t.value then return true
     bang := custom && t.value == "!"
     custom := t.kind == .name && !reserved t.value && !["show", "println"].contains t.value
     if t.kind == .name then
-      if previous == "::" && ["io", "utf8", "error"].contains t.value then return true
+      if previous == "::" && ["io", "utf8", "error", "fs"].contains t.value then return true
       let marker := !["::", "fn", "let", "mut", "."].contains previous && markers.contains t.value
       let typePosition := [":", "->", "<", "&"].contains previous || (before == "&" && previous == "mut")
       if marker || (typePosition && types.contains t.value) then

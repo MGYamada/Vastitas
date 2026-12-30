@@ -1,0 +1,66 @@
+name: File I/O qualification
+
+on:
+  workflow_dispatch:
+  push:
+    paths:
+      - '.github/workflows/file-io.yml'
+      - 'cli/Runtime/File*.lean'
+      - 'cli/Runtime/IOError.lean'
+      - 'cli/Runtime/Text.lean'
+      - 'lean-kernel/VastitasKernel/Effects/**'
+      - 'monad/src/fs/**'
+      - 'tests/file_io.lean'
+      - 'tests/fixtures/file-io/**'
+      - 'scripts/benchmark_file_io.py'
+
+permissions:
+  contents: read
+
+concurrency:
+  group: file-io-${{ github.ref }}
+  cancel-in-progress: true
+
+jobs:
+  linux:
+    name: Rust comparison, Valgrind and C measurements (Linux x86-64)
+    runs-on: ubuntu-24.04
+    timeout-minutes: 45
+    steps:
+      - uses: actions/checkout@11d5960a326750d5838078e36cf38b85af677262 # v4
+        with:
+          persist-credentials: false
+          sparse-checkout-cone-mode: false
+          sparse-checkout: |
+            /*
+            !/experiments/source_workspace/results/*/evidence.zip
+      - uses: ./.github/actions/setup-python
+      - uses: ./.github/actions/setup-rust
+      - uses: ./.github/actions/setup-elan
+      - uses: ./.github/actions/setup-llvm
+      - name: Verify the file ABI and prepare Memcheck
+        run: |
+          test "$(uname -m)" = x86_64
+          cc -std=c11 -fsyntax-only tests/fixtures/file-io/abi.c
+          sudo apt-get install -y --no-install-recommends time valgrind
+          valgrind --version
+      - name: Build the public compiler and independent kernel
+        run: |
+          lake -d lean-kernel build vastitas-kernel
+          lake build vastitas vastitas-check cli.Tests
+      - name: Test the checked programs and inject POSIX transfer faults under Valgrind
+        env:
+          VASTITAS_FILE_IO_VALGRIND: '1'
+        run: |
+          lake test -- --file file_io --include-ignored --test-threads 1
+          lake test -- --file stdio --test-threads 1
+      - name: Check whole files and bounded copies under Valgrind and measure against C
+        run: |
+          python3 scripts/benchmark_file_io.py --valgrind --rounds 9 \
+            --output "$RUNNER_TEMP/file-io-linux.json"
+      - uses: actions/upload-artifact@ea165f8d65b6e75b540449e92b4886f43607fa02 # v4.6.2
+        with:
+          name: file-io-linux-x86-64
+          path: ${{ runner.temp }}/file-io-linux.json
+          if-no-files-found: error
+          retention-days: 30

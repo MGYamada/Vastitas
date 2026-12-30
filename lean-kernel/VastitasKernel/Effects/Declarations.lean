@@ -19,21 +19,24 @@ to this declaration and bounded by the parameter limit. -/
 structure EffectBound where
   streams : Streams := []
   sources : Nat := 0
+  fs : Bool := false
   deriving Inhabited
 
 def EffectBound.parameter (i : Nat) : EffectBound := { sources := 1 <<< i }
 
 def EffectBound.union (a b : EffectBound) : EffectBound :=
-  ⟨merge a.streams b.streams, a.sources ||| b.sources⟩
+  ⟨merge a.streams b.streams, a.sources ||| b.sources, a.fs || b.fs⟩
 
 def EffectBound.covers (bound actual : EffectBound) : Bool :=
-  actual.streams.all bound.streams.contains &&
+  (!actual.fs || bound.fs) && actual.streams.all bound.streams.contains &&
     ((bound.sources ||| actual.sources) == bound.sources ||
-    [Stream.input, .output, .err].all bound.streams.contains)
+    (bound.fs && [Stream.input, .output, .err].all bound.streams.contains))
 
 structure Contract where
   streams : Streams := []
   writes : List String := []
+  fs : Bool := false
+  files : List String := []
   result : Option EffectBound := none
   /-- The sole source named by a returned borrow, when explicit. -/
   borrow : Option String := none
@@ -98,13 +101,22 @@ private def contract (ts : Tokens) (params : Array Param) (result : Ty) (isPubli
     let bad := problem "E_EFFECT" "expected a unique effect bound to its parameter" e.site
     match e.val 0 with
     | "io" =>
+      if e.val 1 == "." && e.val 2 == "fs" then
+        unless e.size == 3 && !c.fs do throw bad
+        c := {c with fs := true}
+        continue
+      if e.val 1 == "." && e.val 2 == "file" then
+        unless e.size == 6 && e.val 3 == "(" && !c.files.contains (e.val 4) &&
+            params.any (fun p => p.name.text == e.val 4 && p.ty.handleKind?.isSome) do throw bad
+        c := {c with files := e.val 4 :: c.files}
+        continue
       let s ← stream e
       unless e.size == 6 && e.val 3 == "(" && !c.streams.contains s &&
           params.any (fun p => p.name.text == e.val 4 && p.ty == .stream s) do throw bad
       c := { c with streams := s :: c.streams }
     | "mutation" =>
       unless e.size == 6 && e.val 1 == "::" && e.val 2 == "write" && e.val 3 == "(" &&
-          !c.writes.contains (e.val 4) && params.any (fun p => p.name.text == e.val 4 && p.ty == .mutString) do
+          !c.writes.contains (e.val 4) && params.any (fun p => p.name.text == e.val 4 && [.mutString, .mutBytes, .mutVec].contains p.ty) do
         throw bad
       c := { c with writes := e.val 4 :: c.writes }
     | "result" =>
@@ -118,6 +130,9 @@ private def contract (ts : Tokens) (params : Array Param) (result : Ty) (isPubli
             | throw badSource
           if bound.sources.testBit i then throw badSource
           bound := bound.union (.parameter i)
+        else if item.val 0 == "io" && item.val 1 == "." && item.val 2 == "fs" then
+          unless item.size == 3 && !bound.fs do throw bad
+          bound := {bound with fs := true}
         else
           let s ← stream item
           unless item.size == 3 && !bound.streams.contains s do throw bad
@@ -127,10 +142,12 @@ private def contract (ts : Tokens) (params : Array Param) (result : Ty) (isPubli
       unless e.size == 4 && e.val 1 == "(" && result.borrowed && c.borrow.isNone do throw bad
       let src := e.val 2
       unless (src == "stdin" && result.computation) || params.any (fun p =>
-        p.name.text == src && (p.ty.borrowed || p.ty == .stream .input)) do throw bad
+        p.name.text == src && (p.ty.borrowed || p.ty == .stream .input || p.ty == .handle .reader true)) do throw bad
       c := { c with borrow := some src }
     | _ => throw bad
   for p in params do
+    if p.ty.handleKind?.isSome then
+      requireAt (c.files.contains p.name.text) p.name.span "bind the file parameter with io.file" "E_EFFECT"
     if let .stream kind := p.ty then
       requireAt (c.streams.contains kind) p.name.span "bind the stream parameter to its effect" "E_EFFECT"
   if isPublic && result.computation && name.text != "main" then

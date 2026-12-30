@@ -13,7 +13,7 @@ private def block (infer : Infer) (site : Span) (items : Array (Option Binder ×
     match item with
     | some b => terms := terms.push (← introduce b.name v b.mutable)
     | none =>
-      requireAt (v.ty == .unit) rhs.head.span "only Unit is a statement; use let _ = for ordinary values" "E_STATEMENT"
+      requireAt (v.ty == .unit || v.ty == .optionsRef) rhs.head.span "only Unit is a statement; use let _ = for ordinary values" "E_STATEMENT"
       terms := terms.push (none, v.term)
   let v ← infer tail expected
   finishScope base v site
@@ -24,6 +24,9 @@ private def cases (infer : Infer) (site : Span) (scrutinee : Value) (arms : Arra
   let base ← get
   let mut result : Option (State × Value) := none
   let mut coverage := Coverage.empty
+  -- An owner bound by a wildcard needs an outer cell too. Nested
+  -- patterns use the innermost constructor itself as the move cell.
+  let outer := scrutinee.ty.ownsFile && arms.any (fun (p,_) => p matches .var _)
   let mut terms := #[]
   for (pat, body) in arms do
     restart base
@@ -38,14 +41,17 @@ private def cases (infer : Infer) (site : Span) (scrutinee : Value) (arms : Arra
     let hint := expected.or (result.map (·.2.ty))
     let branch ← infer body hint
     finishScope base.locals.size branch body.head.span
-    terms := terms.push (Alternative.mk found.tags slot, branch.term)
+    let tags := if outer then 0 :: found.tags else found.tags
+    let owner := found.var.any (·.2.ownsFile)
+    terms := terms.push (Alternative.mk tags slot owner, branch.term)
     match result with
     | none => result := some (← get, branch)
     | some (prior, v) =>
       result := some (← join prior (← get) body.head.span, ← mergeValue v branch body.head.span)
   let some (state, v) := result | throw (problem "E_MATCH" "empty match" site)
   requireAt coverage.full site "nonexhaustive match" "E_MATCH"
-  resumed state {v with term := .cases scrutinee.term terms}
+  let term := if outer then Term.op (.box 0) #[scrutinee.term] else scrutinee.term
+  resumed state {v with term := .cases term terms}
 
 private def choose (infer : Infer) (t : Tok) (args : Array Expr) (expected : Option Ty) : M Value := do
   let short := t.text != "if"
@@ -96,6 +102,7 @@ private def application (ctx : Context) (infer : Infer) (t : Tok) (args : Array 
     let hint := match expected, ctx.decl.result.failure? with
       | some ty, some err => some (.result ty err)
       | _, _ => none
+    let hint := if args[0]!.head.text == ".into_inner" then none else hint
     propagation ctx (← infer args[0]! hint) t.span
   | _ =>
     if let some v ← io ctx infer t args types expected then return v
@@ -142,7 +149,10 @@ def infer (ctx : Context) : Nat → Infer
     let go := infer ctx fuel
     charge 1 expr.head.span
     let v ← match expr with
-      | .atom t => atom t expected
+      | .atom t => do
+        if expected == some .bytes && identifier t.text && !t.literal && t.text != "None" then
+          if (← find t).ty == .mutBytes then return ← lookup t false
+        atom t expected
       | .call t args types =>
         match t.text with
         | "@float" => infer {ctx with native := true} fuel args[0]! expected
@@ -154,6 +164,7 @@ def infer (ctx : Context) : Nat → Infer
       | .invoke t _ => throw (problem "E_MACRO" "unexpanded invocation" t.span)
       | .block t items tail => block go t.span items tail expected
       | .cases t value arms => do cases go t.span (← go value none) arms expected
+    if expected == some .bytes && v.ty == .mutBytes then return {v with ty := .bytes}
     expect v.ty expected expr.head.span
     return v
 
@@ -165,7 +176,7 @@ private def procedure (ctx : Context) : M Procedure := do
     let held ← if p.ty.borrowed then some <$> loan (.parameter slot) else pure none
     let effects := if p.ty.computation then EffectBound.parameter slot else {}
     add { name := p.name, slot, ty := p.ty, loan := held, effects }
-    if !p.ty.capability || p.ty == .mutString then slots := slots.push slot
+    unless p.ty matches .stream _ do slots := slots.push slot
   let v ← infer ctx maxDepth f.body (some f.result)
   finishScope 0 v f.name.span
   let effects := f.contract.result.getD v.effects
@@ -179,7 +190,8 @@ private def procedure (ctx : Context) : M Procedure := do
         | .parameter i => f.params[i]?.any (·.name.text == written)
         | .cell _ => false
       requireAt matchesContract f.name.span "borrow origin differs from the published contract" "E_BORROW"
-  return ⟨slots, v.term, effects, origin, (← get).independent, (← get).work, f.name.span⟩
+  let boxed := f.params.size == 1 && f.params[0]!.ty.ownsFile
+  return ⟨slots, boxed, v.term, effects, origin, (← get).independent, (← get).work, f.name.span⟩
 
 def elaborate (program : Program) (requireMain : Bool) : Check Module := do
   let mut prior := Array.replicate program.bodies.size none

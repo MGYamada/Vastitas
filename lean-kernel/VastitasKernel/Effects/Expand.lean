@@ -13,6 +13,7 @@ structure Body where
   decl : Function
   calls : Array Nat
   work : Nat
+  fsWrite : Bool
   deriving Inhabited
 
 structure Program where
@@ -47,7 +48,7 @@ private def target (idx : Index) (name : Tok) : M Tok := do
 
 private def special (op : String) : Bool :=
   ["if", "&&", "||", "==", "!=", "<=", ">=", "<", ">", "+", "-", "*", "/", "negate", "!", "?",
-   "&", "&mut", "@vec", "@show", "@float", "@set", "@range", "@rangeClosed", "@break", "@continue"].contains op || op.startsWith "."
+   "&", "&mut", "@vec", "@filled", "@subBytes", "@show", "@float", "@set", "@range", "@rangeClosed", "@break", "@continue"].contains op || op.startsWith "."
 
 private def invocation (idx : Index) (name : Tok) (raw : Tokens) : M Expr := do
   charge raw.size name.span
@@ -203,7 +204,9 @@ def program (project : Project) : Check Program := do
     let stderr := if f.contract.streams.contains .err then
         (f.params.find? (·.ty == .stream .err)).map (·.name) else none
     let (body, next) ← (resolve index maxDepth f.body).run { state with calls := #[], stderr }
-    bodies := bodies.push (Body.mk { f with body } next.calls (next.work-state.work))
+    let fsWrite := project.packages[f.name.scope.owner]? == some "vastitas_monad" &&
+      f.name.scope.path == ["fs"] && f.name.text == "write"
+    bodies := bodies.push (Body.mk { f with body } next.calls (next.work-state.work) fsWrite)
     state := next
   return ⟨bodies, ← order bodies, index.main⟩
 

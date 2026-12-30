@@ -56,6 +56,7 @@ private def collect (project : Project) : Check Index := do
       if f.name.text == "main" && f.name.scope == ⟨project.root, []⟩ then
         requireAt (f.params.isEmpty && (f.result == .int || f.result == .action .int))
           f.name.span "expected main() -> Int or main() -> StdIO<Int>" "E_MAIN"
+        requireAt (!f.contract.fs) f.name.span "run file effects inside a StdIO action" "E_EFFECT"
         index := { index with main := some i }
       index := { index with functions := index.functions.push f }
     for d in source.macros do
@@ -79,18 +80,32 @@ private def streams (idx : Index) (s : Scope) : Bool :=
   idx.provides s "read_token" #[.stream .input] (.result .token .ioError) &&
   idx.provides s "flush" #[.stream .output] (.result .unit .ioError)
 
+private def fileModule (idx : Index) (s : Scope) : Bool :=
+  s.path == ["fs"] && idx.streams ⟨s.owner, ["io"]⟩ &&
+  idx.project.publicModules[s]? == some true &&
+  idx.provides s "read" #[.path] (.result (.vec .u8) .ioError) &&
+  idx.provides s "write" #[.path, .bytes] (.result .unit .ioError)
+
 private def standard (idx : Index) (s : Scope) (name : String) : Option Target := do
   let library ← idx.project.packages[s.owner]?
   guard (idx.project.publicModules[s]? == some true)
   if library == "vastitas_monad" then
     if s.path == ["io"] then guard (idx.streams s)
+    if s.path == ["fs"] then guard (idx.fileModule s)
     if s.path == ["error"] then guard (idx.provides s "exit_status" #[.result .int .ioError] (.action .int))
-  if library == "vastitas_std" then guard (idx.provides s "is_scalar" #[.int] .bool)
+  if library == "vastitas_std" then
+    let utf := Scope.mk s.owner ["utf8"]
+    guard (idx.provides utf "is_scalar" #[.int] .bool)
   let allowed := match library, s.path with
     | "vastitas_monad", ["io"] =>
       ["read", "read_vec", "pure", "bind", "StdIO", "StdIn", "StdOut",
-       "StdErr", "IOError", "from_fn"]
+       "StdErr", "IOError", "ErrorKind", "from_fn", "Read", "Write", "Seek", "SeekFrom",
+       "BufRead", "BufReader", "BufWriter", "IntoInnerError", "copy"]
+    | "vastitas_monad", ["fs"] => ["File", "OpenOptions"]
     | "vastitas_monad", ["error"] => ["recover", "unwrap_or", "Result"]
+    | "vastitas_std", ["path"] => ["Path", "PathBuf"]
+    | "vastitas_std", ["ffi"] => ["OsStr", "OsString"]
+    | "vastitas_std", ["os", "unix", "ffi"] => ["OsStrExt", "OsStringExt"]
     | "vastitas_std", ["utf8"] => ["byte_len", "scalar_len", "is_boundary", "slice", "from_bytes",
       "as_bytes", "UTF8Error", "String"]
     | _, _ => []
@@ -156,6 +171,10 @@ private def lookup (idx : Index) (t : Tok) (allowDefault : Bool) : Check (Option
       else throw (unknown t)
     requireAt (access scope t.scope visible) t.span s!"'{name}' is private" "E_VISIBILITY"
     if i+1 == parts.size then return some (visible, target)
+    if let .builtin ty := target then
+      if i+2 == parts.size && ["Path","PathBuf","OsStr","OsString","File","OpenOptions",
+          "SeekFrom","BufReader","BufWriter"].contains ty then
+        return some (visible, .builtin (ty ++ "::" ++ parts[i+1]!))
     let .module next := target | throw (unknown t)
     scope := next
   throw (unknown t)
@@ -168,11 +187,15 @@ def nativeProfile (idx : Index) (site : Tok) : Check Unit := do
 def resolve (idx : Index) (t : Tok) : Check Target := do
   -- Only a macro defined in the public stream module can lower its private
   -- helpers. Splices and ordinary identifiers keep their own origin.
+  if idx.fileModule t.scope &&
+      ["_fs_read", "_fs_read_to_string", "_fs_write"].contains t.text then
+    return .builtin t.text
   if idx.streams t.scope then
     if t.mark != 0 && t.text == "_show" then return .builtin "@show"
     if t.mark != 0 && t.text == "_println" then return .builtin "@println"
     if ["_read_token", "_next_token", "_read_token_into", "_next_token_into", "_flush"].contains t.text then
       return .builtin (t.text.drop 1).copy
+  if ["Vec::new","Vec::with_capacity"].contains t.text then return .builtin t.text
   if ["StdIO::pure", "StdIO::bind", "StdIO::from_fn", "String::new"].contains t.text then
     return .builtin ((t.text.splitOn "::").getLast?.getD "")
   if ["Result::Ok", "Result::Err", "Option::None", "Option::Some"].contains t.text then

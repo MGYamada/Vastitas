@@ -1,0 +1,175 @@
+#!/usr/bin/env python3
+"""Compare native file I/O and equivalent C, including process startup.
+
+Check bytes after every run. Measure RSS and direct allocation/copy calls in
+separate executions. The copy case uses fixed-size storage at every input size.
+"""
+import argparse
+import filecmp
+import json
+import os
+from pathlib import Path
+import platform
+import re
+from statistics import median
+import subprocess
+import sys
+import tempfile
+from time import perf_counter_ns
+
+ROOT = Path(__file__).resolve().parents[1]
+FIXTURE = ROOT / "tests" / "fixtures" / "file-io"
+SIZES = [0, 8191, 8192, 8193, 65535, 65536, 65537, 2**20, 64 * 2**20 + 1]
+COUNTERS = ["allocations", "allocated_bytes", "copies", "copied_bytes"]
+INTERPOSE = {
+    "malloc": "count_malloc",
+    "lean_alloc_object": "count_object",
+    "lean_alloc_small_object_core": "count_small",
+    "llvm.memcpy.p0.p0.i64": "count_copy",
+    "llvm.memmove.p0.p0.i64": "count_copy",
+}
+
+
+def build(compiler, work, mode):
+    cc = [os.environ.get("CC", "cc"), "-O3", "-std=c11", "-Wall", "-Wextra", "-Werror"]
+    wrapper = work / "observe"
+    wrapper.write_text("""#!/bin/sh
+set -eu
+for arg do
+  case "$arg" in */runtime.o)
+    d=$(dirname "$arg")
+    cp "$d/runtime.ll" "$d/program.o" "$OBSERVE/" ;;
+  esac
+done
+exec "$BENCH_CC" "$@"
+""")
+    wrapper.chmod(0o700)
+    src = [FIXTURE / (mode + ".vast"), "--dep", f"monad={ROOT / 'monad'}"]
+    native = work / "vast"
+    c = work / "c"
+    env = {**os.environ, "OBSERVE": str(work), "BENCH_CC": cc[0]}
+    baseline = [*cc, f"-DWHOLE={int(mode == 'whole')}", FIXTURE / "baseline.c"]
+    counted = work / "instrumented.ll"
+    obj = work / "count.o"
+    for args in ([compiler, "check", *src],
+                 [compiler, "build", *src, "--native-cc", wrapper, "-o", native],
+                 [*baseline, "-o", c],
+                 [*baseline, "-DCOUNTERS", FIXTURE / "count.c", "-o", work / "c-count"],
+                 [*cc, "-DVASTITAS", "-c", FIXTURE / "count.c", "-o", obj]):
+        subprocess.run(args, cwd=ROOT, env=env, check=True, timeout=180, stdout=subprocess.DEVNULL)
+    ir = (work / "runtime.ll").read_text()
+    for name, target in INTERPOSE.items():
+        if f"@{name}(" not in ir:
+            raise RuntimeError(f"missing runtime entry {name}")
+        ir = ir.replace(f"@{name}(", f"@{target}(")
+    # memcpy and memmove have an identical signature after interposition.
+    lines = ir.splitlines(keepends=True)
+    decl = next(line for line in lines if line.startswith("declare void @count_copy("))
+    if lines.count(decl) != 2:
+        raise RuntimeError("unexpected copy declarations")
+    lines.remove(decl)
+    counted.write_text("".join(lines))
+    subprocess.run(["leanc", "-O2", counted, work / "program.o", obj, "-o", work / "vast-count"],
+                   cwd=ROOT, check=True, timeout=180)
+    return native, c
+
+
+def seed(work, size):
+    chunk = bytes(range(256)) * 4096
+    with (work / "input").open("wb") as out:
+        while size:
+            size -= out.write(chunk[:size])
+
+
+def execute(exe, kind="timed"):
+    work = exe.parent
+    output = work / "output"
+    # Begin each execution with the same pre-existing, nonempty destination.
+    output.write_bytes(b"previous output")
+    cmd = [exe]
+    if kind == "rss":
+        flags = ["-l"] if sys.platform == "darwin" else ["-f", "%M"]
+        cmd = ["/usr/bin/time", *flags, exe]
+    elif kind == "valgrind":
+        cmd = ["valgrind", "--error-exitcode=91", "--leak-check=full", "--track-origins=yes",
+               "--errors-for-leak-kinds=definite,indirect", exe]
+    elif kind == "count":
+        cmd = [work / (exe.name + "-count")]
+    env = {**os.environ, "LC_ALL": "C"}
+    start = perf_counter_ns()
+    outcome = subprocess.run(cmd, cwd=work, capture_output=True, env=env, timeout=120)
+    elapsed = (perf_counter_ns() - start) / 1e6
+    if outcome.returncode or outcome.stdout or (kind == "timed" and outcome.stderr):
+        raise RuntimeError(f"{cmd}: status {outcome.returncode}, {outcome.stdout!r}, {outcome.stderr!r}")
+    filecmp.clear_cache()
+    if not filecmp.cmp(work / "input", output, shallow=False):
+        raise RuntimeError(f"output differs for {cmd}")
+    if kind == "rss":
+        if sys.platform == "darwin":
+            match = re.search(rb"(\d+)\s+maximum resident set size", outcome.stderr)
+            if not match:
+                raise RuntimeError(f"missing RSS report {outcome.stderr!r}")
+            return int(match[1])
+        return int(outcome.stderr.strip()) * 1024
+    if kind == "count":
+        fields = outcome.stderr.split()
+        if len(fields) != len(COUNTERS):
+            raise RuntimeError(f"unexpected instrumentation report {outcome.stderr!r}")
+        return dict(zip(COUNTERS, map(int, fields), strict=True))
+    if kind == "valgrind":
+        print(outcome.stderr.decode(), end="", flush=True)
+    return elapsed
+
+
+def measure(work, executables, size, rounds):
+    seed(work, size)
+    rows = {}
+    for exe in executables:
+        counts = execute(exe, "count")
+        rows[exe.name] = dict(counts, peak_rss_bytes=execute(exe, "rss"), samples_ms=[])
+    for i in range(rounds):
+        for exe in (reversed(executables) if i % 2 else executables):
+            rows[exe.name]["samples_ms"].append(execute(exe))
+    for row in rows.values():
+        samples = row["samples_ms"]
+        row.update(min_ms=min(samples), median_ms=median(samples), max_ms=max(samples))
+    return dict(size=size, **rows, ratio=rows["vast"]["median_ms"] / rows["c"]["median_ms"])
+
+
+def main():
+    parser = argparse.ArgumentParser(description=__doc__)
+    parser.add_argument("--compiler", type=Path, default=ROOT / "target/lake/release/vastitas")
+    parser.add_argument("--sizes", type=int, nargs="+", default=SIZES)
+    parser.add_argument("--rounds", type=int, default=7)
+    parser.add_argument("--output", type=Path)
+    parser.add_argument("--valgrind", action="store_true")
+    args = parser.parse_args()
+    if not 1 <= args.rounds <= 100 or not all(0 <= n <= 128 * 2**20 for n in args.sizes):
+        parser.error("use 1 to 100 rounds and sizes between 0 and 128 MiB")
+    report = dict(os=sys.platform, arch=platform.machine(), rounds=args.rounds,
+                  valgrind=args.valgrind, chunk_bytes=65536, modes={})
+    print("mode bytes vast_ms c_ms ratio vast_MiB c_MiB vast_alloc c_alloc vast_copy_B c_copy_B")
+    with tempfile.TemporaryDirectory(prefix="vastitas-file-io-") as tmp:
+        work = Path(tmp)
+        for mode in ("whole", "copy"):
+            executables = build(args.compiler.resolve(), work, mode)
+            rows = report["modes"][mode] = []
+            if args.valgrind:
+                for n in (0, 131073):
+                    seed(work, n)
+                    execute(executables[0], "valgrind")
+            for size in args.sizes:
+                row = measure(work, executables, size, args.rounds)
+                rows.append(row)
+                a, b = row["vast"], row["c"]
+                print(mode, size, f"{a['median_ms']:.3f} {b['median_ms']:.3f} {row['ratio']:.2f}",
+                      f"{a['peak_rss_bytes']/2**20:.2f} {b['peak_rss_bytes']/2**20:.2f}",
+                      a["allocations"], b["allocations"], a["copied_bytes"], b["copied_bytes"], flush=True)
+            if mode == "copy" and len({row["vast"]["allocated_bytes"] for row in rows}) != 1:
+                raise RuntimeError("copy allocation budget depends on file length")
+    if args.output:
+        args.output.write_text(json.dumps(report, indent=2) + "\n")
+
+
+if __name__ == "__main__":
+    main()

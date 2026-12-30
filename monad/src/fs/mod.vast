@@ -1,0 +1,12 @@
+// The path and byte arguments are borrowed for the duration of the call.
+pub fn read(path: &Path) -> Result<Vec<U8>, IOError> !{io.fs} {
+    _fs_read(path)
+}
+
+pub fn read_to_string(path: &Path) -> Result<String, IOError> !{io.fs} {
+    _fs_read_to_string(path)
+}
+
+pub fn write(path: &Path, data: &[U8]) -> Result<Unit, IOError> !{io.fs} {
+    _fs_write(path, data)
+}

@@ -23,9 +23,22 @@ def Arithmetic.comparison : Arithmetic → Bool
 
 inductive TextOp where
   | bytes | scalars | boundary | slice | fromBytes | asBytes
+  | copyBytes | byteAt | subBytes | filled | byteCapacity | asText | errorKind | rawError
+  deriving Inhabited
+
+/-- Closed set of calls to the file runtime. No native symbol is read
+from the source or accepted in the wire format. -/
+inductive FileOp where
+  | open | options | option | read | readExact
+  | readToEnd | readToString | write | writeAll | flush
+  | seek | rewind | position | seekRelative | copy
+  | reader | writer | fillBuf | consume | readUntil
+  | readLine | innerReader | innerWriter | recoverWriter | innerError
+  | capacity | buffer | fsRead | fsReadToString | fsWrite
   deriving Inhabited
 
 inductive Operation where
+  | file (op : FileOp)
   | scalar (tag : Nat)
   | integer (natural : Bool) (digits : String)
   | string (value : String)
@@ -38,13 +51,13 @@ inductive Operation where
   | complexNeg (format : BinaryFloat.Format)
   | complexOp (format : BinaryFloat.Format) (op : Arithmetic)
   | floating (format : BinaryFloat.Format) (op : Arithmetic)
-  | setCell
+  | setCell | takeCell
   | numeric (natural : Bool) (op : Arithmetic)
   | negate | not | cast
   | equalText | equalBool
   | pair (natural : Bool)
   | project (natural second : Bool)
-  | length | get | vector (bounded : Bool)
+  | length | get | vector (element : Ty)
   | text (op : TextOp)
   | box (tag : Nat)
   | unbox
@@ -64,6 +77,7 @@ the matched depth. An empty path with no binding is a wildcard. -/
 structure Alternative where
   tags : List Nat
   binding : Option Nat
+  ownsFile : Bool
   deriving Inhabited
 
 inductive Term where
@@ -71,7 +85,7 @@ inductive Term where
   | op (code : Operation) (args : Array Term)
   | block (items : Array (Option Nat × Term)) (tail : Term)
   | cases (value : Term) (arms : Array (Alternative × Term))
-  | propagate (value : Term)
+  | propagate (value : Term) (convertInnerError : Bool)
   | range (slot : Nat) (natural inclusive : Bool) (lower upper body : Term)
   | leave (again : Bool)
   deriving Inhabited
@@ -101,6 +115,8 @@ def value (ty : Ty) (term : Term) : Value := {ty, term}
 structure Procedure where
   /-- Slots are the parameter ordinals before capability erasure. -/
   params : Array Nat
+  /-- A bind continuation receives its owned argument in a move cell. -/
+  boxedContinuation : Bool
   body : Term
   effects : EffectBound
   origin : Option Origin
@@ -118,8 +134,8 @@ structure Module where
   deriving Inhabited
 
 def Ty.formatTag : Ty → Option Nat
-  | .int | .i64 => some 0
-  | .nat => some 1
+  | .int | .i64 | .i32 => some 0
+  | .nat | .u8 | .usize | .u64 => some 1
   | .bool => some 2
   | .unit => some 3
   | .string | .token => some 4
@@ -129,12 +145,29 @@ def Ty.formatTag : Ty → Option Nat
   | .real .binary64 => some 8
   | _ => none
 
-/-- The tags coincide with stdio.c. A nullary alternative is immediate. -/
+/-- Stable ErrorKind alternatives in runtime tag order. The last, unnamed
+case forces a catch-all arm even when every public name is listed. -/
+private def errorKinds : List String :=
+  ["NotFound", "PermissionDenied", "ConnectionRefused", "ConnectionReset",
+   "HostUnreachable", "NetworkUnreachable", "ConnectionAborted", "NotConnected",
+   "AddrInUse", "AddrNotAvailable", "NetworkDown", "BrokenPipe",
+   "AlreadyExists", "WouldBlock", "NotADirectory", "IsADirectory",
+   "DirectoryNotEmpty", "ReadOnlyFilesystem", "StaleNetworkFileHandle", "InvalidInput",
+   "InvalidData", "TimedOut", "WriteZero", "StorageFull",
+   "NotSeekable", "QuotaExceeded", "FileTooLarge", "ResourceBusy",
+   "ExecutableFileBusy", "Deadlock", "CrossesDevices", "TooManyLinks",
+   "InvalidFilename", "ArgumentListTooLong", "Interrupted", "Unsupported",
+   "UnexpectedEof", "OutOfMemory", "Other", ""]
+
+/-- The tags agree with cli.Runtime. A nullary alternative is immediate. -/
 def Ty.constructors : Ty → List (String × Option Ty)
   | .result a b => [("Ok", some a), ("Err", some b)]
   | .option t => [("None", none), ("Some", some t)]
+  | .seekFrom => [("Start", some .u64), ("End", some .i64), ("Current", some .i64)]
   | .ioError => [("UnexpectedEOF", none), ("InvalidUTF8", some .utf8Error),
-    ("InvalidInteger", none), ("OutOfRange", none), ("ReadFault", some .nat), ("WriteFault", some .nat)]
+    ("InvalidInteger", none), ("OutOfRange", none), ("ReadFault", some .nat), ("WriteFault", some .nat),
+    ("Os", some .i32), ("Kind", some .errorKind)]
+  | .errorKind => errorKinds.map (·, none)
   | .bool => [("false", none), ("true", none)]
   | _ => []
 
@@ -152,6 +185,8 @@ def Ty.variant (ty : Ty) (token : Tok) : Check (Nat × Option Ty) := do
     | .result .. => "Result"
     | .option .. => "Option"
     | .ioError => "IOError"
+    | .errorKind => "ErrorKind"
+    | .seekFrom => "SeekFrom"
     | _ => ""
   let name := pieces.getLast?.getD ""
   let invalid := problem "E_MATCH" s!"'{token.text}' is not a constructor of {ty.display}" token.span

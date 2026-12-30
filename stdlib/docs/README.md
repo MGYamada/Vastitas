@@ -21,6 +21,9 @@ generates. It exports:
 
 | Name | Kind | Contract |
 | --- | --- | --- |
+| `path` | module | Borrow or own file names with [Path and PathBuf](path.md). |
+| `ffi` | module | Preserve the native [OS string](ffi.md) representation. |
+| `os` | module | Use [platform extensions](os.md). |
 | `utf8` | module | Test Unicode scalars and inspect the UTF-8 representation of a string. [API](utf8.md) |
 | `arithmetic` | module | Exact arithmetic on `Int` and `Nat`, generated from the flat sources of [`stdlib/src/arithmetic/`](../src/arithmetic) ([page](arithmetic.md)) |
 | `algebra` | re-export | Finite group operations, ring laws and the rational meadow from the package `vastitas_algebra` ([page](algebra.md)) |

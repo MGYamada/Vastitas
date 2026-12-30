@@ -17,6 +17,7 @@ structure Local where
 structure State where
   locals : Array Local := #[]
   versions : Std.HashMap Origin Nat := {}
+  exclusive : Std.HashSet Origin := {}
   independent : Std.HashSet Nat := {}
   next : Nat := 0
   work : Nat := 0
@@ -77,7 +78,15 @@ def valid (v : Value) (site : Span) : M Unit := do
       throw (problem "E_BORROW" "a read or mutation invalidated this loan" site)
 
 def invalidate (origin : Origin) : M Unit := do
-  modify fun s => {s with versions := s.versions.insert origin (s.versions.getD origin 0 + 1)}
+  modify fun s => {s with versions := s.versions.insert origin (s.versions.getD origin 0 + 1),
+                          exclusive := s.exclusive.erase origin}
+
+/-- The most recent mutable view suspends the owner. Reusing the owner
+ends that view. Every derivative retains its source generation. -/
+def beginEdit (origin : Origin) : M Loan := do
+  invalidate origin
+  modify fun s => {s with exclusive := s.exclusive.insert origin}
+  loan origin
 
 private def unused (ty : Ty) (site : Span) : Diagnostic :=
   problem "E_UNUSED" s!"{ty.display} must be consumed on every path" site
@@ -92,7 +101,7 @@ def finishScope (start : Nat) (v : Value) (site : Span) : M Unit := do
     let l := locals[i]!
     unless l.spent do dropAllowed l.ty l.name.span
     if v.loan.any (·.origin == .cell l.slot) then
-      throw (problem "E_BORROW" "a local string loan cannot escape its owner" site)
+      throw (problem "E_BORROW" "a local loan cannot escape its owner" site)
   valid v site
   modify fun s => {s with locals := s.locals.extract 0 start}
 
@@ -100,7 +109,8 @@ def finishScope (start : Nat) (v : Value) (site : Span) : M Unit := do
 may be abandoned on that edge. -/
 def propagation (ctx : Context) (v : Value) (site : Span) : M Value := do
   let .result ok err := v.ty | throw (problem "E_TYPE" "the operand of ? must be a Result" site)
-  unless ctx.decl.result.failure? == some err do
+  let convert := err == .intoInnerError && ctx.decl.result.failure? == some .ioError
+  unless convert || ctx.decl.result.failure? == some err do
     throw (problem "E_RESULT" s!"? needs a Result return with error type {err.display}" site)
   if let some ty := (← get).pending then throw (unused ty site)
   requireAt (!err.computation && !err.borrowed) site
@@ -109,7 +119,7 @@ def propagation (ctx : Context) (v : Value) (site : Span) : M Value := do
   charge locals.size site
   for l in locals do
     unless l.spent do dropAllowed l.ty l.name.span
-  return { v with ty := ok, term := .propagate v.term, loan := if ok.borrowed || ok.computation then v.loan else none }
+  return { v with ty := ok, term := .propagate v.term convert, loan := if ok.borrowed || ok.computation then v.loan else none }
 
 def add (l : Local) : M Unit := do
   let locals := (← get).locals
@@ -119,32 +129,92 @@ def add (l : Local) : M Unit := do
   modify fun s => {s with locals := s.locals.push l}
 
 def introduce (name : Tok) (v : Value) (mutable := false) : M (Option Nat × Term) := do
-  requireAt (!v.ty.capability) name.span "capabilities cannot be copied into locals" "E_EFFECT"
+  requireAt (!v.ty.capability || v.ty == .mutBytes) name.span "capabilities cannot be copied into locals" "E_EFFECT"
   if name.text == "_" then
     dropAllowed v.ty name.span
     requireAt (!mutable) name.span "a wildcard cannot be mutable"
     return (none, v.term)
-  requireAt (!mutable || v.ty == .string || v.ty.integer || v.ty == .bool || (v.ty matches .real _ | .complex _))
-    name.span "only scalar variables and String destinations can be mutable" "E_TYPE"
+  requireAt (!mutable || v.ty == .string || v.ty == .vec .u8 || v.ty.handleKind?.isSome || v.ty == .options ||
+      v.ty.integer || v.ty == .bool || (v.ty matches .real _ | .complex _))
+    name.span "expected a mutable scalar, destination, builder or handle" "E_TYPE"
   let slot ← fresh name.span
   add { name, slot, ty := v.ty, mutable, loan := v.loan, effects := v.effects }
-  return (some slot, if mutable then .op (.box 0) #[v.term] else v.term)
+  return (some slot, if mutable || v.ty.ownsFile then .op (.box 0) #[v.term] else v.term)
 
-def lookup (name : Tok) : M Value := do
+def lookup (name : Tok) (move := true) : M Value := do
   let l ← find name
-  requireAt (!(match l.ty with | .stream _ => true | _ => false))
-    name.span "use a stream only as an explicit capability argument" "E_EFFECT"
+  requireAt (!(l.ty matches .stream _ | .handle _ true))
+    name.span "use a stream or file reference only as an explicit capability argument" "E_EFFECT"
   requireAt (!(← get).reserved.contains (.cell l.slot)) name.span
     "an earlier argument holds this mutable borrow" "E_BORROW"
-  let readCell := l.mutable || l.ty == .mutString
+  if let some source := l.loan then
+    requireAt (!(← get).reserved.contains source.origin) name.span
+      "a previous argument holds the owner" "E_BORROW"
+  if (← get).exclusive.contains (.cell l.slot) then invalidate (.cell l.slot)
+  let readCell := l.mutable || l.ty.ownsFile || l.ty == .mutString || l.ty == .mutVec
   let term := Term.localVar l.slot
-  let v : Value := { ty := if l.ty == .mutString then .string else l.ty
-                     term := if readCell then .op .unbox #[term] else term
+  let consume := l.ty.obligation || (move && l.ty.affine)
+  let getCell := if consume && l.ty.ownsFile then Operation.takeCell else .unbox
+  let v : Value := { ty := if l.ty == .mutString then .string else if l.ty == .mutVec then .vec .u8 else l.ty
+                     term := if readCell then .op getCell #[term] else term
                      effects := l.effects, loan := l.loan }
   valid v name.span
-  if l.ty.obligation then
+  if consume then
+    if l.ty.affine then invalidate (.cell l.slot)
     modify fun s => {s with locals := s.locals.map fun x =>
       if x.slot == l.slot then { x with spent := true } else x}
+  return v
+
+/-- A projection reads a local without moving the owner. -/
+def inspectValue (infer : Infer) (e : Expr) : M Value := do
+  if let .atom t := e then
+    if identifier t.text && !t.literal && t.text != "None" then
+      return ← lookup t false
+  infer e none
+
+def sourceLoan (e : Expr) (v : Value) : M (Option Loan) := do
+  if v.loan.isSome then return v.loan
+  if let .atom t := e then
+    if t.string then return none
+    return some (← loan (.cell (← find t).slot))
+  return none
+
+/-- A Path or OsStr view, including one borrowed from a standard-input
+token, keeps the source generation until the last use. -/
+def pathArg (infer : Infer) (e : Expr) : M Value := do
+  let v ← inspectValue infer e
+  requireAt v.ty.pathLike e.head.span "expected a path, OS string or text" "E_TYPE"
+  return {v with ty := .path, loan := ← sourceLoan e v}
+
+/-- The whole-file write helper borrows a byte sequence or text for
+AsRef<[u8]>. A by-value Vec or String cannot become a writable slice. -/
+def contentsArg (infer : Infer) (e : Expr) : M Value := do
+  let v ← if e.head.text == "@vec" then infer e (some (.vec .u8)) else infer e none
+  requireAt (v.ty.byteSequence || v.ty.text) e.head.span "expected bytes or text" "E_TYPE"
+  return {v with ty := .bytes}
+
+/-- Mutable slice operands retain the original owner across subslices. -/
+def byteDestination (ctx : Context) (infer : Infer) (arg : Expr) : M Value := do
+  let v ← match arg with
+    | .atom name => do
+      let l ← find name
+      requireAt (l.ty == .mutBytes) name.span "expected &mut [U8]" "E_BORROW"
+      let view ← lookup name false
+      let some old := view.loan | throw (problem "E_BORROW" "missing byte owner" name.span)
+      let fresh ← beginEdit old.origin
+      modify fun s => {s with locals := s.locals.map fun x =>
+        if x.slot == l.slot then {x with loan := some fresh} else x}
+      pure {view with loan := some fresh}
+    | _ => infer arg (some .mutBytes)
+  let some held := v.loan | throw (problem "E_BORROW" "expected a byte destination" arg.head.span)
+  if let .parameter i := held.origin then
+    requireAt (ctx.decl.params[i]?.any (fun p => ctx.decl.contract.writes.contains p.name.text))
+      arg.head.span "missing mutation::write effect for the destination" "E_EFFECT"
+  if let .cell slot := held.origin then
+    if let some p := ctx.decl.params[slot]? then
+      if p.ty == .mutVec then
+        requireAt (ctx.decl.contract.writes.contains p.name.text)
+          arg.head.span "missing mutation::write effect for the destination" "E_EFFECT"
   return v
 
 def receiver (ctx : Context) (kind : Stream) (site : Span) : M Param := do
@@ -159,6 +229,27 @@ def argumentName : Expr → Check Tok
   | .atom name | .call { text := "&mut", .. } #[.atom name] _ => .ok name
   | other => .error (problem "E_EFFECT" "expected an explicit mutable capability argument" other.head.span)
 
+def requireFs (ctx : Context) (site : Span) : Check Unit :=
+  requireAt ctx.decl.contract.fs site "opening a path requires io.fs" "E_EFFECT"
+
+/-- The same owner is reserved for a method receiver and for a mutable
+argument. Forwarded parameters remain tied to their source ordinal. -/
+def fileReceiver (ctx : Context) (e : Expr) (argument := false) (shared := false) : M (HandleKind × Origin × Term) := do
+  let name ← argumentName e
+  let l ← find name
+  let .handle kind byRef := l.ty | throw (problem "E_TYPE" "expected a file or file buffer" name.span)
+  let explicit := e matches .call ..
+  if byRef then
+    requireAt (ctx.decl.contract.files.contains name.text) name.span "missing io.file effect" "E_EFFECT"
+  else
+    requireAt ((shared || l.mutable) && (!argument || explicit)) name.span "expected a mutable file borrow" "E_BORROW"
+  let origin := if byRef then Origin.parameter l.slot else .cell l.slot
+  requireAt (!(← get).reserved.contains origin) name.span "file is already borrowed" "E_BORROW"
+  unless shared do invalidate origin
+  modify fun s => {s with reserved := origin :: s.reserved}
+  let term := Term.localVar l.slot
+  return (kind, origin, if byRef then term else .op .unbox #[term])
+
 def streamArg (ctx : Context) (e : Expr) (kind : Stream) : M Unit := do
   let name ← argumentName e
   let expected ← receiver ctx kind name.span
@@ -166,13 +257,15 @@ def streamArg (ctx : Context) (e : Expr) (kind : Stream) : M Unit := do
   requireAt (sameName l.name expected.name && l.ty == .stream kind)
     name.span s!"expected the bound io.{kind.name} parameter" "E_EFFECT"
 
-def destination (ctx : Context) (e : Expr) (write : Bool) : M Local := do
+def destination (ctx : Context) (e : Expr) (write : Bool) (ty := Ty.mutString) : M Local := do
   let name ← argumentName e
   let l ← find name
   requireAt (!(← get).reserved.contains (.cell l.slot)) name.span
     "an earlier argument holds this mutable borrow" "E_BORROW"
   let explicit := match e with | .call .. => true | _ => false
-  requireAt ((l.mutable && l.ty == .string && explicit) || l.ty == .mutString) name.span "expected &mut String" "E_BORROW"
+  let owner := if ty == .mutVec then Ty.vec .u8 else .string
+  requireAt ((l.mutable && l.ty == owner && explicit) || l.ty == ty) name.span
+    s!"expected {ty.display}" "E_BORROW"
   if write && !l.mutable then
     requireAt (ctx.decl.contract.writes.contains name.text)
       name.span "missing mutation::write effect for the destination" "E_EFFECT"
@@ -203,7 +296,7 @@ def join (x y : State) (site : Span) : M State := do
       "all branches must transfer the same outstanding Result and StdIO values" "E_MOVE"
   let mut versions := x.versions
   for (origin, n) in y.versions do versions := versions.insert origin (max n (versions.getD origin 0))
-  return { x with versions }
+  return { x with versions, exclusive := x.exclusive.union y.exclusive }
 
 def mergeValue (left right : Value) (site : Span) : Check Value := do
   expect right.ty left.ty site

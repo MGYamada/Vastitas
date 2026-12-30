@@ -94,12 +94,15 @@ class LibraryDocsTests(unittest.TestCase):
             self.write(f"stdlib/src/arithmetic/{name}.vast", f"fn {name}_one() -> Int {{ 1 }}\n")
         self.write("stdlib/src/arithmetic/generic.vast",
                    "fn twice(value) domain((Int));\nfn twice(value: Int) -> Int { value }\n")
+        for module in generator.MODULES:
+            self.write(f"stdlib/src/{module}/mod.vast", "")
+            self.write(f"stdlib/docs/{module}.md", "No exports.\n")
         self.write("stdlib/src/utf8/mod.vast", "pub fn is_scalar(code: Int) -> Bool { true }\n")
         self.write("stdlib/docs/utf8.md", TABLE + row("is_scalar", "function"))
         self.write("stdlib/src/geometry/mod.vast", "pub indexed marker QQ;\n")
         self.write("stdlib/src/differential/mod.vast", "")
         self.write("stdlib/docs/README.md", TABLE + "".join(
-            row(name, "module") for name in ["arithmetic", "utf8", *(name for _, name in generator.LIBRARIES)]))
+            row(name, "module") for name in ["arithmetic", "utf8", "path", "ffi", "os", *(name for _, name in generator.LIBRARIES)]))
         self.write("stdlib/docs/geometry.md", TABLE + row("QQ", "marker"))
         self.write("stdlib/docs/differential.md", "No exports.\n")
         rows = [row("integers", "module"), row("integers::int_one()", "function"), row("naturals", "module"),

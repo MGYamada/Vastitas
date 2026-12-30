@@ -258,8 +258,17 @@ def expr : Nat → Tokens → Check Expr
     if last.text == "?" then
       return .call last #[← expr fuel (ts.slice 0 i)]
     if last.text == "[" then
+      let part := ts.inside i
       if i > 0 then
+        if let some sep := part.find ".." then
+          let lo ← if sep == 0 then pure (Expr.atom {last with text := "0"})
+            else expr fuel (part.slice 0 sep)
+          let mut args := #[← expr fuel (ts.slice 0 i), lo]
+          if sep+1 < part.size then args := args.push (← expr fuel (part.rest (sep+1)))
+          return .call {last with text := "@subBytes"} args
         return .call { last with text := "get" } #[← expr fuel (ts.slice 0 i), ← expr fuel (ts.inside i)]
+      if let some sep := part.find ";" then
+        return .call {last with text := "@filled"} #[← expr fuel (part.slice 0 sep), ← expr fuel (part.rest (sep+1))]
       return .call { last with text := "@vec" } (← (← (ts.inside i).comma).mapM (expr fuel))
     if last.text == "(" then
       if i == 0 then

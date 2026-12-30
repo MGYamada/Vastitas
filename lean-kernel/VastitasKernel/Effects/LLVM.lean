@@ -218,6 +218,14 @@ private def textSymbol : TextOp → String
   | .slice => "io_slice"
   | .fromBytes => "io_from_bytes"
   | .asBytes => "io_bytes_of"
+  | .copyBytes => "io_copy_bytes"
+  | .byteAt => "io_byte_at"
+  | .subBytes => "io_sub_bytes"
+  | .filled => "io_filled"
+  | .byteCapacity => "io_byte_capacity"
+  | .asText => "io_as_text"
+  | .errorKind => "io_error_kind"
+  | .rawError => "io_raw_error"
 
 private def numberSymbol (natural : Bool) (name : String) : String :=
   (if natural then "nat_" else "int_") ++ name
@@ -299,6 +307,38 @@ private def realOp (f : BinaryFloat.Format) (args : Array Ref) (op : Option Arit
     emit (.floating dst f arith raw)
     pack f (← castBits f false (.reg dst))
 
+private def fileSymbol : FileOp → String
+  | .open => "io_file_open"
+  | .options => "io_file_options"
+  | .option => "io_file_option"
+  | .read => "io_file_read"
+  | .readExact => "io_file_read_exact"
+  | .readToEnd => "io_file_read_to_end"
+  | .readToString => "io_file_read_to_string"
+  | .write => "io_file_write"
+  | .writeAll => "io_file_write_all"
+  | .flush => "io_file_flush"
+  | .seek => "io_file_seek"
+  | .rewind => "io_file_rewind"
+  | .position => "io_file_position"
+  | .seekRelative => "io_file_seek_relative"
+  | .copy => "io_file_copy"
+  | .reader => "io_file_reader"
+  | .writer => "io_file_writer"
+  | .fillBuf => "io_file_fill_buf"
+  | .consume => "io_file_consume"
+  | .readUntil => "io_file_read_until"
+  | .readLine => "io_file_read_line"
+  | .innerReader => "io_file_inner_reader"
+  | .innerWriter => "io_file_inner_writer"
+  | .recoverWriter => "io_file_recover_writer"
+  | .innerError => "io_file_inner_error"
+  | .capacity => "io_file_capacity"
+  | .buffer => "io_file_buffer"
+  | .fsRead => "io_file_fs_read"
+  | .fsReadToString => "io_file_fs_read_to_string"
+  | .fsWrite => "io_file_fs_write"
+
 private def operation (op : Operation) (args : Array Ref) : M Ref := do
   let parameters := args.map ptr
   match op with
@@ -320,7 +360,9 @@ private def operation (op : Operation) (args : Array Ref) : M Ref := do
   | .complexOp f op => complexOp f op args[0]! args[1]!
   | .realNeg f => realOp f args none
   | .floating f code => realOp f args (some code)
+  | .file code => host (fileSymbol code) parameters
   | .setCell => host "io_set" parameters
+  | .takeCell => host "io_take" parameters
   | .numeric nat code =>
     let sym := numberSymbol nat (suffix code)
     if code.comparison then
@@ -336,10 +378,13 @@ private def operation (op : Operation) (args : Array Ref) : M Ref := do
   | .project nat second => host (numberSymbol nat (if second then "pair_second" else "pair_first")) parameters
   | .length => host "io_length" parameters
   | .get => host "io_at" parameters
+  | .text .subBytes =>
+    host (textSymbol .subBytes) (if parameters.size == 2 then parameters.push (ptr .null) else parameters)
   | .text code => host (textSymbol code) parameters
-  | .vector bounded =>
-    let mut vector ← host "io_vector" #[word (if bounded then 1 else 0), word args.size]
-    for a in args do vector ← host "io_push" #[ptr vector, ptr a]
+  | .vector element =>
+    let kind := if element == .u8 then 2 else if element == .i64 then 1 else 0
+    let mut vector ← host "io_vector" #[word kind, word args.size]
+    for a in args do vector ← host "io_push" #[ptr vector, ptr a, word kind]
     return vector
   | .box tag => host "io_box" (#[word tag] ++ parameters)
   | .unbox => host "io_get" parameters
@@ -396,7 +441,7 @@ private def arm (f : Frame) (v : Ref) (alt : Alternative) (fail : Nat) : M Frame
     let matched ← fresh
     branch payload tag matched fail
     label matched
-    if i+1 < n || alt.binding.isSome then payload ← host "io_peek" #[ptr payload]
+    if i+1 < n || (alt.binding.isSome && !alt.ownsFile) then payload ← host "io_peek" #[ptr payload]
   if let some slot := alt.binding then return f.bind slot payload
   return f
 
@@ -475,14 +520,18 @@ private def lower : Nat → Frame → Term → M Ref
       dropRef one
       dropRef stop
       host "io_scalar" #[word 0]
-    | .propagate item =>
+    | .propagate item convert =>
       let result ← lower fuel f item
       let ok ← fresh
       let failure ← fresh
       branch result 0 ok failure
       label failure
       for v in f.owned do dropRef v
-      emit (.ret .ptr result)
+      if convert then
+        let failure ← host "io_inner_failure" #[ptr result]
+        dropRef result
+        emit (.ret .ptr failure)
+      else emit (.ret .ptr result)
       label ok
       let payload ← host "io_get" #[ptr result]
       dropRef result
@@ -527,8 +576,14 @@ private def wrappers (m : Module) : M Unit := do
     emit (.beginFn (.continuation i) #[0])
     label (← fresh)
     let payload ← host "io_run" #[ptr (.arg 0)]
-    let next ← call .ptr (.function i) #[ptr payload]
-    dropRef payload
+    let some proc := m.procedures[i]? | throw (problem "E_FUNCTION" "missing continuation")
+    let arg ← if proc.boxedContinuation then do
+        let boxed ← host "io_box" #[word 0,ptr payload]
+        dropRef payload
+        pure boxed
+      else pure payload
+    let next ← call .ptr (.function i) #[ptr arg]
+    dropRef arg
     let result ← host "io_run" #[ptr next]
     dropRef next
     emit (.ret .ptr result)

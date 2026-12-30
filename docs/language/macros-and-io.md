@@ -81,17 +81,23 @@ For example, splicing `left` next to `right` gives `"left right"`.
 > EffectSignature -> `(` ( EffectParameter ( `,` EffectParameter )* `,`? )? `)`
 >     `->` EffectType EffectContract?
 > EffectParameter -> IDENTIFIER `:` EffectType
-> EffectType -> ScalarType | PairType | RepresentedType | `I64` | `String` | `IOError` | `UTF8Error`
+> EffectType -> ScalarType | PairType | RepresentedType | `I64` | `I32` | `U8` | `USize` | `U64`
+>     | `String` | `IOError` | `UTF8Error` | `ErrorKind` | `OpenOptions` | `SeekFrom`
+>     | `PathBuf` | `OsString` | `&` ( `Path` | `OsStr` )
+>     | ( `&` `mut` )? FileHandle | `IntoInnerError` `<` `BufWriter` `<` `File` `>` `>`
 >     | `&` `String` | `&` `mut` ( `String` | `StdIn` | `StdOut` | `StdErr` )
 >     | ( `Option` | `StdIO` ) `<` EffectType `>`
->     | `Vec` `<` ( `Int` | `I64` ) `>`
+>     | `Vec` `<` ( `Int` | `I64` | `U8` ) `>`
+>     | `&` `mut`? `[` `U8` `]` | `&` `mut` `Vec` `<` `U8` `>`
 >     | `Result` `<` EffectType `,` EffectType `>`
+> FileHandle -> `File` | ( `BufReader` | `BufWriter` ) `<` `File` `>`
 > EffectContract -> `!` `{` ( EffectClause ( `,` EffectClause )* `,`? )? `}`
 > EffectClause -> EffectStream `(` IDENTIFIER `)`
+>     | `io` `.` `fs` | `io` `.` `file` `(` IDENTIFIER `)`
 >     | `result` `(` ( ResultEffect ( `,` ResultEffect )* `,`? )? `)`
 >     | `borrow` `(` IDENTIFIER `)`
 >     | `mutation` `::` `write` `(` IDENTIFIER `)`
-> ResultEffect -> EffectStream | `effects` `(` IDENTIFIER `)`
+> ResultEffect -> EffectStream | `io` `.` `fs` | `effects` `(` IDENTIFIER `)`
 > EffectStream -> `io` `.` ( `stdin` | `stdout` | `stderr` )
 > ```
 
@@ -112,7 +118,7 @@ during one operation. The binding determines the target of a macro.
   `match` or a continuation such as `monad::error::exit_status`. The last
   maps `Ok(code)` to `pure(code)` and `Err(_)` to `pure(1)`.
 - A public function returning an action declares an upper bound on the
-  streams that action will use, for example `!{result(io.stdin, io.stdout)}`.
+  effects of running the action, for example `!{result(io.stdin, io.fs)}`.
   Write `result()` for an empty bound. The compiler infers the bound for
   private functions and the entry point. It combines the effects of both
   stages of a bind. The type stays `StdIO<T>`.
@@ -125,7 +131,8 @@ during one operation. The binding determines the target of a macro.
 - A public result that borrows data names the source in a `borrow(input)`
   clause. Borrowing across `bind` requires a traceable source and an
   unexpired loan. A local string cannot outlive its owner. A function
-  that updates a caller's string declares `mutation::write(dst)`.
+  that updates a caller's string, vector or mutable byte slice declares
+  `mutation::write(dst)`.
 - Equality of actions means agreement on the returned value, observable
   IO in order and the final stream states of the contract. Rearranging
   binds cannot reorder writes or skip a call after an `Err`.
@@ -145,6 +152,7 @@ during one operation. The binding determines the target of a macro.
 > EffectOperand -> ( `-` | `!` | `&` `mut`? )* EffectPrimary EffectSuffix*
 > EffectPrimary -> INTEGER_LITERAL | FLOAT_LITERAL | TEXT_LITERAL | `true` | `false` | Path | MacroCall
 >     | `(` EffectExpression? `)` | `[` EffectArguments? `]` | EffectBlock
+>     | `[` EffectExpression `;` EffectExpression `]`
 >     | Path ( `::` `<` EffectType `>` )? `(` EffectArguments? `)`
 >     | `fn` EffectSignature EffectBlock | EffectConditional | EffectFloat
 >     | `match` EffectExpression `{` MatchArm ( `,` MatchArm )* `,`? `}`
@@ -152,6 +160,7 @@ during one operation. The binding determines the target of a macro.
 > EffectConditional -> `if` EffectExpression `{` EffectStatement* `}`
 >     | `if` EffectExpression EffectBlock `else` ( EffectBlock | EffectConditional )
 > EffectSuffix -> `?` | `[` EffectExpression `]` | `.` IDENTIFIER ( `(` EffectArguments? `)` )?
+>     | `[` EffectExpression? `..` EffectExpression? `]`
 > MatchArm -> EffectPattern `=>` EffectExpression
 > EffectPattern -> `true` | `false` | Path ( `(` EffectPattern `)` )?
 > ```
@@ -173,15 +182,18 @@ on a successful read.
   results and actions. A repeated read must not invalidate an outer loan.
 - A vector literal such as `[1, 2]` or `[]` has type `Vec<Int>` by
   default. When the context expects `Vec<I64>`, the compiler checks
-  each element as an `I64`. The expression `xs.len()` returns a `Nat`.
+  each element as an `I64`. Both integer vectors have a `Nat` length.
+  Use `let mut xs: Vec<U8> = [0; 4096];` for a packed byte buffer.
   After a conditional or floating-point block, `[i]` indexes the block
   result. To start a vector there, write `[i,]`, `[]` or a list with
   several elements. A `for` loop is a statement, so `[i]` after it
   starts a vector.
-- Only a `Unit` expression can stand alone as a statement. Use
+- A statement can stand alone when it returns `Unit` or a temporary
+  reference from an `OpenOptions` setter. Use
   `let _ = show!(x);` to discard an ordinary displayed value.
 - `expr?` extracts an `Ok` value and returns an `Err` immediately from
-  the enclosing function. The error types must agree. No path, including
+  the enclosing function. The error types must agree, except for the
+  `IntoInnerError` conversion described below. No path, including
   this early return, may silently discard a whole `Result` or an unrun
   action (`E_UNUSED`). Reusing a consumed action is an error (`E_MOVE`).
 - The host accepts `main() -> Int` for a pure entry and
@@ -227,9 +239,23 @@ U+D7FF or U+E000 through U+10FFFF. This excludes surrogate code points.
 `is_scalar` checks this predicate. `encoded_width` gives the byte count
 or zero for an invalid scalar.
 
-`from_bytes` checks a `Vec<Int>` and returns `Result<String, UTF8Error>`.
-An error's `offset` is a zero-based byte offset. `s.as_bytes()` allocates a
-vector. `s.byte_len()` counts bytes, `s.scalar_len()` counts scalars
+Use `s.as_bytes()` or `std::utf8::as_bytes(&s)` to borrow the UTF-8
+representation as `&[U8]`. Use `.to_vec()` on that view for an independent
+`Vec<U8>`. The original owner must outlive the view. Replacing or reusing
+the owner invalidates every view, including an empty subslice.
+
+`from_bytes` checks a `&[U8]` and returns `Result<String, UTF8Error>`.
+The result owns the decoded string. An error's `offset` counts bytes
+from zero at the start of the view. For example, `from_bytes(&[65, 255])`
+reports offset 1. A byte has type `U8` and lies in 0 through 255.
+
+Borrow all the bytes of a vector with `&v` or a half-open interval with
+`&v[start..end]`. An omitted bound selects zero or the length. Byte
+boundaries may fall inside a scalar. A mutable destination takes
+`&mut [U8]` and requires a mutable owner. The length of a byte sequence
+has type `USize`. Use `int` to convert it to an exact integer.
+
+`s.byte_len()` counts bytes, `s.scalar_len()` counts scalars
 and `s.is_boundary(i)` checks the start of a scalar or the end of the
 string. A scalar count need not equal the number of visible characters.
 
@@ -279,6 +305,41 @@ input. A negative or unrepresentable count fails with `OutOfRange`.
 The first invalid integer, range error, malformed token, read fault or
 premature end stops a batch. No partial vector is returned. Indexing
 `xs[i]` and `xs.get(i)` return `Option`.
+
+## Files and buffers
+
+The [file copy example](https://github.com/MGYamada/Vastitas/blob/main/examples/packages/file-io/src/main.vast)
+reads two path tokens from standard input. To build it, run
+`vastitas build --manifest-path examples/packages/file-io/Vastitas.toml -o copy`.
+Run `printf 'input output\n' | ./copy` with an existing `input` file.
+The program prints the number of bytes copied. If `output` already exists,
+it reports failure through the exit status and leaves the file intact.
+
+- Import `monad::fs` for `fs::read`, `fs::read_to_string` and `fs::write`.
+  Import `monad::fs::File` to open a file. Opening a path requires
+  `!{io.fs}`. A function that returns a delayed action includes this effect
+  in its `result(...)` bound when the action opens a path. Declaring all
+  three standard streams still leaves a path operation unauthorized.
+- A function that takes `src: &mut File` and `dst: &mut File` declares
+  `!{io.file(src), io.file(dst)}`. The caller can lend two distinct
+  files. The same rule applies to `BufReader<File>` and `BufWriter<File>`.
+  An open file gives its holder access only to that handle. Moving it
+  into a buffer or result transfers responsibility for closing it.
+- The [file operations](https://github.com/MGYamada/Vastitas/blob/main/monad/docs/fs.md) accept text and Unix
+  paths. `std::path::Path` and `std::ffi::OsStr` name borrowed views.
+  `PathBuf` and `OsString` own their bytes. Non-UTF-8 names can reach the
+  OS unchanged. A zero byte inside a path yields `InvalidInput`.
+- [Stream operations](https://github.com/MGYamada/Vastitas/blob/main/monad/docs/io.md) return a `Result` for
+  fallible transfers. Check `e.kind()` and include a wildcard arm when
+  matching `ErrorKind`. Use `e.raw_os_error()` for the optional `I32`
+  host code. An error from `BufWriter::into_inner` retains the writer
+  and its unsent bytes. A `match` can recover the writer. Applying
+  `?` in a function returning `Result<T, IOError>` instead propagates
+  the underlying cause.
+- The scope of an open file extends through its last owner. A normal
+  exit, a branch, `break`, `continue` or an early `?` releases local
+  owners. Call `flush()?` to observe a buffered write failure. Errors
+  during automatic cleanup are discarded.
 
 ## Checking boundary
 

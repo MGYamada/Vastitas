@@ -37,7 +37,7 @@ def call (ctx : Context) (infer : Infer) (site : Span) (n : Nat) (args : Array E
       operands := operands.push term
       data := data.push (i, {ty := p.ty, term, loan := some (← loan origin)})
     | .mutBytes =>
-      let v ← byteDestination ctx infer arg
+      let v ← byteDestination ctx infer arg (decl.contract.writes.contains p.name.text)
       let some source := v.loan | throw (problem "E_BORROW" "missing slice owner" site)
       requireAt (!(← get).reserved.contains source.origin) site "overlapping mutable slices" "E_BORROW"
       modify fun s => {s with reserved := source.origin :: s.reserved}

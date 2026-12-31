@@ -19,7 +19,9 @@ def ioError (kind : Nat) := wrap 7 (.box (n kind))
 def errnoCode (host : Host) := (E.call (Output.errno host) []).get32 0
 
 /-- (Darwin, Linux, kind) on the two supported targets. These numbers
-classify the OS result, they never replace it in raw_os_error(). -/
+classify the OS result, they never replace it in raw_os_error(). Darwin
+has two numbers for an unsupported operation, ENOTSUP (45) and EOPNOTSUPP
+(102). Linux has one, 95, so its second row never matches. -/
 private def osKinds : List (Nat × Nat × Nat) := [
   (2,2,0), (1,1,1), (13,13,1), (61,111,2), (54,104,3), (65,113,4),
   (51,101,5), (53,103,6), (57,107,7), (48,98,8), (49,99,9), (50,100,10),
@@ -27,7 +29,7 @@ private def osKinds : List (Nat × Nat × Nat) := [
   (30,30,17), (70,116,18), (22,22,Kind.invalidInput), (60,110,21),
   (28,28,23), (29,29,24), (69,122,25), (27,27,26), (16,16,27), (26,26,28),
   (11,35,29), (18,18,30), (31,31,31), (63,36,32), (7,7,33), (4,4,34),
-  (78,38,35), (102,95,35), (12,12,Kind.outOfMemory),
+  (78,38,35), (102,95,35), (45,95,35), (12,12,Kind.outOfMemory),
   -- Classifications without stable names still compare distinctly.
   (62,40,40), (36,115,41), (23,23,42), (24,24,42), (5,5,43)]
 

@@ -90,7 +90,9 @@ opening paths.
 `Current(delta)` take signed `I64` displacements. The result and
 `stream_position()?` give the logical byte offset as a `U64`.
 `rewind()?` moves to the start and `seek_relative(delta)?` moves by a
-signed offset. A seek before the start fails.
+signed offset. A seek before the start fails. An offset is a literal or a
+value that already has the type, such as a position or an `I64` that the
+program read. No conversion turns a computed `Int` into a `U64` or an `I64`.
 
 Use `BufReader::new(f)` or `BufWriter::new(f)` for the default capacity,
 or `with_capacity(n, f)` on either type. `capacity()` reports the requested

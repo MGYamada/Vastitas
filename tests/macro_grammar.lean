@@ -134,10 +134,30 @@ expression. -/
       ("fn main() -> Int { let n: Nat = 9; let q = n / 2; q }", 4),
       ("fn main() -> Int { let n: Nat = 9; let k: Int = 2; n / k }", 4),
       ("fn main() -> Int { if () == () { 7 } else { 1 } }", 7),
-      ("fn low(n: Nat) -> Int { if n / 2 - 5 < 0 { 1 } else { 0 } }\nfn main() -> Int { low(2) }", 1)] do
+      ("fn low(n: Nat) -> Int { if n / 2 - 5 < 0 { 1 } else { 0 } }\nfn main() -> Int { low(2) }", 1),
+      -- #1315. The argument of `int` has the expected type `Nat`, and a
+      -- literal first branch takes its type from the other branch.
+      ("fn main() -> Int { int(7) }", 7),
+      ("fn main() -> Int { int(3 - 7) + 5 }", 5),
+      ("fn f(n: Nat) -> Int { int(if n > 2 { 1 } else { n }) }\nfn main() -> Int { f(5) }", 1),
+      ("fn main() -> Int { let n: Nat = 4; let r = if n > 9 { 1 } else { n }; int(r) }", 4),
+      ("fn main() -> Int { let n: Nat = 4; int(if n > 9 { n } else { 6 }) }", 6),
+      ("fn main() -> Int { let n: Nat = 4; int(if n > 9 { 1 } else { 6 }) }", 6),
+      ("fn main() -> Int { let n: Nat = 4; int({ 1 } + n) }", 5),
+      ("fn main() -> Int { let n: Nat = 4; int(if n > 9 { { 1 } + n } else { n }) }", 4),
+      ("fn two() -> Nat { 2 }\nfn main() -> Int { let n: Nat = 4; int(if n > 9 { { 1 } + n } else { two() }) }", 2),
+      ("fn f(n: Nat) -> Nat { let r = if n > 9 { 1 } else if n > 5 { 2 } else { n }; r }\n" ++
+        "fn main() -> Int { int(f(3)) }", 3)] do
     for text in #[source, quoted source] do runs text (exits status)
   let mixed := "fn main() -> Int { let p: Pair<Nat> = pair(0, 1); int(pair_second(p)) }"
   for text in #[mixed, quoted mixed] do fails text "E_TYPE" "expected Pair<Nat>, found Pair<Int>"
+  -- Both grammars reject an `Int` argument, a block nested in a literal
+  -- branch and branches of two types.
+  for rejected in #[
+      "fn main() -> Int { let k = 2; int(k) }",
+      "fn main() -> Int { let n: Nat = 4; let r = if n > 9 { { 1 } } else { n }; int(r) }",
+      "fn main() -> Int { let n: Nat = 4; let k = 2; let r = if n > 9 { n } else { k }; r }"] do
+    for text in #[rejected, quoted rejected] do fails text "E_TYPE" "Nat"
 
 @[test] def a_token_tree_can_stand_for_an_operator_a_name_or_a_type : IO Unit := do
   runs r#"

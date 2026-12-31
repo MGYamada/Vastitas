@@ -338,6 +338,10 @@ jobs:
           lake test -- --file flat_frontend --file package_frontend --file resolver_scaling --file package_scaling
           lake test -- --file internal_lean_audit
           lake test -- --file driver_hardening --file native_build_identity --file native_build_concurrency
+      - name: Compare the kinds of Darwin error numbers with the pinned Rust
+        run: |
+          lake test -- --file file_io os_errors_keep_their_numbers_and_match_stable_rust_kinds \
+            every_host_number_of_an_unsupported_operation_has_that_kind --include-ignored --exact --test-threads 1
 
   numerical-adapter:
     name: Optional GEMM adapter (${{ matrix.os }}, OpenBLAS 0.3.34)

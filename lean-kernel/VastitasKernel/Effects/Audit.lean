@@ -224,8 +224,10 @@ def contentsArg (infer : Infer) (e : Expr) : M Value := do
   requireAt (v.ty.byteSequence || v.ty.text) e.head.span "expected bytes or text" "E_TYPE"
   return {v with ty := .bytes}
 
-/-- Mutable slice operands retain the original owner across subslices. -/
-def byteDestination (ctx : Context) (infer : Infer) (arg : Expr) : M Value := do
+/-- Mutable slice operands retain the original owner across subslices.
+The caller needs its write effect only when `write` holds: an operation
+that writes, or a callee whose contract writes through this parameter. -/
+def byteDestination (ctx : Context) (infer : Infer) (arg : Expr) (write := true) : M Value := do
   let v ← match arg with
     | .atom name => do
       let l ← find name
@@ -234,6 +236,7 @@ def byteDestination (ctx : Context) (infer : Infer) (arg : Expr) : M Value := do
       pure {view with loan := some (← renewSlice (← find name))}
     | _ => infer arg (some .mutBytes)
   let some held := v.loan | throw (problem "E_BORROW" "expected a byte destination" arg.head.span)
+  unless write do return v
   if let .parameter i := held.origin then
     requireAt (ctx.decl.params[i]?.any (fun p => ctx.decl.contract.writes.contains p.name.text))
       arg.head.span "missing mutation::write effect for the destination" "E_EFFECT"
@@ -323,8 +326,14 @@ def currentLoan (s : State) (l : Local) : Bool :=
 def join (x y : State) (site : Span) : M State := do
   charge x.locals.size site
   for a in x.locals, b in y.locals do
-    requireAt (a.slot == b.slot && a.spent == b.spent) site
-      "all branches must transfer the same outstanding Result and StdIO values" "E_MOVE"
+    unless a.slot == b.slot && a.spent == b.spent do
+      -- `site` is the path that `y` ends. Name the value and say which path keeps it.
+      let (here, other) := if b.spent then ("moved", "kept") else ("kept", "moved")
+      let rule := if a.ty.obligation then
+          "all branches must transfer the same outstanding Result and StdIO values"
+        else "a value must move on every path or on none"
+      throw (problem "E_MOVE" (if a.slot != b.slot then rule else
+        s!"{rule}: `{a.name.text}` of type {a.ty.display} is {here} here and {other} on another path") site)
   let mut versions := x.versions
   for (origin, n) in y.versions do versions := versions.insert origin (max n (versions.getD origin 0))
   -- Keep an exclusive view live after a branch only if both arms

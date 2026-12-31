@@ -496,7 +496,8 @@ workflow has no name, so the table gives its identifier.
 | CI, `ci.yml` | Public compiler proof qualification (ubuntu-latest) | Linux | Combines the logs of the Linux proof suites and fails unless every suite passed |
 | macOS compiler proofs, `proofs-macos.yml` | Public compiler proof qualification (macos-latest), Storage compiler proofs (macos-latest) and Numerical compiler proofs (macos-latest) | macOS | Every Monday and on manual runs, not on pull requests: both Boolean methods, the public CLI, manifest, location and trigger-scan tests, the std-dependent package, the scan budget, the finite and storage programs, the four identity realizations and a request that fills the scan budget in both modes. The large finite tables have 16 × 16 rows there and up to 22 × 22 on Linux, because the macOS runner has 7 GB of memory |
 | CI, `ci.yml` | Lean proofs and axiom audit | Linux | The commands of [Proof oracle and axiom audit](#proof-oracle-and-axiom-audit), without Mathlib |
-| LLVM native qualification, `llvm-linux.yml` | Public LLVM compiler tests | Linux x86-64 | Every pull request and push to `main` runs the native regression suites, including ignored tests for numerical programs, tensor packing and verified builds. |
+| LLVM native qualification, `llvm-linux.yml` | Public LLVM compiler tests | Linux x86-64 | Every pull request and push to `main` runs the native regression suites, including ignored tests for numerical programs and tensor packing. |
+| LLVM native qualification, `llvm-linux.yml` | Public LLVM proof modes | Linux x86-64 | Every pull request and push to `main` runs the tests of the verification modes that need LLVM. Both modes prove the linked bytes of a boxed and a finite program before the build installs them, and replay output calls and represented scalars. |
 | LLVM native qualification, `llvm-linux.yml` | LLVM 23.1.4 static ABI and public integer programs (host) | Linux x86-64 and macOS arm64 | Both check the pinned LLVM and runtime ABI, four OpenBLAS representations, object handoff and Lean controls. macOS runs the tests of executable replacement, boxed integers, indexed primitives, folded storage returns, Kleisli calls and four-representation GEMM. |
 | Mathematical bridge, `lean-bridge.yml` | Daleckii–Krein proof and axiom audit | Linux | The commands of [Mathematical bridge](#mathematical-bridge) |
 | File I/O qualification, `file-io.yml` | Rust comparison, Valgrind and C measurements (Linux x86-64) | Linux x86-64 | [File IO](#file-io) on matching pushes and manual runs |
@@ -548,13 +549,17 @@ in the test log. The absolute targets leave room for a 20% slowdown.
 That gives `nanoda` 100 seconds against its 120-second deadline and
 `leanchecker` 200 seconds against its 240-second deadline. The test reports
 the program, worker, elapsed time and margin ([#1073](https://github.com/MGYamada/Vastitas/issues/1073)).
-For a Fast closure replay above 100 seconds, the suite also checks the
-ratio to the Fast S3 replay in that job. The three runs compared in
-[#1252](https://github.com/MGYamada/Vastitas/issues/1252) had ratios from
-1.33 to 1.47. A ratio up to 1.50 with S3 within its target gives a slow
-runner message. A larger ratio fails the test. This comparison detects
-growth relative to S3 and cannot separate costs shared by both proofs.
-The 120-second worker deadline still applies.
+A Fast replay above 100 seconds is compared with the other phases of the
+same proof. In 47 replays of these two programs, on fast and slow runners,
+`nanoda` took 0.36 to 0.50 of their time
+([#1307](https://github.com/MGYamada/Vastitas/issues/1307)). A ratio up to
+0.50 gives a slow runner message. A larger ratio fails the test. This
+comparison detects growth relative to the other phases and cannot separate
+costs shared by all of them.
+The 120-second worker deadline still applies. The Linux proof jobs set
+`GLIBC_TUNABLES=glibc.malloc.hugetlb=1`, which asks for huge pages for the
+memory of `nanoda`. On six hosted runners the median replay time fell by 13%
+([measurement](https://github.com/MGYamada/Vastitas/actions/runs/52880134356)).
 
 The `assembly` suite grows flat programs through 256 functions and a
 single function through 256 additions. Run the larger reference test with

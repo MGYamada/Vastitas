@@ -477,13 +477,16 @@ jobs:
   # proofs-macos.yml, runs the public mode tests on macOS arm64 every week and
   # on demand. Each suite is a job of its own, without a matrix, so that the
   # steps that run the tests cited by the specifications have no condition and
-  # count as run (scripts/spec_workflows.py).
+  # count as run (scripts/spec_workflows.py). GLIBC_TUNABLES asks for huge
+  # pages: nanoda takes about 13% less time, so that a slow runner stays within
+  # its deadline of 120 seconds (#1307).
   compiler-proof-assembly:
     name: Compiler proofs (Linux, assembly)
     runs-on: ubuntu-latest
     timeout-minutes: 120
     env:
       VASTITAS_TEST_CLI: ${{ github.workspace }}/target/lake/release/vastitas-check
+      GLIBC_TUNABLES: glibc.malloc.hugetlb=1
     steps:
       - uses: actions/checkout@11d5960a326750d5838078e36cf38b85af677262 # v4
         with:
@@ -547,6 +550,7 @@ jobs:
     timeout-minutes: 120
     env:
       VASTITAS_TEST_CLI: ${{ github.workspace }}/target/lake/release/vastitas-check
+      GLIBC_TUNABLES: glibc.malloc.hugetlb=1
     steps:
       - uses: actions/checkout@11d5960a326750d5838078e36cf38b85af677262 # v4
         with:
@@ -610,6 +614,7 @@ jobs:
     timeout-minutes: 120
     env:
       VASTITAS_TEST_CLI: ${{ github.workspace }}/target/lake/release/vastitas-check
+      GLIBC_TUNABLES: glibc.malloc.hugetlb=1
     steps:
       - uses: actions/checkout@11d5960a326750d5838078e36cf38b85af677262 # v4
         with:
@@ -672,6 +677,7 @@ jobs:
     timeout-minutes: 120
     env:
       VASTITAS_TEST_CLI: ${{ github.workspace }}/target/lake/release/vastitas-check
+      GLIBC_TUNABLES: glibc.malloc.hugetlb=1
     steps:
       - uses: actions/checkout@11d5960a326750d5838078e36cf38b85af677262 # v4
         with:
@@ -714,6 +720,7 @@ jobs:
     timeout-minutes: 120
     env:
       VASTITAS_TEST_CLI: ${{ github.workspace }}/target/lake/release/vastitas-check
+      GLIBC_TUNABLES: glibc.malloc.hugetlb=1
     steps:
       - uses: actions/checkout@11d5960a326750d5838078e36cf38b85af677262 # v4
         with:

@@ -61,7 +61,34 @@ jobs:
           lake test -- --file diagonal_metrics diagonal_llvm_schedules_cover_both_precisions_and_empty_weights --ignored --exact
           lake test -- --file tree_source packed_tree_preserves_axis_order_through_llvm --ignored --exact
           lake test -- --file indexed_definition_source native_cells_follow_the_written_linear_implementation --ignored --exact
-          # build --mode proves the linked LLVM bytes in both modes before installing them.
+
+  # Hosted runners differ in speed by a factor of about 1.5. In one job, the
+  # native tests and these proofs took up to 44 of 45 minutes (#1307).
+  proof-tests:
+    name: Public LLVM proof modes (Linux x86-64)
+    runs-on: ubuntu-24.04
+    timeout-minutes: 75
+    env:
+      # Huge pages, as in the proof jobs of ci.yml.
+      GLIBC_TUNABLES: glibc.malloc.hugetlb=1
+    steps:
+      - uses: actions/checkout@11d5960a326750d5838078e36cf38b85af677262 # v4
+        with:
+          persist-credentials: false
+          sparse-checkout-cone-mode: false
+          sparse-checkout: |
+            /*
+            !/experiments/source_workspace/results/*/evidence.zip
+      - uses: ./.github/actions/setup-python
+      - uses: ./.github/actions/setup-rust
+      - uses: ./.github/actions/setup-elan
+      - uses: ./.github/actions/setup-llvm
+      - name: Build the public kernel and the compiler
+        run: |
+          lake -d lean-kernel build vastitas-kernel
+          lake build
+      - name: Prove the linked LLVM bytes in both modes before installing them
+        run: |
           lake test -- --file verification_modes
           lake -d lean build VastitasOracle.Capture
           lake test -- --file verification_modes build_modes_prove_the_linked_llvm_bytes_before_installing --ignored --exact

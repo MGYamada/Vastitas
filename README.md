@@ -73,12 +73,12 @@ For Unix files, use [`monad::fs`](monad/docs/fs.md) to open paths and
 reader and writer and declares `io.file` for each. The example uses
 `File::create_new` to preserve any existing output.
 
-**Migrating byte and error handling.** `as_bytes()` now returns `&[U8]`.
+**Migrating from v0.1.7.** `as_bytes()` returns `&[U8]`.
 Pass the view to `from_bytes` or call `.to_vec()` for an owned `Vec<U8>`.
 Replace old `Vec<Int>` arguments with byte slices. Exhaustive matches
 on `IOError` need arms for `Os` and `Kind` or a wildcard.
 
-**Migrating from v0.1.6.** `main() -> Int` now requires a pure body.
+**Migrating from v0.1.6.** `main() -> Int` requires a pure body.
 To move a program that prints from `main`, put its IO in a callback,
 declare the effects on the stream parameters and import `show` and
 `println`. Write `println!("{}", value)` to print an expression.
@@ -97,7 +97,7 @@ executable. Cargo builds the pinned `llvm-sys` only. If you previously installed
 `VASTITAS_KERNEL_ROOT` and `VASTITAS_KERNEL` and use the path above.
 [Upgrade instructions](https://github.com/MGYamada/Vastitas/blob/main/docs/guide/installation.md#upgrading-from-v010)
 
-The [v0.1.7 release](https://github.com/MGYamada/Vastitas/releases/tag/v0.1.7)
+The [v0.1.8 release](https://github.com/MGYamada/Vastitas/releases/tag/v0.1.8)
 includes prebuilt archives for Linux x86-64 (Ubuntu 24.04 with glibc 2.39)
 and macOS arm64 (macOS 15). Each archive includes `monad`, `stdlib` and
 `nature` under `vastitas/share/vastitas/`.

@@ -53,6 +53,12 @@ private def cases (infer : Infer) (site : Span) (scrutinee : Value) (arms : Arra
   let term := if outer then Term.op (.box 0) #[scrutinee.term] else scrutinee.term
   resumed state {v with term := .cases term terms}
 
+/-- The result of a branch as the ordinary checker reads it: the last
+expression of its block, and no block or conditional nested in it. -/
+private def literalBranch : Expr → Bool
+  | .block _ _ tail => literalLike maxDepth false tail
+  | _ => false
+
 private def choose (infer : Infer) (t : Tok) (args : Array Expr) (expected : Option Ty) : M Value := do
   let short := t.text != "if"
   arity args (if short then 2 else 3) t
@@ -61,7 +67,12 @@ private def choose (infer : Infer) (t : Tok) (args : Array Expr) (expected : Opt
   let no := { t with text := "false" }
   let left := if t.text == "||" then Expr.atom yes else args[1]!
   let right := if t.text == "&&" then Expr.atom no else if short then args[1]! else args[2]!
-  cases infer t.span condition #[(.alt yes none, left), (.alt no none, right)]
+  let arms := #[(Pattern.alt yes none, left), (Pattern.alt no none, right)]
+  -- As for the operands of an operator, a first branch whose result is a
+  -- literal expression takes its type from the other branch. The arms
+  -- exclude each other, so the order of checking changes no state.
+  let fromElse := !short && expected.isNone && literalBranch left && !literalBranch right
+  cases infer t.span condition (if fromElse then arms.reverse else arms)
     (if short then some .bool else expected)
 
 /-- The two monad::error combinators are ordinary exhaustive case splits.

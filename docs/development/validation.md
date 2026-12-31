@@ -490,7 +490,7 @@ workflow has no name, so the table gives its identifier.
 | CI, `ci.yml` | Repository checks | Linux | `check_docs.py`, `check_primitive_table.py`, `check_spec.py`, `lake build cli.Tests`, `lake build libraryProofs`, the Python tests under `scripts/`, `check_boundaries.py`, the [experiment harnesses](#experiment-harnesses), and the generation and `--check` of the standard-library package |
 | CI, `ci.yml` | Lake source distribution (host) | Linux and macOS | Build the unpacked sources with Lake, compile the integration tests and compare the CLI and generated programs with v0.1.0 |
 | CI, `ci.yml` | Native compiler (ubuntu-latest, no mathlib) | Linux | The root Lake build, `check_boundaries.py` with the directory `lean/` absent, the four isolated 20,000-function watchdog cases, the boxed LLVM integer libraries and hosted executables against Lean-generated controls, the three regression scripts, `lake test`, `audit-lean`, `check_resource_cleanup.py` and the diagnostics model against the built compiler |
-| CI, `ci.yml` | Native compiler (macos-latest, no mathlib) | macOS | The root Lake build, the dependency boundary with `lean/` absent, the same four watchdog cases, flat request replay and scope scaling, and the tests of processes, proof workers, the file system and the build identity. Both native jobs retain the 1,000-operation reduction measurements. |
+| CI, `ci.yml` | Native compiler (macos-latest, no mathlib) | macOS | The root Lake build, the dependency boundary with `lean/` absent, the same four watchdog cases, flat request replay and scope scaling, and the tests of processes, proof workers, the file system and the build identity. It also compares the kinds of the Darwin error numbers with the pinned Rust ([File IO](#file-io)). Both native jobs retain the 1,000-operation reduction measurements. |
 | CI, `ci.yml` | Optional GEMM adapter (host, OpenBLAS 0.3.34) | Linux and macOS | Both hosts run the full public numerical suite, the adapters, checked schedules and native cleanup. Linux also runs the standalone C baselines and numerical experiment harness on every pull request. macOS runs those two steps on main pushes and manual runs. [Numerical adapters](#numerical-adapters) |
 | CI, `ci.yml` | Compiler proofs (Linux, suite) | Linux | Five suites prove in Official and Fast mode on every pull request. `assembly` runs the selected and default Boolean methods, the signed literal and the code-size capacity test. `inputs` runs the boxed-program substitutions, one boxed program through the public CLI, manifest tracing, packages at two locations, trigger scans, a std-dependent package and the scan budget. `finite` runs the S3 and closure Monad programs, a large finite table and forged finite subjects. `storage` runs the storage programs, a complex cell transfer and forged storage subjects. `numerical` runs the four identity realizations with the standard library and a request that fills the scan budget. Pushes to main and manual runs add the full assembly suite, the LLVM corpus, library and manifest revisions, and the 16 MiB and 64 MiB input limits. |
 | CI, `ci.yml` | Public compiler proof qualification (ubuntu-latest) | Linux | Combines the logs of the Linux proof suites and fails unless every suite passed |
@@ -650,6 +650,14 @@ of the six `OpenOptions` flags for both an existing and a missing file.
 They leave out the destination after a failed `read_exact` and the
 amount of read-ahead. The tests use the operating system of the current
 host for both programs.
+
+The numbers of host errors differ between the two systems: Darwin has 45
+and 102 for an unsupported operation, and Linux has 95 for both. The
+comparison of error kinds with Rust therefore runs on both. The Linux job of
+`file-io.yml` runs it with the other ignored tests, and the macOS job of
+`ci.yml` runs it alone. For Darwin 45 the test requires `Unsupported` from
+the runtime and accepts two answers from Rust: the pinned Rust 1.99.1 gives
+the number no stable kind, and Rust 1.100 gives it `Unsupported`.
 
 On Linux, set `VASTITAS_FILE_IO_VALGRIND=1` for the first command and add
 `--valgrind` to the Python command. Memcheck runs the transfer fault test

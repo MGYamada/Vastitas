@@ -135,7 +135,7 @@ the source.
 | --- | --- | --- |
 | `E_TYPE` | A value of another type than its place requires, and a declaration or a type that its rules do not admit. The code serves every construct, including `indexed` declarations, resource functions and a value that an indexed stream method cannot display | [Types](../language/types.md) · [Expressions](../language/expressions.md) · [Indexed declarations](../indexed-source.md) · [Showing values with `show!`](../language/programs.md#showing-values-with-show) · the chapter of the construct |
 | `E_EFFECT` | A missing or mismatched stream binding, a call without the required stream or a returned computation that exceeds its effect contract | [Standard IO](../language/programs.md#standard-io) |
-| `E_MOVE` | Use of a consumed action or result, or inconsistent consumption between branches | [Standard IO](../language/programs.md#standard-io) |
+| `E_MOVE` | Use of a consumed action or result, inconsistent consumption between branches, or an owner such as a file or a byte vector that moves on one path and stays on another | [Standard IO](../language/programs.md#standard-io) |
 | `E_FORMAT` | A missing format literal, invalid field, unsupported value or unused argument | [Output macros](../language/macros-and-io.md#output-macros) |
 | `E_FUNCTION` | A callback or continuation with an unsuitable signature or target | [Functions and effects](../language/macros-and-io.md#functions-and-effects) |
 | `E_MACRO` | An invalid pattern, quote or substitution, or no unique most specific macro | [Macro declarations](../language/macros-and-io.md#macro-declarations) |

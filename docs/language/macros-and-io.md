@@ -136,7 +136,9 @@ during one operation. The binding determines the target of a macro.
   clause. Borrowing across `bind` requires a traceable source and an
   unexpired loan. A local string cannot outlive its owner. A function
   that updates a caller's string, vector or mutable byte slice declares
-  `mutation::write(dst)`.
+  `mutation::write(dst)`. So does a function that passes the parameter to
+  a callee with that clause. A function that only reads the parameter, or
+  passes it to a callee without the clause, declares nothing.
 - Equality of actions means agreement on the returned value, observable
   IO in order and the final stream states of the contract. Rearranging
   binds cannot reorder writes or skip a call after an `Err`.
@@ -321,7 +323,10 @@ reports a failed write.
 
 `read::<Int>(input)` accepts a signed decimal integer with unbounded
 precision. `read::<I64>(input)` checks the signed 64-bit range. Use
-`int(x)` before arithmetic on an `I64`. `read_vec::<Int>(input, n)` and
+`int(x)` before arithmetic on an `I64`. The argument of `int` is a `Nat` or
+a fixed-width integer. As in [`int(n)`](expressions.md#built-in-functions)
+elsewhere, an integer literal expression in it is a `Nat`, so `int(3 - 7)`
+is 0. `read_vec::<Int>(input, n)` and
 `read_vec::<I64>(input, n)` read exactly `n` integers. Zero consumes no
 input. A negative or unrepresentable count fails with `OutOfRange`.
 The first invalid integer, range error, malformed token, read fault or
@@ -368,6 +373,11 @@ it reports failure through the exit status and leaves the file intact.
   exit, a branch, `break`, `continue` or an early `?` releases local
   owners. Call `flush()?` to observe a buffered write failure. Errors
   during automatic cleanup are discarded.
+- A file, a reader, a writer or a byte vector that moves in one branch of
+  an `if` or in one arm of a `match` must move in every other one
+  (`E_MOVE`). The message names the value. To keep the other branches
+  short, move it there too, as in `else { let _unused = v; }`. The same
+  rule holds for the body of a loop, which may run no times.
 
 ## Checking boundary
 

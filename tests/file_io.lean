@@ -417,6 +417,36 @@ pub fn pending(w: &mut BufWriter<File>) -> &[U8] !{io.file(w), borrow(w)} {
   let args := #["check",src.toString,"--dep",s!"monad={(← root) / "monad"}"]
   discard <| expectCode (← ((← s.cli).args args).output) "E_BORROW"
 
+/-- #1317 and #1318. A message names the value that moves on one path only,
+the types of a comparison, and the borrow that a byte range needs. -/
+@[test] def messages_name_the_moved_value_the_compared_types_and_the_missing_borrow : IO Unit := do
+  prepareStdlibPackage
+  let s ← Scratch.empty "byte and move messages"
+  let compiler ← s.cli
+  let bytes := "let v: Vec<U8> = [1, 2]; "
+  let opened := "let f = File::open(\"data\")?; "
+  for (body, code, parts) in #[
+      (bytes ++ "if v.len() > 1 { let u = v; }", "E_MOVE", ["`v`", "Vec<U8>", "kept here"]),
+      (bytes ++ "if v.len() > 1 { } else { let u = v; }", "E_MOVE", ["`v`", "moved here"]),
+      (bytes ++ "match v.get(0) { Some(_) => { let u = v; }, None => () };", "E_MOVE", ["`v`", "kept here"]),
+      (bytes ++ "for i in 0..2 { let u = v; }", "E_MOVE", ["`v`", "every path"]),
+      (opened ++ "if true { let g = f; }", "E_MOVE", ["`f`", "File"]),
+      (opened ++ "let r = BufReader::new(f); if true { let q = r; }", "E_MOVE", ["`r`", "BufReader<File>"]),
+      ("let r = File::open(\"data\"); if true { let f = r?; }", "E_MOVE",
+        ["Result and StdIO", "`r`"]),
+      (bytes ++ "let n = v[1..].len();", "E_BORROW", ["`&v[1..]`"]),
+      (bytes ++ "let same = v == [1, 2];", "E_TYPE", ["Vec<U8>", "Vec<Int>"]),
+      ("let p = Path::new(\"a\"); let same = p == \"a\";", "E_TYPE", ["&Path", "String"]),
+      ("let n: Nat = 1; let k = 2; let same = n == k;", "E_TYPE", ["Nat", "Int"])] do
+    let file ← s.write "bad.vast" ("use std::path::Path;\n" ++ program body)
+    let args := #[file.toString, "--dep", s!"monad={(← root) / "monad"}",
+      "--dep", s!"std={(← root) / "stdlib"}"]
+    for flags in #[#["check"], #["check","--native"]] do
+      let message ← expectCode (← (compiler.args (flags ++ args)).output) code
+      for part in parts do
+        expect! message.contains part, s!"expected {part} in {message}"
+      expect! !message.contains "@subBytes"
+
 @[test] def a_move_or_exclusive_borrow_invalidates_stale_uses : IO Unit := do
   let s ← Scratch.empty "file ownership"
   let previous ← s.write "keep" "previous"
@@ -781,6 +811,59 @@ fn refill(f: &mut File, dst: &mut [U8]) -> Result<Unit, IOError>
     Ok(())
 }"#
 
+/-- #1312. Helpers that read a mutable slice or pass it on, and helpers that
+write through it. `fill` and `fill_vec` declare the write. -/
+private def sliceHelpers := r#"
+fn leaf(v: &mut [U8]) -> USize { v.len() }
+fn forward(v: &mut [U8]) -> USize { leaf(v) }
+fn nested(v: &mut [U8]) -> Int {
+    let tail = &mut v[1..];
+    int(forward(tail)) + int(leaf(&mut v[..1]))
+}
+fn vec_leaf(v: &mut Vec<U8>) -> USize { v.len() }
+fn vec_forward(v: &mut Vec<U8>) -> USize { vec_leaf(v) }
+fn fill(f: &mut File, v: &mut [U8]) -> Result<Unit, IOError> !{io.file(f), mutation::write(v)} {
+    f.read_exact(v)
+}
+fn fill_vec(f: &mut File, v: &mut Vec<U8>) -> Result<USize, IOError> !{io.file(f), mutation::write(v)} {
+    f.read_to_end(v)
+}
+"#
+
+@[test] def a_caller_needs_a_write_effect_only_for_a_callee_that_writes : IO Unit := do
+  let bytes := "abc".toUTF8
+  checkData r#"
+    let mut f = File::open("data")?;
+    let mut v: Vec<U8> = [0; 3];
+    through(&mut f, &mut v)?;
+    let direct = int(forward(&mut v));
+    let inner = nested(&mut v);
+    let control = int(vec_forward(&mut v));
+    println!("{direct} {inner} {control} {}", v == &[97,98,99]);"#
+    "3 3 3 true\n" bytes bytes (sliceHelpers ++ r#"
+fn through(f: &mut File, v: &mut [U8]) -> Result<Unit, IOError> !{io.file(f), mutation::write(v)} {
+    fill(f, &mut v[..])
+}"#)
+  let s ← Scratch.empty "write effects of forwarded slices"
+  let compiler ← s.cli
+  let io := "-> Result<Unit, IOError> !{io.file(f)}"
+  let bad := #[
+    -- A callee that writes declares it.
+    "fn bad(f: &mut File, v: &mut [U8]) " ++ io ++ " { f.read_exact(v) }",
+    -- A caller of a writing callee declares it too, directly and through a reborrow.
+    "fn bad(f: &mut File, v: &mut [U8]) " ++ io ++ " { fill(f, v) }",
+    "fn bad(f: &mut File, v: &mut [U8]) " ++ io ++ " { fill(f, &mut v[1..]) }",
+    "fn bad(f: &mut File, v: &mut [U8]) " ++ io ++ " { let part = &mut v[1..]; fill(f, part) }",
+    -- The same holds for a vector, as a slice and as a vector.
+    "fn bad(f: &mut File, v: &mut Vec<U8>) " ++ io ++ " { fill(f, &mut v) }",
+    "fn bad(f: &mut File, v: &mut Vec<U8>) " ++ io ++ " { let _ = fill_vec(f, v)?; Ok(()) }"]
+  for helper in bad do
+    let src ← s.write "effect.vast" (program "" (sliceHelpers ++ helper))
+    let args := #[src.toString, "--dep", s!"monad={(← root) / "monad"}"]
+    for flags in #[#["check"], #["check","--native"]] do
+      let message ← expectCode (← (compiler.args (flags ++ args)).output) "E_EFFECT"
+      expect! message.contains "mutation::write"
+
 @[test] def propagation_converts_a_writers_error_after_binding_or_forwarding : IO Unit := do
   checkData r#"
     let mut w = BufWriter::new(File::create("data")?);
@@ -810,6 +893,11 @@ fn finish(w: BufWriter<File>) -> Result<File, IntoInnerError<BufWriter<File>>> !
     "fn old(p: &mut [U8]) -> Unit { let q = &mut p; if true { let _ = &mut p; } let _ = q; }",
     "fn two(a: &mut [U8], b: &mut [U8]) -> Unit {} " ++
       "fn alias(p: &mut [U8]) -> Unit !{mutation::write(p)} { two(&mut p[..], p); }",
+    -- Without a write effect the two views of one owner still overlap.
+    "fn two(a: &mut [U8], b: &mut [U8]) -> Unit {} " ++
+      "fn alias(p: &mut [U8]) -> Unit { two(&mut p[..], p); }",
+    "fn size(a: &mut [U8]) -> USize { a.len() } " ++
+      "fn stale(p: &mut [U8]) -> Unit { let q = &mut p[..]; let _ = size(p); let _ = q.len(); }",
     "fn old(f: &mut File, p: &mut [U8]) -> Result<Unit, IOError> !{io.file(f), mutation::write(p)} " ++
       "{ let q = &p; f.read_exact({p})?; let _ = q; Ok(()) }"]
   for helper in bad do
@@ -838,6 +926,19 @@ private def kindMatch (intTy : String) : String := Id.run do
   return "fn " ++ call "classify" ["kind: ErrorKind"] ++ " -> " ++ intTy ++
     " { match kind {\n" ++ arms ++ "_ => -1 } }\n"
 
+/-- #1313. Darwin has two numbers for an unsupported operation, ENOTSUP (45)
+and EOPNOTSUPP (102), and ENOSYS is 78. Linux has 95 for both, and ENOSYS is
+38. Each number keeps its own value in `raw_os_error`. -/
+@[test] def every_host_number_of_an_unsupported_operation_has_that_kind : IO Unit := do
+  let unsupported := if System.Platform.isOSX then [45, 102, 78] else [95, 38]
+  let codes := [45, 102, 95, 78, 38]
+  let line := fun (code : Nat) =>
+    let e := s!"IOError::from_raw_os_error({code})"
+    s!"    println!(\"\{} \{}\", {e}.kind() == ErrorKind::Unsupported, " ++
+      s!"match {e}.raw_os_error() \{ Some(n) => int(n), None => -1 });\n"
+  let expected := String.join (codes.map fun code => s!"{unsupported.contains code} {code}\n")
+  checkData (String.join (codes.map line)) expected .empty .empty
+
 @[test ignore "requires the pinned Rust toolchain"]
 def os_errors_keep_their_numbers_and_match_stable_rust_kinds : IO Unit := do
   let s ← Scratch.empty "host error kinds"
@@ -852,6 +953,12 @@ def os_errors_keep_their_numbers_and_match_stable_rust_kinds : IO Unit := do
   let rhs := (← trace rust .empty).events.splitOn "\n"
   expect! lhs.length == rhs.length
   for v in lhs, r in rhs, i in [:lhs.length] do
+    -- #1313. Rust 1.100 names Darwin ENOTSUP (45) Unsupported, as this runtime
+    -- does. Rust 1.99.1, the pin, gives it no stable name. Accept both
+    -- answers of the reference for this one number until the pin moves.
+    if System.Platform.isOSX && i == 2 * 45 + 1 then
+      expect! v == "35" && (r == "35" || r == "-1"), s!"Darwin ENOTSUP: Vastitas {v}, Rust {r}"
+      continue
     expect! v == r, s!"entry {i/2}, field {i%2}: Vastitas {v}, Rust {r}"
 
 @[test] def a_direct_read_expires_the_consumed_prefix_for_relative_seeks : IO Unit := do

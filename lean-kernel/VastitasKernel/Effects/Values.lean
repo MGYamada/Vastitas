@@ -95,6 +95,31 @@ def literalLike : Nat → Bool → Expr → Bool
     else false
   | _, _, _ => false
 
+/-- Whether each result of an expression, through blocks, conditionals and
+arms, is a `Nat` without help or takes its type from the context: an
+integer literal, an arithmetic operation, a `Nat` local or a call of a
+function with a `Nat` result. The ordinary checker gives the argument of
+`int` the expected type `Nat`. This checker also converts fixed-width
+integers, which only a local, a call or a method can have, so it gives the
+expected type exactly where no result can be one of them. -/
+def natResult (ctx : Context) : Nat → Expr → M Bool
+  | 0, _ => pure false
+  | _, .atom t => do
+    if t.number then return true
+    unless identifier t.text && !t.literal do return false
+    let locals := (← get).locals
+    charge locals.size t.span
+    return (locals.findRev? (sameName t ·.name)).any (·.ty == .nat)
+  | fuel+1, .block _ _ tail => natResult ctx fuel tail
+  | fuel+1, .cases _ _ arms => arms.allM fun arm => natResult ctx fuel arm.2
+  | fuel+1, .call t args _ => do
+    if let some i := t.callee then return ctx.program.bodies[i]?.any (·.decl.result == .nat)
+    if t.text == "if" then
+      unless args.size == 3 do return false
+      return (← natResult ctx fuel args[1]!) && (← natResult ctx fuel args[2]!)
+    return ["+", "-", "*", "/", "@negate"].contains t.text
+  | _, _ => pure false
+
 private def intOperand (v : Value) : Term :=
   if v.ty == .nat then .op .cast #[v.term] else v.term
 
@@ -136,7 +161,12 @@ private def numeric (ctx : Context) (infer : Infer) (t : Tok) (operator : Binary
   let some ty := result
     | if let .complex _ := a.ty then throw (problem "E_OPERATOR" "complex values have no order" t.span)
       else if a.ty == b.ty then throw (problem "E_OPERATOR" s!"operator '{t.text}' is unavailable for {a.ty.display}" t.span)
-      else throw (problem "E_TYPE" "expected two integers of the same type" t.span)
+      else if (a.ty == .int || a.ty == .nat) && (b.ty == .int || b.ty == .nat) then
+        throw (problem "E_TYPE" s!"expected two integers of the same type, found {a.ty.display} and {b.ty.display}" t.span)
+      else if op.comparison then
+        throw (problem "E_TYPE" s!"cannot compare {a.ty.display} with {b.ty.display}" t.span)
+      else throw (problem "E_TYPE"
+        s!"operator '{t.text}' needs two values of one type, found {a.ty.display} and {b.ty.display}" t.span)
   if ty == .pure .int then
     return emit .int (.numeric false op) #[intOperand a, intOperand b]
   let out := if ty == .pure .bool then Ty.bool else a.ty
@@ -286,7 +316,8 @@ def operation (ctx : Context) (infer : Infer) (t : Tok) (args : Array Expr) (exp
     return emit (.real f) (.component f (t.text == "imag_part")) #[z.term]
   | "int" =>
     arity args 1 t
-    let a ← infer args[0]! none
+    let hint := if ← natResult ctx maxDepth args[0]! then some Ty.nat else none
+    let a ← infer args[0]! hint
     requireAt (a.ty == .nat || a.ty == .i32 || a.ty == .i64 || a.ty.unsigned) t.span "expected Nat or a fixed-width integer" "E_TYPE"
     return if a.ty == .nat || a.ty.unsigned then emit .int .cast #[a.term] else value .int a.term
   | "pair" =>
@@ -309,6 +340,12 @@ def operation (ctx : Context) (infer : Infer) (t : Tok) (args : Array Expr) (exp
   | ".slice" | "slice" | ".offset" | ".byte_len" | ".scalar_len" | ".is_boundary" | ".as_bytes"
   | "byte_len" | "scalar_len" | "is_boundary" | "from_bytes" | "as_bytes" =>
     textOp infer t args
+  | "@subBytes" =>
+    -- A range of bytes is a view of its owner. Only a borrow gives it a value.
+    let owner := match args[0]? with
+      | some (.atom name) => name.text
+      | _ => "v"
+    throw (problem "E_BORROW" s!"a byte range is a view of its owner; write `&` before it, as in `&{owner}[1..]`" t.span)
   | _ => throw (problem "E_NAME" s!"unsupported operation '{t.text}'" t.span)
 
 end VastitasKernel.Effects.Audit

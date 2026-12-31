@@ -31,7 +31,7 @@ private def Runtime.read (names : Json) : Option Runtime := do
   let r : Runtime := ⟨has "exact", has "output", has "stdio", has "primitive", has "storage", has "gemm"⟩
   guard <| [r.exact, r.output, r.stdio, r.primitive, r.storage, r.gemm].count true == names.size
   guard <| (r.exact || !(r.output || r.stdio || r.primitive)) && (r.storage || !r.gemm) &&
-    (!r.stdio || !(r.output || r.primitive || r.storage))
+    (!r.stdio || !(r.output || r.storage))
   return r
 
 structure Target where
@@ -44,6 +44,9 @@ structure Artifact where
   target : Target
   /-- The text of the module, in ASCII. -/
   ir : ByteArray
+  /-- The module of the functions of ordinary modules that a program with
+  macros or IO calls, in ASCII. The program module declares these functions. -/
+  callees : Option ByteArray := none
   runtime : Runtime
   /-- The public functions of a library that have no symbol. -/
   omitted : Array String
@@ -71,15 +74,24 @@ private def Artifact.read (answer : Json) (target : Target) (executable : Bool) 
     ("official_kernel_checked", .bool false), ("native_generated", .bool false)]
   guard <| expected.all fun (key,value) => module.get? key == some value
   guard <| ["lean_source", "storage_runtime", "numerical_runtime"].all (answer.get? · |>.isNone)
-  return { kind, target, ir := ((module.get "ir").str?.getD "").toUTF8, runtime, omitted, unreachable, originals }
+  -- Only a program with macros or IO has a second module, and only such a
+  -- program links the stream runtime with the runtime of the primitives.
+  let callees ← match module.get? "callees" with
+    | none => pure none
+    | some (.str text) => if kind == "program" && runtime.stdio then pure (some text.toUTF8) else none
+    | some _ => none
+  guard <| !(runtime.stdio && runtime.primitive) || callees.isSome
+  let ir := ((module.get "ir").str?.getD "").toUTF8
+  return { kind, target, ir, callees, runtime, omitted, unreachable, originals }
 
 /-- The module of an answer for this target. An executable is made from a
 program only. -/
 def Artifact.checked (answer : Json) (target : Target) (executable : Bool) : IO Artifact := do
   let some artifact := Artifact.read answer target executable
     | fail "E_PROTOCOL: incompatible LLVM checker response"
-  if artifact.ir.isEmpty || artifact.ir.foldl (fun bad b => bad || b == 0 || b ≥ 128) false then
-    fail "E_PROTOCOL: missing or invalid complete LLVM text"
+  for text in #[artifact.ir] ++ artifact.callees.toArray do
+    if text.isEmpty || text.foldl (fun bad b => bad || b == 0 || b ≥ 128) false then
+      fail "E_PROTOCOL: missing or invalid complete LLVM text"
   return artifact
 
 /-- Report each public function of a library that has no symbol. -/

@@ -161,24 +161,51 @@ groups. Comments are absent from the table. A gap is determined by the
 physical positions. There is no wire field for expansion marks, selected
 overloads, inferred effects, a macro's expansion or native code. The
 kernel reconstructs them. It limits each file to 65,536 tokens and the
-whole table to 1,000,000. Every external child of a token-bearing module
-has its own row. Its visibility and declaration span agree with the
-parent. A second declaration table for the same module is an error.
+whole table to 1,000,000. An external child of a token-bearing module
+has a row of its own, or it keeps its declaration table. Its visibility
+and declaration span agree with the parent. A declaration table for a
+module with a row is an error.
 
-A dependency written in the common data language keeps its ordinary
-function table and the original physical checks. To call it from a
-token-bearing entry, the kernel also reads the definitions from those
-files. It checks the module path, name, visibility and declaration span
-before adding a function to its defining scope. The dependency and its
-dependencies must use direct data functions and external modules.
-Dispatch families, indexed declarations, `Fn` parameters and resources
-remain on the indexed path. A package that declares one of them, and
-each package that depends on it, stays in the program without its
-names. Naming one of its items from a token-bearing module is an error
-(`E_NAME`) that shows the declaration. The ordinary checker audits every
-body of such a dependency, and the kernel reads a body in the shared
-grammar only when the program calls the function. The standard UTF-8 predicates have a shared
-module with a checked interface.
+A module without a row keeps its ordinary tables and the original
+physical checks. A token-bearing module can call a function of such a
+module, in its own package or in a dependency. The kernel takes the name,
+the visibility, the declaration span and the signature of the function
+from the table that the ordinary checker accepts. It reads no body a
+second time. The function must be direct and without static parameters.
+Its parameters and its result must be `Int`, `Nat`, `Bool`, `Unit`, a
+pair of integers or a represented real or complex scalar. Dispatch
+families, indexed declarations, functions with `Fn` parameters and
+resources remain on the indexed path. Naming one of them from a
+token-bearing module is an error (`E_NAME`) that shows the declaration.
+An import of such a module is a name of that module for a token-bearing
+module too. A public import passes on a public function or module, also
+through a private import of the same module, as the ordinary checker
+decides. An import that leads to a declaration that a token-bearing
+module cannot name is absent for it, in any order of the imports. The
+kernel follows 64 such imports one after another. An import behind more
+stays open, and a path of a token-bearing module through it is an error
+(`E_CYCLE`).
+
+The imports of a token-bearing module follow the rules of the ordinary
+grammar. An import can name a dependency, the module itself (`self`) or
+its parent (`super`). A public import must pass on a public declaration
+(`E_VISIBILITY`). The name of a dependency counts as a declaration of
+each module of the package (`E_DUPLICATE`). When the ordinary checker
+reports an undefined name and the path at that place leads, in the index
+of the token-bearing modules, to a function or a macro of such a module,
+the kernel adds a note with the place of that declaration.
+The ordinary checker audits every body of the module. The standard UTF-8
+predicates are functions of such a module with a checked interface.
+
+A token-bearing entry that calls such functions has two LLVM modules.
+The kernel links the called functions, and the functions that they
+reach, from the projection that the ordinary checker accepted, and
+translates them as a library. That library exports each called function.
+The module of the entry declares the exported symbols and converts the
+arguments and the result at each call: an integer or a pair is one
+runtime object on both sides, a Boolean or the unit value is an `i32`,
+and a real or complex scalar is in registers. The answer carries the text
+of the library in the field `callees` of its `llvm` object.
 
 For a single file without named dependencies, the package keeps the
 reserved flat identity. With `--dep`, the driver instead puts a synthetic
@@ -1593,7 +1620,12 @@ The driver validates the LLVM report against the requested target, rejects
 obsolete source fields and compares the exact bytes before object generation.
 The field `kind` of the `llvm` object names the form of the module: `program`
 or `library`. The field `runtime` lists the runtimes that the module calls,
-such as `storage` and `gemm`. The field `omitted` lists the public functions of
+such as `storage` and `gemm`. The field `callees` is present only for a
+[token-bearing entry](#token-bearing-modules) that calls functions of
+ordinary modules. It holds the text of a second module with those
+functions, and the driver links both. The driver accepts the stream
+runtime together with the runtime of the indexed primitives only with
+this field. The field `omitted` lists the public functions of
 a library that have no symbol, because they take static arguments such as a
 function or a type. The driver reports each of them on the standard error, and
 the list of a program is empty. The field `unreachable` lists the qualified

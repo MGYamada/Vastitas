@@ -298,7 +298,32 @@ this path from the tokens of a file. A name such as `fs` or `File` counts
 only if its path or import leads to a dependency with macros or IO, or if
 no declaration of the program has the name. When a file uses such a name
 before the loader reaches its declaration, the loader reads the package once
-more with all its declared names. A flat entry with
+more with all its declared names.
+
+In a package each file takes the path that its own tokens select
+(`completeModules` in `cli/Frontend/Packages.lean`). A file of the indexed
+language that names, through a path, a function, a macro or an import of
+a captured file is captured too, and so on for the files that name its
+declarations. `lead` follows each path through the modules of the package
+and of its dependencies, and through the `use` items that name a module,
+of the file and of the modules on the way. For each package from which a
+path can reach a captured file, the loader keeps the modules, the names
+that each captured module declares or imports, the `use` items of each
+module and the names of the dependencies. One path follows at most 64
+names, and `use` items inside `use` items to a depth of 8. A file with `while`,
+`loop`, a type `Fn<…>`, an inline module or a declaration that is no
+function has no captured form and stays in the indexed language. The
+loader reads each file a fixed number of times and follows each path
+once. A captured file passes its grammar on along the recorded uses, so
+the work is linear in the size of the sources.
+Where a file of the indexed language names a declaration of a captured
+file, the kernel reports `E_NAME`. It follows the path at that place in
+its index of the captured files, and adds a note with the declaration
+when the path leads to one.
+The [reference](../language/macros-and-io.md#calls-of-ordinary-functions)
+states the rule.
+
+A flat entry with
 `--dep` has a synthetic manifest and an ordered module per source file.
 The loader resolves the real manifests from the command's paths and
 checks their identities. `--lib` files share the entry namespace. The
@@ -658,6 +683,14 @@ buffer. LLVM checks the target and verifies the module before and after
 `default<O2>`. The driver links `runtime.o` beside `program.o`. The program
 retains its own code generation settings. A failed comparison, verification
 or link leaves the installed output intact.
+
+A program with macros or IO that calls functions of ordinary modules has
+a second checked module, [`callees`](../protocol.md#token-bearing-modules).
+The driver stages it as `callees.ll`, compiles it with the settings of the
+program module and links `callees.o` beside `program.o`. The native build
+record holds its text in `llvm.callees`, and `link_inputs.sha256` includes
+`callees.o`. `check --llvm-preview` prints the program module alone and
+writes a note about the second module to standard error.
 
 The native build record preserves the checked module's `llvm.originals`
 mapping and `llvm.unreachable` names. A program can reproduce the same

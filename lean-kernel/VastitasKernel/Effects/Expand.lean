@@ -209,20 +209,21 @@ private def order (bodies : Array Body) : Check (Array Nat) := do
       if pending[caller]! == 0 then ready := ready.push caller
   return out
 
-/-- The two checkers do not type every body alike. The ordinary one has
-accepted the bodies of a dependency in the data language, so an error of this
-one in a function that the program does not call must not end the check. -/
+/-- A function of an ordinary module has no body here. It gets a place when a
+body of the program calls it, and then it counts as one unit of work. -/
 def program (project : Project) : Check Program := do
   let index ← Index.build project
   let functions := index.functions
-  let data := functions.map fun f => project.data.contains f.name.scope.owner
   let mut state : State := {}
   let mut bodies : Array Body := functions.map fun decl => { decl, used := false, calls := #[], work := 0, fsPath := false }
-  let mut queued := data.map (!·)
+  let mut queued := functions.map (!·.external)
   let mut queue := (Array.range functions.size).filter (queued[·]!)
   for next in [:Limits.bodyChecking] do
     let some i := queue[next]? | break
     let some f := functions[i]?.or (state.callbacks[i - functions.size]?) | break
+    if f.external then
+      bodies := bodies.set! i { decl := f, calls := #[], work := 1, fsPath := false }
+      continue
     for p in f.params do localName index p.name
     let stderr := if f.contract.streams.contains .err then
         (f.params.find? (·.ty == .stream .err)).map (·.name) else none

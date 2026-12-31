@@ -17,11 +17,9 @@ structure Project where
   packages : Std.HashMap String String := {}
   /-- Physical modules that declare the public NativeFast marker. -/
   profiles : Std.HashSet Scope := {}
-  /-- Dependencies in the data language. The ordinary checker audits all of
-  their bodies. This path reads the functions that the program calls. -/
-  data : Std.HashSet String := {}
-  /-- Why the names of a dependency are not available on this path. -/
-  outside : Std.HashMap String DiagnosticNote := {}
+  /-- By scope key, the declarations of ordinary modules that a macro and IO
+  module cannot use, with the reason. -/
+  unavailable : Std.HashMap String DiagnosticNote := {}
 
 end VastitasKernel.Effects
 
@@ -111,143 +109,70 @@ private def moduleScope (file : PhysicalSources.File) (path : List String) (owne
   if owner == root && path.isEmpty != (i == entry) then throw "surface entry differs from the physical entry"
   return (⟨owner, path⟩, false)
 
-/-- A dependency in the common data language keeps its ordinary wire
-table. A second pass reads the very same physical source for use in
-effects bodies. Never reinterpret a dispatch family, Fn parameter,
-resource declaration or indexed type as an ordinary callback. -/
-private def dataModule (m : ResourceSource.Module) : Bool :=
-  let p := m.pureModule
-  let h := p.module
-  m.functions.isEmpty && m.observations.isEmpty && p.declarations.isEmpty &&
-    p.methods.isEmpty && p.contributions.isEmpty && h.generics.isEmpty && h.methods.isEmpty &&
-    h.abstractTypes.isEmpty && h.subtypes.isEmpty && h.abstractMethods.isEmpty &&
-    h.grants.isEmpty && h.delegations.isEmpty && h.transfers.isEmpty && h.contributions.isEmpty &&
-    h.assembly.isNone && h.resourceFunctions.isEmpty &&
-    p.functions.all fun f => f.entry == .direct && f.finiteBinders.isEmpty && f.result.ioData &&
-      f.params.all (·.type.ioData)
+/-- The type of a value that both routes of compilation represent. -/
+private def crossing : Indexed.FunctionSource.FnType → Option Effects.Ty
+  | .data (.pure t) => match t with
+    | .int => some .int
+    | .nat => some .nat
+    | .bool => some .bool
+    | .unit => some .unit
+    | .pair .nat => some (.pair .nat)
+    | .pair .int => some (.pair .int)
+    | .real f => some (.real f)
+    | .complex f => some (.complex f)
+  | _ => none
 
-/-- The first declaration that keeps a module out of the data language. -/
-private def outsideNote (m : ResourceSource.Module) : DiagnosticNote :=
-  let p := m.pureModule
-  let h := p.module
-  let declarations : List (String × Span) :=
-    (p.functions.filter fun f => !(f.entry == .direct && f.finiteBinders.isEmpty && f.result.ioData &&
-      f.params.all (·.type.ioData))).map (fun f => (f.name, f.span)) ++
-    p.declarations.map (fun d => (d.name, d.span)) ++ h.generics.map (fun g => (g.name, g.span)) ++
-    h.abstractTypes.map (fun t => (t.name, t.span)) ++ h.resourceFunctions.map (fun f => (f.name, f.span)) ++
-    m.functions.map (fun f => (f.name, f.span)) ++ h.methods.map (fun f => (f.name, f.span))
-  match declarations.head? with
-  | some (name, span) => ⟨s!"`{name}` has a signature or a form that macro and IO programs cannot use", span⟩
-  | none => ⟨"this module has declarations that macro and IO programs cannot use", h.span⟩
+/-- The signature of an ordinary function for a call from a macro and IO
+module: a direct function of values that cross, without static arguments. -/
+private def signature (f : Indexed.FunctionSource.Function) : Option (Array (String × Effects.Ty) × Effects.Ty) := do
+  guard (f.entry == .direct && f.finiteBinders.isEmpty)
+  let params ← f.params.mapM fun p => do return (p.name, ← crossing p.type)
+  return (params.toArray, ← crossing f.result)
 
-/-- Test membership of the shared grammar for a whole package. The
-original checker still audits every declaration, even when this pass
-finds a package outside the shared grammar. Count each physical file
-once and charge even unsuccessful probes to the global token budget. -/
-private def dataSources (layout : PhysicalSources.Layout) (prog : ResourceSource.Program)
-    (files : Std.TreeMap Nat Nat) (roots : Std.HashMap String (Nat × String))
-    (project : Project) (charged : Nat) : Effects.Check Project := do
-  let mut candidates : Array (ResourceSource.Package × Array Effects.Source) := #[]
-  let mut outside : Std.HashMap String DiagnosticNote := {}
-  let mut occupied : Std.HashSet String := {}
-  for src in project.sources do occupied := occupied.insert src.scope.owner
-  let mut total := charged
-  let mut visited : Std.HashSet Nat := {}
+private def uncallable (name : String) (span : Span) : DiagnosticNote :=
+  ⟨s!"`{name}` has a signature or a form that macro and IO programs cannot use", span⟩
+
+/-- The ordinary modules of the program, for calls from its macro and IO
+modules. The ordinary checker reads these modules, binds their tables to the
+physical files and checks every body. This path takes from those tables the
+name, visibility, declaration span and signature of each function, and the
+imports. It reads no body: the ordinary emitter makes the code. `tokens`
+holds the modules that this path reads itself, by their rows. The files of a
+single-file program share the scope of the root, whose module is empty, so
+the scopes of the sources that this path has read are left out too. -/
+private def ordinarySources (prog : ResourceSource.Program) (tokens : Std.HashSet Scope)
+    (project : Project) : Project := Id.run do
+  let tokens := project.sources.foldl (fun set src => set.insert src.scope) tokens
+  let mut out := project
   for pkg in prog.packages do
-    let owner := pkg.id.source
-    if owner == project.root || occupied.contains owner then continue
-    if let some m := pkg.modules.find? (!dataModule ·) then
-      outside := outside.insert owner (outsideNote m)
-      continue
-    if pkg.geometryCompat.isSome then continue
-    let mut sources : Array Effects.Source := #[]
-    let mut reason : Option DiagnosticNote := none
     for m in pkg.modules do
       let p := m.pureModule
-      let site := (p.functions.head?.map (·.span)).or (p.module.imports.head?.map (·.span))
-      let some site := site | continue
-      let some (_, i) := files.getEntryLE? site.start | throw (protocolError "missing function file")
-      let some file := layout.files[i]? | throw (protocolError "missing function file")
-      let scope := Scope.mk owner p.module.path
-      -- Inline modules can share a file. They remain on the indexed path.
-      if visited.contains i || !(moduleScope file scope.path owner roots false false
-          project.root i layout.entry).isOk then
-        reason := some ⟨"macro and IO programs need each module of this package in a file of its own", p.module.span⟩
-        break
-      visited := visited.insert i
-      let tokens ← match Tokens.scan file.text file.offset scope with
-        | .ok ts => pure ts
-        | .error e =>
-          if e.code == "E_LIMIT" then throw e
-          else pure #[]
-      total := total + tokens.size
-      requireAt (total ≤ Limits.elaborationWork) site "program token budget exceeded" "E_LIMIT"
-      let src ← match Effects.Parse.source tokens scope with
-        | .ok src => pure src
-        | .error e =>
-          if e.code == "E_LIMIT" then throw e
-          let holder := p.functions.find? fun f => f.span.start ≤ e.span.start && e.span.start < f.span.end
-          reason := some ⟨(holder.elim "" fun f => s!"in `{f.name}`: ") ++ e.message, e.span⟩
-          break
-      if !src.macros.isEmpty || src.functions.size != p.functions.length ||
-          src.imports.size != p.module.imports.length then
-        reason := some ⟨"this module has declarations that macro and IO programs cannot use", site⟩
-        break
-      for f in src.functions, original in p.functions do
-        unless f.name.text == original.name && f.isPublic == original.isPublic &&
-            f.name.span.start ≥ original.span.start && f.name.span.end ≤ original.span.end do
-          throw (protocolError "function does not belong to its physical declaration")
-      sources := sources.push src
-    if let some why := reason then outside := outside.insert owner why
-    else candidates := candidates.push (pkg, sources)
-  -- Add complete dependency closures in topological order. A library
-  -- with an unsupported prerequisite cannot shadow an available symbol.
-  let mut out := project
-  let mut available : Std.HashSet String := {}
-  let mut remaining := candidates
-  let mut work := 0
-  for _ in [:candidates.size] do
-    let before := remaining.size
-    let mut rest := #[]
-    for (pkg, sources) in remaining do
-      work := work + pkg.dependencies.length + 1
-      requireAt (work ≤ Limits.elaborationWork) {} "package binding work exceeded" "E_LIMIT"
-      if pkg.dependencies.all (fun d => available.contains d.target) then
-        out := { out with sources := out.sources ++ sources, data := out.data.insert pkg.id.source }
-        available := available.insert pkg.id.source
-      else rest := rest.push (pkg, sources)
-    remaining := rest
-    if rest.isEmpty || rest.size == before then break
-  for (pkg, _) in remaining do
-    if let some why := pkg.dependencies.findSome? (outside[·.target]?) then
-      outside := outside.insert pkg.id.source why
-  return { out with outside }
-
-/-- The UTF-8 predicates are ordinary exact functions. Replay their source
-in the expression checker as well, so that both kinds of caller use the
-same definitions. Keep the ordinary checker responsible for the original
-function table and the public module binding. -/
-private def withUTF8 (layout : PhysicalSources.Layout) (project : Project) (total : Nat) :
-    Effects.Check (Project × Nat) := do
-  let mut project := project
-  let mut total := total
-  let files := physicalFileIndex layout
-  for (owner, library) in project.packages do
-    if library != "vastitas_std" then continue
-    let scope := Scope.mk owner ["utf8"]
-    if project.publicModules[scope]? != some true then continue
-    let path := (owner.dropEnd "Vastitas.toml".length).copy ++ "target/package/utf8/mod.vast"
-    let some file := manifestFile? layout files path | throw (protocolError "missing standard UTF-8 module")
-    let tokens ← Tokens.scan file.text file.offset scope
-    total := total + tokens.size
-    requireAt (total ≤ Limits.elaborationWork) tokens.site "program token budget exceeded" "E_LIMIT"
-    let src ← Effects.Parse.source tokens scope
-    unless src.macros.isEmpty && src.children.isEmpty && src.imports.isEmpty &&
-        src.functions.any (fun f => f.isPublic && f.name.text == "is_scalar" &&
-          f.params.map (·.ty) == #[.int] && f.result == .bool) do
-      throw (protocolError "invalid UTF-8 module interface")
-    project := { project with sources := project.sources.push src }
-  return (project, total)
+      let h := p.module
+      let scope := Scope.mk pkg.id.source h.path
+      if tokens.contains scope then continue
+      let mut functions : Array Effects.Function := #[]
+      let mut unavailable := out.unavailable
+      for f in p.functions do
+        match signature f with
+        | some (params, result) =>
+          functions := functions.push {
+            name := {text := f.name, span := f.span, scope}, isPublic := f.isPublic,
+            params := params.map fun (name, ty) => ⟨{text := name, span := f.span, scope}, ty⟩,
+            result, contract := {}, body := default, external := true }
+        | none => unavailable := unavailable.insert (scope.key f.name) (uncallable f.name f.span)
+      let others : List (String × Span) :=
+        p.declarations.map (fun d => (d.name, d.span)) ++ h.generics.map (fun g => (g.name, g.span)) ++
+        h.abstractTypes.map (fun t => (t.name, t.span)) ++ h.resourceFunctions.map (fun f => (f.name, f.span)) ++
+        m.functions.map (fun f => (f.name, f.span)) ++ h.methods.map (fun f => (f.name, f.span))
+      for (name, span) in others do
+        unavailable := unavailable.insertIfNew (scope.key name) (uncallable name span)
+      let imports := h.imports.toArray.map fun i =>
+        (⟨{text := i.alias, span := i.span, scope}, {text := "::".intercalate i.path, span := i.span, scope},
+          i.isPublic⟩ : Effects.Use)
+      let places := (p.functions.map (·.span) ++ others.map (·.2)).toArray
+      out := { out with unavailable
+                        sources := out.sources.push {scope, functions, imports, ordinary := true, places} }
+  return out
 
 /-- A classic package can depend on a package containing macro modules
 without itself containing quoted syntax. The entry file decides which
@@ -365,13 +290,7 @@ def surface (j : Json) : Effects.Check SurfaceInput := do
     projection := projection.insert offset (src.projection file.text offset)
     project := { project with sources := project.sources.push src }
   if index != rows.size || index == 0 then throw (protocolError "extraneous or empty surface file table")
-  for src in project.sources do
-    for child in src.children do
-      unless seen.contains { src.scope with path := src.scope.path ++ [child.name] } do
-        throw (protocolError "missing child module syntax")
-  if entry then
-    let (extended, work) ← withUTF8 layout project total
-    project ← dataSources layout decoded files roots extended work
+  project := ordinarySources decoded seen project
   return ⟨project, ← readEffects (replaceSources (revisionInput j) projection), entry⟩
 
 end VastitasKernel.ResourceSource.Wire

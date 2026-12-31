@@ -1440,6 +1440,13 @@ The Lean proof package in `lean/`. It proves theorems about the kernel's
 definitions. Compilation and generated programs never run it. See
 [Verification boundaries](../verification.md).
 
+## Ordinary module
+
+A module without macros and IO, which the compiler reads with the grammar
+of the indexed language. A module with macros or IO can call its
+functions. See
+[Calls of ordinary functions](../language/macros-and-io.md#calls-of-ordinary-functions).
+
 ## Owned map
 
 A storage [owner](#owner) whose allocation holds the initialized matrix of a

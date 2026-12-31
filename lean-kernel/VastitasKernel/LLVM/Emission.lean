@@ -115,7 +115,7 @@ theorem Output.decodes_iff {json header} (o : Output json header) (bytes : List 
   | .program _ _ h => exact sameReadback (fun _ p => (ExactFlow.parse_sound p).2) h
   | .library _ _ h => exact sameReadback (fun _ p => (ExactFlow.parse_sound p).2) h
 
-private def checkedText {α : Type} [DecidableEq α] (m : α) (print : α → List UInt8)
+def checkedText {α : Type} [DecidableEq α] (m : α) (print : α → List UInt8)
     (parse : List UInt8 → Option α) : Option { s : String // parse s.toUTF8.data.toList = some m } := do
   let s ← String.fromUTF8? ⟨(print m).toArray⟩
   if h : parse s.toUTF8.data.toList = some m then return ⟨s,h⟩ else none
@@ -140,14 +140,14 @@ def Output.midir {json : Json} {header : TargetHeader} :
   | .program a .. => (a.opt, a.exe)
   | .library a .. => (a.opt, a.exe)
 
-private def unsupported (detail : String) : Diagnostic :=
+def unsupported (detail : String) : Diagnostic :=
   {code := "E_UNSUPPORTED", message := "checked module is outside the supported LLVM subset: " ++ detail}
 
-private def limit (detail : String) : Diagnostic :=
+def limit (detail : String) : Diagnostic :=
   {code := "E_LIMIT", message := "LLVM build limit exceeded: " ++ detail}
 
 /-- Why the functions of a linked request have no module. -/
-private def untranslated (m : MidIR.Module .execution) (outputs : Array (Nat × Option String)) : Diagnostic := Id.run do
+def untranslated (m : MidIR.Module .execution) (outputs : Array (Nat × Option String)) : Diagnostic := Id.run do
   if let some why := ExactFlow.sizeFailure? m outputs then return limit why
   if (ExactFlow.usedPrimitives m).any (·.binding.erasedCall?.isNone) then
     return unsupported "an indexed primitive has no runtime call"
@@ -159,7 +159,7 @@ private def untranslated (m : MidIR.Module .execution) (outputs : Array (Nat × 
           return unsupported s!"operation {op.code.tag} in function {f.coreId}"
   return unsupported "the checked functions have no boxed translation"
 
-private def sizeLimit : Diagnostic := limit s!"at most {ExactLibrary.maxBytes} bytes of boxed LLVM"
+def sizeLimit : Diagnostic := limit s!"at most {ExactLibrary.maxBytes} bytes of boxed LLVM"
 
 /-- Diagnose a request without a program. This path never publishes an artifact or substitutes for a checked stage. -/
 private def refusal {json} (req : Wire.CheckedInput json true) (header : TargetHeader) :

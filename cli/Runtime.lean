@@ -51,7 +51,7 @@ def Parts.compile (parts : Parts) (triple layout : String) : Except String ByteA
     s.toList.all (fun c => c.isAlphanum || "_:+.-".toList.contains c)
   unless valid triple && valid layout && layout.startsWith "e-" do throw "invalid runtime target"
   unless (!parts.gemm || parts.storage) &&
-      (!parts.stdio || (parts.exact && !parts.output && !parts.storage && !parts.primitive)) &&
+      (!parts.stdio || (parts.exact && !parts.output && !parts.storage)) &&
       (parts.exact || ((parts.storage || parts.scalar) && !parts.output && !parts.primitive)) do
     throw "invalid runtime parts"
   let header := s!"target datalayout = \"{layout}\"\ntarget triple = \"{triple}\"\n"

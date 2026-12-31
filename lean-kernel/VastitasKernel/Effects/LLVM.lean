@@ -11,6 +11,8 @@ namespace VastitasKernel.Effects.Native
 
 inductive Kind where
   | void | ptr | i32 | i64 | real (format : BinaryFloat.Format)
+  /-- The named aggregate of the ordinary emitter. -/
+  | complex (format : BinaryFloat.Format)
   deriving BEq, Inhabited
 
 def Kind.text : Kind → String
@@ -19,6 +21,7 @@ def Kind.text : Kind → String
   | .i32 => "i32"
   | .i64 => "i64"
   | .real f => LLVM.ExactFlow.realType f
+  | .complex f => LLVM.ExactFlow.complexType f
 
 inductive Symbol where
   | entry
@@ -26,6 +29,8 @@ inductive Symbol where
   | callback (index : Nat)
   | continuation (index : Nat)
   | host (name : String)
+  /-- A function of the module that the ordinary emitter made. -/
+  | ordinary (index : Nat)
   deriving BEq, Inhabited
 
 def Symbol.text : Symbol → String
@@ -34,6 +39,7 @@ def Symbol.text : Symbol → String
   | .callback i => s!"@callback.{i}"
   | .continuation i => s!"@continuation.{i}"
   | .host name => "@vastitas_" ++ name ++ "_v1"
+  | .ordinary i => String.join (LLVM.ExactFlow.fnName i)
 
 inductive Ref where
   | arg (id : Nat)
@@ -64,11 +70,18 @@ structure Signature where
 
 inductive Line where
   | decl (name : Symbol) (type : Signature)
+  /-- The two named aggregates of complex values, as the ordinary emitter
+  writes them. -/
+  | aggregates
   | constant (id : Nat) (data : String)
   | beginFn (name : Symbol) (args : Array Nat)
   | close
   | call (dest : Nat) (kind : Kind) (fn : Symbol) (args : Args)
   | castBits (dest : Nat) (format : BinaryFloat.Format) (toFloat : Bool) (arg : Ref)
+  /-- One component of a complex register. -/
+  | component (dest : Nat) (format : BinaryFloat.Format) (value : Ref) (imaginary : Bool)
+  /-- A complex register of two real registers. -/
+  | aggregate (dest : Nat) (format : BinaryFloat.Format) (real imag : Ref)
   | floating (dest : Nat) (format : BinaryFloat.Format) (op : MidIR.RealOp) (args : Array Ref)
   | combine (dest : Nat) (both : Bool) (a b : Ref)
   | compare (dest : Nat) (format : BinaryFloat.Format) (op : MidIR.Comparison) (a b : Ref)
@@ -94,6 +107,7 @@ private def comma (values : Array String) := String.intercalate ", " values.toLi
 def Line.render : Line → String
   | .decl fn sig =>
     s!"declare {sig.result.text} {fn.text}({comma (sig.params.map (·.text))})"
+  | .aggregates => String.intercalate "\n" (LLVM.ExactFlow.complexLines.map String.join)
   | .constant id data =>
     s!"@data.{id} = private constant [{data.utf8ByteSize+1} x i8] c\"{encode data}\\00\""
   | .beginFn fn args =>
@@ -109,6 +123,13 @@ def Line.render : Line → String
     let raw := "i" ++ toString f.width
     let (src,dst) := if toFloat then (raw,fp) else (fp,raw)
     s!"  %r{i} = bitcast {src} {v.text} to {dst}"
+  | .component i f v im =>
+    s!"  %r{i} = extractvalue {(Kind.complex f).text} {v.text}, {if im then 1 else 0}"
+  | .aggregate i f re im =>
+    let z := (Kind.complex f).text
+    let part := LLVM.ExactFlow.realType f
+    s!"  %half{i} = insertvalue {z} poison, {part} {re.text}, 0\n" ++
+    s!"  %r{i} = insertvalue {z} %half{i}, {part} {im.text}, 1"
   | .floating i f op args =>
     let lines := LLVM.ExactFlow.realLines f [s!"  %r{i} = "] 0 i
       (fun n => [args[n]!.text]) op (List.range args.size)
@@ -147,6 +168,11 @@ structure State where
   globals : Array Line := #[]
   code : Array Line := #[]
   externals : Std.HashMap String Signature := {}
+  /-- The functions of ordinary modules, each with its index in the module of
+  the ordinary emitter, and the indices that this module has declared. -/
+  callees : Array (External × Nat) := #[]
+  declared : Std.HashMap Nat Signature := {}
+  aggregates : Bool := false
   callbacks : Std.TreeSet Nat := {}
   continuations : Std.TreeSet Nat := {}
 
@@ -182,6 +208,16 @@ def call (kind : Kind) (fn : Symbol) (args : Args) (output : Option Nat := none)
       unless known == sig do throw (problem "E_INTERNAL" "runtime signature mismatch")
     else
       modify fun s => {s with externals := s.externals.insert name sig}
+      emit (.decl fn sig) true
+  if let .ordinary index := fn then
+    let sig := Signature.mk kind (args.map (·.1))
+    if let some known := (← get).declared[index]? then
+      unless known == sig do throw (problem "E_INTERNAL" "two signatures for one ordinary function")
+    else
+      if !(← get).aggregates && (sig.result :: sig.params.toList).any (· matches .complex _) then
+        modify fun s => {s with aggregates := true}
+        emit .aggregates true
+      modify fun s => {s with declared := s.declared.insert index sig}
       emit (.decl fn sig) true
   let dest ← match output with | none => fresh | some n => pure n
   emit (.call dest kind fn args)
@@ -307,6 +343,37 @@ private def realOp (f : BinaryFloat.Format) (args : Array Ref) (op : Option Arit
     emit (.floating dst f arith raw)
     pack f (← castBits f false (.reg dst))
 
+/-- Call a function of the ordinary emitter. It borrows its integers and
+pairs, and the caller owns the result, as here. A Boolean and the unit value
+are an `i32` there and a scalar here. A real or complex value is in registers
+there and a box of its bit patterns here. -/
+private def external (index : Nat) (args : Array Ref) : M Ref := do
+  let some (callee, symbol) := (← get).callees[index]?
+    | throw (problem "E_INTERNAL" "missing function of an ordinary module")
+  unless callee.params.size == args.size do throw (problem "E_INTERNAL" "wrong number of arguments")
+  let mut passed : Args := #[]
+  for kind in callee.params, v in args do
+    match kind with
+    | .object => passed := passed.push (ptr v)
+    | .tag => passed := passed.push (.i32, ← call .i32 (.host "io_tag") #[ptr v])
+    | .real f => passed := passed.push (.real f, ← castBits f true (← unpack f v))
+    | .complex f =>
+      let z ← parts f v
+      let i ← fresh
+      emit (.aggregate i f z.real z.imag)
+      passed := passed.push (.complex f, .reg i)
+  match callee.result with
+  | .object => call .ptr (.ordinary symbol) passed
+  | .tag => host "io_scalar" #[(.i32, ← call .i32 (.ordinary symbol) passed)]
+  | .real f => pack f (← castBits f false (← call (.real f) (.ordinary symbol) passed))
+  | .complex f =>
+    let z ← call (.complex f) (.ordinary symbol) passed
+    let re ← fresh
+    let im ← fresh
+    emit (.component re f z false)
+    emit (.component im f z true)
+    joinComplex f ⟨.reg re, .reg im⟩
+
 private def fileSymbol : FileOp → String
   | .open => "io_file_open"
   | .options => "io_file_options"
@@ -342,6 +409,7 @@ private def fileSymbol : FileOp → String
 private def operation (op : Operation) (args : Array Ref) : M Ref := do
   let parameters := args.map ptr
   match op with
+  | .external index => external index args
   | .scalar tag => host "io_scalar" #[word tag]
   | .integer nat digits => host (numberSymbol nat "decimal") #[ptr (← constant digits)]
   | .string s => host "io_text" #[ptr (← constant s), size s.utf8ByteSize, size s.length]
@@ -589,10 +657,11 @@ private def wrappers (m : Module) : M Unit := do
     emit (.ret .ptr result)
     emit .close
 
-private def entry (i : Nat) (delayed : Bool) : M Unit := do
+private def entry (i : Nat) (delayed primitives : Bool) : M Unit := do
   emit (.beginFn .entry #[])
   label (← fresh)
-  effect "initialize"
+  -- The caller of the ordinary functions starts the runtime that they use.
+  effect (if primitives then "initialize_primitives" else "initialize")
   if delayed then effect "io_start"
   let start ← call .ptr (.function i) #[]
   let mut value := start
@@ -603,14 +672,23 @@ private def entry (i : Nat) (delayed : Bool) : M Unit := do
   emit (.ret .i32 status)
   emit .close
 
-def compile (m : Module) (header : LLVM.TargetHeader) : Check Image := do
+/-- The module of the ordinary functions that a program calls: for each entry
+of `Module.externals` its index there, and whether a function there applies an
+indexed primitive. -/
+structure Callees where
+  symbols : Array Nat := #[]
+  primitives : Bool := false
+
+def compile (m : Module) (header : LLVM.TargetHeader) (callees : Callees := {}) : Check Image := do
   let some main := m.entry | throw (problem "E_MAIN" "an executable effects unit needs main")
+  unless callees.symbols.size == m.externals.size do
+    throw (problem "E_INTERNAL" "the ordinary functions of the program have no module")
   let build : M Unit := do
     for proc in m.procedures, i in [:m.procedures.size] do
       if let some proc := proc then procedure proc i
     wrappers m
-    entry main m.delayed
-  let (_, state) ← build.run {size := header.print.length}
+    entry main m.delayed callees.primitives
+  let (_, state) ← build.run {size := header.print.length, callees := m.externals.zip callees.symbols}
   return ⟨header, state.globals, state.code⟩
 
 /-- This equality concerns the bytes of the instruction image. It does
@@ -620,19 +698,22 @@ structure Output (j : Lean.Json) (header : LLVM.TargetHeader) where
   accepted : ResourceSource.Wire.typeCheck j .native = .ok request
   module : Module
   selected : request.effects = some module
+  callees : Callees
   image : Image
-  lowered : compile module header = .ok image
+  lowered : compile module header callees = .ok image
   text : String
   exactBytes : text.toUTF8 = image.bytes
 
 def emitChecked {j : Lean.Json} {request : ResourceSource.Wire.TypedProgram j .native}
     (accepted : ResourceSource.Wire.typeCheck j .native = .ok request)
-    {m : Module} (selected : request.effects = some m) (header : LLVM.TargetHeader) : Check (Output j header) := do
-  match lowered : compile m header with
+    {m : Module} (selected : request.effects = some m) (header : LLVM.TargetHeader)
+    (callees : Callees := {}) : Check (Output j header) := do
+  match lowered : compile m header callees with
   | .error d => throw d
   | .ok image =>
     let some text := String.fromUTF8? image.bytes | throw (problem "E_INTERNAL" "invalid LLVM bytes")
-    if exactBytes : text.toUTF8 = image.bytes then return ⟨request, accepted, m, selected, image, lowered, text, exactBytes⟩
+    if exactBytes : text.toUTF8 = image.bytes then
+      return ⟨request, accepted, m, selected, callees, image, lowered, text, exactBytes⟩
     throw (problem "E_INTERNAL" "LLVM text differs from the checked image")
 
 end VastitasKernel.Effects.Native

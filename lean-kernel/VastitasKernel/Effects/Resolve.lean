@@ -243,25 +243,43 @@ def build (project : Project) : Check Index := do
     if pending.isEmpty then return index
     let mut ready := #[]
     let mut rest := #[]
+    let mut dropped := false
     for u in pending do
-      let found := index.lookup u.target false
-      -- The ordinary checker resolved this import. Where its target is no
-      -- function of this index, the name stays unknown here.
-      if !found.isOk && ordinary.contains u.name.scope then
-        index := { index with imports := index.imports.erase (u.name.scope.key u.name.text) }
-        continue
-      if let some (visible, target) ← found then
-        requireAt (!u.isPublic || visible) u.name.span "cannot re-export a private name" "E_VISIBILITY"
-        if let .macros _ := target then
-          requireAt (u.name.text != "stringify") u.name.span "stringify is a language macro" "E_RESERVED"
-        ready := ready.push (u.name.scope.key u.name.text, (u.isPublic, target))
-      else rest := rest.push u
-    -- An import that was left out above is no longer pending.
+      let key := u.name.scope.key u.name.text
+      let own := !ordinary.contains u.name.scope
+      match index.lookup u.target false with
+      | .error e =>
+        -- The ordinary checker resolved the imports of its modules. One whose
+        -- target this index cannot hold names nothing here.
+        if own then throw e
+        index := { index with imports := index.imports.erase key }
+        dropped := true
+      | .ok none => rest := rest.push u
+      | .ok (some (visible, target)) =>
+        let exported := !u.isPublic || visible
+        let reserved := match target with
+          | .macros _ => u.name.text == "stringify"
+          | _ => false
+        if own then
+          requireAt exported u.name.span "cannot re-export a private name" "E_VISIBILITY"
+          requireAt (!reserved) u.name.span "stringify is a language macro" "E_RESERVED"
+          ready := ready.push (key, (u.isPublic, target))
+        else if exported && !reserved then
+          ready := ready.push (key, (u.isPublic, target))
+        else
+          index := { index with imports := index.imports.erase key }
+          dropped := true
     pending := rest
-    if ready.isEmpty then break
+    -- A dropped import is progress: an import that leads to it is dropped in
+    -- the next pass.
+    if ready.isEmpty && !dropped then break
     for (key, item) in ready do
       index := { index with entries := index.entries.insert key item }
-  if let some u := pending[0]? then
+  -- An import of an ordinary module that is still pending names nothing here.
+  for u in pending do
+    if ordinary.contains u.name.scope then
+      index := { index with imports := index.imports.erase (u.name.scope.key u.name.text) }
+  if let some u := pending.find? fun u => !ordinary.contains u.name.scope then
     throw (problem "E_CYCLE" "cyclic or overlong import chain" u.target.span)
   return index
 

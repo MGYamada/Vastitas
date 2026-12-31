@@ -309,7 +309,12 @@ disturb it, and naming one of them shows the declaration. -/
 pub fn count(n: Int) -> Int { let mut i = 0; while i < n { i = i + 1; } i }
 pub fn twice(f: Fn<Int, Int>) -> Int { f(f(0)) }
 indexed finite Side { left; right; }
-fn hidden() -> Int { 1 }"#) ""
+fn hidden() -> Int { 1 }
+mod inner { pub fn at_zero(f: Fn<Int, Int>) -> Int { f(0) } pub fn three() -> Int { 3 } }
+pub use bridge as alias;
+pub use inner::at_zero as bridge;
+pub use far as near;
+pub use inner::three as far;"#) ""
   s.writePackage "wrap" "pub use loops::count;\nuse loops::four;\npub fn five() -> Int { four() + 1 }"
     "loops={path='../loops'}"
   let dep := #["--dep", s!"loops={s.path / "loops"}", "--dep", s!"wrap={s.path / "wrap"}"]
@@ -325,6 +330,10 @@ fn hidden() -> Int { 1 }"#) ""
   -- A public import of an ordinary module forwards the function, and a
   -- private import and a private function stay in their module.
   expect! (← program "fn main() -> Int { wrap::count(3) + wrap::five() + one!() }") == exits 9
+  -- An import of an ordinary module before the import that it names: the
+  -- chain to a function resolves, and the chain to a declaration that
+  -- cannot be called is dropped without an error for the programs above.
+  expect! (← program "fn main() -> Int { loops::near() + one!() }") == exits 4
   for (path, name, line) in #[("loops::twice", "twice", 3), ("loops::Side", "Side", 4)] do
     let file ← s.write "main.vast" (quoted s!"use {path};\nfn main() -> Int \{ one!() }")
     let error ← expectCode (← ((← cli).args (#["check", file.toString] ++ dep)).output) "E_NAME"
@@ -338,6 +347,9 @@ fn hidden() -> Int { 1 }"#) ""
   let file ← s.write "main.vast" (quoted "use loops::nothing;\nfn main() -> Int { one!() }")
   let error ← expectCode (← ((← cli).args #["check", file.toString, "--dep", s!"loops={s.path / "loops"}"]).output) "E_NAME"
   expect! error.contains "unknown name 'loops::nothing'", error
+  let file ← s.write "main.vast" (quoted "use loops::alias;\nfn main() -> Int { one!() }")
+  let error ← expectCode (← ((← cli).args #["check", file.toString, "--dep", s!"loops={s.path / "loops"}"]).output) "E_NAME"
+  expect! error.contains "unknown name 'loops::alias'", error
   s.writePackage "app" (quoted "use loops::count;\nfn main() -> Int { count(4) + one!() }") "loops={path='../loops'}"
   expect! (← s.checkBuildAndRun "app/Vastitas.toml") == exits 5
 

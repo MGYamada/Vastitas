@@ -136,15 +136,38 @@ private def answer (json : Lean.Json) (acknowledge : Lean.Json → Lean.Json) :
 
 /-- A module without macros and IO cannot name a function or a macro of a
 module with them: the ordinary checker reads that module as empty. Add the
-declaration of that name to its diagnostic. The note is a hint by the spelling
-of the name, and the diagnostic stays the one of the ordinary checker. -/
+declaration of that name to its diagnostic, when the module with the unknown
+name could mean it: a declaration of its own package, or a public one of a
+package that its package depends on. The note is a hint by the spelling of
+the name, and the diagnostic stays the one of the ordinary checker. -/
 private def explain (json : Lean.Json) (d : Diagnostic) : Diagnostic := Id.run do
   unless d.code == "E_NAME" && d.message.startsWith "undefined name '" && (json.getObjVal? "effects").isOk do
     return d
   let .ok input := ResourceSource.Wire.surface json | return d
-  for src in input.project.sources do
+  let .ok layout := PhysicalSources.layout json | return d
+  let project := input.project
+  -- The package of the file with the unknown name, by the label of the file.
+  let some file := layout.files.find? fun f =>
+      f.offset ≤ d.span.start && d.span.start < f.offset + f.text.utf8ByteSize
+    | return d
+  let some label := String.fromUTF8? file.path | return d
+  -- A package can lie in a directory of another one. The longest base wins.
+  let base := fun (p : String) => (p.dropEnd "Vastitas.toml".length).copy
+  let some owner := project.packages.keys.foldl (init := none) fun (best : Option String) p =>
+      let longer := match best with
+        | some b => decide ((base b).length < (base p).length)
+        | none => true
+      if label.startsWith (base p) && longer then some p else best
+    | return d
+  let uses := project.dependencies.fold (init := (∅ : Std.HashSet String)) fun set (user, _) target =>
+    if user == owner then set.insert target else set
+  for src in project.sources do
     if src.ordinary then continue
-    for name in src.functions.map (·.name) ++ src.macros.map (·.name) do
+    let near := src.scope.owner == owner
+    unless near || uses.contains src.scope.owner do continue
+    let names := (src.functions.filter (near || ·.isPublic)).map (·.name) ++
+      (src.macros.filter (near || ·.isPublic)).map (·.name)
+    for name in names do
       if d.message.startsWith s!"undefined name '{name.text}'" then
         return { d with notes := d.notes ++ [⟨s!"`{name.text}` is declared in a module with macros or IO, " ++
           "and a module without them cannot name it", name.span⟩] }

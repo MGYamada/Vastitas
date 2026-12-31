@@ -214,12 +214,15 @@ indexed finite Side { left; right; }
     success (← ((← cli).args (#["check"] ++ args)).output)
     success (← ((← cli).args (#["build"] ++ args ++ #["-o", exe.toString])).output)
     expect! (← ran (← (Command.new exe).output)) == exits 7
-  -- A manifest reads the same text. Its dependency exports a macro, which
-  -- selects the other grammar in both forms.
-  let first ← expectCode (← s.checkManifest "app/Vastitas.toml") "E_UNSUPPORTED"
+  -- A manifest reads the same text. The root of its dependency has a macro.
+  -- The file has loops and stays ordinary in both forms, and an ordinary
+  -- module cannot name the function of that root.
+  let first ← expectCode (← s.checkManifest "app/Vastitas.toml") "E_NAME"
   let second ← expectCode (← ((← cli).args #["check", whole.toString, "--dep",
-    s!"tools={s.path / "tools"}"]).output) "E_UNSUPPORTED"
-  expect! first.contains "`while`" && second.contains "`while`"
+    s!"tools={s.path / "tools"}"]).output) "E_NAME"
+  for error in #[first, second] do
+    expect! error.contains "undefined name 'answer'" &&
+      error.contains "`answer` is declared in a module with macros or IO", error
   s.writePackage "app" (ordinaryEntry ++ ordinaryLibrary) "tools={path='../plain'}"
   expect! (← s.checkBuildAndRun "app/Vastitas.toml") == exits 7
   -- One file with a macro selects the token grammar for the whole unit.
@@ -456,6 +459,126 @@ pub fn slope(x: Int) -> Int { pair_first(dt(differential(square(), line_at(x))))
   discard <| s.write "user/main.vast" (printing "println!(\"{}\", shapes::slope(4));")
   let run ← s.checkBuildAndRun "user/Vastitas.toml"
   expect! run == { exits 0 with stdout := "8\n" }, s!"{repr run}"
+
+/-- The modules of package `name` that the request of `command` carries as
+tokens, each as its path joined by `::` and the root as the empty string. -/
+private def tokenModules (command : Command) (name : String) : IO (Array String) := do
+  let wire ← capturedWire command 10
+  let mut found := #[]
+  for row in ← wire["effects"]["files"].items do
+    if (← row["package"].text).startsWith s!"{name}@" then
+      found := found.push ("::".intercalate (← (← row["path"].items).mapM (·.text)).toList)
+  return found.qsort (· < ·)
+
+/-- A file takes the grammar of macros and IO when one of its paths leads to
+a declaration of a module with them, through the modules of the package and
+of its dependencies. A path to an ordinary module changes nothing, also
+where a module with macros or IO imports the same function. -/
+@[test] def the_grammar_of_a_file_follows_the_modules_that_its_paths_reach : IO Unit := do
+  let s ← Scratch.empty "paths"
+  let monad := ((← root) / "monad").toString.quote
+  let manifest := fun (name dependencies : String) =>
+    s!"[package]\nedition = \"2026\"\nname='{name}'\nversion='0.1.0'\nroot='main.vast'\n[dependencies]\n{dependencies}\n"
+  let one := "macro one() -> expr { quote { 1 } }\n"
+  let count := "pub fn count(n: Int) -> Int { let mut i = 0; while i < n { i = i + 1; } i }\n"
+  -- The root imports `count` of an ordinary module. Another ordinary module
+  -- with a function parameter names the same function and stays ordinary.
+  discard <| s.write "app/Vastitas.toml" (manifest "app" s!"monad=\{path={monad}}")
+  discard <| s.write "app/main.vast" ("mod a;\nmod b;\nmod c;\nuse a::count;\n" ++
+    printing "println!(\"{} {} {}\", count(3), b::go(), c::next(1));")
+  discard <| s.write "app/a.vast" count
+  discard <| s.write "app/b.vast" ("fn twice(f: Fn<(Int), Int>) -> Int { f(f(0)) }\nfn inc(x: Int) -> Int { x + 1 }\n" ++
+    "pub fn go() -> Int { twice(inc) + super::a::count(2) }\n")
+  discard <| s.write "app/c.vast" "use super::a;\npub fn next(n: Int) -> Int { a::count(n) + super::a::count(1) }\n"
+  let run ← s.checkBuildAndRun "app/Vastitas.toml"
+  expect! run == { exits 0 with stdout := "3 4 2\n" }, s!"{repr run}"
+  expect! (← tokenModules (← s.command "check" "app/Vastitas.toml") "app") == #[""]
+  -- A dependency whose root has a macro and whose child is ordinary. A file
+  -- with a loop calls the child and stays ordinary. A file that calls the
+  -- function of the root takes the grammar of the root.
+  discard <| s.write "dep/Vastitas.toml" (manifest "dep" "")
+  discard <| s.write "dep/main.vast" ("pub mod work;\n" ++ one ++ "pub fn unit() -> Int { one!() }\n")
+  discard <| s.write "dep/work.vast" count
+  let looping := "fn main() -> Int { let mut i = 0; while i < 2 { i = i + 1; } dep::work::count(i) }\n"
+  discard <| s.write "user/Vastitas.toml" (manifest "user" "dep={path='../dep'}")
+  discard <| s.write "user/main.vast" ("mod far;\n" ++ looping)
+  discard <| s.write "user/far.vast" "use dep::unit;\npub fn two() -> Int { unit() + dep::unit() }\n"
+  expect! (← s.checkBuildAndRun "user/Vastitas.toml") == exits 2
+  expect! (← tokenModules (← s.command "check" "user/Vastitas.toml") "user") == #["far"]
+  let dep := #["--dep", s!"dep={s.path / "dep"}"]
+  let exe := s.path / "single"
+  for (source, status) in #[(looping, 2), ("fn main() -> Int { dep::unit() + 4 }\n", 5),
+      ("use dep::unit as u;\nfn main() -> Int { u() + 5 }\n", 6),
+      -- An import of a whole dependency leads to its modules in both grammars.
+      ("use dep as d;\nfn main() -> Int { d::unit() + 6 }\n", 7),
+      ("use dep as d;\n" ++ one ++ "fn main() -> Int { d::unit() + d::work::count(6) + one!() }\n", 8)] do
+    let file ← s.write "single.vast" source
+    success (← ((← cli).args (#["build", file.toString, "-o", exe.toString] ++ dep)).output)
+    expect! (← ran (← (Command.new exe).output)) == exits status, source
+  -- A root with only `mod` items, and one with an indexed declaration, stay
+  -- ordinary beside a module with a macro. The files that name the function
+  -- of that module take its grammar, directly or through an import.
+  discard <| s.write "lib/Vastitas.toml" (manifest "lib" "")
+  discard <| s.write "lib/main.vast" "pub mod tools;\npub mod direct;\npub mod imported;\npub mod loops;\npub indexed finite Side { left; right; }\n"
+  discard <| s.write "lib/tools.vast" (one ++ "pub fn unit() -> Int { one!() }\n")
+  discard <| s.write "lib/direct.vast" "pub fn two() -> Int { super::tools::unit() + 1 }\n"
+  discard <| s.write "lib/imported.vast" "use super::tools;\npub fn three() -> Int { tools::unit() + 2 }\n"
+  discard <| s.write "lib/loops.vast" count
+  success (← s.checkManifest "lib/Vastitas.toml")
+  expect! (← tokenModules (← s.command "check" "lib/Vastitas.toml") "lib") == #["direct", "imported", "tools"]
+  let file ← s.write "single.vast" (one ++ "fn main() -> Int { lib::direct::two() + lib::imported::three() + lib::loops::count(4) + one!() }\n")
+  success (← ((← cli).args #["build", file.toString, "-o", exe.toString, "--dep", s!"lib={s.path / "lib"}"]).output)
+  expect! (← ran (← (Command.new exe).output)) == exits 10
+  -- The grammar passes along a chain of files, in either order of the files.
+  for backward in #[false, true] do
+    let size := 40
+    let order := if backward then (List.range size).reverse else List.range size
+    discard <| s.write "chain/Vastitas.toml" (manifest "chain" "")
+    discard <| s.write "chain/main.vast" (String.join (order.map (s!"mod m{·};\n")) ++ "fn main() -> Int { m0::f(0) }\n")
+    for i in [:size] do
+      discard <| s.write s!"chain/m{i}.vast" (if i + 1 == size then one ++ "pub fn f(n: Int) -> Int { n + one!() }\n"
+        else s!"pub fn f(n: Int) -> Int \{ super::m{i + 1}::f(n) + 1 }\n")
+    expect! (← s.checkBuildAndRun "chain/Vastitas.toml") == exits size
+    expect! (← tokenModules (← s.command "check" "chain/Vastitas.toml") "chain").size == size + 1
+
+/-- A public import of an ordinary module can pass on a public function
+through a private import of the same module, as for an ordinary caller. A
+note about a module with macros or IO names only a declaration that the
+module with the unknown name could mean. -/
+@[test] def imports_and_notes_follow_the_declarations_of_the_ordinary_modules : IO Unit := do
+  let s ← Scratch.empty "imports and notes"
+  let manifest := fun (name dependencies : String) =>
+    s!"[package]\nedition = \"2026\"\nname='{name}'\nversion='0.1.0'\nroot='main.vast'\n[dependencies]\n{dependencies}\n"
+  discard <| s.write "dep/Vastitas.toml" (manifest "dep" "")
+  discard <| s.write "dep/main.vast" "mod inner;\nuse inner::g;\npub use self::g as g2;\npub fn shown() -> Int { g() }\n"
+  discard <| s.write "dep/inner.vast" "pub fn g() -> Int { 2 }\n"
+  let dep := #["--dep", s!"dep={s.path / "dep"}"]
+  let exe := s.path / "program"
+  for source in #["fn main() -> Int { dep::g2() + dep::shown() + 1 }", quoted "fn main() -> Int { dep::g2() + dep::shown() + one!() }"] do
+    let file ← s.write "main.vast" source
+    success (← ((← cli).args (#["build", file.toString, "-o", exe.toString] ++ dep)).output)
+    expect! (← ran (← (Command.new exe).output)) == exits 5, source
+  -- A public import of a whole dependency leads both callers to its
+  -- functions, and a private one stays in its module.
+  discard <| s.write "mid/Vastitas.toml" (manifest "mid" "dep={path='../dep'}")
+  discard <| s.write "mid/main.vast" "pub use dep as p;\nuse dep as q;\npub fn two() -> Int { p::shown() + q::g2() }\n"
+  let mid := #["--dep", s!"mid={s.path / "mid"}"]
+  for source in #["fn main() -> Int { mid::p::g2() + mid::two() + 1 }", quoted "fn main() -> Int { mid::p::g2() + mid::two() + one!() }"] do
+    let file ← s.write "main.vast" source
+    success (← ((← cli).args (#["build", file.toString, "-o", exe.toString] ++ mid)).output)
+    expect! (← ran (← (Command.new exe).output)) == exits 7, source
+  for source in #["fn main() -> Int { mid::q::g2() }", quoted "fn main() -> Int { mid::q::g2() + one!() }"] do
+    let file ← s.write "main.vast" source
+    discard <| expectCode (← ((← cli).args (#["check", file.toString] ++ mid)).output) "E_VISIBILITY"
+  -- `other` has a private function with a macro, and a public one.
+  discard <| s.write "other/Vastitas.toml" (manifest "other" "")
+  discard <| s.write "other/main.vast" (quoted "fn helper(n: Int) -> Int { n + one!() }\npub fn open_helper(n: Int) -> Int { n + one!() }\n")
+  discard <| s.write "app/Vastitas.toml" (manifest "app" "other={path='../other'}")
+  for (name, noted) in #[("helper", false), ("open_helper", true), ("absent", false)] do
+    discard <| s.write "app/main.vast" s!"fn main() -> Int \{ let mut i = 0; while i < 2 \{ i = i + {name}(1); } i }\n"
+    let error ← expectCode (← s.checkManifest "app/Vastitas.toml") "E_NAME"
+    expect! error.contains s!"undefined name '{name}'", error
+    expect! error.contains "is declared in a module with macros or IO" == noted, error
 
 /-- The driver takes the second module only from the answer for a program
 with the stream runtime, as complete ASCII text. A changed answer installs

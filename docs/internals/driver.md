@@ -304,9 +304,15 @@ In a package each file takes the path that its own tokens select
 (`completeModules` in `cli/Frontend/Packages.lean`). A file of the indexed
 language that names, through a path, a function, a macro or an import of
 a captured file is captured too, and so on for the files that name its
-declarations. A file with `while`, `loop` or a declaration that is no
+declarations. `lead` follows each path through the modules of the package
+and of its dependencies, and through the `use` items of the file. The
+loader keeps, for each package with a captured file, its modules and the
+names that each captured module declares or imports. A file with `while`,
+`loop`, a type `Fn<…>`, an inline module or a declaration that is no
 function has no captured form and stays in the indexed language. The
-comparison uses the spelled names, so it can capture a file without need.
+loader reads each file a fixed number of times and follows each path
+once. A captured file passes its grammar on along the recorded uses, so
+the work is linear in the size of the sources.
 Where a file of the indexed language names a declaration of a captured
 file, the kernel reports `E_NAME` with a note that shows the declaration.
 The [reference](../language/macros-and-io.md#calls-of-ordinary-functions)

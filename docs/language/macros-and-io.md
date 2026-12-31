@@ -425,16 +425,24 @@ parameters and its result must have one of these types: `Int`, `Nat`,
 `Bool`, `Unit`, `Pair<Int>`, `Pair<Nat>`, `F32<RR>`, `F64<RR>`, `F32<CC>`
 and `F64<CC>`. Naming another declaration of an ordinary module is an error
 (`E_NAME`) that shows the declaration. A private function stays in its
-module. A `pub use` can forward a public function.
+module. A `pub use` can forward a public function, also through a private
+`use` of the same module.
 
 An ordinary module cannot name a function, a macro or an import of a
-module with macros or IO (`E_NAME`). A file of a package that names one
-through a path, as in `super::helper` or `use tools::helper;`, takes the
-macro and IO grammar too, and so does a file that names a declaration of
-such a file. The compiler compares the names as spelled, so a path to
-another declaration of the same name has the same effect. A file with
-`while`, `loop` or a declaration that is no function stays an ordinary
-module, and the name is unknown in it.
+module with macros or IO (`E_NAME`). A file that names one through a path,
+as in `super::helper` or `use tools::helper;`, takes the macro and IO
+grammar too, and so does a file that names a declaration of such a file.
+The compiler follows a path through `super`, `package` and `self`, the
+names of the dependencies, the modules along the path and the `use` items
+of the file. An item such as `use tools as t;` names a whole dependency
+in both grammars. A path to a function of an ordinary module changes no
+grammar, also where a module with macros or IO imports that function. A
+file with `while`, `loop`, a type `Fn<…>`, an inline module or a
+declaration that is no function stays an ordinary module, and the name is
+unknown in it. The diagnostic has a note that shows the declaration.
 
 The files of a single-file program, with or without `--lib`, share one
-scope and one grammar.
+scope and one grammar. They take the macro and IO grammar where the text
+of a file selects it. They also take it where a file names a declaration
+of a module with macros or IO of a dependency and no file has a form of
+the ordinary grammar alone.

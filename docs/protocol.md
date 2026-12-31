@@ -177,6 +177,11 @@ pair of integers or a represented real or complex scalar. Dispatch
 families, indexed declarations, functions with `Fn` parameters and
 resources remain on the indexed path. Naming one of them from a
 token-bearing module is an error (`E_NAME`) that shows the declaration.
+An import of such a module is a name of that module for a token-bearing
+module too. A public import passes on a public function or module, also
+through a private import of the same module, as the ordinary checker
+decides. An import that leads to no declaration that a token-bearing
+module can name is absent for it, in any order of the imports.
 The ordinary checker audits every body of the module. The standard UTF-8
 predicates are functions of such a module with a checked interface.
 

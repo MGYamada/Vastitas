@@ -194,6 +194,10 @@ private def lookup (idx : Index) (t : Tok) (allowDefault : Bool) : Check (Option
       else if i == 0 && parts.size > 1 && first == name && ["monad", "std"].contains name &&
           !idx.project.dependencies.contains (t.scope.owner, name) then
         throw (missingDependency t name)
+      -- An import can name a whole dependency, as in `use tools as t;`.
+      else if let (false, true, some dep) :=
+          (allowDefault, t.text == name, idx.project.dependencies[(t.scope.owner, name)]?) then
+        pure (true, Target.module ⟨dep, []⟩)
       else throw (idx.missing scope name t)
     requireAt (access scope t.scope visible) t.span s!"'{name}' is private" "E_VISIBILITY"
     if i+1 == parts.size then return some (visible, target)
@@ -234,6 +238,12 @@ def resolve (idx : Index) (t : Tok) : Check Target := do
 paths, with no recursive alias substitution. A diamond of re-exports costs
 at most typeNesting scans, independent of the number of paths to a name. -/
 def build (project : Project) : Check Index := do
+  -- Whether the declaration behind `target` is public. `visible` is the
+  -- visibility of the name that led to it.
+  let declared := fun (index : Index) (target : Target) (visible : Bool) => match target with
+    | .function i => (index.functions[i]?.map (·.isPublic)).getD visible
+    | .module scope => project.publicModules[scope]? == some true
+    | _ => visible
   let mut index ← collect project
   let ordinary : Std.HashSet Scope := project.sources.foldl (init := {}) fun set src =>
     if src.ordinary then set.insert src.scope else set
@@ -256,15 +266,16 @@ def build (project : Project) : Check Index := do
         dropped := true
       | .ok none => rest := rest.push u
       | .ok (some (visible, target)) =>
-        let exported := !u.isPublic || visible
         let reserved := match target with
           | .macros _ => u.name.text == "stringify"
           | _ => false
         if own then
-          requireAt exported u.name.span "cannot re-export a private name" "E_VISIBILITY"
+          requireAt (!u.isPublic || visible) u.name.span "cannot re-export a private name" "E_VISIBILITY"
           requireAt (!reserved) u.name.span "stringify is a language macro" "E_RESERVED"
           ready := ready.push (key, (u.isPublic, target))
-        else if exported && !reserved then
+        -- The ordinary checker lets a public import pass on a public
+        -- declaration, also through a private import of its own module.
+        else if (!u.isPublic || declared index target visible) && !reserved then
           ready := ready.push (key, (u.isPublic, target))
         else
           index := { index with imports := index.imports.erase key }

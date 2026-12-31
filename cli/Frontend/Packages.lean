@@ -13,11 +13,19 @@ namespace Packages
 
 open Host (shown fail context)
 
+/-- The modules of a loaded package, and for each module with macros or IO
+the names that it gives to other modules: its functions, its macros and the
+names that its imports bind. -/
+private structure Summary where
+  modules : Std.HashSet (Array String) := {}
+  tokens : Std.HashMap (Array String) (Std.HashSet String) := {}
+  deriving Inhabited
+
 private structure Loader where
   inputs : Inputs := {}
   packages : Array Package := #[]
-  /-- Roots whose exports are resolved from the physical token stream. -/
-  quotedRoots : Std.HashSet String := {}
+  /-- By label, the packages that have a module with macros or IO. -/
+  summaries : Std.HashMap String Summary := {}
   /-- The labels of the packages that provide macros or IO. -/
   libraries : Std.HashSet String := {}
   /-- The grammar of a loaded file depends on names that a later file can declare. -/
@@ -144,26 +152,97 @@ private partial def modules (p : Place) (base file : FilePath) (path : Array Str
       (seen.push info.id) found names
   return found
 
+/-- Where a path of a file leads, as far as the modules tell. -/
+private inductive Lead where
+  | nowhere
+  /-- A declaration of a module with macros or IO of a dependency. -/
+  | dependency
+  /-- The name `name` in the module `module` of the package of the file. -/
+  | here (module : Array String) (name : String)
+
+/-- Follow a path that the module `module` writes: `super`, `package` and
+`self`, the alias of a dependency, the modules along the path, and the `use`
+items of the file for a first name that is none of them. `own` holds the
+modules of the package. A path that ends at a module names no declaration. -/
+private def lead (summaries : Std.HashMap String Summary) (dependencies : Std.HashMap String String)
+    (own : Std.HashSet (Array String)) (imports : Std.HashMap String (Array String))
+    (module path : Array String) : Lead := Id.run do
+  let mut path := path
+  -- An import can name another import. The number of steps is bounded.
+  for _ in [:8] do
+    let some head := path[0]? | return .nowhere
+    if ["super", "package", "self"].contains head || dependencies.contains head ||
+        own.contains (module.push head) then break
+    let some target := imports[head]? | return .nowhere
+    if target == #[head] then return .nowhere
+    path := target ++ path.extract 1 path.size
+  let some head := path[0]? | return .nowhere
+  let mut place := module
+  let mut package : Option String := none
+  let mut rest := path.extract 1 path.size
+  if head == "super" then
+    let supers := (path.takeWhile (· == "super")).size
+    if supers > place.size then return .nowhere
+    place := place.extract 0 (place.size - supers)
+    rest := path.extract supers path.size
+  else if head == "package" then place := #[]
+  else if head == "self" then pure ()
+  else if let some label := dependencies[head]? then
+    package := some label
+    place := #[]
+  else if own.contains (module.push head) then rest := path
+  else return .nowhere
+  let known : Array String → Bool := fun m => match package with
+    | none => own.contains m
+    | some label => (summaries[label]?.map (·.modules.contains m)).getD false
+  let mut used := 0
+  for name in rest do
+    unless known (place.push name) do break
+    place := place.push name
+    used := used + 1
+  let some name := rest[used]? | return .nowhere
+  match package with
+  | none => return .here place name
+  | some label =>
+    let declared := (summaries[label]?.bind (·.tokens[place]?)).map (·.contains name)
+    return if declared.getD false then .dependency else .nowhere
+
+/-- Whether a file of a unit without modules of its own names a declaration
+of a module with macros or IO of a dependency. The files share their imports
+and one grammar, so a file that only the ordinary grammar reads keeps them
+all ordinary. -/
+private def leadsOutside (summaries : Std.HashMap String Summary) (dependencies : Std.HashMap String String)
+    (files : Array File) : Bool :=
+  if !dependencies.any (fun _ label => summaries.contains label) ||
+      files.any (Surface.ordinaryOnly ·.toSource) then false else
+  let written := files.map (Surface.paths ·.toSource)
+  let imports := written.foldl (init := {}) fun all w =>
+    w.imports.fold (init := all) fun all name path => all.insertIfNew name path
+  written.any fun w => w.written.any fun path =>
+    lead summaries dependencies {} imports #[] path matches .dependency
+
 /-- The files of a package choose their grammars one by one. A module of the
 ordinary grammar cannot name a function, a macro or an import of a module with
 macros or IO: the ordinary checker reads that module as empty. A file that
 names one through a path therefore takes the token grammar too, and so on for
 the files that name its declarations. Every other file stays ordinary, and
-the modules with macros or IO call its functions as compiled code. The names
-are compared as spelled, so a file can take the token grammar without need,
-as every file of such a package did before.
+the modules with macros or IO call its functions as compiled code. `lead`
+follows each path through the modules of the package and of its dependencies.
 
-A file with `while`, `loop` or a declaration that is no function has no token
-form and stays ordinary. A root with only `mod` items houses independent
-modules, for example monad::io and monad::kleisli, and changes no grammar.
+A file with `while`, `loop`, a type `Fn<…>`, an inline module or a declaration
+that is no function has no token form and stays ordinary. Each file is read
+a fixed number of times, and each path once: a file that takes the token
+grammar passes it on along the recorded uses.
 Project the files already loaded by the ordinary module walk, without
 reopening a path or allocating more module slots. -/
 private def completeModules (owner : String) (start : Nat) (found : Array Module)
-    (dependencies : Std.HashSet String) : Load (Array Module) := do
+    (dependencies : Std.HashMap String String) : Load (Array Module) := do
   let files := (← get).inputs.files
   let blocks := (← get).blocks
+  let summaries := (← get).summaries
   let current := files.extract start files.size
-  unless current.any (·.surface.isSome) do return found
+  unless current.any (·.surface.isSome) || dependencies.any (fun _ label => summaries.contains label) do
+    return found
   unless blocks.size == current.size && blocks.foldl (· + ·) 0 == found.size && blocks.all (· > 0) do
     return ← accept (.error ⟨"E_INTERNAL", "the modules of a package do not match its files", found[0]!.span⟩)
   -- The module of each file is the last of its block.
@@ -174,37 +253,60 @@ private def completeModules (owner : String) (start : Nat) (found : Array Module
       total := total + n
       ends := ends.push (total - 1)
     return ends
-  let root := found[last[0]!]!
+  let own : Std.HashSet (Array String) := found.foldl (fun set m => set.insert m.path) {}
+  let mut home : Std.HashMap (Array String) Nat := {}
+  for i in [:current.size] do
+    home := home.insert found[last[i]!]!.path i
+  let exported := current.map fun file =>
+    (Std.HashSet.ofArray (Surface.exported file.toSource) : Std.HashSet String)
   let mut tokens := current.map (·.surface.isSome)
-  if !tokens[0]! && root.functions.isEmpty && root.imports.isEmpty then
-    if (tokens.extract 1 tokens.size).any (!·) then return found
-    tokens := tokens.set! 0 true
-  else
-    let mut names : Std.HashSet String := {}
-    for file in current, token in tokens do
-      if token then names := names.insertMany (Surface.exported file.toSource)
-    let paths := current.map fun file => Surface.pathNames file.toSource dependencies
-    for _ in [:current.size] do
-      let mut changed := false
-      for file in current, i in [:current.size] do
-        if tokens[i]! || !paths[i]!.any names.contains || Surface.ordinaryOnly file.toSource then continue
+  -- For each file, the files that name one of its declarations.
+  let mut users : Array (Array Nat) := Array.replicate current.size #[]
+  let mut work : Array Nat := #[]
+  for file in current, i in [:current.size] do
+    if tokens[i]! then
+      work := work.push i
+      continue
+    if blocks[i]! != 1 || Surface.ordinaryOnly file.toSource then continue
+    let written := Surface.paths file.toSource
+    let mut outside := false
+    let mut named : Std.HashSet Nat := {}
+    for path in written.written do
+      match lead summaries dependencies own written.imports found[last[i]!]!.path path with
+      | .dependency => outside := true
+      | .here module name =>
+        if let some j := home[module]? then
+          if j != i && exported[j]!.contains name then named := named.insert j
+      | .nowhere => pure ()
+    for j in named do
+      users := users.modify j (·.push i)
+    if outside then
+      tokens := tokens.set! i true
+      work := work.push i
+  let mut next := 0
+  for _ in [:current.size] do
+    let some j := work[next]? | break
+    next := next + 1
+    for i in users[j]! do
+      unless tokens[i]! do
         tokens := tokens.set! i true
-        names := names.insertMany (Surface.exported file.toSource)
-        changed := true
-      unless changed do break
+        work := work.push i
   let mut projected := found
   let mut updated := files
+  let mut summary : Summary := { modules := own }
   for file in current, i in [:current.size] do
-    if file.surface.isSome || !tokens[i]! then continue
+    unless tokens[i]! do continue
     let m := found[last[i]!]!
-    unless blocks[i]! == 1 do
-      return ← accept (.error ⟨"E_UNSUPPORTED", "use external modules for macro and IO programs", m.span⟩)
+    summary := { summary with tokens := summary.tokens.insert m.path exported[i]! }
+    if file.surface.isSome then continue
     let checked ← accept (Surface.read file owner m.path)
     let decl := if m.path.isEmpty then none else some m.span
     let parsed ← accept <| parseModule limits (Surface.headers checked) m.path m.isPublic decl limits.modules
     projected := projected.set! last[i]! parsed.modules[0]!
     updated := updated.set! (start + i) checked
-  modify fun l => { l with inputs := { l.inputs with files := updated } }
+  modify fun l => { l with
+    inputs := { l.inputs with files := updated }
+    summaries := if summary.tokens.isEmpty then l.summaries else l.summaries.insert owner summary }
   return projected
 
 private def identifier (name : String) : Bool :=
@@ -218,8 +320,7 @@ private def relativeTo (directory : FilePath) (path : String) : FilePath :=
 
 /-- What the dependencies of a package say about the grammar of its files. -/
 private def Loader.names (l : Loader) (dependencies : Array (String × String)) : Surface.Names :=
-  { quoted := .ofArray ((dependencies.filter (l.quotedRoots.contains ·.2)).map (·.1))
-    dependencies := .ofList (dependencies.map fun (alias, target) =>
+  { dependencies := .ofList (dependencies.map fun (alias, target) =>
       (alias, l.libraries.contains target)).toList
     own := none, shared := false }
 
@@ -281,10 +382,8 @@ private partial def package (manifest : FilePath) : Load String := do
     unless own.isEmpty do
       set before
       found ← walk { names with own := some (.pure (.ofArray own)) }
-  let modules ← completeModules source start found (.ofArray (dependencies.map (·.1)))
+  let modules ← completeModules source start found (.ofList dependencies.toList)
   let files := (← get).inputs.files
-  if files[start]!.surface.isSome then
-    modify fun l => {l with quotedRoots := l.quotedRoots.insert source}
   if ["vastitas_monad", "vastitas_std"].contains m.name || (files.extract start).any (·.surface.isSome) then
     modify fun l => {l with libraries := l.libraries.insert source}
   let package := { source, name := m.name, version := m.version, edition, dependencies, modules,
@@ -506,7 +605,8 @@ private def loadFlat (paths deps : Array FilePath) : Load (Array Package) := do
     files := files.push (← read path (appLabel ++ (if i == 0 then "entry" else s!"part{i}") ++ ".vast").toUTF8)
   let own := Thunk.mk fun _ => .ofArray (files.flatMap (Surface.declared ·.toSource))
   let names := { (← get).names dependencies with own := some own, shared := true }
-  let modules ← if files.any (Surface.needed ·.toSource names) then do
+  let outside := leadsOutside (← get).summaries (.ofList dependencies.toList) files
+  let modules ← if outside || files.any (Surface.needed ·.toSource names) then do
       -- The generated root goes before the inputs, which keep their texts.
       modify fun l => { l with inputs := before }
       virtualFile (appLabel ++ "entry.vast") (String.join ((List.range paths.size).map (s!"mod part{·};\n")))

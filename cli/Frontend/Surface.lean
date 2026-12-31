@@ -61,8 +61,6 @@ def declared (file : Source) : Array String :=
 /-- The surroundings of a file. A name such as `fs` or `File` selects the IO
 grammar only when it can come from a library with macros or IO. -/
 structure Names where
-  /-- Dependencies whose root exports come from the token stream. -/
-  quoted : Std.HashSet String := {}
   /-- By alias, whether a dependency provides macros or IO. -/
   dependencies : Std.HashMap String Bool := {}
   /-- The declared names of the package or of the flat unit, once they are known. -/
@@ -131,7 +129,6 @@ def choose (file : Source) (names : Names := {}) : Choice := Id.run do
     if t.kind == .eof then return .indexed
     if bang && t.value == "(" then return .tokens
     if t.kind == .name && previous != "::" then head := t.value
-    if t.value == "::" && names.quoted.contains previous then return .tokens
     -- These type spellings can also be variable names on the indexed path.
     if t.value == "new" && previous == "::" && before == "String" then return .tokens
     if t.value == "[" && (previous == "&" || (previous == "mut" && before == "&")) then return .tokens
@@ -238,27 +235,53 @@ def exported (file : Source) : Array String := Id.run do
     previous := t.value
   return out
 
-/-- The last names of the paths of a file, except the paths that begin with
-one of `dependencies`. A file reaches a declaration of another module of its
-package only through such a path, in an import or in an expression. -/
-def pathNames (file : Source) (dependencies : Std.HashSet String) : Std.HashSet String := Id.run do
-  let mut out : Std.HashSet String := {}
+/-- The paths of a file. -/
+structure Paths where
+  /-- Each path of two or more names joined by `::`, as its names in order. -/
+  written : Array (Array String) := #[]
+  /-- By the name that a `use` item binds, the path of the item. The first
+  item of a name counts. -/
+  imports : Std.HashMap String (Array String) := {}
+
+private def Paths.close (out : Paths) (path : Array String) : Paths :=
+  if path.size > 1 then { out with written := out.written.push path } else out
+
+/-- The paths that a file writes and the paths of its `use` items. A file
+reaches a declaration of another module only through such a path, in an
+import or in an expression. -/
+def paths (file : Source) : Paths := Id.run do
+  let mut out : Paths := {}
   let mut p : Position := {}
   let mut previous := ""
-  let mut head := ""
+  let mut current : Array String := #[]
+  -- The path of the open `use` item, empty until it is read, and the name
+  -- after `as`.
+  let mut opened : Option (Array String) := none
+  let mut renamed : Option String := none
   repeat
-    let .ok (t, next) := lexQuoted file p | return out
-    if t.kind == .eof then return out
-    if t.kind == .name then
-      if previous == "::" then
-        unless dependencies.contains head do out := out.insert t.value
-      else head := t.value
+    let .ok (t, next) := lexQuoted file p | return out.close current
+    if t.kind == .eof then return out.close current
+    if t.kind == .name && previous == "::" && !current.isEmpty then
+      current := current.push t.value
+    else if t.value != "::" then
+      out := out.close current
+      if let some path := opened then
+        let path := if path.isEmpty then current else path
+        if previous == "as" && t.kind == .name then renamed := some t.value
+        if t.value == ";" then
+          if let some bound := renamed <|> path.back? then
+            out := { out with imports := out.imports.insertIfNew bound path }
+          opened := none
+          renamed := none
+        else opened := some path
+      else if t.value == "use" && ["", "pub", ";", "{", "}"].contains previous then opened := some #[]
+      current := if t.kind == .name && !["use", "as"].contains t.value then #[t.value] else #[]
     p := next
     previous := t.value
-  return out
+  return out.close current
 
 /-- Whether a file has a form that only the ordinary grammar reads: `while`,
-`loop`, or a declaration that is no function. -/
+`loop`, a type `Fn<…>`, or a declaration that is no function. -/
 def ordinaryOnly (file : Source) : Bool := Id.run do
   let mut p : Position := {}
   let mut previous := ""
@@ -267,6 +290,7 @@ def ordinaryOnly (file : Source) : Bool := Id.run do
     let .ok (t, next) := lexQuoted file p | return false
     if t.kind == .eof then return false
     if t.kind == .name && ["while", "loop"].contains t.value && !["::", "."].contains previous then return true
+    if t.value == "<" && previous == "Fn" then return true
     if depth == 0 && ["", "pub", ";", "}"].contains previous &&
         ["indexed", "generic", "method", "resource", "abstract", "assemble", "grant",
          "delegation", "transfer", "contribution", "subtype"].contains t.value then

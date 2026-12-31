@@ -90,6 +90,8 @@ structure Source where
   /-- A module of the ordinary grammar. Its table comes from the ordinary
   checker, which also resolved its imports. -/
   ordinary : Bool := false
+  /-- The spans of the declarations of an ordinary module, for diagnostics. -/
+  places : Array Span := #[]
   deriving Inhabited
 
 namespace Parse

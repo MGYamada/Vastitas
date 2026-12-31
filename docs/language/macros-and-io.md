@@ -436,17 +436,32 @@ The compiler follows a path through `super`, `package` and `self`, the
 names of the dependencies, the modules along the path and the `use` items
 that name a module, in the file and in the modules on the way. For
 example, with `pub use super::helper as h;` in the module `bridge`, the
-path `super::bridge::h::f` leads to `f` of `helper`. An item such as
-`use tools as t;` names a whole dependency in both grammars. One path
+path `super::bridge::h::f` leads to `f` of `helper`. One path
 follows at most 64 names, and `use` items inside `use` items to a depth
 of 8. A path to a function of an ordinary module changes no
 grammar, also where a module with macros or IO imports that function. A
 file with `while`, `loop`, a type `Fn<…>`, an inline module or a
 declaration that is no function stays an ordinary module, and the name is
-unknown in it. The diagnostic has a note that shows the declaration.
+unknown in it. When the path at the diagnostic leads to a declaration of
+a module with macros or IO, a note shows that declaration.
 
 The files of a single-file program, with or without `--lib`, share one
 scope and one grammar. They take the macro and IO grammar where the text
 of a file selects it. They also take it where a file names a declaration
-of a module with macros or IO of a dependency and no file has a form of
-the ordinary grammar alone.
+of a module with macros or IO of a dependency and no file has one of the
+forms above that keep a file ordinary.
+
+A file has the same meaning in both grammars where both read it. The
+rules of [`use`](modules.md#use-declarations) and of
+[paths](names-and-paths.md) hold in a module with macros or IO too:
+
+- `use tools as t;` names a whole dependency, `use self as m;` the module
+  and `use super as m;` its parent.
+- A `pub use` must pass on a public declaration (`E_VISIBILITY`). The
+  path to it may go through private imports and modules that the module
+  can see.
+- The name of a dependency counts as a declaration of each module of the
+  package (`E_DUPLICATE`).
+
+A module with macros or IO follows at most 64 imports of ordinary modules
+one after another. A path through a longer chain is an error (`E_CYCLE`).

@@ -282,16 +282,19 @@ def paths (file : Source) : Paths := Id.run do
   return out.close current
 
 /-- Whether a file has a form that only the ordinary grammar reads: `while`,
-`loop`, a type `Fn<…>`, or a declaration that is no function. -/
+`loop`, a type `Fn<…>`, an inline module, or a declaration that is no
+function. -/
 def ordinaryOnly (file : Source) : Bool := Id.run do
   let mut p : Position := {}
   let mut previous := ""
+  let mut before := ""
   let mut depth := 0
   repeat
     let .ok (t, next) := lexQuoted file p | return false
     if t.kind == .eof then return false
     if t.kind == .name && ["while", "loop"].contains t.value && !["::", "."].contains previous then return true
     if t.value == "<" && previous == "Fn" then return true
+    if t.value == "{" && before == "mod" then return true
     if depth == 0 && ["", "pub", ";", "}"].contains previous &&
         ["indexed", "generic", "method", "resource", "abstract", "assemble", "grant",
          "delegation", "transfer", "contribution", "subtype"].contains t.value then
@@ -299,6 +302,7 @@ def ordinaryOnly (file : Source) : Bool := Id.run do
     if t.value == "{" then depth := depth + 1
     if t.value == "}" then depth := depth - 1
     p := next
+    before := previous
     previous := t.value
   return false
 

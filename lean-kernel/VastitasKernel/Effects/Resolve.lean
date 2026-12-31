@@ -20,7 +20,14 @@ structure Index where
 
 namespace Index
 
+/-- The name of a dependency of a package counts as a declaration of each
+module of the package, as in the ordinary grammar. -/
+private def free (project : Project) (n : Tok) : Check Unit :=
+  requireAt (!project.dependencies.contains (n.scope.owner, n.text)) n.span
+    s!"'{n.text}' is already the name of a dependency alias of this package" "E_DUPLICATE"
+
 private def add (index : Index) (n : Tok) (visible : Bool) (target : Target) : Check Index := do
+  free index.project n
   let key := n.scope.key n.text
   let mut target := target
   if let some (previous, original) := index.entries[key]? then
@@ -63,6 +70,7 @@ private def collect (project : Project) : Check Index := do
       continue
     for u in source.imports do
       let key := u.name.scope.key u.name.text
+      free project u.name
       requireAt (!index.imports.contains key && !index.entries.contains key &&
         !project.publicModules.contains { source.scope with path := source.scope.path ++ [u.name.text] })
         u.name.span s!"duplicate import '{u.name.text}'" "E_DUPLICATE"
@@ -163,6 +171,9 @@ private def lookup (idx : Index) (t : Tok) (allowDefault : Bool) : Check (Option
     if let some dep := idx.project.dependencies[(scope.owner, first)]? then
       scope := ⟨dep, []⟩
       parts := parts.extract 1 parts.size
+  -- `self` and `super` also name their module alone, as in `use super as up;`.
+  if parts.isEmpty && !allowDefault && first != "package" then
+    return some (idx.project.publicModules[scope]? == some true, .module scope)
   if parts.isEmpty then throw (unknown t)
   for name in parts, i in [:parts.size] do
     let key := scope.key name
@@ -231,7 +242,10 @@ def resolve (idx : Index) (t : Tok) : Check Target := do
   if ["Result::Ok", "Result::Err", "Option::None", "Option::Some"].contains t.text then
     return .builtin ((t.text.splitOn "::").getLast?.getD "")
   if t.text.startsWith "IOError::" then return .builtin t.text
-  let some (_, target) ← idx.lookup t true | throw (unknown t)
+  -- Only an import of an ordinary module can still be open here: one behind
+  -- more imports than `build` follows.
+  let some (_, target) ← idx.lookup t true
+    | throw (problem "E_CYCLE" "cyclic or overlong import chain" t.span)
   return target
 
 /-- Resolve one layer at a time. Each pass visits a subset of the original
@@ -239,11 +253,14 @@ paths, with no recursive alias substitution. A diamond of re-exports costs
 at most typeNesting scans, independent of the number of paths to a name. -/
 def build (project : Project) : Check Index := do
   -- Whether the declaration behind `target` is public. `visible` is the
-  -- visibility of the name that led to it.
+  -- visibility of the name that led to it. A `pub use` must pass on a public
+  -- declaration, and the path to it may go through private imports and
+  -- modules that the module can see.
   let declared := fun (index : Index) (target : Target) (visible : Bool) => match target with
     | .function i => (index.functions[i]?.map (·.isPublic)).getD visible
+    | .macros ds => (ds[0]?.map (·.isPublic)).getD visible
     | .module scope => project.publicModules[scope]? == some true
-    | _ => visible
+    | .builtin _ => visible
   let mut index ← collect project
   let ordinary : Std.HashSet Scope := project.sources.foldl (init := {}) fun set src =>
     if src.ordinary then set.insert src.scope else set
@@ -269,13 +286,12 @@ def build (project : Project) : Check Index := do
         let reserved := match target with
           | .macros _ => u.name.text == "stringify"
           | _ => false
+        let exported := !u.isPublic || declared index target visible
         if own then
-          requireAt (!u.isPublic || visible) u.name.span "cannot re-export a private name" "E_VISIBILITY"
+          requireAt exported u.name.span "cannot re-export a private name" "E_VISIBILITY"
           requireAt (!reserved) u.name.span "stringify is a language macro" "E_RESERVED"
           ready := ready.push (key, (u.isPublic, target))
-        -- The ordinary checker lets a public import pass on a public
-        -- declaration, also through a private import of its own module.
-        else if (!u.isPublic || declared index target visible) && !reserved then
+        else if exported && !reserved then
           ready := ready.push (key, (u.isPublic, target))
         else
           index := { index with imports := index.imports.erase key }
@@ -286,10 +302,9 @@ def build (project : Project) : Check Index := do
     if ready.isEmpty && !dropped then break
     for (key, item) in ready do
       index := { index with entries := index.entries.insert key item }
-  -- An import of an ordinary module that is still pending names nothing here.
-  for u in pending do
-    if ordinary.contains u.name.scope then
-      index := { index with imports := index.imports.erase (u.name.scope.key u.name.text) }
+  -- An import of an ordinary module that is still pending stays open. The
+  -- ordinary checker has refused a cycle, so it is behind more imports than
+  -- this loop follows, and a path through it reports that.
   if let some u := pending.find? fun u => !ordinary.contains u.name.scope then
     throw (problem "E_CYCLE" "cyclic or overlong import chain" u.target.span)
   return index

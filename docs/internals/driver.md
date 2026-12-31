@@ -317,7 +317,9 @@ loader reads each file a fixed number of times and follows each path
 once. A captured file passes its grammar on along the recorded uses, so
 the work is linear in the size of the sources.
 Where a file of the indexed language names a declaration of a captured
-file, the kernel reports `E_NAME` with a note that shows the declaration.
+file, the kernel reports `E_NAME`. It follows the path at that place in
+its index of the captured files, and adds a note with the declaration
+when the path leads to one.
 The [reference](../language/macros-and-io.md#calls-of-ordinary-functions)
 states the rule.
 

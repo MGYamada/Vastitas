@@ -180,8 +180,20 @@ token-bearing module is an error (`E_NAME`) that shows the declaration.
 An import of such a module is a name of that module for a token-bearing
 module too. A public import passes on a public function or module, also
 through a private import of the same module, as the ordinary checker
-decides. An import that leads to no declaration that a token-bearing
-module can name is absent for it, in any order of the imports.
+decides. An import that leads to a declaration that a token-bearing
+module cannot name is absent for it, in any order of the imports. The
+kernel follows 64 such imports one after another. An import behind more
+stays open, and a path of a token-bearing module through it is an error
+(`E_CYCLE`).
+
+The imports of a token-bearing module follow the rules of the ordinary
+grammar. An import can name a dependency, the module itself (`self`) or
+its parent (`super`). A public import must pass on a public declaration
+(`E_VISIBILITY`). The name of a dependency counts as a declaration of
+each module of the package (`E_DUPLICATE`). When the ordinary checker
+reports an undefined name and the path at that place leads, in the index
+of the token-bearing modules, to a function or a macro of such a module,
+the kernel adds a note with the place of that declaration.
 The ordinary checker audits every body of the module. The standard UTF-8
 predicates are functions of such a module with a checked interface.
 

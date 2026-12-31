@@ -199,7 +199,7 @@ the names still to read, over all the paths that the `use` items add, and
 `depth` bounds the items inside items, so the work for one path is bounded. -/
 private def walk (packages : Option String → Option Summary) :
     Nat → Site → Array String → Bool → StateM Nat (Option (Site × Option String))
-  | 0, _, _, _ => pure none
+  | 0, start, names, _ => pure (if names.isEmpty then some (start, none) else none)
   | depth + 1, start, names, whole => do
     let mut place := start
     for name in names, k in [:names.size] do

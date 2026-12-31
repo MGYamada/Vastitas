@@ -169,7 +169,9 @@ private def ordinarySources (prog : ResourceSource.Program) (tokens : Std.HashSe
       let imports := h.imports.toArray.map fun i =>
         (⟨{text := i.alias, span := i.span, scope}, {text := "::".intercalate i.path, span := i.span, scope},
           i.isPublic⟩ : Effects.Use)
-      out := { out with unavailable, sources := out.sources.push {scope, functions, imports, ordinary := true} }
+      let places := (p.functions.map (·.span) ++ others.map (·.2)).toArray
+      out := { out with unavailable
+                        sources := out.sources.push {scope, functions, imports, ordinary := true, places} }
   return out
 
 /-- A classic package can depend on a package containing macro modules

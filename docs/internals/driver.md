@@ -305,9 +305,12 @@ In a package each file takes the path that its own tokens select
 language that names, through a path, a function, a macro or an import of
 a captured file is captured too, and so on for the files that name its
 declarations. `lead` follows each path through the modules of the package
-and of its dependencies, and through the `use` items of the file. The
-loader keeps, for each package with a captured file, its modules and the
-names that each captured module declares or imports. A file with `while`,
+and of its dependencies, and through the `use` items that name a module,
+of the file and of the modules on the way. For each package from which a
+path can reach a captured file, the loader keeps the modules, the names
+that each captured module declares or imports, the `use` items of each
+module and the names of the dependencies. One path follows at most 64
+names, and `use` items inside `use` items to a depth of 8. A file with `while`,
 `loop`, a type `Fn<…>`, an inline module or a declaration that is no
 function has no captured form and stays in the indexed language. The
 loader reads each file a fixed number of times and follows each path
@@ -684,7 +687,8 @@ a second checked module, [`callees`](../protocol.md#token-bearing-modules).
 The driver stages it as `callees.ll`, compiles it with the settings of the
 program module and links `callees.o` beside `program.o`. The native build
 record holds its text in `llvm.callees`, and `link_inputs.sha256` includes
-`callees.o`.
+`callees.o`. `check --llvm-preview` prints the program module alone and
+writes a note about the second module to standard error.
 
 The native build record preserves the checked module's `llvm.originals`
 mapping and `llvm.unreachable` names. A program can reproduce the same

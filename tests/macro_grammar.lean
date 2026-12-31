@@ -529,6 +529,22 @@ where a module with macros or IO imports the same function. -/
   let file ← s.write "single.vast" (one ++ "fn main() -> Int { lib::direct::two() + lib::imported::three() + lib::loops::count(4) + one!() }\n")
   success (← ((← cli).args #["build", file.toString, "-o", exe.toString, "--dep", s!"lib={s.path / "lib"}"]).output)
   expect! (← ran (← (Command.new exe).output)) == exits 10
+  -- A path through an import of a module, in another module of the package
+  -- or of a dependency, leads to the module that the import names.
+  discard <| s.write "alias/Vastitas.toml" (manifest "alias" "")
+  discard <| s.write "alias/main.vast" "pub mod helper;\npub mod bridge;\npub mod caller;\n"
+  discard <| s.write "alias/helper.vast" (one ++ "pub fn f() -> Int { one!() }\n")
+  discard <| s.write "alias/bridge.vast" "pub use super::helper as h;\n"
+  discard <| s.write "alias/caller.vast" "pub fn go() -> Int { super::bridge::h::f() + 1 }\n"
+  success (← s.checkManifest "alias/Vastitas.toml")
+  expect! (← tokenModules (← s.command "check" "alias/Vastitas.toml") "alias") == #["caller", "helper"]
+  discard <| s.write "outer/Vastitas.toml" (manifest "outer" "alias={path='../alias'}")
+  discard <| s.write "outer/main.vast" "pub use alias::bridge as b;\npub use alias as whole;\n"
+  for (source, status) in #[("fn main() -> Int { outer::b::h::f() + outer::whole::caller::go() }\n", 3),
+      (one ++ "fn main() -> Int { outer::b::h::f() + outer::whole::caller::go() + one!() }\n", 4)] do
+    let file ← s.write "single.vast" source
+    success (← ((← cli).args #["build", file.toString, "-o", exe.toString, "--dep", s!"outer={s.path / "outer"}"]).output)
+    expect! (← ran (← (Command.new exe).output)) == exits status, source
   -- The grammar passes along a chain of files, in either order of the files.
   for backward in #[false, true] do
     let size := 40
@@ -540,6 +556,22 @@ where a module with macros or IO imports the same function. -/
         else s!"pub fn f(n: Int) -> Int \{ super::m{i + 1}::f(n) + 1 }\n")
     expect! (← s.checkBuildAndRun "chain/Vastitas.toml") == exits size
     expect! (← tokenModules (← s.command "check" "chain/Vastitas.toml") "chain").size == size + 1
+
+/-- The preview prints one module. For a program with a second module it
+prints the module of the entry, which declares the called functions, and
+names the other module on standard error. -/
+@[test] def the_preview_of_a_program_with_a_second_module_is_one_module : IO Unit := do
+  let s ← Scratch.empty "preview of two modules"
+  s.writePackage "work" "pub fn count(n: Int) -> Int { let mut i = 0; while i < n { i = i + 1; } i }" ""
+  let target := #["--llvm-preview", "--target-triple", "aarch64-apple-darwin", "--data-layout", "e-m:o-i64:64-n32:64-S128"]
+  for (source, second) in #[(quoted "fn main() -> Int { work::count(3) + one!() }", true),
+      (quoted "fn main() -> Int { one!() }", false)] do
+    let file ← s.write "main.vast" source
+    let out ← ((← cli).args (#["check", file.toString, "--dep", s!"work={s.path / "work"}"] ++ target)).output
+    success out
+    expect! (out.out.splitOn "target triple = ").length == 2, source
+    expect! out.out.contains "declare ptr @vq_f" == second, source
+    expect! out.err.contains "a second LLVM module" == second, out.err
 
 /-- A public import of an ordinary module can pass on a public function
 through a private import of the same module, as for an ordinary caller. A

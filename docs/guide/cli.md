@@ -251,6 +251,13 @@ with `--expect-function-revision`. The revision and the assembly each occupy
 standard output, so `--print-function-revision` and `--llvm-preview` cannot
 be combined.
 
+A program with macros or IO that calls functions of
+[ordinary modules](../language/macros-and-io.md#calls-of-ordinary-functions)
+has two LLVM modules. The preview prints the module of the entry, which
+declares the called functions, and writes a note about the second module to
+standard error. `build` compiles both modules, and the build record of the
+executable holds the text of the second one in `llvm.callees`.
+
 `check --llvm-proof-input` takes the same target arguments and writes one JSON
 object. Its `llvm.ir` string contains the complete assembly and its `revision`
 object includes the original protocol-10 input and the checked function

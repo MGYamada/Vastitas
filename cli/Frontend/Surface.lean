@@ -242,6 +242,7 @@ structure Paths where
   /-- By the name that a `use` item binds, the path of the item. The first
   item of a name counts. -/
   imports : Std.HashMap String (Array String) := {}
+  deriving Inhabited
 
 private def Paths.close (out : Paths) (path : Array String) : Paths :=
   if path.size > 1 then { out with written := out.written.push path } else out

@@ -434,8 +434,12 @@ as in `super::helper` or `use tools::helper;`, takes the macro and IO
 grammar too, and so does a file that names a declaration of such a file.
 The compiler follows a path through `super`, `package` and `self`, the
 names of the dependencies, the modules along the path and the `use` items
-of the file. An item such as `use tools as t;` names a whole dependency
-in both grammars. A path to a function of an ordinary module changes no
+that name a module, in the file and in the modules on the way. For
+example, with `pub use super::helper as h;` in the module `bridge`, the
+path `super::bridge::h::f` leads to `f` of `helper`. An item such as
+`use tools as t;` names a whole dependency in both grammars. One path
+follows at most 64 names, and `use` items inside `use` items to a depth
+of 8. A path to a function of an ordinary module changes no
 grammar, also where a module with macros or IO imports that function. A
 file with `while`, `loop`, a type `Fn<…>`, an inline module or a
 declaration that is no function stays an ordinary module, and the name is

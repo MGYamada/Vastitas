@@ -89,10 +89,12 @@ def run (r : Request) : IO Unit := do
     return
   let some output := r.output | do
     say artifact.ir "cannot write LLVM bytes"
-    -- A program with macros or IO can have a second module. A comment line
-    -- separates the two texts.
-    if let some callees := artifact.callees then
-      say ("; the module of the called functions of ordinary modules\n".toUTF8 ++ callees) "cannot write LLVM bytes"
+    -- A program with macros or IO can have a second module. Two modules are
+    -- no single assembly, so the preview prints the module of the entry and
+    -- says where the other one is.
+    if artifact.callees.isSome then
+      IO.eprintln ("note: the program calls functions of ordinary modules, which are in a second LLVM module; " ++
+        "`build` compiles it, and the build record holds its text in `llvm.callees`")
   -- No executable is installed unless its LLVM bytes are proved. The proof
   -- input of the same request and target carries the module that `llvm-build`
   -- emitted, with the function revision.

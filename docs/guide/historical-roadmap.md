@@ -358,6 +358,11 @@ on 17 December 2026.
   The measured loops take 1.35 to 17.7 times as long as equivalent C, and their
   speed (#1202) belongs to v0.2.0. The other work of v0.1.1 to v0.1.9 follows the
   [migration plan](../appendix/lean-migration-plan.md).
+- **v0.1.9** brings one part of the v0.3.0 plan forward. On 1 January 2027
+  the user moved the update of a cell of a local vector, `v[i] = x` (#1325), to
+  this version, after stage 2 of the joined compiler routes (#1323). Growth,
+  general elements and loans stay in v0.3.0 (#392, #409, #410). The speed of
+  vector cells belongs to #1202 and to Stage 10 of #877.
 - **v0.2.0**, with the label `0.2.0 TODO`, completes the entries that
   v0.1.0 deferred and measures them. After the v0.1.0 release the user split
   the label on 17 December 2026, and the label keeps these issues:

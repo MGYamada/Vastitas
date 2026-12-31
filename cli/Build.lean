@@ -128,7 +128,18 @@ private def link (a : Artifact) (output : Path) (cc openblas : Option Path) : St
   context (LLVM.emitObject a.ir handoff (path "program.o")) fun _ => "E_BUILD: LLVM object generation failed"
   checkInterrupt
   set (← context ((← get).identify "program.o") fun _ => "E_BUILD: cannot identify LLVM object")
-  linker ← runtimeObject a (linker.addFile (path "program.o"))
+  linker := linker.addFile (path "program.o")
+  -- The functions of ordinary modules that a program with macros or IO calls
+  -- are a module of their own, which the same checker returned.
+  if let some callees := a.callees then
+    let handoff := path "callees.ll"
+    context (Files.handoff handoff #[callees]) fun _ => "E_BUILD: cannot write LLVM handoff"
+    checkInterrupt
+    context (LLVM.emitObject callees handoff (path "callees.o")) fun _ => "E_BUILD: LLVM object generation failed"
+    checkInterrupt
+    set (← context ((← get).identify "callees.o") fun _ => "E_BUILD: cannot identify LLVM object")
+    linker := linker.addFile (path "callees.o")
+  linker ← runtimeObject a linker
   if r.exact then
     -- Each archive comes before those that define its symbols.
     let archives := if r.primitive then #[primitives, "libInit.a", "libleanrt.a"] else #["libleanrt.a"]

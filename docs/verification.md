@@ -234,6 +234,14 @@ different evidence.
   returns the image bytes. These are equations about the checker and
   generator. A token-bearing **entry** has no MidIR proof input or
   verification certificate. Neither `--mode` accepts that entry.
+- A token-bearing entry can call functions of ordinary modules.
+  `LLVM.Callees.Library` records the module of those functions: the link
+  of the checked projection with each field of `MidIR.PackageLink.Linked`,
+  the translation of its execution phase, the index of each called
+  function and the equation `parsed` for the published text. These are
+  the checks of a library of the ordinary emitter. No statement relates
+  a value of the entry to the two modules: the calls between them, the
+  conversions of the arguments and the link are tested.
 - An indexed entry can depend on packages containing macros. Its
   [public revision](protocol.md#function-revision-replay) keeps every
   original file and every token row. `DependencyCapture.capture` in

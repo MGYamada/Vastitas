@@ -50,14 +50,16 @@ def record (s : Stage) (a : Artifact) (arguments : Array ByteArray) (toolchain :
     ("schema", .str "vastitas.native-build.v1"),
     ("artifact", .str a.kind),
     ("verification_endpoint", .str "modeled-llvm-bytes"),
-    ("llvm", .obj #[
+    ("llvm", Json.obj <| #[
       ("version", .str LLVM.version), ("bindings", .str "llvm-sys 231.0.1"), ("linkage", .str "static"),
       ("static_archives_sha256", archives.get "sha256"), ("static_archive_count", archives.get "count"),
       ("triple", .str a.target.triple), ("layout", .str a.target.layout),
       ("cpu", .str LLVM.cpu), ("features", .str LLVM.features),
       ("codegen", constant LLVM.optimization), ("relocation", constant LLVM.relocation),
       ("originals", .arr (a.originals.map Json.nat)), ("unreachable", .arr (a.unreachable.map Json.str)),
-      ("code_model", constant LLVM.codeModel), ("passes", .arr #[]), ("ir", .str (String.fromUTF8! a.ir))]),
+      ("code_model", constant LLVM.codeModel), ("passes", .arr #[]), ("ir", .str (String.fromUTF8! a.ir))] ++
+      -- The second module of a program with macros or IO, when it has one.
+      (a.callees.toArray.map fun text => ("callees", Json.str (String.fromUTF8! text)))),
     ("runtime", if a.runtime.parts.names.isEmpty then .null else .obj #[
       ("implementation", .str "vastitas.runtime-ir.v1"),
       ("parts", .arr (a.runtime.parts.names.toArray.map Json.str)),

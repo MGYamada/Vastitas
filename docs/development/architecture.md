@@ -109,6 +109,10 @@ and body checking. It does not cause another check of the caller.
 Revision output, inspection and generation consume the same result.
 `LLVM.Emission.emit` takes its checked input and `Effects.Native.emitChecked`
 takes its elaborated module when the entry itself uses the token language.
+For the functions of ordinary modules that such an entry calls,
+`LLVM.Callees.emit` in `lean-kernel/VastitasKernel/LLVM/Callees.lean` takes
+the same checked input and returns a
+[second module](../protocol.md#token-bearing-modules).
 The former source renderer is a model for historical proofs and has no
 compiler action.
 [Check before generating](../language/guarantees.md#check-before-generating)

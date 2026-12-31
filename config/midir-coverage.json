@@ -2,8 +2,8 @@
   "schema_version": 3,
   "scope": "constructor coverage only; no compiler admission",
   "snapshot": {
-    "base_commit": "93c3798b5928cc58ad8f0cad98ceba9b9cfb786d",
-    "schema_sha256": "e58f5ef8c57b24d9a2b89dadf7c812080bf7c4ad84aea45c76f73b05aead0397"
+    "base_commit": "8741faf58324aa396b83302e42920bb71bc34062",
+    "schema_sha256": "902f8f4cd5c4d942db8b0b4d8017b66bef95b60b5b6dc62a58ec7775f84ba74b"
   },
   "schema": {
     "sources": [
@@ -5217,7 +5217,7 @@
             "cli.Runtime.Primitive",
             "cli.Runtime.Streams"
           ],
-          "sha256": "8327b9799490964ca333eff55a9406963a8480ef40e0ad623375c0185bbacc88"
+          "sha256": "44240fa48b4a93f2833db1948fc154599fef201f81dd7e6aee3f17b05a919cd6"
         },
         {
           "module": "cli.Runtime.Arena",

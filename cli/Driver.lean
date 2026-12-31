@@ -87,7 +87,12 @@ def run (r : Request) : IO Unit := do
     let (head,tail) ← Revision.proofInput (answer.fields.get "llvm") answer.revision
     for part in [head, request, tail] do say part "cannot write LLVM proof input"
     return
-  let some output := r.output | say artifact.ir "cannot write LLVM bytes"
+  let some output := r.output | do
+    say artifact.ir "cannot write LLVM bytes"
+    -- A program with macros or IO can have a second module. A comment line
+    -- separates the two texts.
+    if let some callees := artifact.callees then
+      say ("; the module of the called functions of ordinary modules\n".toUTF8 ++ callees) "cannot write LLVM bytes"
   -- No executable is installed unless its LLVM bytes are proved. The proof
   -- input of the same request and target carries the module that `llvm-build`
   -- emitted, with the function revision.

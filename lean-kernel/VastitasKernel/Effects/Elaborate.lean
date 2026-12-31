@@ -226,10 +226,27 @@ private def procedure (ctx : Context) : M Procedure := do
   let boxed := f.params.size == 1 && f.params[0]!.ty.ownsFile
   return ⟨slots, boxed, v.term, effects, origin, (← get).independent, (← get).work, f.name.span⟩
 
+/-- A function of an ordinary module is one call of the code that the ordinary
+emitter made. The procedure converts the arguments and the result. -/
+private def external (f : Function) (index : Nat) : Check (Procedure × External) := do
+  let bad := problem "E_INTERNAL" "an ordinary function has a type that cannot cross" f.name.span
+  let some params := f.params.mapM (Passing.ofTy ·.ty) | throw bad
+  let some result := Passing.ofTy f.result | throw bad
+  let slots := Array.range f.params.size
+  return ({ params := slots, boxedContinuation := false, body := .op (.external index) (slots.map .localVar),
+            effects := {}, origin := none, independent := {}, cost := 1, span := f.name.span },
+    ⟨f.name.scope.owner, f.name.scope.path, f.name.text, params, result⟩)
+
 def elaborate (program : Program) (requireMain : Bool) : Check Module := do
   let mut prior := Array.replicate program.bodies.size none
   let mut cost := 0
+  let mut externals := #[]
   for i in program.order do
+    if program.bodies[i]!.decl.external then
+      let (proc, callee) ← external program.bodies[i]!.decl externals.size
+      externals := externals.push callee
+      prior := prior.set! i (some proc)
+      continue
     let ctx : Context := {decl := program.bodies[i]!.decl, program, prior}
     let (proc, _) ← (procedure ctx).run {}
     cost := cost + proc.cost
@@ -239,7 +256,7 @@ def elaborate (program : Program) (requireMain : Bool) : Check Module := do
     requireAt (proc.isSome == body.used) {} "missing procedure audit" "E_FUNCTION"
   if requireMain && program.main.isNone then throw (problem "E_MAIN" "missing main function")
   let delayed := program.main.any (fun i => program.bodies[i]!.decl.result == .action .int)
-  return ⟨prior, program.main, delayed⟩
+  return ⟨prior, program.main, delayed, externals⟩
 
 end VastitasKernel.Effects.Audit
 

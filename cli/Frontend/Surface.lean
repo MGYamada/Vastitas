@@ -218,6 +218,65 @@ def choose (file : Source) (names : Names := {}) : Choice := Id.run do
 
 def needed (file : Source) (names : Names := {}) : Bool := choose file names != .indexed
 
+/-- The names that a file with macros or IO gives to the other files of its
+package: its functions, its macros and the names that its imports bind. -/
+def exported (file : Source) : Array String := Id.run do
+  let mut out := #[]
+  let mut p : Position := {}
+  let mut previous := ""
+  let mut opened := false
+  repeat
+    let .ok (t, next) := lexQuoted file p | return out
+    if t.kind == .eof then return out
+    if opened then
+      if t.value == ";" then
+        out := out.push previous
+        opened := false
+    else if t.value == "use" && ["", "pub", ";", "{", "}"].contains previous then opened := true
+    else if t.kind == .name && ["fn", "macro"].contains previous then out := out.push t.value
+    p := next
+    previous := t.value
+  return out
+
+/-- The last names of the paths of a file, except the paths that begin with
+one of `dependencies`. A file reaches a declaration of another module of its
+package only through such a path, in an import or in an expression. -/
+def pathNames (file : Source) (dependencies : Std.HashSet String) : Std.HashSet String := Id.run do
+  let mut out : Std.HashSet String := {}
+  let mut p : Position := {}
+  let mut previous := ""
+  let mut head := ""
+  repeat
+    let .ok (t, next) := lexQuoted file p | return out
+    if t.kind == .eof then return out
+    if t.kind == .name then
+      if previous == "::" then
+        unless dependencies.contains head do out := out.insert t.value
+      else head := t.value
+    p := next
+    previous := t.value
+  return out
+
+/-- Whether a file has a form that only the ordinary grammar reads: `while`,
+`loop`, or a declaration that is no function. -/
+def ordinaryOnly (file : Source) : Bool := Id.run do
+  let mut p : Position := {}
+  let mut previous := ""
+  let mut depth := 0
+  repeat
+    let .ok (t, next) := lexQuoted file p | return false
+    if t.kind == .eof then return false
+    if t.kind == .name && ["while", "loop"].contains t.value && !["::", "."].contains previous then return true
+    if depth == 0 && ["", "pub", ";", "}"].contains previous &&
+        ["indexed", "generic", "method", "resource", "abstract", "assemble", "grant",
+         "delegation", "transfer", "contribution", "subtype"].contains t.value then
+      return true
+    if t.value == "{" then depth := depth + 1
+    if t.value == "}" then depth := depth - 1
+    p := next
+    previous := t.value
+  return false
+
 def read (file : File) (owner : String) (path : Array String) : Except Diagnostic File := do
   let c ← Macro.capture file.toSource
   return { file with surface := some ⟨owner, path, c.entries⟩ }

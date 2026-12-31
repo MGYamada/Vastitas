@@ -189,7 +189,8 @@ on a successful read.
 - A module with macros or IO has no `while` and no `loop`
   (`E_UNSUPPORTED`). Write `for _ in 0..bound { if done { break; } … }`
   with a bound on the number of steps, or put the loop into a function of a
-  module without macros and IO. A pattern cannot be a number or a string.
+  module without macros and IO and [call it](#calls-of-ordinary-functions).
+  A pattern cannot be a number or a string.
   Compare with `==` in an `if`.
   `break;` and `continue;` affect the nearest loop. Both preserve
   outstanding outer obligations, and each iteration must consume its own
@@ -387,21 +388,14 @@ and types, such as `io`, `fs` and `File`, select this grammar only when they
 can come from a library. A module or type of the same name in another package
 stays in the [indexed language](../indexed-source.md). A module using this grammar
 cannot also declare indexed families or resource functions. Use
-[indexed callbacks](programs.md#indexed-callbacks) for those programs.
-
-A macro or IO program can import ordinary functions from a package
-written in the common data language. For example, with
-`--dep answers=examples/packages/core/dependency/answers`, the import
-`use answers::answer;` makes `answer()` available to `println!("{}", answer())`.
-The package and its dependencies must use the same data expressions,
-external modules and direct functions on `Int`, `Nat`, `Bool`, `Unit` or
-the supported pairs. Private helpers stay in the defining module.
-A `pub use` can forward a public function.
+[indexed callbacks](programs.md#indexed-callbacks) for those programs, or
+declare them in another module.
 
 The [compiler limits](limits.md) also apply to unused declarations. A
 file can contain at most 65,536 tokens. The program has a budget of
 1,000,000 tokens and 4,096 declarations, counting each import, function
-and macro overload separately. The delimiter stack admits 64 levels.
+and macro overload separately. The imports and the functions of the
+modules without macros and IO count too. The delimiter stack admits 64 levels.
 Expression and pattern parsing each start with a depth budget of 128.
 Expansion and body checking also charge work, so a program within the
 source limits can still fail with `E_LIMIT`.
@@ -410,3 +404,37 @@ The kernel replays byte positions and tokens, resolves definitions and
 checks all function bodies before generating LLVM from the checked
 module. The [verification chapter](../verification.md) distinguishes
 these checks from the proofs about action composition and UTF-8.
+
+### Calls of ordinary functions
+
+An **ordinary module** is a module without macros and IO. The compiler
+reads it with the grammar of the [indexed language](../indexed-source.md),
+and chooses the grammar of each file of a package from the text of that
+file. A module with macros or IO can call a function of an ordinary
+module, in its own package or in a dependency. For example, with
+`--dep answers=examples/packages/core/dependency/answers`, the import
+`use answers::answer;` makes `answer()` available to `println!("{}", answer())`.
+The call runs the code that the compiler generates for the ordinary
+module. The function and the functions that it calls can use every form
+of the indexed language, such as `while`, `loop`, indexed declarations and
+`Fn` parameters. The checker of the indexed language checks every body of
+an ordinary module, also of a function that the program does not call.
+
+The function must be a direct function without static parameters. Its
+parameters and its result must have one of these types: `Int`, `Nat`,
+`Bool`, `Unit`, `Pair<Int>`, `Pair<Nat>`, `F32<RR>`, `F64<RR>`, `F32<CC>`
+and `F64<CC>`. Naming another declaration of an ordinary module is an error
+(`E_NAME`) that shows the declaration. A private function stays in its
+module. A `pub use` can forward a public function.
+
+An ordinary module cannot name a function, a macro or an import of a
+module with macros or IO (`E_NAME`). A file of a package that names one
+through a path, as in `super::helper` or `use tools::helper;`, takes the
+macro and IO grammar too, and so does a file that names a declaration of
+such a file. The compiler compares the names as spelled, so a path to
+another declaration of the same name has the same effect. A file with
+`while`, `loop` or a declaration that is no function stays an ordinary
+module, and the name is unknown in it.
+
+The files of a single-file program, with or without `--lib`, share one
+scope and one grammar.

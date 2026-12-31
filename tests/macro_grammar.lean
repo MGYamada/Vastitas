@@ -4,6 +4,7 @@ import tests.common
 without them must not enter it by accident, and both grammars must read the
 same text alike. -/
 namespace Vastitas.Test.MacroGrammar
+open Lean (Json)
 
 /-- A program with a macro, so that its file needs the token grammar. -/
 private def quoted (source : String) : String :=
@@ -294,31 +295,190 @@ pub fn first(x: Int) -> Int { let mut p = pair(x, 0); p = pair(x, 1); pair_first
   expect! (← ran (← (Command.new exe).output)) == exits 7
   s.writePackage "app" source "counts={path='../counts'}"
   expect! (← s.checkBuildAndRun "app/Vastitas.toml") == exits 7
-  -- A call needs the function, and the error is at its body.
+  -- A call runs the code of the ordinary compiler, which accepts the body.
   let file ← s.write "main.vast" (source.replace "four" "first" |>.replace "first()" "first(4)")
-  let error ← expectCode (← ((← cli).args (#["check", file.toString] ++ dep)).output) "E_TYPE"
-  expect! error.contains "counts/main.vast:3:", error
+  success (← ((← cli).args (#["build", file.toString, "-o", exe.toString] ++ dep)).output)
+  expect! (← ran (← (Command.new exe).output)) == exits 7
 
-@[test] def an_import_from_a_package_outside_the_grammar_names_the_declaration : IO Unit := do
-  for (declaration, name) in #[
-      ("pub fn count(n: Int) -> Int { let mut i = 0; while i < n { i = i + 1; } i }", "count"),
-      ("pub fn twice(f: Fn<Int, Int>) -> Int { f(f(0)) }", "twice")] do
-    let s ← Scratch.empty "outside package"
-    s.writePackage "loops" ("pub fn four() -> Int { 4 }\n" ++ declaration) ""
-    s.writePackage "wrap" "use loops::four;\npub fn five() -> Int { four() + 1 }" "loops={path='../loops'}"
-    let dep := #["--dep", s!"loops={s.path / "loops"}", "--dep", s!"wrap={s.path / "wrap"}"]
-    -- The packages do not disturb a program that uses none of their names.
-    let file ← s.write "main.vast" (quoted "fn main() -> Int { one!() + 6 }")
+/-- #1314, #1296. A module with macros or IO calls the functions of ordinary
+modules as compiled code. The other declarations of such a module do not
+disturb it, and naming one of them shows the declaration. -/
+@[test] def a_declaration_that_cannot_be_called_leaves_the_functions_of_its_package : IO Unit := do
+  let s ← Scratch.empty "ordinary package"
+  s.writePackage "loops" (r#"pub fn four() -> Int { 4 }
+pub fn count(n: Int) -> Int { let mut i = 0; while i < n { i = i + 1; } i }
+pub fn twice(f: Fn<Int, Int>) -> Int { f(f(0)) }
+indexed finite Side { left; right; }
+fn hidden() -> Int { 1 }"#) ""
+  s.writePackage "wrap" "pub use loops::count;\nuse loops::four;\npub fn five() -> Int { four() + 1 }"
+    "loops={path='../loops'}"
+  let dep := #["--dep", s!"loops={s.path / "loops"}", "--dep", s!"wrap={s.path / "wrap"}"]
+  let exe := s.path / "program"
+  let program := fun (source : String) => do
+    let file ← s.write "main.vast" (quoted source)
     success (← ((← cli).args (#["check", file.toString] ++ dep)).output)
-    for path in #["loops::four", "wrap::five"] do
-      let source := quoted s!"use {path};\nfn main() -> Int \{ one!() }"
-      let file ← s.write "main.vast" source
-      let error ← expectCode (← ((← cli).args (#["check", file.toString] ++ dep)).output) "E_NAME"
-      expect! error.contains s!"'{path}' is not available in a macro or IO program", error
-      expect! error.contains s!"`{name}`" && error.contains "loops/main.vast:2:", error
-    s.writePackage "app" (quoted "use loops::four;\nfn main() -> Int { four() + one!() }") "loops={path='../loops'}"
-    let error ← expectCode (← s.checkManifest "app/Vastitas.toml") "E_NAME"
-    expect! error.contains s!"`{name}`", error
+    success (← ((← cli).args (#["build", file.toString, "-o", exe.toString] ++ dep)).output)
+    ran (← (Command.new exe).output)
+  expect! (← program "fn main() -> Int { one!() + 6 }") == exits 7
+  expect! (← program "use loops::four;\nuse wrap::five;\nfn main() -> Int { four() + five() + one!() }") == exits 10
+  expect! (← program "fn main() -> Int { loops::count(40) + one!() }") == exits 41
+  -- A public import of an ordinary module forwards the function, and a
+  -- private import and a private function stay in their module.
+  expect! (← program "fn main() -> Int { wrap::count(3) + wrap::five() + one!() }") == exits 9
+  for (path, name, line) in #[("loops::twice", "twice", 3), ("loops::Side", "Side", 4)] do
+    let file ← s.write "main.vast" (quoted s!"use {path};\nfn main() -> Int \{ one!() }")
+    let error ← expectCode (← ((← cli).args (#["check", file.toString] ++ dep)).output) "E_NAME"
+    expect! error.contains s!"'{path}' is not available in a module with macros or IO", error
+    expect! error.contains s!"`{name}`" && error.contains s!"loops/main.vast:{line}:", error
+  for (path, name) in #[("loops::hidden", "hidden"), ("wrap::four", "four")] do
+    let file ← s.write "main.vast" (quoted s!"fn main() -> Int \{ {path}() + one!() }")
+    let error ← expectCode (← ((← cli).args (#["check", file.toString] ++ dep)).output) "E_VISIBILITY"
+    expect! error.contains s!"'{name}' is private", error
+  -- An import that names nothing is unknown, with or without a use.
+  let file ← s.write "main.vast" (quoted "use loops::nothing;\nfn main() -> Int { one!() }")
+  let error ← expectCode (← ((← cli).args #["check", file.toString, "--dep", s!"loops={s.path / "loops"}"]).output) "E_NAME"
+  expect! error.contains "unknown name 'loops::nothing'", error
+  s.writePackage "app" (quoted "use loops::count;\nfn main() -> Int { count(4) + one!() }") "loops={path='../loops'}"
+  expect! (← s.checkBuildAndRun "app/Vastitas.toml") == exits 5
+
+/-- Each type that both routes represent crosses a call in both directions. -/
+@[test] def every_type_of_both_grammars_crosses_a_call_of_an_ordinary_function : IO Unit := do
+  let s ← Scratch.empty "crossing types"
+  let monad := ((← root) / "monad").toString.quote
+  s.writePackage "values" (r#"use monad::float;
+pub fn sum(a: Int, n: Nat) -> Int { let mut t = a; let mut i = 0; while i < 3 { t = t + int(n); i = i + 1; } t }
+pub fn size(n: Nat) -> Nat { n + 1 }
+pub fn both(a: Bool, n: Nat) -> Bool { a && n > 2 }
+pub fn nothing(a: Bool) -> Unit { () }
+pub fn unit_in(u: Unit, n: Int) -> Int { n + 1 }
+pub fn swap(p: Pair<Int>) -> Pair<Int> { pair(pair_second(p), pair_first(p)) }
+pub fn grow(p: Pair<Nat>) -> Pair<Nat> { pair(pair_first(p) + 1, pair_second(p) + 2) }
+pub fn half(x: F64<RR>) -> F64<RR> { float NativeFast { x / 2.0 } }
+pub fn times(x: F32<RR>, y: F32<RR>) -> F32<RR> { float NativeFast { x * y } }
+pub fn turn(z: F64<CC>) -> F64<CC> { float NativeFast { z * complex(0.0, 1.0) } }
+pub fn turn32(z: F32<CC>) -> F32<CC> { float NativeFast { z * complex(0.0, 1.0) } }
+pub fn floor_of(x: F64<RR>) -> Int { float NativeFast { floor_int(x) } }"#) s!"monad=\{path={monad}}"
+  s.writePackage "app" (printing (r#"float NativeFast {
+  let p = swap(pair(1, 2));
+  let three: Nat = 3;
+  let four: Nat = 4;
+  let q = grow(pair(three, four));
+  let u = nothing(true);
+  let z = turn(complex(3.0, 4.0));
+  let w = turn32(complex(1.0, 2.0));
+  println!("{} {} {} {}", sum(-5, 4), size(6), both(true, 3), both(true, 1));
+  println!("{} {} {} {}", pair_first(p), pair_second(p), pair_first(q), pair_second(q));
+  println!("{} {}", unit_in(u, 8), floor_of(half(9.0)));
+  println!("{} {}", floor_int(real_part(z)), floor_int(imag_part(z)));
+  println!("{} {} {}", floor_int(times(1.5, 4.0)), floor_int(real_part(w)), floor_int(imag_part(w)));
+}"#) |>.replace "use monad::io::println;" "use monad::io::println;\nuse monad::float;\nuse values::sum;\nuse values::size;\nuse values::both;\nuse values::nothing;\nuse values::unit_in;\nuse values::swap;\nuse values::grow;\nuse values::half;\nuse values::times;\nuse values::turn;\nuse values::turn32;\nuse values::floor_of;")
+    s!"monad=\{path={monad}}\nvalues=\{path='../values'}"
+  let run ← s.checkBuildAndRun "app/Vastitas.toml"
+  expect! run == { exits 0 with stdout := "7 7 true false\n2 1 4 6\n9 4\n-4 3\n6 -2 1\n" }, s!"{repr run}"
+
+/-- #1314. The loops of the ordinary grammar are in another module of the
+package of a program with IO. A file that names a function of a file with
+macros or IO takes that grammar, and the others keep theirs. -/
+@[test] def a_module_with_io_calls_the_loops_of_another_module_of_its_package : IO Unit := do
+  let s ← Scratch.empty "package modules"
+  let monad := ((← root) / "monad").toString.quote
+  let manifest := s!"[package]\nedition = \"2026\"\nname='app'\nversion='0.1.0'\nroot='main.vast'\n[dependencies]\nmonad=\{path={monad}}\n"
+  discard <| s.write "app/Vastitas.toml" manifest
+  discard <| s.write "app/main.vast" ("mod work;\nmod text;\nmod deep;\n" ++
+    printing "println!(\"{} {} {}\", work::count(5), text::label(work::count(2)), deep::inner::last(3));" ++
+    "fn twice(n: Int) -> Int { n * 2 }\n")
+  discard <| s.write "app/work.vast" (r#"pub fn count(n: Int) -> Int {
+  let mut i = 0;
+  while i < n { i = i + 1; }
+  loop { if i < 2 * n { i = i + 1; } else { break; } }
+  i
+}"#)
+  -- This file names `twice` of the root, so it has the grammar of the root.
+  discard <| s.write "app/text.vast" "pub fn label(n: Int) -> Int { super::twice(n) + 1 }\n"
+  discard <| s.write "app/deep.vast" "pub mod inner;\n"
+  discard <| s.write "app/deep/inner.vast" "pub fn last(n: Int) -> Int { let mut k = n; while k < 10 { k = k + 2; } k }\n"
+  let run ← s.checkBuildAndRun "app/Vastitas.toml"
+  expect! run == { exits 0 with stdout := "10 9 11\n" }, s!"{repr run}"
+  -- The kernel takes the child of a module with IO from its ordinary table.
+  -- Without that table it has no function of that module.
+  let wire ← capturedWire (← s.command "check" "app/Vastitas.toml") 10
+  expect! (← kernel wire "check")["ok"] == true
+  let bad ← parseBytes (← checkedReplace wire.compress "\"name\":\"count\"" "\"name\":\"other\"").toUTF8
+  expect! (← kernel bad "check")["ok"] == false
+  -- A file with a loop keeps the ordinary grammar. A function of a module
+  -- with IO is not in its scope.
+  discard <| s.write "app/work.vast"
+    "pub fn count(n: Int) -> Int { let mut i = 0; while i < n { i = i + super::twice(1); } i }\n"
+  let error ← expectCode (← s.checkManifest "app/Vastitas.toml") "E_NAME"
+  expect! error.contains "work.vast:1:" && error.contains "undefined name 'twice'", error
+  expect! error.contains "main.vast:" && error.contains "`twice` is declared in a module with macros or IO", error
+
+/-- #1296. A program with `println!` uses the indexed geometry of another
+module, and the runtime of the primitives beside the stream runtime. -/
+@[test] def a_module_with_io_calls_a_function_over_indexed_geometry : IO Unit := do
+  let s ← Scratch.empty "geometry and IO"
+  let path := fun (name : String) => do return ((← root) / name).toString.quote
+  let manifest := fun (name dependencies : String) =>
+    s!"[package]\nedition = \"2026\"\nname='{name}'\nversion='0.1.0'\nroot='main.vast'\n[dependencies]\n{dependencies}\n"
+  let geometry := r#"use std::geometry::smooth::affine::Smooth;
+use std::geometry::smooth::affine::Cotangent;
+use std::geometry::smooth::affine::Line;
+use std::geometry::smooth::affine::line_at;
+use std::differential::differential;
+indexed morphism square: Smooth<Line, Line> = pullback(t -> t^2);
+indexed primitive dt = fiber_component(Cotangent, Line, t);
+pub fn slope(x: Int) -> Int { pair_first(dt(differential(square(), line_at(x)))) }"#
+  let libraries := s!"monad=\{path={← path "monad"}}\nstd=\{path={← path "stdlib"}}"
+  discard <| s.write "app/Vastitas.toml" (manifest "app" libraries)
+  discard <| s.write "app/geo.vast" geometry
+  discard <| s.write "app/main.vast" ("mod geo;\n" ++ printing "println!(\"{}\", geo::slope(3));")
+  let run ← s.checkBuildAndRun "app/Vastitas.toml"
+  expect! run == { exits 0 with stdout := "6\n" }, s!"{repr run}"
+  let record ← nativeBuildRecord (s.path / "program")
+  expect! record["runtime"]["parts"] == Json.arr #["exact", "primitive", "stdio"], record["runtime"].compress
+  expect! (record["llvm"]["callees"].getStr?.toOption.getD "").contains "; public app::geo::slope"
+  -- The same declarations in a package of their own.
+  discard <| s.write "shapes/Vastitas.toml" (manifest "shapes" s!"std=\{path={← path "stdlib"}}")
+  discard <| s.write "shapes/main.vast" geometry
+  discard <| s.write "user/Vastitas.toml" (manifest "user" (libraries ++ "\nshapes={path='../shapes'}"))
+  discard <| s.write "user/main.vast" (printing "println!(\"{}\", shapes::slope(4));")
+  let run ← s.checkBuildAndRun "user/Vastitas.toml"
+  expect! run == { exits 0 with stdout := "8\n" }, s!"{repr run}"
+
+/-- The driver takes the second module only from the answer for a program
+with the stream runtime, as complete ASCII text. A changed answer installs
+no program. -/
+@[test] def the_driver_refuses_a_changed_second_module : IO Unit := do
+  let s ← Scratch.empty "second module"
+  let monad := ((← root) / "monad").toString.quote
+  let manifest := s!"[package]\nedition = \"2026\"\nname='app'\nversion='0.1.0'\nroot='main.vast'\n[dependencies]\nmonad=\{path={monad}}\n"
+  discard <| s.write "app/Vastitas.toml" manifest
+  discard <| s.write "app/main.vast" ("mod work;\n" ++ printing "println!(\"{}\", work::count(5));")
+  discard <| s.write "app/work.vast" "pub fn count(n: Int) -> Int { let mut i = 0; while i < n { i = i + 1; } i }\n"
+  s.writePackage "plain" "fn main() -> Int { 7 }" ""
+  -- A kernel that answers as the built kernel does, with the `llvm` object
+  -- of the answer changed by the Python statement of `CHANGE`.
+  discard <| s.write "change.py" ("import json, os, sys\nr = json.load(sys.stdin)\nm = r.get('llvm')\n" ++
+    "if m is not None:\n    exec(os.environ['CHANGE'])\njson.dump(r, sys.stdout)\n")
+  let stub := s.path / "kernel"
+  executable stub s!"#!/bin/sh\n\"{← kernelPath}\" \"$@\" | python3 \"$(dirname \"$0\")/change.py\"\n"
+  let build := fun (package change : String) => do
+    let command := ((← s.command "build" s!"{package}/Vastitas.toml").args #["-o", "program"])
+    ((command.env "VASTITAS_KERNEL" stub).env "CHANGE" change).output
+  let program := s.path / "program"
+  success (← build "app" "pass")
+  expect! (← ran (← (Command.new program).output)) == { exits 0 with stdout := "5\n" }
+  IO.FS.removeFile program
+  for (package, change, expected) in #[
+      ("app", "m['callees'] = chr(233)", "E_PROTOCOL: missing or invalid complete LLVM text"),
+      ("app", "m['callees'] = ''", "E_PROTOCOL: missing or invalid complete LLVM text"),
+      ("app", "m['callees'] = 1", "E_PROTOCOL: incompatible LLVM checker response"),
+      ("app", "del m['callees']", "E_BUILD: LLVM native link failed"),
+      ("plain", "m['callees'] = m['ir']", "E_PROTOCOL: incompatible LLVM checker response")] do
+    let output ← build package change
+    expect! !output.success, s!"accepted {package} with {change}"
+    expect! output.err.startsWith expected, s!"{change}: {output.err}"
+    expect! !(← program.pathExists), s!"{change} installed a program"
 
 @[test] def missing_forms_of_the_macro_grammar_name_a_replacement : IO Unit := do
   let dep ← monad

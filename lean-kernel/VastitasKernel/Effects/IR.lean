@@ -37,7 +37,38 @@ inductive FileOp where
   | capacity | buffer | fsRead | fsReadToString | fsWrite
   deriving Inhabited
 
+/-- How a value crosses a call of an ordinary function. The two emitters
+share the runtime of the exact integers, so an integer or a pair of integers
+is one object for both. The ordinary emitter keeps the other values in
+registers. -/
+inductive Passing where
+  | object
+  /-- `Bool` and `Unit`: a scalar tag here and an `i32` there. -/
+  | tag
+  | real (format : BinaryFloat.Format)
+  | complex (format : BinaryFloat.Format)
+  deriving Inhabited, BEq
+
+def Passing.ofTy : Ty → Option Passing
+  | .int | .nat | .pair _ => some .object
+  | .bool | .unit => some .tag
+  | .real f => some (.real f)
+  | .complex f => some (.complex f)
+  | _ => none
+
+/-- A function of an ordinary module, as its checked declaration names it. -/
+structure External where
+  owner : String
+  path : List String
+  name : String
+  params : Array Passing
+  result : Passing
+  deriving Inhabited
+
 inductive Operation where
+  /-- Call the code that the ordinary emitter made for a function: the index
+  in the table of the module. -/
+  | external (index : Nat)
   | file (op : FileOp)
   | scalar (tag : Nat)
   | integer (natural : Bool) (digits : String)
@@ -133,6 +164,8 @@ structure Module where
   procedures : Array (Option Procedure)
   entry : Option Nat
   delayed : Bool
+  /-- The functions of ordinary modules that the procedures call. -/
+  externals : Array External := #[]
   deriving Inhabited
 
 def Ty.formatTag : Ty → Option Nat

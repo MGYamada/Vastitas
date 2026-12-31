@@ -61,6 +61,10 @@ structure Function where
   result : Ty
   contract : Contract
   body : Expr
+  /-- A function of an ordinary module. The ordinary checker has accepted its
+  body, and the ordinary emitter makes its code. This checker reads its
+  name, visibility and signature, and no body. -/
+  external : Bool := false
   deriving Inhabited
 
 structure Use where
@@ -83,6 +87,9 @@ structure Source where
   children : Array Child := #[]
   /-- The only declarations shared with the ordinary module checker. -/
   headers : Array (Nat × Nat) := #[]
+  /-- A module of the ordinary grammar. Its table comes from the ordinary
+  checker, which also resolved its imports. -/
+  ordinary : Bool := false
   deriving Inhabited
 
 namespace Parse
@@ -189,7 +196,7 @@ def functionSignature (name : Tok) (ts : Tokens) (isPublic : Bool) : Check (Expr
   requireAt (!result.capability) name.span "a function cannot return a capability" "E_EFFECT"
   let effects := if annotated then ts.inside openPos else #[]
   let c ← contract effects params result isPublic name
-  return fun body => ⟨name, isPublic, params, result, c, body⟩
+  return fun body => { name, isPublic, params, result, contract := c, body }
 
 private def useItem (ts : Tokens) (isPublic : Bool) : Check Use := do
   let splitAt := (ts.find "as").getD ts.size

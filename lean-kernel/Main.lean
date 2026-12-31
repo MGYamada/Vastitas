@@ -1,6 +1,7 @@
 import VastitasKernel.TypeChecker
 import VastitasKernel.Effects.LLVM
 import VastitasKernel.LLVM.Emission
+import VastitasKernel.LLVM.Callees
 import VastitasKernel.WireScan
 import VastitasKernel.BuildIdentity
 import VastitasKernel.MidIR.Dump
@@ -69,10 +70,22 @@ private def answer (json : Lean.Json) (acknowledge : Lean.Json → Lean.Json) :
     return acknowledge <| successJson.setObjVal! "function_revision" artifact
   | .llvm header requireExecutable false, typed, checked => Id.run do
     match selected : typed.effects with
-    | some _ =>
-      match Effects.Native.emitChecked checked selected header with
+    | some m =>
+      let program (callees : Effects.Native.Callees) (extend : Lean.Json → Lean.Json) := Id.run do
+        match Effects.Native.emitChecked checked selected header callees with
+        | .error d => return failureJson d
+        | .ok a =>
+          let runtime := ["exact", "stdio"] ++ (if callees.primitives then ["primitive"] else [])
+          return acknowledge (extend (llvmResponse header "program" runtime [] [] #[] false false false a.text))
+      if m.externals.isEmpty then return program {} id
+      -- The functions of ordinary modules that the program calls are one more
+      -- module, made by the ordinary emitter from the request that the
+      -- ordinary checker accepted. The driver links both.
+      match LLVM.Callees.emit typed.request header (m.externals.toList.map fun e => ⟨e.owner, e.path, e.name⟩) with
       | .error d => return failureJson d
-      | .ok a => return acknowledge (llvmResponse header "program" ["exact", "stdio"] [] [] #[] false false false a.text)
+      | .ok ⟨_, library⟩ =>
+        return program ⟨library.symbols, library.primitives⟩ fun response =>
+          response.setObjVal! "llvm" (((response.getObjVal? "llvm").toOption.getD .null).setObjVal! "callees" library.text)
     | none =>
       match LLVM.Emission.emit typed.request header requireExecutable with
       | .error d => return failureJson d
@@ -121,6 +134,22 @@ private def answer (json : Lean.Json) (acknowledge : Lean.Json → Lean.Json) :
       return acknowledge <| successJson.setObjVal! "census"
         (Lean.Json.mkObj [("origins", Lean.toJson origins)])
 
+/-- A module without macros and IO cannot name a function or a macro of a
+module with them: the ordinary checker reads that module as empty. Add the
+declaration of that name to its diagnostic. The note is a hint by the spelling
+of the name, and the diagnostic stays the one of the ordinary checker. -/
+private def explain (json : Lean.Json) (d : Diagnostic) : Diagnostic := Id.run do
+  unless d.code == "E_NAME" && d.message.startsWith "undefined name '" && (json.getObjVal? "effects").isOk do
+    return d
+  let .ok input := ResourceSource.Wire.surface json | return d
+  for src in input.project.sources do
+    if src.ordinary then continue
+    for name in src.functions.map (·.name) ++ src.macros.map (·.name) do
+      if d.message.startsWith s!"undefined name '{name.text}'" then
+        return { d with notes := d.notes ++ [⟨s!"`{name.text}` is declared in a module with macros or IO, " ++
+          "and a module without them cannot name it", name.span⟩] }
+  return d
+
 private def process (mode : Action) (input : String) : Lean.Json := Id.run do
   if let .error message := WireScan.scan input then
     return failureJson { code := "E_PROTOCOL", message }
@@ -139,7 +168,7 @@ private def process (mode : Action) (input : String) : Lean.Json := Id.run do
           (response.getObjVal? "ok").toOption == some (.bool true) then
         response.setObjVal! "function_revision_matched" true else response
     match checked : ResourceSource.Wire.typeCheck json mode.goal with
-    | .error d => return failureJson d
+    | .error d => return failureJson (explain json d)
     | .ok typed => return answer json acknowledge mode typed checked
 
 /-- Stop reading past the byte bound, so an oversized request is never

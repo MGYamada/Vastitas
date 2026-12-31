@@ -44,6 +44,23 @@ private def collect (project : Project) : Check Index := do
       "too many declarations in the effects unit" "E_LIMIT"
   let mut index : Index := {project}
   for source in project.sources do
+    if source.ordinary then
+      -- The ordinary checker has validated the names of this module. Its
+      -- rules differ where a name is no function, so a name that this index
+      -- cannot hold is left out, and its use from here finds nothing.
+      for u in source.imports do
+        let key := u.name.scope.key u.name.text
+        unless index.imports.contains key || index.entries.contains key ||
+            project.publicModules.contains { source.scope with path := source.scope.path ++ [u.name.text] } do
+          index := { index with imports := index.imports.insert key u }
+      for f in source.functions do
+        let key := f.name.scope.key f.name.text
+        unless index.imports.contains key || index.entries.contains key ||
+            project.publicModules.contains { source.scope with path := source.scope.path ++ [f.name.text] } do
+          index := { index with
+            entries := index.entries.insert key (f.isPublic, .function index.functions.size)
+            functions := index.functions.push f }
+      continue
     for u in source.imports do
       let key := u.name.scope.key u.name.text
       requireAt (!index.imports.contains key && !index.entries.contains key &&
@@ -114,13 +131,14 @@ private def standard (idx : Index) (s : Scope) (name : String) : Option Target :
 
 private def unknown (t : Tok) : Diagnostic := problem "E_NAME" s!"unknown name '{t.text}'" t.span
 
-/-- A dependency outside the data language keeps all of its names out of
-macro and IO programs. Name the declaration that is the reason. -/
-private def missing (idx : Index) (scope : Scope) (t : Tok) : Diagnostic :=
-  match idx.project.outside[scope.owner]? with
+/-- An ordinary module can declare what a macro and IO module cannot use: a
+function with another kind of signature, or a declaration that is no
+function. Show that declaration. -/
+private def missing (idx : Index) (scope : Scope) (name : String) (t : Tok) : Diagnostic :=
+  match idx.project.unavailable[scope.key name]? with
   | none => unknown t
-  | some why => { problem "E_NAME" (s!"'{t.text}' is not available in a macro or IO program, because a declaration " ++
-      "of its package is outside the macro and IO grammar") t.span with notes := [why] }
+  | some why => { problem "E_NAME" s!"'{t.text}' is not available in a module with macros or IO" t.span with
+      notes := [why] }
 
 private def missingDependency (t : Tok) (name : String) : Diagnostic :=
   let path := if name == "std" then "./stdlib" else "./monad"
@@ -176,7 +194,7 @@ private def lookup (idx : Index) (t : Tok) (allowDefault : Bool) : Check (Option
       else if i == 0 && parts.size > 1 && first == name && ["monad", "std"].contains name &&
           !idx.project.dependencies.contains (t.scope.owner, name) then
         throw (missingDependency t name)
-      else throw (idx.missing scope t)
+      else throw (idx.missing scope name t)
     requireAt (access scope t.scope visible) t.span s!"'{name}' is private" "E_VISIBILITY"
     if i+1 == parts.size then return some (visible, target)
     if let .builtin ty := target then
@@ -217,25 +235,32 @@ paths, with no recursive alias substitution. A diamond of re-exports costs
 at most typeNesting scans, independent of the number of paths to a name. -/
 def build (project : Project) : Check Index := do
   let mut index ← collect project
-  let mut pending := project.sources.flatMap (·.imports)
+  let ordinary : Std.HashSet Scope := project.sources.foldl (init := {}) fun set src =>
+    if src.ordinary then set.insert src.scope else set
+  let mut pending := project.sources.flatMap fun src =>
+    src.imports.filter fun u => index.imports.contains (u.name.scope.key u.name.text)
   for _ in [:Limits.typeNesting] do
     if pending.isEmpty then return index
     let mut ready := #[]
     let mut rest := #[]
     for u in pending do
       let found := index.lookup u.target false
-      -- The ordinary checker resolved this import. Its use still needs a name.
-      if !found.isOk && project.data.contains u.name.scope.owner then continue
+      -- The ordinary checker resolved this import. Where its target is no
+      -- function of this index, the name stays unknown here.
+      if !found.isOk && ordinary.contains u.name.scope then
+        index := { index with imports := index.imports.erase (u.name.scope.key u.name.text) }
+        continue
       if let some (visible, target) ← found then
         requireAt (!u.isPublic || visible) u.name.span "cannot re-export a private name" "E_VISIBILITY"
         if let .macros _ := target then
           requireAt (u.name.text != "stringify") u.name.span "stringify is a language macro" "E_RESERVED"
         ready := ready.push (u.name.scope.key u.name.text, (u.isPublic, target))
       else rest := rest.push u
+    -- An import that was left out above is no longer pending.
+    pending := rest
     if ready.isEmpty then break
     for (key, item) in ready do
       index := { index with entries := index.entries.insert key item }
-    pending := rest
   if let some u := pending[0]? then
     throw (problem "E_CYCLE" "cyclic or overlong import chain" u.target.span)
   return index

@@ -110,11 +110,13 @@ private def divisionArgument (file : Source) (p : Position) : Bool := Id.run do
 
 /-- Decide from the token stream before semantic checking. Let the lexer
 skip comments once instead of searching the full file for each marker. Only
-a name that the program can declare itself needs the bindings of the file. -/
-def choose (file : Source) (names : Names := {}) : Choice := Id.run do
-  let here := Thunk.mk fun _ => bindings file
+a name that the program can declare itself needs the bindings of the file.
+The scan reads the tokens from `start` up to the byte `stop` of the file:
+the whole file, or one of its items. -/
+private def scan (file : Source) (names : Names) (here : Thunk Bindings) (start : Position)
+    (stop : Nat) : Choice := Id.run do
   let mut head := ""
-  let mut p : Position := {}
+  let mut p := start
   let mut previous := ""
   let mut before := ""
   let mut named := false
@@ -126,7 +128,7 @@ def choose (file : Source) (names : Names := {}) : Choice := Id.run do
   let mut bang := false
   repeat
     let .ok (t, next) := lexQuoted file p | return .indexed
-    if t.kind == .eof then return .indexed
+    if t.kind == .eof || t.span.start ≥ file.offset + stop then return .indexed
     if bang && t.value == "(" then return .tokens
     if t.kind == .name && previous != "::" then head := t.value
     -- These type spellings can also be variable names on the indexed path.
@@ -213,24 +215,45 @@ def choose (file : Source) (names : Names := {}) : Choice := Id.run do
     previous := t.value
   return .indexed
 
+def choose (file : Source) (names : Names := {}) : Choice :=
+  scan file names (Thunk.mk fun _ => bindings file) {} file.text.utf8ByteSize
+
 def needed (file : Source) (names : Names := {}) : Bool := choose file names != .indexed
 
-/-- The names that a file with macros or IO gives to the other files of its
-package: its functions, its macros and the names that its imports bind. -/
-def exported (file : Source) : Array String := Id.run do
+/-- The choice of each item of a file: `choose`, for the tokens from the
+token `first` up to the byte `stop`, with the declarations and the imports of
+the whole file. -/
+def chooser (file : Source) (names : Names := {}) : Token → Nat → Choice :=
+  let here := Thunk.mk fun _ => bindings file
+  fun first stop =>
+    scan file names here ⟨first.span.start - file.offset, first.span.line, first.span.column⟩
+      (stop - file.offset)
+
+/-- The names of a file with macros or IO that a file of the ordinary grammar
+cannot name: its macros, the names that its imports bind, and its functions
+but those of `sure`, which the ordinary checker reads for sure. An import
+`use self::f;` or `use self::f as g;` of such a function is a name of it. -/
+def exported (file : Source) (sure : Std.HashSet String := {}) : Array String := Id.run do
   let mut out := #[]
   let mut p : Position := {}
   let mut previous := ""
   let mut opened := false
+  let mut path : Array String := #[]
   repeat
     let .ok (t, next) := lexQuoted file p | return out
     if t.kind == .eof then return out
     if opened then
       if t.value == ";" then
-        out := out.push previous
+        let own := path[0]? == some "self" && path[1]? == some "::" && (path[2]?.map sure.contains).getD false &&
+          (path.size == 3 || (path.size == 5 && path[3]? == some "as"))
+        unless own do out := out.push previous
         opened := false
-    else if t.value == "use" && ["", "pub", ";", "{", "}"].contains previous then opened := true
-    else if t.kind == .name && ["fn", "macro"].contains previous then out := out.push t.value
+      else if path.size < 6 then path := path.push t.value
+    else if t.value == "use" && ["", "pub", ";", "{", "}"].contains previous then
+      opened := true
+      path := #[]
+    else if t.kind == .name && ["fn", "macro"].contains previous then
+      unless previous == "fn" && sure.contains t.value do out := out.push t.value
     p := next
     previous := t.value
   return out
@@ -281,9 +304,10 @@ def paths (file : Source) : Paths := Id.run do
     previous := t.value
   return out.close current
 
-/-- Whether a file has a form that only the ordinary grammar reads: `while`,
-`loop`, a type `Fn<…>`, an inline module, or a declaration that is no
-function. -/
+/-- Whether a file has an item that only a file of the ordinary grammar
+holds: an inline module, or a declaration that is no function. A function
+with `while`, `loop` or a type `Fn<…>` is an item of either kind of file:
+the ordinary checker reads it there too. -/
 def ordinaryOnly (file : Source) : Bool := Id.run do
   let mut p : Position := {}
   let mut previous := ""
@@ -292,8 +316,6 @@ def ordinaryOnly (file : Source) : Bool := Id.run do
   repeat
     let .ok (t, next) := lexQuoted file p | return false
     if t.kind == .eof then return false
-    if t.kind == .name && ["while", "loop"].contains t.value && !["::", "."].contains previous then return true
-    if t.value == "<" && previous == "Fn" then return true
     if t.value == "{" && before == "mod" then return true
     if depth == 0 && ["", "pub", ";", "}"].contains previous &&
         ["indexed", "generic", "method", "resource", "abstract", "assemble", "grant",

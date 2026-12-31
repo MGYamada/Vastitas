@@ -38,6 +38,7 @@ import tests.frames_dimensions
 import tests.frontend_diagnostics
 import tests.function_revision
 import tests.function_revision_cli
+import tests.function_routes
 import tests.functions
 import tests.generative_packages
 import tests.gluing

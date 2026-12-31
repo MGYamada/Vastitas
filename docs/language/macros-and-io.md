@@ -11,7 +11,8 @@ compute a pure expression in a program with no dependencies.
 > **Syntax**
 >
 > ```text
-> EffectItem -> `pub`? ( MacroDeclaration | EffectFunction | UseDeclaration | `mod` IDENTIFIER `;` )
+> EffectItem -> `pub`? ( MacroDeclaration | EffectFunction | OrdinaryFunction | UseDeclaration
+>     | `mod` IDENTIFIER `;` )
 > MacroDeclaration -> `macro` IDENTIFIER `(` MacroParameters? `)` `->` `expr`
 >     `{` `quote` `{` TokenTree+ `}` `}`
 > MacroParameters -> MacroParameter ( `,` MacroParameter )* ( `,` MacroRepeat? | MacroAppend )?
@@ -186,10 +187,10 @@ on a successful read.
   other bound, so `0..n` counts in `Nat` for `n: Nat`. An `if` without
   `else` has type `Unit`. When no branch of an `if` has a value, the
   statement ends at its last brace, and `-x` after it is another statement.
-- A module with macros or IO has no `while` and no `loop`
+- A function with macros or IO has no `while` and no `loop`
   (`E_UNSUPPORTED`). Write `for _ in 0..bound { if done { break; } … }`
-  with a bound on the number of steps, or put the loop into a function of a
-  module without macros and IO and [call it](#calls-of-ordinary-functions).
+  with a bound on the number of steps, or put the loop into an
+  [ordinary function](#calls-of-ordinary-functions) and call it.
   A pattern cannot be a number or a string.
   Compare with `==` in an `if`.
   `break;` and `continue;` affect the nearest loop. Both preserve
@@ -407,52 +408,137 @@ these checks from the proofs about action composition and UTF-8.
 
 ### Calls of ordinary functions
 
-An **ordinary module** is a module without macros and IO. The compiler
-reads it with the grammar of the [indexed language](../indexed-source.md),
-and chooses the grammar of each file of a package from the text of that
-file. A module with macros or IO can call a function of an ordinary
-module, in its own package or in a dependency. For example, with
+The compiler has two checkers for functions. The checker of the
+[indexed language](../indexed-source.md) reads each **ordinary function**.
+The checker of this chapter reads each **function with macros or IO**. An
+**ordinary module** is a module without macros and IO, and each of its
+functions is an ordinary function.
+
+A function of a file with macros or IO is an ordinary function when all of
+these conditions hold:
+
+- The text of the function has no macro call, no IO and no other form of
+  this chapter. The compiler decides that from the text of the function.
+- The signature has no effect contract `!{…}`.
+- The function has the form `OrdinaryFunction` of
+  [Functions](functions.md). A function with a result `StdIO<…>` is a
+  function of this chapter.
+- The function names no macro, no function with macros or IO and no
+  operation that this chapter alone has, such as `Ok`, `Some`, `len` and
+  `bind`.
+
+Every other function of the file is a function with macros or IO. By the
+last condition, a function that names a function with macros or IO is one
+too, and so is each function that names that one.
+
+An ordinary function can use every form that the indexed language has for
+a function, such as `while`, `loop` and `Fn` parameters. The checker of the
+indexed language checks every ordinary function, also one that the program
+does not call. So an ordinary function has the rules of the indexed
+language, also where a function with macros or IO has other rules:
+
+- The short names `add`, `sub`, `mul`, `neg` and `div` mean the
+  [operator families](expressions.md#operator-expressions) (`E_NAME`).
+- An [assignment](statements.md#assignments) must stand in the block that
+  declares the variable, or in an `if` statement or a loop of that block
+  (`E_UNSUPPORTED`).
+- [`break` and `continue`](statements.md#break-and-continue) are
+  statements of a loop body, and a statement that no path reaches is an
+  error (`E_UNSUPPORTED`).
+- The limits of the indexed language hold: the checking budget of a
+  function and, for a program with an ordinary `main`, the limit of the
+  LLVM build (`E_LIMIT`).
+
+The entry `main` is a function like the others. The
+following program uses `--dep monad=./monad`. Its function `ceil_sqrt` is
+ordinary, and `program` and `main` have IO.
+
+```vast
+{{#include ../../examples/book/programs/loops-beside-io.vast}}
+```
+
+The program writes `5 1000` on standard output.
+
+A function with macros or IO can call an ordinary function of its file, of
+another module of its package or of a dependency. For example, with
 `--dep answers=examples/packages/core/dependency/answers`, the import
 `use answers::answer;` makes `answer()` available to `println!("{}", answer())`.
 The call runs the code that the compiler generates for the ordinary
-module. The function and the functions that it calls can use every form
-of the indexed language, such as `while`, `loop`, indexed declarations and
-`Fn` parameters. The checker of the indexed language checks every body of
-an ordinary module, also of a function that the program does not call.
+function.
 
-The function must be a direct function without static parameters. Its
-parameters and its result must have one of these types: `Int`, `Nat`,
-`Bool`, `Unit`, `Pair<Int>`, `Pair<Nat>`, `F32<RR>`, `F64<RR>`, `F32<CC>`
-and `F64<CC>`. Naming another declaration of an ordinary module is an error
-(`E_NAME`) that shows the declaration. A private function stays in its
-module. A `pub use` can forward a public function, also through a private
-`use` of the same module.
+For such a call the ordinary function must be a direct function without
+static parameters. Its parameters and its result must have one of these
+types: `Int`, `Nat`, `Bool`, `Unit`, `Pair<Int>`, `Pair<Nat>`, `F32<RR>`,
+`F64<RR>`, `F32<CC>` and `F64<CC>`. Naming another declaration that the
+checker of the indexed language reads is an error (`E_NAME`) that shows the
+declaration. A private function stays in its module. A `pub use` can
+forward a public function, also through a private `use` of the same module.
 
-An ordinary module cannot name a function, a macro or an import of a
-module with macros or IO (`E_NAME`). A file that names one through a path,
-as in `super::helper` or `use tools::helper;`, takes the macro and IO
-grammar too, and so does a file that names a declaration of such a file.
-The compiler follows a path through `super`, `package` and `self`, the
-names of the dependencies, the modules along the path and the `use` items
-that name a module, in the file and in the modules on the way. For
+A function with macros or IO has no `while`, no `loop`, no finite binder
+and no `Fn` parameter. When a function with `while` or `loop` names a macro
+or a function with macros or IO, the loop is an error (`E_UNSUPPORTED`), and
+a note shows the name. Every error in a function that is a function with
+macros or IO because of a name has that note. An error of the grammar of
+the indexed language in a function with one of these four forms is the
+error of the file. A binding
+of a function cannot have the name of a macro, a function or an import of
+its module, whichever checker reads the function (`E_DUPLICATE` or
+`E_SHADOW`).
+
+An ordinary module cannot name a macro, a function with macros or IO or an
+import that leads to one (`E_NAME`). A file that names one through a path,
+as in `super::helper` or `use tools::helper;`, is read as a file with
+macros or IO, and so is a file that names such a declaration of that file.
+Each function of the file then has its own checker by the conditions
+above. The compiler follows a path through `super`, `package` and `self`,
+the names of the dependencies, the modules along the path and the `use`
+items that name a module, in the file and in the modules on the way. For
 example, with `pub use super::helper as h;` in the module `bridge`, the
-path `super::bridge::h::f` leads to `f` of `helper`. One path
-follows at most 64 names, and `use` items inside `use` items to a depth
-of 8. A path to a function of an ordinary module changes no
-grammar, also where a module with macros or IO imports that function. A
-file with `while`, `loop`, a type `Fn<…>`, an inline module or a
-declaration that is no function stays an ordinary module, and the name is
-unknown in it. When the path at the diagnostic leads to a declaration of
-a module with macros or IO, a note shows that declaration.
+path `super::bridge::h::f` leads to `f` of `helper`. One path follows at
+most 64 names, and `use` items inside `use` items to a depth of 8. A file
+with an inline module or a declaration that is no function stays an
+ordinary module, and the name is unknown in it. When the path at the
+diagnostic leads to a macro or to a function with macros or IO, a note
+shows that declaration. A private one is an error (`E_VISIBILITY`).
 
-The files of a single-file program, with or without `--lib`, share one
-scope and one grammar. They take the macro and IO grammar where the text
-of a file selects it. They also take it where a file names a declaration
-of a module with macros or IO of a dependency and no file has one of the
-forms above that keep a file ordinary.
+A path to an ordinary function changes nothing when the text of that
+function shows that it is ordinary. The text shows it when each name in
+the function, and in the ordinary functions of the file that it names, is
+none of these:
 
-A file has the same meaning in both grammars where both read it. The
-rules of [`use`](modules.md#use-declarations) and of
+- a macro, a function with macros or IO or an import of the file,
+- an operation that this chapter alone has, unless the function binds the
+  name as a parameter, with `let` or with `for`,
+- part of a path with `::` other than `self::name`.
+
+A file that names another ordinary function of a file with macros or IO
+is read as a file with macros or IO.
+
+A program without a manifest has these limits. In this list, a form of
+the indexed language alone is `while`, `loop`, a finite binder or an `Fn`
+type:
+
+- With `--dep`, the entry `main` of a file with macros or IO is a function
+  with macros or IO.
+- With `--dep`, a function with a path from `package` or `super` in a file
+  with macros or IO is a function with macros or IO.
+- With `--dep` and `--lib`, every function of a program with macros or IO
+  is a function with macros or IO.
+- Without `--dep`, each of these functions in a program with macros or IO
+  is a function with macros or IO: a `pub` function, a function with a
+  path, and every function when a file has a `use` or a `mod` item.
+
+In each of these cases, a form of the indexed language alone in the
+function is an error (`E_UNSUPPORTED`) that names the case.
+
+A package with a manifest has none of these limits. The files of a
+single-file program, with or without `--lib`, share one scope. They are
+read as files with macros or IO where the text of a file selects it. They
+are also read so where a file names a macro or a function with macros or
+IO of a dependency and no file has an inline module or a declaration that
+is no function.
+
+The rules of [`use`](modules.md#use-declarations) and of
 [paths](names-and-paths.md) hold in a module with macros or IO too:
 
 - `use tools as t;` names a whole dependency, `use self as m;` the module

@@ -185,6 +185,16 @@ fn main() -> Int { ap!(+, 0) }"#) "E_PARSE" "expected"
     discard <| s.write s!"app/{name}.vast" "pub fn seven(x: Int) -> Int { x + 6 }"
     expect! (← s.checkBuildAndRun "app/Vastitas.toml") == exits 7
 
+/-- The modules of package `name` that the request of `command` carries as
+tokens, each as its path joined by `::` and the root as the empty string. -/
+private def tokenModules (command : Command) (name : String) : IO (Array String) := do
+  let wire ← capturedWire command 10
+  let mut found := #[]
+  for row in ← wire["effects"]["files"].items do
+    if (← row["package"].text).startsWith s!"{name}@" then
+      found := found.push ("::".intercalate (← (← row["path"].items).mapM (·.text)).toList)
+  return found.qsort (· < ·)
+
 /-- One source with the ordinary loops and function parameters, and a part of
 it that can stand in a `--lib` file. -/
 private def ordinaryEntry := "use tools::answer;\nfn main() -> Int { apply_to(count) - answer() }\n"
@@ -202,7 +212,8 @@ indexed finite Side { left; right; }
 
 @[test] def dependencies_on_the_command_line_and_in_a_manifest_accept_the_same_files : IO Unit := do
   let s ← Scratch.empty "flat grammar"
-  s.writePackage "tools" "pub fn answer() -> Int { 42 }\npub macro one() -> expr { quote { 1 } }" ""
+  s.writePackage "tools" ("pub fn answer() -> Int { 42 }\npub macro one() -> expr { quote { 1 } }\n" ++
+    "pub fn made() -> Int { 41 + one!() }") ""
   s.writePackage "app" (ordinaryEntry ++ ordinaryLibrary) "tools={path='../tools'}"
   s.writePackage "plain" "pub fn answer() -> Int { 42 }" ""
   let whole ← s.write "whole.vast" (ordinaryEntry ++ ordinaryLibrary)
@@ -214,15 +225,24 @@ indexed finite Side { left; right; }
     success (← ((← cli).args (#["check"] ++ args)).output)
     success (← ((← cli).args (#["build"] ++ args ++ #["-o", exe.toString])).output)
     expect! (← ran (← (Command.new exe).output)) == exits 7
-  -- A manifest reads the same text. The root of its dependency has a macro.
-  -- The file has loops and stays ordinary in both forms, and an ordinary
-  -- module cannot name the function of that root.
+  -- A manifest reads the same text. The root of its dependency has a macro,
+  -- and `answer` is a function without macros and IO of that root. The file
+  -- stays ordinary in both forms and calls it.
+  let tools := #["--dep", s!"tools={s.path / "tools"}"]
+  expect! (← s.checkBuildAndRun "app/Vastitas.toml") == exits 7
+  expect! (← tokenModules (← s.command "check" "app/Vastitas.toml") "app") == #[]
+  success (← ((← cli).args (#["build", whole.toString, "-o", exe.toString] ++ tools)).output)
+  expect! (← ran (← (Command.new exe).output)) == exits 7
+  -- `made` of that root has a macro. The file has a declaration that is no
+  -- function, so it is ordinary, and an ordinary module cannot name `made`.
+  let other := (ordinaryEntry ++ ordinaryLibrary).replace "answer" "made"
+  s.writePackage "app" other "tools={path='../tools'}"
   let first ← expectCode (← s.checkManifest "app/Vastitas.toml") "E_NAME"
-  let second ← expectCode (← ((← cli).args #["check", whole.toString, "--dep",
-    s!"tools={s.path / "tools"}"]).output) "E_NAME"
+  let second ← expectCode (← ((← cli).args (#["check", (← s.write "made.vast" other).toString] ++ tools)).output)
+    "E_NAME"
   for error in #[first, second] do
-    expect! error.contains "undefined name 'answer'" &&
-      error.contains "`answer` is declared in a module with macros or IO", error
+    expect! error.contains "undefined name 'made'" &&
+      error.contains "`made` is a function with macros or IO", error
   s.writePackage "app" (ordinaryEntry ++ ordinaryLibrary) "tools={path='../plain'}"
   expect! (← s.checkBuildAndRun "app/Vastitas.toml") == exits 7
   -- One file with a macro selects the token grammar for the whole unit.
@@ -340,7 +360,7 @@ pub use inner::three as far;"#) ""
   for (path, name, line) in #[("loops::twice", "twice", 3), ("loops::Side", "Side", 4)] do
     let file ← s.write "main.vast" (quoted s!"use {path};\nfn main() -> Int \{ one!() }")
     let error ← expectCode (← ((← cli).args (#["check", file.toString] ++ dep)).output) "E_NAME"
-    expect! error.contains s!"'{path}' is not available in a module with macros or IO", error
+    expect! error.contains s!"'{path}' is not available in a function with macros or IO", error
     expect! error.contains s!"`{name}`" && error.contains s!"loops/main.vast:{line}:", error
   for (path, name) in #[("loops::hidden", "hidden"), ("wrap::four", "four")] do
     let file ← s.write "main.vast" (quoted s!"fn main() -> Int \{ {path}() + one!() }")
@@ -401,32 +421,43 @@ macros or IO takes that grammar, and the others keep theirs. -/
   discard <| s.write "app/Vastitas.toml" manifest
   discard <| s.write "app/main.vast" ("mod work;\nmod text;\nmod deep;\n" ++
     printing "println!(\"{} {} {}\", work::count(5), text::label(work::count(2)), deep::inner::last(3));" ++
-    "fn twice(n: Int) -> Int { n * 2 }\n")
+    "fn twice(n: Int) -> Int { n * 2 }\n" ++ quoted "fn loud(n: Int) -> Int { n + one!() }\n")
   discard <| s.write "app/work.vast" (r#"pub fn count(n: Int) -> Int {
   let mut i = 0;
   while i < n { i = i + 1; }
   loop { if i < 2 * n { i = i + 1; } else { break; } }
   i
 }"#)
-  -- This file names `twice` of the root, so it has the grammar of the root.
+  -- `twice` of the root has no macro and no IO. The file that names it
+  -- stays ordinary.
   discard <| s.write "app/text.vast" "pub fn label(n: Int) -> Int { super::twice(n) + 1 }\n"
   discard <| s.write "app/deep.vast" "pub mod inner;\n"
   discard <| s.write "app/deep/inner.vast" "pub fn last(n: Int) -> Int { let mut k = n; while k < 10 { k = k + 2; } k }\n"
   let run ← s.checkBuildAndRun "app/Vastitas.toml"
   expect! run == { exits 0 with stdout := "10 9 11\n" }, s!"{repr run}"
+  expect! (← tokenModules (← s.command "check" "app/Vastitas.toml") "app") == #[""]
   -- The kernel takes the child of a module with IO from its ordinary table.
   -- Without that table it has no function of that module.
   let wire ← capturedWire (← s.command "check" "app/Vastitas.toml") 10
   expect! (← kernel wire "check")["ok"] == true
   let bad ← parseBytes (← checkedReplace wire.compress "\"name\":\"count\"" "\"name\":\"other\"").toUTF8
   expect! (← kernel bad "check")["ok"] == false
-  -- A file with a loop keeps the ordinary grammar. A function of a module
-  -- with IO is not in its scope.
+  -- A function with a loop calls `twice` of the root.
   discard <| s.write "app/work.vast"
-    "pub fn count(n: Int) -> Int { let mut i = 0; while i < n { i = i + super::twice(1); } i }\n"
-  let error ← expectCode (← s.checkManifest "app/Vastitas.toml") "E_NAME"
-  expect! error.contains "work.vast:1:" && error.contains "undefined name 'twice'", error
-  expect! error.contains "main.vast:" && error.contains "`twice` is declared in a module with macros or IO", error
+    "pub fn count(n: Int) -> Int { let mut i = 0; while i < n { i = i + 1; } i + super::twice(i) }\n"
+  let run ← s.checkBuildAndRun "app/Vastitas.toml"
+  expect! run == { exits 0 with stdout := "15 13 11\n" }, s!"{repr run}"
+  -- `loud` of the root has a macro. A function that names it is a function
+  -- with macros or IO too, and such a function has no loop.
+  discard <| s.write "app/work.vast"
+    "pub fn count(n: Int) -> Int { let mut i = 0; while i < n { i = i + 1; } i + super::loud(i) }\n"
+  let error ← expectCode (← s.checkManifest "app/Vastitas.toml") "E_UNSUPPORTED"
+  expect! error.contains "work.vast:1:" && error.contains "a function with macros or IO has no `while`", error
+  expect! error.contains "`count` is read as a function with macros or IO because it names `super::loud`", error
+  -- Without the loop the function calls `loud`.
+  discard <| s.write "app/work.vast" "pub fn count(n: Int) -> Int { n + super::loud(n) }\n"
+  let run ← s.checkBuildAndRun "app/Vastitas.toml"
+  expect! run == { exits 0 with stdout := "11 11 11\n" }, s!"{repr run}"
 
 /-- #1296. A program with `println!` uses the indexed geometry of another
 module, and the runtime of the primitives beside the stream runtime. -/
@@ -459,16 +490,6 @@ pub fn slope(x: Int) -> Int { pair_first(dt(differential(square(), line_at(x))))
   discard <| s.write "user/main.vast" (printing "println!(\"{}\", shapes::slope(4));")
   let run ← s.checkBuildAndRun "user/Vastitas.toml"
   expect! run == { exits 0 with stdout := "8\n" }, s!"{repr run}"
-
-/-- The modules of package `name` that the request of `command` carries as
-tokens, each as its path joined by `::` and the root as the empty string. -/
-private def tokenModules (command : Command) (name : String) : IO (Array String) := do
-  let wire ← capturedWire command 10
-  let mut found := #[]
-  for row in ← wire["effects"]["files"].items do
-    if (← row["package"].text).startsWith s!"{name}@" then
-      found := found.push ("::".intercalate (← (← row["path"].items).mapM (·.text)).toList)
-  return found.qsort (· < ·)
 
 /-- A file takes the grammar of macros and IO when one of its paths leads to
 a declaration of a module with them, through the modules of the package and
@@ -612,15 +633,28 @@ module with the unknown name could mean. -/
   discard <| s.write "via/Vastitas.toml" (manifest "via" "other={path='../other'}")
   discard <| s.write "via/main.vast" "pub use other as o;\n"
   discard <| s.write "app/Vastitas.toml" (manifest "app" "other={path='../other'}\nplain={path='../plain'}\nvia={path='../via'}")
-  for (path, noted) in #[("other::open_helper", true), ("via::o::open_helper", true), ("other::helper", false),
-      ("other::absent", false), ("plain::open_helper", false), ("open_helper", false)] do
+  -- A private function with a macro is private, as an ordinary one is.
+  for (path, noted, absent) in #[("other::open_helper", true, "E_NAME"), ("via::o::open_helper", true, "E_NAME"),
+      ("other::helper", false, "E_VISIBILITY"), ("other::absent", false, "E_NAME"),
+      ("plain::open_helper", false, "E_NAME"), ("open_helper", false, "E_NAME")] do
+    -- A file with a declaration that is no function is ordinary.
+    discard <| s.write "app/main.vast" s!"indexed finite Side \{ left; right; }\nfn main() -> Int \{ {path}(1) }\n"
+    let error ← expectCode (← s.checkManifest "app/Vastitas.toml") absent
+    expect! error.contains "`open_helper` is a function with macros or IO" == noted, s!"{path}: {error}"
+    -- A function that names a function with macros or IO is one too. It has
+    -- no loop, and the note shows the name that makes it one.
     discard <| s.write "app/main.vast" s!"fn main() -> Int \{ let mut i = 0; while i < 2 \{ i = i + {path}(1); } i }\n"
-    let error ← expectCode (← s.checkManifest "app/Vastitas.toml") "E_NAME"
-    expect! error.contains "is declared in a module with macros or IO" == noted, s!"{path}: {error}"
+    let error ← expectCode (← s.checkManifest "app/Vastitas.toml") (if noted then "E_UNSUPPORTED" else absent)
+    expect! error.contains s!"`main` is read as a function with macros or IO because it names `{path}`" == noted,
+      s!"{path}: {error}"
   discard <| s.write "app/main.vast" ("use other::open_helper;\n" ++
     "fn main() -> Int { let mut i = 0; while i < 2 { i = i + open_helper(1); } i }\n")
+  let error ← expectCode (← s.checkManifest "app/Vastitas.toml") "E_UNSUPPORTED"
+  expect! error.contains "because it names `open_helper`", error
+  discard <| s.write "app/main.vast" ("use other::open_helper;\nindexed finite Side { left; right; }\n" ++
+    "fn main() -> Int { open_helper(1) }\n")
   let error ← expectCode (← s.checkManifest "app/Vastitas.toml") "E_NAME"
-  expect! error.contains "is declared in a module with macros or IO", error
+  expect! error.contains "`open_helper` is a function with macros or IO", error
 
 /-- A file keeps its meaning when it takes the grammar of macros and IO: a
 public import over a private one, an import of the module itself or of its
@@ -669,7 +703,7 @@ the limit of the index is reported at the path that needs it. -/
     expect! error.contains "already the name of a dependency alias", error
   -- A single file with an inline module stays ordinary, whatever its imports.
   let error ← fails "mod x { pub fn seven() -> Int { 7 } }\nfn main() -> Int { dep::unit() + x::seven() }\n" "dep" "E_NAME"
-  expect! error.contains "is declared in a module with macros or IO", error
+  expect! error.contains "`unit` is a function with macros or IO", error
   let z := "mod z { use dep as d; pub fn one() -> Int { d::work::count(1) } }\n"
   let others := "mod y { pub fn unit() -> Int { 7 } }\nmod x { use super::y as d; pub fn f() -> Int { d::unit() } }\n"
   for modules in #[z ++ others, others ++ z] do
@@ -678,7 +712,7 @@ the limit of the index is reported at the path that needs it. -/
   let chain := fun (n : Nat) => "use dep as d1;\n" ++ String.join ((List.range (n - 1)).map fun i => s!"use d{i + 1} as d{i + 2};\n")
   builds (chain 8 ++ "fn main() -> Int { d8::unit() + 4 }\n") "dep" 5
   let error ← fails (chain 9 ++ "fn main() -> Int { d9::unit() + 4 }\n") "dep" "E_NAME"
-  expect! error.contains "is declared in a module with macros or IO", error
+  expect! error.contains "`unit` is a function with macros or IO", error
   -- The index follows 64 imports of an ordinary module. A longer chain is
   -- open for a module with macros or IO, and the ordinary caller has it.
   discard <| s.write "long/Vastitas.toml" (manifest "long" "")

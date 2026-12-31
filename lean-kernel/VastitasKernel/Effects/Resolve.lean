@@ -39,6 +39,10 @@ private def add (index : Index) (n : Tok) (visible : Bool) (target : Target) : C
   if index.imports.contains key || index.project.publicModules.contains
       { n.scope with path := n.scope.path ++ [n.text] } then
     throw (problem "E_DUPLICATE" s!"name '{n.text}' already bound" n.span)
+  -- A function of the ordinary table of the module has the name already,
+  -- with a signature that this index cannot hold.
+  if index.project.unavailable.contains key then
+    throw (problem "E_DUPLICATE" s!"duplicate definition '{n.text}'" n.span)
   return { index with entries := index.entries.insert key (visible, target) }
 
 private def collect (project : Project) : Check Index := do
@@ -72,6 +76,7 @@ private def collect (project : Project) : Check Index := do
       let key := u.name.scope.key u.name.text
       free project u.name
       requireAt (!index.imports.contains key && !index.entries.contains key &&
+        !project.unavailable.contains key &&
         !project.publicModules.contains { source.scope with path := source.scope.path ++ [u.name.text] })
         u.name.span s!"duplicate import '{u.name.text}'" "E_DUPLICATE"
       index := { index with imports := index.imports.insert key u }
@@ -145,7 +150,7 @@ function. Show that declaration. -/
 private def missing (idx : Index) (scope : Scope) (name : String) (t : Tok) : Diagnostic :=
   match idx.project.unavailable[scope.key name]? with
   | none => unknown t
-  | some why => { problem "E_NAME" s!"'{t.text}' is not available in a module with macros or IO" t.span with
+  | some why => { problem "E_NAME" s!"'{t.text}' is not available in a function with macros or IO" t.span with
       notes := [why] }
 
 private def missingDependency (t : Tok) (name : String) : Diagnostic :=
@@ -181,6 +186,9 @@ private def lookup (idx : Index) (t : Tok) (allowDefault : Bool) : Check (Option
     if idx.imports.contains key && !idx.entries.contains key then return none
     let (visible, target) ← if let some item := idx.entries[key]? then pure item
       else if let some pub := idx.project.publicModules[child]? then pure (pub, Target.module child)
+      -- A declaration of the ordinary tables that this index cannot hold
+      -- shadows no default name: its use here is an error with its place.
+      else if idx.project.unavailable.contains key then throw (idx.missing scope name t)
       else if let some builtin := idx.standard scope name then pure (true, builtin)
       else if allowDefault && parts.size == 1 && name == t.text then do
         if ["pure", "bind", "int", "pair", "pair_first", "pair_second", "Ok", "Err", "Some", "None",
@@ -277,8 +285,17 @@ def build (project : Project) : Check Index := do
       match index.lookup u.target false with
       | .error e =>
         -- The ordinary checker resolved the imports of its modules. One whose
-        -- target this index cannot hold names nothing here.
-        if own then throw e
+        -- target this index cannot hold names nothing here. The same holds
+        -- for an import of a module with macros or IO that the ordinary
+        -- checker reads too: the ordinary functions of the module can use
+        -- its target, and a use from here is an error with the place of the
+        -- target. Only the error for such a target has a note.
+        match own, u.shared, e.notes with
+        | true, true, [why] =>
+          index := { index with project := { index.project with
+            unavailable := index.project.unavailable.insert key why } }
+        | true, _, _ => throw e
+        | false, _, _ => pure ()
         index := { index with imports := index.imports.erase key }
         dropped := true
       | .ok none => rest := rest.push u
@@ -309,5 +326,48 @@ def build (project : Project) : Check Index := do
     throw (problem "E_CYCLE" "cyclic or overlong import chain" u.target.span)
   return index
 
+/-- The operations that both routes have under one name. -/
+private def bothRoutes : List String :=
+  ["int", "pair", "pair_first", "pair_second", "f32_of_int", "f64_of_int", "floor_int",
+   "complex", "real_part", "imag_part"]
+
+private def route (idx : Index) (shared : List String) : Target → Named
+  | .macros _ => .token
+  | .builtin name => if shared.contains name then .other else .token
+  | .function i => match idx.functions[i]? with
+    | some f => if f.external then .function f.name.span.start else .token
+    | none => .other
+  | .module _ => .other
+
+/-- What a path that a function of the ordinary tables uses means here. A
+path that this index cannot follow means nothing here: the ordinary checker
+reads it. -/
+def named (idx : Index) (t : Tok) : Named :=
+  match idx.resolve t with
+  | .ok target => idx.route bothRoutes target
+  | .error e => match e.code, e.notes with
+    | "E_NAME", [why] => .unavailable why.span.start
+    | _, _ => .other
+
+/-- What has the name of a binding of a function of the ordinary tables: a
+declaration or an import of its scope. A binding of a function that this
+checker reads cannot have such a name either. -/
+def bound (idx : Index) (t : Tok) : Named :=
+  match idx.entries[t.scope.key t.text]?, idx.project.unavailable[t.scope.key t.text]? with
+  | some (_, target), _ => idx.route [] target
+  | none, some why => .unavailable why.span.start
+  | none, none => .other
+
 end Index
 end VastitasKernel.Effects
+
+namespace VastitasKernel.ResourceSource.Wire
+
+/-- The token files of a request and what the ordinary checker reads of
+them, with the index of the declarations for the choice of each function. -/
+def surface (j : Lean.Json) : Effects.Check SurfaceInput :=
+  surfaceWith (fun project => do
+    let index ← Effects.Index.build project
+    return ⟨index.named, index.bound⟩) j
+
+end VastitasKernel.ResourceSource.Wire

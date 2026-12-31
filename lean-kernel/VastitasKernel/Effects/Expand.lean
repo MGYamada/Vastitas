@@ -105,7 +105,7 @@ private def invocation (idx : Index) (name : Tok) (raw : Tokens) : M Expr := do
 
 private def localName (idx : Index) (t : Tok) : Check Unit := do
   if t.mark != 0 || t.text == "_" then return ()
-  if idx.entries.contains (t.scope.key t.text) ||
+  if idx.entries.contains (t.scope.key t.text) || idx.project.unavailable.contains (t.scope.key t.text) ||
       idx.project.publicModules.contains {t.scope with path := t.scope.path ++ [t.text]} ||
       idx.project.dependencies.contains (t.scope.owner, t.text) then
     throw (problem "E_DUPLICATE" s!"binding '{t.text}' shadows a visible name" t.span)

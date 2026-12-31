@@ -225,8 +225,10 @@ different evidence.
   identifies the checked package projection and `revision` concerns the
   original input. The field `elaborated` records successful elaboration
   of the token-bearing bodies. It selects an executable `Effects.Module`
-  only for a token-bearing entry. Indexed Core correspondence for the
-  projection gives no theorem about the additional functions.
+  only for a token-bearing entry: the root file has a row, and the entry
+  `main` does not stay in the declaration table of its module. Indexed Core
+  correspondence for the projection gives no theorem about the additional
+  functions.
 - `Effects.Native.Output` connects a successful check to the exact
   checked module passed to the compiler. Its `lowered` field states
   that compilation for this header returned the recorded image. Its

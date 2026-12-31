@@ -873,6 +873,13 @@ arguments. A function's result depends only on its arguments. Compare
 [resource function](#resource-function). See
 [Functions](../language/functions.md).
 
+## Function with macros or IO
+
+A function that the checker of the macro and IO language reads: it has a
+macro call, IO or an effect contract, or it names a macro or another such
+function. It has no `while` and no `loop`. See
+[Calls of ordinary functions](../language/macros-and-io.md#calls-of-ordinary-functions).
+
 ## Function value
 
 A value of a type `Fn<A, R>`: a named function or a [lambda](#lambda).
@@ -1440,11 +1447,17 @@ The Lean proof package in `lean/`. It proves theorems about the kernel's
 definitions. Compilation and generated programs never run it. See
 [Verification boundaries](../verification.md).
 
+## Ordinary function
+
+A function that the checker of the indexed language reads, in an ordinary
+module or in a file with macros or IO. A function with macros or IO can
+call it. See
+[Calls of ordinary functions](../language/macros-and-io.md#calls-of-ordinary-functions).
+
 ## Ordinary module
 
 A module without macros and IO, which the compiler reads with the grammar
-of the indexed language. A module with macros or IO can call its
-functions. See
+of the indexed language. Each of its functions is an ordinary function. See
 [Calls of ordinary functions](../language/macros-and-io.md#calls-of-ordinary-functions).
 
 ## Owned map

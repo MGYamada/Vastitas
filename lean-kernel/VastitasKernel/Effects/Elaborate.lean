@@ -235,7 +235,7 @@ private def external (f : Function) (index : Nat) : Check (Procedure × External
   let slots := Array.range f.params.size
   return ({ params := slots, boxedContinuation := false, body := .op (.external index) (slots.map .localVar),
             effects := {}, origin := none, independent := {}, cost := 1, span := f.name.span },
-    ⟨f.name.scope.owner, f.name.scope.path, f.name.text, params, result⟩)
+    ⟨f.name.scope.owner, f.home.getD f.name.scope.path, f.name.text, params, result⟩)
 
 def elaborate (program : Program) (requireMain : Bool) : Check Module := do
   let mut prior := Array.replicate program.bodies.size none

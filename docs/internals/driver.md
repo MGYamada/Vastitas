@@ -310,21 +310,59 @@ of the file and of the modules on the way. For each package from which a
 path can reach a captured file, the loader keeps the modules, the names
 that each captured module declares or imports, the `use` items of each
 module and the names of the dependencies. One path follows at most 64
-names, and `use` items inside `use` items to a depth of 8. A file with `while`,
-`loop`, a type `Fn<…>`, an inline module or a declaration that is no
-function has no captured form and stays in the indexed language. The
+names, and `use` items inside `use` items to a depth of 8. A file with an
+inline module or a declaration that is no function has no captured form
+and stays in the indexed language. The
 loader reads each file a fixed number of times and follows each path
 once. A captured file passes its grammar on along the recorded uses, so
 the work is linear in the size of the sources.
-Where a file of the indexed language names a declaration of a captured
-file, the kernel reports `E_NAME`. It follows the path at that place in
-its index of the captured files, and adds a note with the declaration
-when the path leads to one.
+Where a file of the indexed language names a macro or a function with
+macros or IO of a captured file, the kernel reports `E_NAME`. It follows
+the path at that place in its index of the captured files, and adds a note
+with the declaration when the path leads to one.
 The [reference](../language/macros-and-io.md#calls-of-ordinary-functions)
 states the rule.
 
+For a captured file the driver proposes the ordinary functions
+(`Surface.shared` in `cli/Frontend/Routes.lean`). A function is in the
+proposal when it has no effect contract, the scan that selects the path of
+a file finds no macro call and no IO form in its text, and the parser of
+the indexed language reads it as one function with a body. The proposal is
+the text of the file with blanks for every other item. It keeps the
+`mod name;` items, the proposed functions and the `use` items that a
+proposed function or another module can use. The parser of the indexed
+language reads that text, and its functions and imports are the
+declaration table of the module in the request. The
+[kernel](../protocol.md#token-bearing-modules) decides which checker reads
+each function. A function with `while`, `loop`, a finite binder or a type
+`Fn<…>` has no other reading. So an error of the parser of the indexed
+language in such a function is the error of the file. A function without
+these forms that this parser refuses stays out of the proposal, and the
+kernel reads it from its tokens. A form of a program without a manifest
+that keeps a function with one of these forms out of the proposal is an
+error too (`E_UNSUPPORTED`).
+
+The names that a captured file gives to `lead` leave out the functions
+that stay ordinary for sure (`Shared.sure`): no name in such a function can
+mean a macro, a function outside the proposal, an import or an operation of
+the macro and IO language, and the same holds for the proposed functions
+that it names. The driver decides that from the tokens. A name that the
+function binds as a parameter, with `let` or with `for` means that binding,
+`self::name` means the declaration `name` of the module, and any other
+path can lead anywhere. A file that names such a function alone is not
+captured. A file of the ordinary grammar that is captured gets the same
+set when the loader captures it, so a file that names only its sure
+functions keeps its grammar.
+
 A flat entry with
 `--dep` has a synthetic manifest and an ordered module per source file.
+The files share one scope and are modules of their own in the tables. So
+the driver proposes ordinary functions for a program of one file alone,
+and leaves out a function with a path from `package` or `super`. A program
+without `--dep` is one module, and the driver proposes the ordinary
+functions of all its files unless a file has a `use` or a `mod` item. It
+leaves out a `pub` function and a function with a path there, because the
+grammar of such a unit has neither.
 The loader resolves the real manifests from the command's paths and
 checks their identities. `--lib` files share the entry namespace. The
 kernel independently checks the synthetic records and actual inputs

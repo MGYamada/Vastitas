@@ -24,7 +24,10 @@ the commands.
 
 A source file is a sequence of [items](items.md). A file that declares
 macros or uses the [IO and text language](macros-and-io.md) uses
-`EffectItem`. Each form has its own block and expression grammar.
+`EffectItem`. Each form has its own block and expression grammar. A
+function of such a file is an `EffectFunction` or a `Function`, as
+[Calls of ordinary functions](macros-and-io.md#calls-of-ordinary-functions)
+decides.
 
 Rules:
 

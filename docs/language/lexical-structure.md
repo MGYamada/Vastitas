@@ -145,8 +145,9 @@ Rules:
   therefore needs `as`, as in `use units::dim as measure;`. A path through
   the module names its items, and the bare name in a call stays the
   operation, as [Resolution](names-and-paths.md#resolution) says.
-- In a module with macros or IO, `match` and `macro` are also reserved. In
-  other modules they are identifiers, as in `let match = 1;`.
+- In a [function with macros or IO](macros-and-io.md#calls-of-ordinary-functions),
+  `match` and `macro` are also reserved. In an ordinary function they are
+  identifiers, as in `let match = 1;`.
 - `dimension` is no reserved name. A function, a module, a dependency alias
   and a name that `use` binds may be `dimension`, as in
   `use nature::dimension;`.

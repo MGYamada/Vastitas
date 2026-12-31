@@ -4,7 +4,7 @@ import cli.Frontend.Families
 import cli.Frontend.Inputs
 import cli.Frontend.Manifest
 import cli.Frontend.Modules
-import cli.Frontend.Surface
+import cli.Frontend.Routes
 
 /-! Load a package with its path dependencies. Names stay unresolved in the
 request: only the kernel accepts them and assigns identities to declarations. -/
@@ -146,13 +146,11 @@ private partial def modules (p : Place) (base file : FilePath) (path : Array Str
   let choice := Surface.choose source.toSource names
   if choice == .depends then modify fun l => { l with undecided := true }
   let surface := choice != .indexed
-  let source ← if surface then do
+  let parsed ← if surface then do
       let checked ← accept (Surface.read source (p.label ++ "Vastitas.toml") path)
       modify fun l => { l with inputs := l.inputs.setLast fun _ => checked }
-      pure (Surface.headers checked)
-    else pure source.toSource
-  let parsed ← accept <|
-    parseModule limits source path isPublic declaration (← get).remaining
+      accept (Surface.parseShared limits checked names path isPublic declaration (← get).remaining)
+    else accept (parseModule limits source.toSource path isPublic declaration (← get).remaining)
   modify fun l => { l with remaining := parsed.remaining, blocks := l.blocks.push parsed.modules.size }
   let mut found := found ++ parsed.modules
   for e in parsed.external do
@@ -262,7 +260,7 @@ grammar passes it on along the recorded uses.
 Project the files already loaded by the ordinary module walk, without
 reopening a path or allocating more module slots. -/
 private def completeModules (owner : String) (start : Nat) (found : Array Module)
-    (dependencies : Std.HashMap String String) : Load (Array Module) := do
+    (dependencies : Std.HashMap String String) (names : Surface.Names) : Load (Array Module) := do
   let files := (← get).inputs.files
   let blocks := (← get).blocks
   let summaries := (← get).summaries
@@ -287,11 +285,16 @@ private def completeModules (owner : String) (start : Nat) (found : Array Module
     home := home.insert module i
     own := { own with imports := own.imports.insert module written[i]!.imports }
   let packages := view summaries own
-  let exported := current.map fun file =>
-    (Std.HashSet.ofArray (Surface.exported file.toSource) : Std.HashSet String)
+  -- A function that the ordinary checker reads for sure is a function of an
+  -- ordinary module to the other files.
+  let mut exported ← current.mapM fun file => do
+    let sure ← if file.surface.isSome then (·.sure) <$> accept (Surface.shared limits file names true)
+      else pure {}
+    return (Std.HashSet.ofArray (Surface.exported file.toSource sure) : Std.HashSet String)
   let mut tokens := current.map (·.surface.isSome)
-  -- For each file, the files that name one of its declarations.
-  let mut users : Array (Array Nat) := Array.replicate current.size #[]
+  -- For each file, the files that name one of its declarations, each with
+  -- the name.
+  let mut users : Array (Array (Nat × String)) := Array.replicate current.size #[]
   let mut work : Array Nat := #[]
   for file in current, i in [:current.size] do
     if tokens[i]! then
@@ -299,16 +302,13 @@ private def completeModules (owner : String) (start : Nat) (found : Array Module
       continue
     if blocks[i]! != 1 || Surface.ordinaryOnly file.toSource then continue
     let mut outside := false
-    let mut named : Std.HashSet Nat := {}
     for path in written[i]!.written do
       match lead packages found[last[i]!]!.path path with
       | .dependency => outside := true
       | .here module name =>
         if let some j := home[module]? then
-          if j != i && exported[j]!.contains name then named := named.insert j
+          if j != i && exported[j]!.contains name then users := users.modify j (·.push (i, name))
       | .nowhere => pure ()
-    for j in named do
-      users := users.modify j (·.push i)
     if outside then
       tokens := tokens.set! i true
       work := work.push i
@@ -316,7 +316,14 @@ private def completeModules (owner : String) (start : Nat) (found : Array Module
   for _ in [:current.size] do
     let some j := work[next]? | break
     next := next + 1
-    for i in users[j]! do
+    -- A file of the ordinary grammar that is read as a file with macros or
+    -- IO keeps the functions that the ordinary checker reads for sure.
+    if current[j]!.surface.isNone then
+      let checked ← accept (Surface.read current[j]! owner found[last[j]!]!.path)
+      let sure ← (·.sure) <$> accept (Surface.shared limits checked names true)
+      exported := exported.set! j (Std.HashSet.ofArray (Surface.exported checked.toSource sure))
+    for (i, name) in users[j]! do
+      unless exported[j]!.contains name do continue
       unless tokens[i]! do
         tokens := tokens.set! i true
         work := work.push i
@@ -330,7 +337,7 @@ private def completeModules (owner : String) (start : Nat) (found : Array Module
     if file.surface.isSome then continue
     let checked ← accept (Surface.read file owner m.path)
     let decl := if m.path.isEmpty then none else some m.span
-    let parsed ← accept <| parseModule limits (Surface.headers checked) m.path m.isPublic decl limits.modules
+    let parsed ← accept <| Surface.parseShared limits checked names m.path m.isPublic decl limits.modules
     projected := projected.set! last[i]! parsed.modules[0]!
     updated := updated.set! (start + i) checked
   modify fun l => { l with
@@ -406,12 +413,14 @@ private partial def package (manifest : FilePath) : Load String := do
   let mut found ← walk names
   -- A module can use a name before the walk reaches its declaration. Load the
   -- package once more when it declares a name of the IO grammar itself.
+  let mut decided := names
   if (← get).undecided then
     let own := ((← get).inputs.files.extract start).flatMap (Surface.declared ·.toSource)
     unless own.isEmpty do
       set before
-      found ← walk { names with own := some (.pure (.ofArray own)) }
-  let modules ← completeModules source start found (.ofList dependencies.toList)
+      decided := { names with own := some (.pure (.ofArray own)) }
+      found ← walk decided
+  let modules ← completeModules source start found (.ofList dependencies.toList) decided
   let files := (← get).inputs.files
   if ["vastitas_monad", "vastitas_std"].contains m.name || (files.extract start).any (·.surface.isSome) then
     modify fun l => {l with libraries := l.libraries.insert source}
@@ -459,7 +468,9 @@ private def graph (packages : Array Package) : Graph := Id.run do
         let mut own := earlier.getD {}
         for i in m.imports do own := { own with imports := own.imports.insertIfNew i.name i.path }
         for f in m.functions do
-          if Function.singleton f then own := { own with singletons := own.singletons.insert f.name }
+          -- The table of a module with macros or IO holds functions alone, so
+          -- no declaration edits one of them as a family.
+          if !m.tokens && Function.singleton f then own := { own with singletons := own.singletons.insert f.name }
         return some own
   return ⟨packages.map fun p => .ofList p.dependencies.toList, indices, members⟩
 
@@ -647,7 +658,18 @@ private def loadFlat (paths deps : Array FilePath) : Load (Array Package) := do
         modify fun l => { l with inputs := { files := inputs.files.push file, bytes := inputs.bytes + file.text.utf8ByteSize } }
         let checked ← accept (Surface.read file source child.path)
         modify fun l => { l with inputs := l.inputs.setLast fun _ => checked }
-        modules := modules.push { path := child.path, isPublic := false, span := child.span }
+        -- The files share one scope and are modules of their own in the
+        -- tables, so only a unit of one file gives functions to the
+        -- ordinary grammar.
+        if files.size == 1 then
+          let part ← accept (Surface.parseShared limits checked names child.path false (some child.span)
+            limits.modules (single := true))
+          modules := modules.push part.modules[0]!
+        else
+          -- The checker of macros and IO reads every function. A loop of a
+          -- function without them gets the error of this form of a program.
+          discard <| accept (Surface.shared limits checked names true (parts := true))
+          modules := modules.push { path := child.path, isPublic := false, span := child.span, tokens := true }
       pure modules
     else (·.modules) <$> accept (parseUnit limits (files.map (·.toSource)) (← get).remaining)
   let app : Package := { source, name := "vastitas_application", version := "0.0.0", edition, dependencies, modules }

@@ -153,23 +153,36 @@ private def pathAt (bytes : ByteArray) : String := Id.run do
     cs := blank (cs.drop 2)
   return "::".intercalate names.toList
 
-/-- A module without macros and IO cannot name a function or a macro of a
-module with them: the ordinary checker reads that module as empty. When the
+/-- Tell what the two checkers of a program with tokens mean for a diagnostic.
+
+An error in a function that left the table of its module gets the note that
+tells why the token replay reads the function.
+
+A function that the ordinary checker reads cannot name a function or a macro
+that the token replay reads: the ordinary checker does not know it. When the
 path at the place of its diagnostic leads to such a declaration, add the
 place of the declaration. The index of the modules with macros or IO follows
 the path from the module of the diagnostic, with its rules of visibility, so
-the note names only a declaration that the path means. The diagnostic stays
-the one of the ordinary checker. -/
+the note names only a declaration that the path means, and the diagnostic
+stays the one of the ordinary checker. A private declaration is the error
+of that index. -/
 private def explain (json : Lean.Json) (d : Diagnostic) : Diagnostic := Id.run do
-  unless d.code == "E_NAME" && d.message.startsWith "undefined name '" && (json.getObjVal? "effects").isOk do
-    return d
+  unless (json.getObjVal? "effects").isOk do return d
   let .ok input := ResourceSource.Wire.surface json | return d
+  -- An error in a function that left the table of its module tells why the
+  -- token replay reads the function.
+  let d := match input.moved.find? fun (start, stop, _) => start ≤ d.span.start && d.span.start < stop with
+    | some (_, _, note) => { d with notes := d.notes ++ [note] }
+    | none => d
+  unless d.code == "E_NAME" && d.message.startsWith "undefined name '" do return d
   let .ok layout := PhysicalSources.layout json | return d
   let inside := fun (s : Span) => s.start ≤ d.span.start && d.span.start < s.end
   -- The module of the diagnostic: the ordinary module with a declaration or
-  -- an import around its place.
+  -- an import around its place, or the module with tokens whose table holds
+  -- the function around it.
   let some src := input.project.sources.find? fun src =>
-      src.ordinary && (src.places.any inside || src.imports.any (inside ·.name.span))
+      (src.ordinary && (src.places.any inside || src.imports.any (inside ·.name.span))) ||
+        src.shared.any fun item => item.extent.1 ≤ d.span.start && d.span.start < item.extent.2
     | return d
   let some file := layout.files.find? fun f =>
       f.offset ≤ d.span.start && d.span.start < f.offset + f.text.utf8ByteSize
@@ -178,7 +191,11 @@ private def explain (json : Lean.Json) (d : Diagnostic) : Diagnostic := Id.run d
   let text := pathAt (file.text.toUTF8.extract start (start + 4096))
   if text.isEmpty then return d
   let .ok index := Effects.Index.build input.project | return d
-  let .ok target := index.resolve { text, span := d.span, scope := src.scope } | return d
+  let target ← match index.resolve { text, span := d.span, scope := src.scope } with
+    | .ok target => pure target
+    -- A private declaration that the token replay reads exists, and the
+    -- ordinary checker does not know it.
+    | .error e => return if e.code == "E_VISIBILITY" then e else d
   let place : Option (Effects.Tok × String) := match target with
     | .function i => index.functions[i]?.bind fun (f : Effects.Function) =>
       if f.external then none else some (f.name, "a function with macros or IO")

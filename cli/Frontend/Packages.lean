@@ -287,13 +287,14 @@ private def completeModules (owner : String) (start : Nat) (found : Array Module
   let packages := view summaries own
   -- A function that the ordinary checker reads for sure is a function of an
   -- ordinary module to the other files.
-  let exported ← current.mapM fun file => do
+  let mut exported ← current.mapM fun file => do
     let sure ← if file.surface.isSome then (·.sure) <$> accept (Surface.shared limits file names true)
       else pure {}
     return (Std.HashSet.ofArray (Surface.exported file.toSource sure) : Std.HashSet String)
   let mut tokens := current.map (·.surface.isSome)
-  -- For each file, the files that name one of its declarations.
-  let mut users : Array (Array Nat) := Array.replicate current.size #[]
+  -- For each file, the files that name one of its declarations, each with
+  -- the name.
+  let mut users : Array (Array (Nat × String)) := Array.replicate current.size #[]
   let mut work : Array Nat := #[]
   for file in current, i in [:current.size] do
     if tokens[i]! then
@@ -301,16 +302,13 @@ private def completeModules (owner : String) (start : Nat) (found : Array Module
       continue
     if blocks[i]! != 1 || Surface.ordinaryOnly file.toSource then continue
     let mut outside := false
-    let mut named : Std.HashSet Nat := {}
     for path in written[i]!.written do
       match lead packages found[last[i]!]!.path path with
       | .dependency => outside := true
       | .here module name =>
         if let some j := home[module]? then
-          if j != i && exported[j]!.contains name then named := named.insert j
+          if j != i && exported[j]!.contains name then users := users.modify j (·.push (i, name))
       | .nowhere => pure ()
-    for j in named do
-      users := users.modify j (·.push i)
     if outside then
       tokens := tokens.set! i true
       work := work.push i
@@ -318,7 +316,14 @@ private def completeModules (owner : String) (start : Nat) (found : Array Module
   for _ in [:current.size] do
     let some j := work[next]? | break
     next := next + 1
-    for i in users[j]! do
+    -- A file of the ordinary grammar that is read as a file with macros or
+    -- IO keeps the functions that the ordinary checker reads for sure.
+    if current[j]!.surface.isNone then
+      let checked ← accept (Surface.read current[j]! owner found[last[j]!]!.path)
+      let sure ← (·.sure) <$> accept (Surface.shared limits checked names true)
+      exported := exported.set! j (Std.HashSet.ofArray (Surface.exported checked.toSource sure))
+    for (i, name) in users[j]! do
+      unless exported[j]!.contains name do continue
       unless tokens[i]! do
         tokens := tokens.set! i true
         work := work.push i

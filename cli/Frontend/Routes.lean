@@ -83,12 +83,60 @@ private def operations : List String :=
    "OsStrExt", "OsStringExt", "byte_len", "scalar_len", "is_boundary", "slice", "from_bytes", "as_bytes",
    "UTF8Error", "String", "Vec", "Option"]
 
-/-- A function with a loop that the ordinary grammar cannot read in a program
-without a manifest: the checker of macros and IO has no loop, and its error
-would not name the cause. -/
-private def needsManifest (subject : String) (word : Token) : Diagnostic :=
-  ⟨"E_UNSUPPORTED", s!"a function with `{word.value}` {subject} requires manifest mode; " ++
-    "put the source in a package and run `vastitas check --manifest-path Vastitas.toml`", word.span⟩
+/-- A function with a form that the ordinary grammar alone has, which that
+grammar cannot read in a program without a manifest: the checker of macros
+and IO does not have the form, and its error would not name the cause. -/
+private def needsManifest (subject form : String) (place : Token) : Diagnostic :=
+  ⟨"E_UNSUPPORTED", s!"a function with {form} {subject} requires manifest mode; " ++
+    "put the source in a package and run `vastitas check --manifest-path Vastitas.toml`", place.span⟩
+
+/-- The form of a function that the checker of macros and IO does not have,
+with its place: a loop, a finite binder or a type `Fn<…>`. `inner` holds the
+tokens of the function from `fn`. -/
+private def ordinaryForm (inner : Array Token) : Option (String × Token) := Id.run do
+  let mut previous := ""
+  for x in inner do
+    if x.kind == .name && ["while", "loop"].contains x.value && !["::", "."].contains previous then
+      return some (s!"`{x.value}`", x)
+    previous := x.value
+  if let some t := inner[2]? then
+    if t.value == "<" then return some ("a finite binder", t)
+  for x in inner, i in [:inner.size] do
+    if x.kind == .name && x.value == "Fn" && i > 0 && [":", "->"].contains inner[i - 1]!.value &&
+        inner[i + 1]?.any (·.value == "<") then
+      return some ("an `Fn` type", x)
+  return none
+
+/-- Whether `inner` has a path that begins with one of `heads`. -/
+private def pathFrom (heads : List String) (inner : Array Token) : Bool :=
+  (List.range inner.size).any fun i =>
+    inner[i]!.kind == .name && heads.contains inner[i]!.value && inner[i + 1]?.any (·.value == "::") &&
+      !(i > 0 && inner[i - 1]!.value == "::")
+
+/-- The names of a function with the tokens `inner` that can mean a
+declaration of its module, and whether the function has a path that can lead
+elsewhere. `self::name` is the declaration `name` of the module. A name that
+the function binds as a parameter, with `let` or with `for` means that
+binding. -/
+private def moduleNames (inner : Array Token) : Array String × Bool := Id.run do
+  let mut bound : Std.HashSet String := {}
+  for x in inner, i in [:inner.size] do
+    if x.kind != .name || i == 0 then continue
+    let previous := inner[i - 1]!.value
+    if ["let", "mut", "for"].contains previous ||
+        (["(", ","].contains previous && inner[i + 1]?.any (·.value == ":")) then
+      bound := bound.insert x.value
+  let mut names := #[]
+  let mut path := false
+  for x in inner, i in [:inner.size] do
+    if x.value == "::" then
+      let own := i > 0 && inner[i - 1]!.value == "self" && !(i > 1 && inner[i - 2]!.value == "::") &&
+        inner[i + 1]?.any (·.kind == .name) && !inner[i + 2]?.any (·.value == "::")
+      unless own do path := true
+    else if x.kind == .name then
+      let member := i > 1 && inner[i - 1]!.value == "::" && inner[i - 2]!.value == "self"
+      if member || !bound.contains x.value then names := names.push x.value
+  return (names, path)
 
 /-- Whether a file has an item that the grammar of a unit without a manifest
 and without dependencies does not read: a `use` or a `mod`. -/
@@ -109,9 +157,10 @@ every function.
 
 A function is proposed when it has no effect contract, no macro invocation
 and no IO form, and the ordinary parser reads it as one function with a
-body. A function with `while` or `loop` has no other reading, so the error
-of the ordinary parser is the error of the file, and so is a form of the
-program that keeps the function from the ordinary grammar. The entry `main`
+body. A function with a loop, a finite binder or an `Fn` type has no other
+reading, so the error of the ordinary parser is the error of the file, and
+so is a form of the program that keeps the function from the ordinary
+grammar. The entry `main`
 is a function like the others. A `use` item is in the text when a proposed
 function can use it or when it is `pub`: a module of the ordinary grammar
 can then name it.
@@ -119,8 +168,9 @@ can then name it.
 The kernel keeps a proposed function unless one of its paths means a
 declaration of the token route. `sure` holds the functions where no name can:
 each name is neither a macro nor a function outside the proposal, nor a name
-that a `use` item binds, nor an operation of the token route, nor part of a
-path with `::`; and the same holds for the proposed functions that it names. -/
+that a `use` item binds, nor an operation of the token route that the
+function does not bind, nor part of a path other than `self::name`; and the
+same holds for the proposed functions that it names. -/
 def shared (limits : Limits) (file : File) (names : Names) (package : Bool) (single := false)
     (parts := false) (foreign := false) : Except Diagnostic Shared := do
   let plain : Shared := { source := headers file }
@@ -139,7 +189,7 @@ def shared (limits : Limits) (file : File) (names : Names) (package : Bool) (sin
     raw.copySlice start bytes start (stop - start)
   let mut functions := 0
   -- The proposed functions, by name, with the names in each.
-  let mut proposed : Std.HashMap String (Array String) := {}
+  let mut proposed : Std.HashMap String (Array String × Bool) := {}
   for item in all do
     if keyword item == "mod" && !foreign then bytes := copy bytes item
     unless keyword item == "fn" do continue
@@ -149,24 +199,22 @@ def shared (limits : Limits) (file : File) (names : Names) (package : Bool) (sin
     let last := t[item.stop - 1]!.token
     let inner := (t.extract item.keyword item.stop).map (·.token)
     if choice head last.span.stop != .indexed then continue
-    let loop := Id.run do
-      let mut previous := ""
-      for x in inner do
-        if x.kind == .name && ["while", "loop"].contains x.value && !["::", "."].contains previous then
-          return some x
-        previous := x.value
-      return none
+    -- A function with macros or IO has no loop, no finite binder and no
+    -- `Fn` type. The ordinary parser alone reads a function with one of
+    -- these forms.
+    let only := ordinaryForm inner
     -- The forms of a program without a manifest that keep a function from
     -- the ordinary grammar.
     let kept : Option String :=
       if parts then some "in a program with `--lib`, `--dep` and macros or IO"
       else if foreign then some "beside a `use` or `mod` item and macros or IO"
       else if !package && isPublic then some "and `pub` visibility beside macros or IO"
-      else if single && inner.any (fun x => x.kind == .name && ["package", "super"].contains x.value) then
+      else if !package && inner.any (·.value == "::") then some "and a path beside macros or IO"
+      else if single && pathFrom ["package", "super"] inner then
         some "and a path from `package` or `super` beside macros or IO"
       else none
     if let some subject := kept then
-      if let some word := loop then throw (needsManifest subject word)
+      if let some (form, place) := only then throw (needsManifest subject form place)
       continue
     let parsed : Except Diagnostic Function := do
       let (token, next) ← lex file.toSource ⟨head.span.start - file.offset, head.span.line, head.span.column⟩
@@ -179,21 +227,22 @@ def shared (limits : Limits) (file : File) (names : Names) (package : Bool) (sin
         return f
       | .ok _ _ => throw ⟨"E_PARSE", "expected a function with a body", head.span⟩
     match parsed with
-    | .error d => if loop.isSome then throw d
+    -- The diagnostic of the only parser that can read the function is the
+    -- error of the file.
+    | .error d => if only.isSome then throw d
     | .ok f =>
       if f.entry == .direct && f.observations.isEmpty && f.requires.isEmpty && !f.name.contains "::" then
         bytes := copy bytes item
         functions := functions + 1
-        proposed := proposed.insert item.name
-          (inner.filterMap fun x => if x.kind == .name || x.value == "::" then some x.value else none)
+        proposed := proposed.insert item.name (moduleNames inner)
   if foreign then return plain
   -- A function is not sure when a name in it can mean a declaration of the
   -- token route, and then no function that names it is sure.
   let mut sure : Std.HashSet String := {}
   let mut users : Std.HashMap String (Array String) := {}
   let mut work : Array String := #[]
-  for (name, inside) in proposed do
-    let direct := inside.any fun x => x == "::" || x.startsWith "_" || operations.contains x ||
+  for (name, (inside, path)) in proposed do
+    let direct := path || inside.any fun x => x.startsWith "__" || operations.contains x ||
       (counts.contains x && !proposed.contains x && !all.any fun item => keyword item == "mod" && item.name == x)
     if direct || name == "main" then work := work.push name else sure := sure.insert name
     for x in inside do

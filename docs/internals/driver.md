@@ -334,16 +334,25 @@ proposed function or another module can use. The parser of the indexed
 language reads that text, and its functions and imports are the
 declaration table of the module in the request. The
 [kernel](../protocol.md#token-bearing-modules) decides which checker reads
-each function. A function with `while` or `loop` has no other reading. So
-an error of the parser of the indexed language in such a function is the
-error of the file. A form of a program without a manifest that keeps such
-a function out of the proposal is an error too (`E_UNSUPPORTED`).
+each function. A function with `while`, `loop`, a finite binder or a type
+`Fn<…>` has no other reading. So an error of the parser of the indexed
+language in such a function is the error of the file. A function without
+these forms that this parser refuses stays out of the proposal, and the
+kernel reads it from its tokens. A form of a program without a manifest
+that keeps a function with one of these forms out of the proposal is an
+error too (`E_UNSUPPORTED`).
 
 The names that a captured file gives to `lead` leave out the functions
 that stay ordinary for sure (`Shared.sure`): no name in such a function can
 mean a macro, a function outside the proposal, an import or an operation of
 the macro and IO language, and the same holds for the proposed functions
-that it names. A file that names such a function alone is not captured.
+that it names. The driver decides that from the tokens. A name that the
+function binds as a parameter, with `let` or with `for` means that binding,
+`self::name` means the declaration `name` of the module, and any other
+path can lead anywhere. A file that names such a function alone is not
+captured. A file of the ordinary grammar that is captured gets the same
+set when the loader captures it, so a file that names only its sure
+functions keeps its grammar.
 
 A flat entry with
 `--dep` has a synthetic manifest and an ordered module per source file.
@@ -351,7 +360,9 @@ The files share one scope and are modules of their own in the tables. So
 the driver proposes ordinary functions for a program of one file alone,
 and leaves out a function with a path from `package` or `super`. A program
 without `--dep` is one module, and the driver proposes the ordinary
-functions of all its files unless a file has a `use` or a `mod` item.
+functions of all its files unless a file has a `use` or a `mod` item. It
+leaves out a `pub` function and a function with a path there, because the
+grammar of such a unit has neither.
 The loader resolves the real manifests from the command's paths and
 checks their identities. `--lib` files share the entry namespace. The
 kernel independently checks the synthetic records and actual inputs

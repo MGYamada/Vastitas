@@ -69,6 +69,34 @@ with a macro, in a file with IO and in the root of a package. -/
   let error ← fails (one ++ "fn spin(n: Int) -> Int { let mut i = 0; while i < n { i = i - 1; } i }\n" ++
     "fn main() -> Int { spin(1) + one!() }\n") "E_TERMINATION"
   expect! error.contains "main.vast:2:", error
+  -- A function with a loop, a finite binder or an `Fn` type is no function
+  -- with macros or IO, so an error in it is one of the ordinary grammar.
+  for (function, code, message) in #[
+      ("fn spin(n: Int) -> Int { let mut i = 0; while i < n { i = i + } i }", "E_PARSE", "expected an expression, found `}`"),
+      ("fn apply_to(f: Fn<Int, Int>) -> Int { f(1 }", "E_PARSE", "mismatched delimiter, expected ')'"),
+      ("fn pick<s: Side>(n: Int) -> Int { let w = n.show_or_exit(1); 0 }", "E_EFFECT",
+        "a stream method requires its statement position in a stream callback")] do
+    let error ← fails (one ++ function ++ "\nfn main() -> Int { one!() }\n") code
+    expect! error.contains "main.vast:2:" && error.contains message, error
+
+/-- An ordinary function has the rules of the indexed language in a file
+with a macro too, also where the checker of macros and IO has other rules. -/
+@[test] def an_ordinary_function_has_the_rules_of_the_indexed_language : IO Unit := do
+  for (function, code, message) in #[
+      ("fn add(a: Int, b: Int) -> Int { a + b }\nfn twice(a: Int) -> Int { add(a, a) }", "E_NAME",
+        "add conflicts with the canonical operator family"),
+      ("fn scale(x: Int, mul: Int) -> Int { x * mul }", "E_NAME", "mul conflicts with the canonical operator family"),
+      ("fn f(n: Int) -> Int { let mut x = 0; let t = if n > 1 { x = 1; 2 } else { 3 }; t + x }", "E_UNSUPPORTED",
+        "an assignment inside an expression cannot change 'x'"),
+      ("fn f(n: Int) -> Int { let mut s = 0; for i in 0..n { let y = if i > 2 { break; 0 } else { i }; s = s + y; } s }",
+        "E_UNSUPPORTED", "`break` is allowed only among the statements of a loop body"),
+      ("fn f(n: Int) -> Int { let mut s = 0; for i in 0..n { if i > 1 { break; } else { continue; } s = s + 1; } s }",
+        "E_UNSUPPORTED", "control never reaches this statement")] do
+    let error ← fails (one ++ function ++ "\nfn main() -> Int { one!() }\n") code
+    expect! error.contains message, error
+  -- The module's own function has its qualified name.
+  runs (one ++ "fn add(a: Int, b: Int) -> Int { a + b }\nfn twice(a: Int) -> Int { self::add(a, a) }\n" ++
+    "fn main() -> Int { twice(3) + one!() - 1 }\n") (exits 6)
 
 /-- A function that names a macro function is read with it, and so is each
 function that names that one. Such a function has no loop, and the note
@@ -85,6 +113,12 @@ shows the name that leads there. -/
     expect! error.contains "a function with macros or IO has no `" &&
       error.contains "move the loop to a function without macros and IO", error
     expect! error.contains s!"`{function}` is read as a function with macros or IO because it names `{name}`", error
+  -- An error of the checker of macros and IO in such a function has the
+  -- note too.
+  let error ← fails (one ++ "fn made() -> Int { one!() }\n" ++
+    "fn g(n: Int) -> Int { let h = fn(x: Int) -> Int { x }; h(n) + made() }\nfn main() -> Int { g(2) }\n")
+    "E_FUNCTION"
+  expect! error.contains "`g` is read as a function with macros or IO because it names `made`", error
   -- A function with a macro of its own needs no note.
   let error ← fails (one ++ "fn made(n: Int) -> Int { let mut i = 0; while i < n { i = i + one!(); } i }\n" ++
     "fn main() -> Int { made(2) }\n") "E_UNSUPPORTED"
@@ -122,6 +156,9 @@ macros and IO reads it there. -/
   let error ← fails source "E_UNSUPPORTED" (← monad)
   expect! error.contains "a function with macros or IO has no `while`" &&
     error.contains "with `--dep`, the entry of a file that has or names macros or IO", error
+  let error ← fails (one ++ "fn inc(n: Int) -> Int { n + 1 }\nfn main() -> Int { let g = inc; g(3) }\n")
+    "E_NAME" (← monad)
+  expect! error.contains "with `--dep`, the entry of a file that has or names macros or IO", error
   -- The loop moves to another function there.
   runs (one ++ count ++ "fn made() -> Int { one!() }\nfn main() -> Int { count(3) }\n") (exits 3) (← monad)
   -- An entry that names a macro function has no loop in any form.
@@ -167,6 +204,23 @@ and the same program without the loop is accepted. -/
   expect! error.contains
     "a function with `while` beside a `use` or `mod` item and macros or IO requires manifest mode", error
   runs (imported "n") (exits 6)
+  -- A unit without `--dep` has no path in the ordinary grammar.
+  let error ← fails (up "let mut i = 0; while i < n { i = i + 1; } i + self::two()") "E_UNSUPPORTED"
+  expect! error.contains "a function with `while` and a path beside macros or IO requires manifest mode", error
+  runs (up "n + self::two()") (exits 6)
+  -- A name `package` that is no path keeps nothing from the ordinary checker.
+  runs (up "let package = 0; let mut i = package; while i < n { i = i + 1; } i + two()") (exits 6) (← monad)
+  -- A function with an `Fn` type or a finite binder names the form too.
+  let applied := fun (head : String) => one ++ head ++ "fn apply_to(f: Fn<Int, Int>) -> Int { f(1) }\n" ++
+    "fn inc(n: Int) -> Int { n + 1 }\nfn twice() -> Int { apply_to(inc) }\nfn main() -> Int { twice() + one!() }\n"
+  runs (applied "") (exits 3)
+  for (head, form) in #[("pub ", "and `pub` visibility beside macros or IO"),
+      ("use self::inc as i2;\n", "beside a `use` or `mod` item and macros or IO")] do
+    let error ← fails (applied head) "E_UNSUPPORTED"
+    expect! error.contains s!"a function with an `Fn` type {form} requires manifest mode", error
+  let error ← fails (one ++ "pub fn pick<s: Side>(n: Int) -> Int { n }\nfn main() -> Int { one!() }\n")
+    "E_UNSUPPORTED"
+  expect! error.contains "a function with a finite binder and `pub` visibility beside macros or IO", error
   -- A package has the loop in each of these forms.
   s.writePackage "app" ("mod lib;\n" ++ one ++ "use self::two as t;\npub fn two() -> Int { 2 }\n" ++
     "pub fn up(n: Int) -> Int { let mut i = 0; while i < n { i = i + 1; } i + package::two() }\n" ++
@@ -222,6 +276,35 @@ function of that file with a macro stays out of its reach. -/
   runs (one ++ count ++ "use lib::gauss;\nuse lib::made;\nfn up(n: Int) -> Int { gauss(count(n)) }\n" ++
     "fn main() -> Int { up(3) + made() + one!() }\n") (exits 8) dep
   discard <| fails (looping "lib::hidden()") "E_VISIBILITY" dep
+  -- A private function with a macro is private too, to an ordinary module
+  -- and to an ordinary function of a file with a macro.
+  discard <| s.write "lib/main.vast" (util ++ "fn secret() -> Int { one!() }\n")
+  let error ← fails "fn main() -> Int { lib::secret() }\n" "E_VISIBILITY" dep
+  expect! error.contains "'secret' is private", error
+  let error ← fails (one ++ "fn up() -> Int { lib::secret() }\nfn main() -> Int { up() + one!() }\n")
+    "E_VISIBILITY" dep
+  expect! error.contains "'secret' is private", error
+  -- The file that names an ordinary function keeps its grammar: the text of
+  -- the function shows that it names no declaration of the other checker.
+  -- A parameter or a local with the name of an operation of macros and IO,
+  -- `_` and a path from `self` show nothing else.
+  discard <| s.write "lib/main.vast" (util ++
+    "pub fn pow(b: Int, e: Int) -> Int { let mut r = 1; for _ in 0..e { r = r * b; } r }\n" ++
+    "pub fn area(len: Int) -> Int { let get = len; len * get }\n" ++
+    "pub fn twice(n: Int) -> Int { let _ = n; self::gauss(n) * 2 }\n" ++
+    "pub fn both(n: Int) -> Int { self::made() + n }\n")
+  runs (looping "lib::pow(2, 3) + lib::area(4) + lib::twice(2)") (exits 32) dep
+  let error ← fails (looping "lib::both(1)") "E_UNSUPPORTED" dep
+  expect! error.contains "because it names `lib::both`", error
+  -- An ordinary file that is read as a file with macros keeps its functions
+  -- for the files that name them.
+  discard <| s.write "app/main.vast" ("mod util;\nmod plain;\nfn main() -> StdIO<Int> {\n" ++
+    "    StdIO::from_fn(fn(log: &mut StdErr) -> Int !{io.stderr(log)} {\n" ++
+    "        let x = log.show_or_exit(plain::thrice(2));\n        x\n    })\n}\n")
+  discard <| s.write "app/plain.vast" ("pub fn twice(n: Int) -> Int { n + super::util::made() }\n" ++
+    "pub fn thrice(n: Int) -> Int { let mut i = 0; while i < 3 { i = i + 1; } i * n }\n")
+  expect! (← s.checkBuildAndRun "app/Vastitas.toml") == { exits 6 with stderr := "plain::thrice(2) = 6\n" }
+  expect! (← tokenModules (← s.command "check" "app/Vastitas.toml") "app") == #["plain", "util"]
   let error ← fails (looping "lib::made()") "E_UNSUPPORTED" dep
   expect! error.contains "because it names `lib::made`", error
 
@@ -267,6 +350,52 @@ a function outside the table is read from its tokens. -/
     expect! response["ok"] == false && response.compress.contains code, s!"{label}: {response.compress}"
   let twice ← withFunctions wire fun rows => rows ++ rows.filter (named "count")
   expect! (← kernel twice "check")["ok"] == false
+  -- A stream function has names that its body does not hold, so the token
+  -- replay alone reads it in a module with tokens.
+  let head := one ++ "fn pure(x: Int) -> StdIO<Int> { StdIO::pure(x + one!()) }\n"
+  let entry := "fn main() -> StdIO<Int> { pure(7) }\n"
+  s.writePackage "stream" (head ++ entry) ""
+  s.writePackage "blank" (String.ofList (head.toList.map fun c => if c == '\n' then c else ' ') ++ entry) ""
+  expect! (← s.checkBuildAndRun "stream/Vastitas.toml") == exits 8
+  let rootOf := fun (wire : Json) (name : String) => do
+    for p in ← wire["packages"].items do
+      if p["name"] == Json.str name then
+        for m in ← p["modules"].items do
+          if (← m["path"].items).isEmpty then return m
+    throw (IO.userError s!"no root module of {name}")
+  let stream ← rootOf (← s.captured "blank/Vastitas.toml" 10) "blank"
+  let honest ← s.captured "stream/Vastitas.toml" 10
+  expect! (← kernel honest "check")["ok"] == true
+  let packages ← (← honest["packages"].items).mapM fun p => do
+    let modules ← (← p["modules"].items).mapM fun m => do
+      if p["name"] == Json.str "stream" && (← m["path"].items).isEmpty then
+        return (m.setObjVal! "functions" stream["functions"]).setObjVal! "span" stream["span"]
+      return m
+    return p.setObjVal! "modules" (.arr modules)
+  let response ← kernel (honest.setObjVal! "packages" (.arr packages)) "check"
+  expect! response["ok"] == false &&
+    response.compress.contains "the declaration table of a token-bearing module holds only direct functions",
+    response.compress
+  -- A row is an item of the tokens of its own module.
+  discard <| s.write "two/Vastitas.toml" (manifest "two" "")
+  discard <| s.write "two/main.vast" ("mod util;\n" ++ one ++ "fn main() -> Int { util::plain() + one!() }\n")
+  discard <| s.write "two/util.vast" (one ++ "pub fn plain() -> Int { 4 }\npub fn made() -> Int { one!() }\n")
+  let wire ← s.captured "two/Vastitas.toml" 10
+  expect! (← kernel wire "check")["ok"] == true
+  let rows ← (← wire["packages"].items).flatMapM fun p => do
+    (← p["modules"].items).flatMapM fun m => m["functions"].items
+  let packages ← (← wire["packages"].items).mapM fun p => do
+    let modules ← (← p["modules"].items).mapM fun m => do
+      unless p["name"] == Json.str "two" do return m
+      let own ← m["functions"].items
+      if (← m["path"].items).isEmpty then
+        return m.setObjVal! "functions" (.arr (own ++ rows.filter (named "plain")))
+      return m.setObjVal! "functions" (.arr (own.filter (!named "plain" ·)))
+    return p.setObjVal! "modules" (.arr modules)
+  let response ← kernel (wire.setObjVal! "packages" (.arr packages)) "check"
+  expect! response["ok"] == false &&
+    response.compress.contains "the declaration table of a token-bearing module differs from its tokens",
+    response.compress
   -- The place of the root module is the first item of its table.
   let bad ← parseBytes (← checkedReplace wire.compress "\"path\":[],\"public\":true" "\"path\":[],\"public\":false").toUTF8
   expect! (← kernel bad "check")["ok"] == false

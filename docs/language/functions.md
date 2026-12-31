@@ -15,8 +15,9 @@ the same method.
 > **Syntax**
 >
 > ```text
-> Function -> `fn` IDENTIFIER FiniteBinders? `(` FunctionParameters? `)` `->` Type BlockExpression
->     | StdIOFunction | StreamCallback
+> Function -> OrdinaryFunction | StdIOFunction | StreamCallback
+> OrdinaryFunction -> `fn` IDENTIFIER FiniteBinders? `(` FunctionParameters? `)` `->` Type
+>     BlockExpression
 > FiniteBinders -> `<` FiniteBinder ( `,` FiniteBinder )* `,`? `>`
 > FiniteBinder -> IDENTIFIER `:` Path | IDENTIFIER `:` `Obj` `<` IDENTIFIER ( `::` `category` )? `>`
 >     | IDENTIFIER `:` `Canonical` `<` Path `>`

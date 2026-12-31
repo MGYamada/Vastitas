@@ -115,7 +115,7 @@ Chapter: [Macros, IO and UTF-8](../language/macros-and-io.md).
 [Macro declarations](../language/macros-and-io.md#macro-declarations):
 
 ```text
-EffectItem -> `pub`? ( MacroDeclaration | EffectFunction | Function | UseDeclaration
+EffectItem -> `pub`? ( MacroDeclaration | EffectFunction | OrdinaryFunction | UseDeclaration
     | `mod` IDENTIFIER `;` )
 MacroDeclaration -> `macro` IDENTIFIER `(` MacroParameters? `)` `->` `expr`
     `{` `quote` `{` TokenTree+ `}` `}`
@@ -203,8 +203,9 @@ HiddenItem -> SubtypeDeclaration | AssemblyDeclaration
 Chapter: [Functions](../language/functions.md).
 
 ```text
-Function -> `fn` IDENTIFIER FiniteBinders? `(` FunctionParameters? `)` `->` Type BlockExpression
-    | StdIOFunction | StreamCallback
+Function -> OrdinaryFunction | StdIOFunction | StreamCallback
+OrdinaryFunction -> `fn` IDENTIFIER FiniteBinders? `(` FunctionParameters? `)` `->` Type
+    BlockExpression
 FiniteBinders -> `<` FiniteBinder ( `,` FiniteBinder )* `,`? `>`
 FiniteBinder -> IDENTIFIER `:` Path | IDENTIFIER `:` `Obj` `<` IDENTIFIER ( `::` `category` )? `>`
     | IDENTIFIER `:` `Canonical` `<` Path `>`

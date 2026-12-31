@@ -138,6 +138,9 @@ structure SurfaceInput where
   project : Project
   projection : Json
   entry : Bool
+  /-- The functions that left the tables of their modules, each by its extent,
+  with the note that tells why the token replay reads it. -/
+  moved : Array (Nat × Nat × DiagnosticNote) := #[]
 
 /-- Attach a module only to its canonical physical owner. A library in
 flat mode shares names with the entry, but can never supply that entry. -/
@@ -301,6 +304,8 @@ def hasSurfaceEntry (j : Json) : Except String Bool := do
 
 /-- A file with macros or IO, as the token route has read it. -/
 private structure Part where
+  /-- The ends of the functions of the table of the module, by their starts. -/
+  rows : Std.HashMap Nat Nat := {}
   text : String
   offset : Nat
   tokens : Tokens
@@ -420,8 +425,6 @@ def surfaceWith (routes : Project → Effects.Check Routes) (j : Json) : Effects
   -- The functions of the tables of the token-bearing modules that the
   -- ordinary checker can read, by the start of `fn`.
   let mut table : Std.HashMap Nat Indexed.FunctionSource.Function := {}
-  -- The end of each of these functions, by the same start.
-  let mut ends : Std.HashMap Nat Nat := {}
   -- The rows that the ordinary checker does not read, by their starts.
   let mut dropped : Std.HashSet Nat := {}
   let mut expected := 0
@@ -445,18 +448,26 @@ def surfaceWith (routes : Project → Effects.Check Routes) (j : Json) : Effects
     if !legacy && seen.contains key then throw (protocolError "duplicate surface module")
     let some rowsOf := tables[key]? | throw (protocolError "unknown surface module")
     let imports : Std.HashSet Nat := rowsOf.pureModule.module.imports.foldl (fun set i => set.insert i.span.start) {}
+    -- A row is an item of the tokens of its own module.
+    let mut own : Std.HashMap Nat Nat := {}
+    for f in rowsOf.pureModule.functions do
+      -- The ordinary checker reads names of a stream function that its body
+      -- does not hold. The token replay alone reads such a function here.
+      unless f.entry == .direct && f.plan.groups.isEmpty && f.plan.effects.isNone &&
+          f.plan.callbackResult.isNone do
+        throw (protocolError "the declaration table of a token-bearing module holds only direct functions")
+      own := own.insert f.span.start f.span.end
     if !seen.contains key then
       expected := expected + rowsOf.pureModule.functions.length + rowsOf.pureModule.module.imports.length
       for f in rowsOf.pureModule.functions do
         table := table.insert f.span.start f
-        ends := ends.insert f.span.start f.span.end
     seen := seen.insert key
     let (scope, library) ← readEffects (moduleScope file path owner roots flat legacy root i layout.entry)
     let ts ← Tokens.scan file.text offset scope
     readEffects (asTokens row ts)
     total := total + ts.size
     requireAt (total ≤ Limits.elaborationWork) ts.site "program token budget exceeded" "E_LIMIT"
-    let src ← Effects.Parse.source ts scope ends imports
+    let src ← Effects.Parse.source ts scope own imports
     if library || scope.owner != root || !scope.path.isEmpty then
       if let some name := (src.functions.map (·.name) ++ src.shared.map (·.name)).find? (·.text == "main") then
         throw (Effects.problem "E_LIBRARY" "a library cannot define the program entry" name.span)
@@ -467,13 +478,15 @@ def surfaceWith (routes : Project → Effects.Check Routes) (j : Json) : Effects
       let some cm := modules[childKey]? | throw (protocolError "missing child module")
       unless project.publicModules[childKey]? == some child.isPublic &&
           (← readEffects (decodeSpan cm)) == child.span do throw (protocolError "incorrect external module binding")
-    parts := parts.push { text := file.text, offset, tokens := ts, module := key, scope, imports, source := src }
+    parts := parts.push { text := file.text, offset, tokens := ts, module := key, scope, imports, source := src,
+                          rows := own }
   if index != rows.size || index == 0 then throw (protocolError "extraneous or empty surface file table")
   -- Each row of a table is an item of the tokens of its module.
   let found := parts.foldl (init := 0) fun n p =>
     n + p.source.shared.size + (p.source.imports.filter (·.shared)).size
   unless found == expected do
     throw (protocolError "the declaration table of a token-bearing module differs from its tokens")
+  let mut left : Array (Nat × Nat × DiagnosticNote) := #[]
   if found > 0 then
     -- The index of the declarations, with every function of the tables as the
     -- ordinary checker would read it. A function keeps its name, its
@@ -530,14 +543,19 @@ def surfaceWith (routes : Project → Effects.Check Routes) (j : Json) : Effects
           moved := moved.set! user true
           work := work.push user
     let mut movedNames : Std.HashSet Nat := {}
-    let mut movedItems : Array (Shared × Option TypePath) := #[]
+    let mut movedItems : Array (Nat × Nat × DiagnosticNote) := #[]
     for (_, item) in items, k in [:items.size] do
       if moved[k]! then
         dropped := dropped.insert item.start
         table := table.erase item.start
-        ends := ends.erase item.start
         movedNames := movedNames.insert item.name.span.start
-        movedItems := movedItems.push (item, reasons[k]!)
+        -- Tell why this path reads the function.
+        let note : DiagnosticNote := match reasons[k]! with
+          | some path => ⟨s!"`{item.name.text}` is read as a function with macros or IO because it names " ++
+              s!"`{path.name}`", path.span⟩
+          | none => ⟨"with `--dep`, the entry of a file that has or names macros or IO is read as " ++
+              "a function with macros or IO", item.name.span⟩
+        movedItems := movedItems.push (item.extent.1, item.extent.2, note)
     -- The ordinary checker refuses a binding with the name of a declaration
     -- or an import that it reads. One with the name of a declaration of the
     -- token route is the same error.
@@ -572,23 +590,17 @@ def surfaceWith (routes : Project → Effects.Check Routes) (j : Json) : Effects
           | .other => false
         if onTokens then dropped := dropped.insert u.start
       if p.source.shared.any (movedNames.contains ·.name.span.start) then
-        match Effects.Parse.source p.tokens p.scope ends p.imports with
+        match Effects.Parse.source p.tokens p.scope (p.rows.filter fun start _ => !dropped.contains start)
+            p.imports with
         | .ok source => read := read.push { p with source }
         | .error e =>
-          -- The function has a form that this route does not read. Tell why
-          -- the function is read here.
-          let inside := fun (item : Shared × Option TypePath) =>
-            item.1.extent.1 ≤ e.span.start && e.span.start < item.1.extent.2
-          match movedItems.find? inside with
-          | some (item, some path) => throw { e with notes := e.notes ++ [⟨
-              s!"`{item.name.text}` is read as a function with macros or IO because it names `{path.name}`",
-              path.span⟩] }
-          | some (item, none) => throw { e with notes := e.notes ++ [⟨
-              "with `--dep`, the entry of a file that has or names macros or IO is read as " ++
-              "a function with macros or IO", item.name.span⟩] }
+          -- The function has a form that this route does not read.
+          match movedItems.find? fun (start, stop, _) => start ≤ e.span.start && e.span.start < stop with
+          | some (_, _, note) => throw { e with notes := e.notes ++ [note] }
           | none => throw e
       else read := read.push p
     parts := read
+    left := movedItems
   let mut projection : Std.HashMap Nat String := {}
   -- The place of a root module is the first token of its file. Where the
   -- ordinary checker reads fewer items than the table holds, the request
@@ -616,6 +628,6 @@ def surfaceWith (routes : Project → Effects.Check Routes) (j : Json) : Effects
   -- The entry is a function like the others. Where it stays in the table,
   -- the ordinary checker reads it and this path has no entry.
   let ordinary := parts.any fun p => p.source.shared.any (·.name.text == "main")
-  return ⟨project, ← readEffects (replaceSources tablesOf projection), entry && !ordinary⟩
+  return ⟨project, ← readEffects (replaceSources tablesOf projection), entry && !ordinary, left⟩
 
 end VastitasKernel.ResourceSource.Wire

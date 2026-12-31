@@ -165,12 +165,14 @@ whole table to 1,000,000. An external child of a token-bearing module
 has a row of its own, or it keeps its declaration table. Its visibility
 and declaration span agree with the parent.
 
-The declaration table of a module with a row holds functions and imports.
-Another declaration in it is an error (`E_PROTOCOL`), and the generated
+The declaration table of a module with a row holds direct functions and
+imports. Another declaration in it is an error (`E_PROTOCOL`), and so is a
+function of [Standard IO](language/programs.md#standard-io): the ordinary
+checker reads names of such a function outside its body. The generated
 root of a program with `--dep` has no declaration. Each row of the table
-must be an item of the tokens of the module (`E_PROTOCOL`). A function row
-starts at the `fn` of an item and ends where the item ends. An import row
-starts at a `use` item.
+must be an item of the tokens of the same module (`E_PROTOCOL`). A function
+row starts at the `fn` of an item and ends where the item ends. An import
+row starts at a `use` item.
 
 The kernel decides which checker reads each function of such a module. The
 table is a proposal of the driver and has no authority. The ordinary
@@ -185,8 +187,9 @@ Such a function leaves the table, and so does each function of a table
 that names it, and so on. With `--dep`, the entry `main` leaves the table
 too, because it is in a module below the generated root. The token replay
 reads a function that left the table from its tokens, like every function
-without a row. An error in such a function carries a note with the name
-that made the function leave the table. An import of the table that leads
+without a row. An error in such a function, of the parser or of the checker
+of the token replay, carries a note with the name that made the function
+leave the table. An import of the table that leads
 to a declaration of the token replay leaves the table too. A binding of a
 function of the table with the name of a declaration of the token replay is
 an error (`E_DUPLICATE`), as it is in a function that the token replay

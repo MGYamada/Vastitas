@@ -633,16 +633,18 @@ module with the unknown name could mean. -/
   discard <| s.write "via/Vastitas.toml" (manifest "via" "other={path='../other'}")
   discard <| s.write "via/main.vast" "pub use other as o;\n"
   discard <| s.write "app/Vastitas.toml" (manifest "app" "other={path='../other'}\nplain={path='../plain'}\nvia={path='../via'}")
-  for (path, noted) in #[("other::open_helper", true), ("via::o::open_helper", true), ("other::helper", false),
-      ("other::absent", false), ("plain::open_helper", false), ("open_helper", false)] do
+  -- A private function with a macro is private, as an ordinary one is.
+  for (path, noted, absent) in #[("other::open_helper", true, "E_NAME"), ("via::o::open_helper", true, "E_NAME"),
+      ("other::helper", false, "E_VISIBILITY"), ("other::absent", false, "E_NAME"),
+      ("plain::open_helper", false, "E_NAME"), ("open_helper", false, "E_NAME")] do
     -- A file with a declaration that is no function is ordinary.
     discard <| s.write "app/main.vast" s!"indexed finite Side \{ left; right; }\nfn main() -> Int \{ {path}(1) }\n"
-    let error ← expectCode (← s.checkManifest "app/Vastitas.toml") "E_NAME"
+    let error ← expectCode (← s.checkManifest "app/Vastitas.toml") absent
     expect! error.contains "`open_helper` is a function with macros or IO" == noted, s!"{path}: {error}"
     -- A function that names a function with macros or IO is one too. It has
     -- no loop, and the note shows the name that makes it one.
     discard <| s.write "app/main.vast" s!"fn main() -> Int \{ let mut i = 0; while i < 2 \{ i = i + {path}(1); } i }\n"
-    let error ← expectCode (← s.checkManifest "app/Vastitas.toml") (if noted then "E_UNSUPPORTED" else "E_NAME")
+    let error ← expectCode (← s.checkManifest "app/Vastitas.toml") (if noted then "E_UNSUPPORTED" else absent)
     expect! error.contains s!"`main` is read as a function with macros or IO because it names `{path}`" == noted,
       s!"{path}: {error}"
   discard <| s.write "app/main.vast" ("use other::open_helper;\n" ++

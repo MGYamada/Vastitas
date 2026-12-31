@@ -115,7 +115,8 @@ Chapter: [Macros, IO and UTF-8](../language/macros-and-io.md).
 [Macro declarations](../language/macros-and-io.md#macro-declarations):
 
 ```text
-EffectItem -> `pub`? ( MacroDeclaration | EffectFunction | UseDeclaration | `mod` IDENTIFIER `;` )
+EffectItem -> `pub`? ( MacroDeclaration | EffectFunction | Function | UseDeclaration
+    | `mod` IDENTIFIER `;` )
 MacroDeclaration -> `macro` IDENTIFIER `(` MacroParameters? `)` `->` `expr`
     `{` `quote` `{` TokenTree+ `}` `}`
 MacroParameters -> MacroParameter ( `,` MacroParameter )* ( `,` MacroRepeat? | MacroAppend )?

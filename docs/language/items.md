@@ -4,7 +4,7 @@ An **item** is a declaration at the top level of a source file or of a module.
 Function declarations and modules are items. Statements and expressions occur
 only inside the bodies of items. See [macros and IO](macros-and-io.md)
 for `EffectItem`, which admits a group of macro declarations of one
-name, functions, imports and external module declarations.
+name, functions of both forms, imports and external module declarations.
 
 > **Syntax**
 >

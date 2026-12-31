@@ -179,13 +179,14 @@ private def explain (json : Lean.Json) (d : Diagnostic) : Diagnostic := Id.run d
   if text.isEmpty then return d
   let .ok index := Effects.Index.build input.project | return d
   let .ok target := index.resolve { text, span := d.span, scope := src.scope } | return d
-  let place : Option Effects.Tok := match target with
-    | .function i => index.functions[i]?.bind fun (f : Effects.Function) => if f.external then none else some f.name
-    | .macros ds => ds[0]?.map fun (m : Effects.Macro.Decl) => m.name
+  let place : Option (Effects.Tok × String) := match target with
+    | .function i => index.functions[i]?.bind fun (f : Effects.Function) =>
+      if f.external then none else some (f.name, "a function with macros or IO")
+    | .macros ds => ds[0]?.map fun (m : Effects.Macro.Decl) => (m.name, "a macro")
     | _ => none
-  let some name := place | return d
-  return { d with notes := d.notes ++ [⟨s!"`{name.text}` is declared in a module with macros or IO, " ++
-    "and a module without them cannot name it", name.span⟩] }
+  let some (name, kind) := place | return d
+  return { d with notes := d.notes ++ [⟨s!"`{name.text}` is {kind}, " ++
+    "and a module without macros and IO cannot name it", name.span⟩] }
 
 private def process (mode : Action) (input : String) : Lean.Json := Id.run do
   if let .error message := WireScan.scan input then

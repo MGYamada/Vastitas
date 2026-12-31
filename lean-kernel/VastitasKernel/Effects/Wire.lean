@@ -3,10 +3,13 @@ import VastitasKernel.Effects.Declarations
 
 set_option autoImplicit false
 
-/-! Protocol 10 has one physical file table. Functions and macros in a
-token-bearing module are replayed from those bytes. The ordinary checker
-receives the same package graph, external module declarations, spans and
-unchanged non-surface modules. Its receipt is a prerequisite for admission. -/
+/-! Protocol 10 has one physical file table. The macros of a token-bearing
+module are replayed from those bytes, and so is each function that uses a
+macro or IO. The module can also give functions and imports to the ordinary
+checker in its declaration table. The ordinary checker receives the same
+package graph, external module declarations, spans and unchanged non-surface
+modules, and of a token-bearing module the items of the table that name no
+declaration of the token route. Its receipt is a prerequisite for admission. -/
 namespace VastitasKernel.Effects
 
 structure Project where
@@ -20,6 +23,27 @@ structure Project where
   /-- By scope key, the declarations of ordinary modules that a macro and IO
   module cannot use, with the reason. -/
   unavailable : Std.HashMap String DiagnosticNote := {}
+
+/-- What a path means in a module with macros or IO. -/
+inductive Named where
+  /-- A declaration that only the token route reads: a macro, a function that
+  this route checks, or an operation that only this route has. -/
+  | token
+  /-- A function of the ordinary tables, by the start of its name. -/
+  | function (name : Nat)
+  /-- A declaration of the ordinary tables that the token route cannot use,
+  by the start of the declaration. -/
+  | unavailable (start : Nat)
+  | other
+  deriving Inhabited
+
+/-- The answers of the index of the declarations for the choice of the route
+of each function. -/
+structure Routes where
+  /-- What a path that a function uses means. -/
+  named : Tok → Named
+  /-- What a declaration or an import of the scope has the name of a binding. -/
+  bound : Tok → Named
 
 end VastitasKernel.Effects
 
@@ -57,10 +81,45 @@ private def appFiles (layout : PhysicalSources.Layout) (p : Program) : Except St
   unless count > 0 && pkg.modules.length == count+1 && entry.text == text &&
       entry.path == (appLabel ++ "entry.vast").toUTF8 do throw "invalid flat module table"
 
+/-- The generated root of a program without a manifest declares its files
+and nothing else. -/
 private def emptyModule (m : Json) : Except String Unit := do
   fields m ["path", "public", "span", "imports", "functions", "generics", "methods"]
   for key in ["imports", "functions", "generics", "methods"] do
-    unless (← array m key).isEmpty do throw "a token-bearing module cannot have a second declaration table"
+    unless (← array m key).isEmpty do throw "a generated module table cannot have declarations"
+
+/-- The table of a token-bearing module holds imports and functions. Every
+other declaration of the ordinary grammar needs a module without tokens. -/
+private def tokenModule (m : Json) : Except String Unit := do
+  fields m ["path", "public", "span", "imports", "functions", "generics", "methods"]
+  for key in ["generics", "methods"] do
+    unless (← array m key).isEmpty do
+      throw "the declaration table of a token-bearing module holds only imports and functions"
+
+/-- Keep the rows of a table of a module whose start is not in `dropped`. -/
+private def keepRows (m : Json) (key : String) (dropped : Std.HashSet Nat) : Except String Json := do
+  let rows ← (← field m key).getArr?
+  let kept ← rows.filterM fun row => do return !dropped.contains (← decodeSpan row).start
+  return m.setObjVal! key (.arr kept)
+
+/-- Take the rows in `dropped` out of the tables of the modules in `modules`:
+the functions that the token route reads, and the imports that name its
+declarations. The ordinary checker reads the other rows. `places` holds the
+new place of a root module whose first item went with them. -/
+private def dropRows (j : Json) (modules : Std.HashSet Scope) (dropped : Std.HashSet Nat)
+    (places : Std.HashMap Scope Span) : Except String Json := do
+  if dropped.isEmpty then return j
+  let packages ← (← (← field j "packages").getArr?).mapM fun pkg => do
+    let owner ← str pkg "source"
+    let rows ← (← (← field pkg "modules").getArr?).mapM fun m => do
+      let scope := Scope.mk owner (← segments m "path")
+      if !modules.contains scope then return m
+      let m ← keepRows (← keepRows m "functions" dropped) "imports" dropped
+      let some span := places[scope]? | return m
+      return m.setObjVal! "span" (Json.mkObj [("start", span.start), ("end", span.end),
+        ("line", span.line), ("column", span.column)])
+    return pkg.setObjVal! "modules" (.arr rows)
+  return j.setObjVal! "packages" (.arr packages)
 
 private def replaceSources (j : Json) (projection : Std.HashMap Nat String) : Except String Json := do
   let mut root ← field j "root_source"
@@ -129,8 +188,63 @@ private def signature (f : Indexed.FunctionSource.Function) : Option (Array (Str
   let params ← f.params.mapM fun p => do return (p.name, ← crossing p.type)
   return (params.toArray, ← crossing f.result)
 
+mutual
+  /-- The names that a body binds, each with its place (`.inl`), and the
+  paths that it uses (`.inr`). -/
+  private def exprNames : Indexed.FunctionSource.Expr → List ((String × Span) ⊕ TypePath)
+    | .variable name span => [.inr ⟨[name], span⟩]
+    | .functionValue path _ => [.inr path]
+    | .call callee arguments _ | .finiteCall callee _ arguments _ | .finiteLookup callee arguments _ =>
+      .inr callee :: (arguments.map exprNames).flatten
+    | .invoke callee arguments _ => exprNames callee ++ (arguments.map exprNames).flatten
+    | .lambda params _ body _ => params.map (fun p => .inl (p.name, p.span)) ++ blockNames body
+    | .unary _ operand _ => exprNames operand
+    | .binary _ left right _ => exprNames left ++ exprNames right
+    | .branch condition yes no _ => exprNames condition ++ blockNames yes ++ blockNames no
+    | .block body _ | .loopE body _ => blockNames body
+    | .pack _ witness fields _ => exprNames witness ++ (fields.map exprNames).flatten
+    | .integer .. | .float .. | .boolean .. | .unit .. | .lifted .. => []
+  private def stmtNames : Indexed.FunctionSource.Stmt → List ((String × Span) ⊕ TypePath)
+    | .letE name _ value span | .mutE name _ value span => .inl (name, span) :: exprNames value
+    | .unpack value witness fields span =>
+      .inl (witness, span) :: fields.map (fun name => .inl (name, span)) ++ exprNames value
+    | .assign _ value _ => exprNames value
+    | .ifE condition yes no _ =>
+      exprNames condition ++ blockNames yes ++ (match no with | some body => blockNames body | none => [])
+    | .forE name first last _ body span =>
+      .inl (name, span) :: exprNames first ++ exprNames last ++ blockNames body
+    | .whileE condition body _ => exprNames condition ++ blockNames body
+    | .loopE body _ => blockNames body
+    | .breakE value _ => (match value with | some e => exprNames e | none => [])
+    | .continueE _ => []
+  private def blockNames : Indexed.FunctionSource.Block → List ((String × Span) ⊕ TypePath)
+    | .mk statements result _ => (statements.map stmtNames).flatten ++ exprNames result
+end
+
+/-- The names that a function of the ordinary table binds, with their places,
+and the paths that it uses, each once: a call, a function as a value, and a
+name that the function does not bind itself. A generated binding has no
+source name. -/
+private def references (f : Indexed.FunctionSource.Function) : List (String × Span) × List TypePath := Id.run do
+  let names := blockNames f.body
+  let mut bindings := (f.params.map fun p => (p.name, p.span)).reverse
+  for n in names do
+    if let .inl (name, span) := n then
+      unless name.startsWith "$" || name == "_" do bindings := (name, span) :: bindings
+  let bound : Std.HashSet String := bindings.foldl (fun set b => set.insert b.1) {}
+  let mut seen : Std.HashSet String := {}
+  let mut out := []
+  for n in names do
+    let .inr path := n | continue
+    if let [name] := path.path then
+      if bound.contains name then continue
+    if seen.contains path.name then continue
+    seen := seen.insert path.name
+    out := path :: out
+  return (bindings.reverse, out.reverse)
+
 private def uncallable (name : String) (span : Span) : DiagnosticNote :=
-  ⟨s!"`{name}` has a signature or a form that macro and IO programs cannot use", span⟩
+  ⟨s!"`{name}` has a signature or a form that a function with macros or IO cannot use", span⟩
 
 /-- The ordinary modules of the program, for calls from its macro and IO
 modules. The ordinary checker reads these modules, binds their tables to the
@@ -167,8 +281,8 @@ private def ordinarySources (prog : ResourceSource.Program) (tokens : Std.HashSe
       for (name, span) in others do
         unavailable := unavailable.insertIfNew (scope.key name) (uncallable name span)
       let imports := h.imports.toArray.map fun i =>
-        (⟨{text := i.alias, span := i.span, scope}, {text := "::".intercalate i.path, span := i.span, scope},
-          i.isPublic⟩ : Effects.Use)
+        ({ name := {text := i.alias, span := i.span, scope}
+           target := {text := "::".intercalate i.path, span := i.span, scope}, isPublic := i.isPublic } : Effects.Use)
       let places := (p.functions.map (·.span) ++ others.map (·.2)).toArray
       out := { out with unavailable
                         sources := out.sources.push {scope, functions, imports, ordinary := true, places} }
@@ -185,10 +299,58 @@ def hasSurfaceEntry (j : Json) : Except String Bool := do
     if (← row.getObjValAs? Nat "offset") == offset then return true
   return false
 
+/-- A file with macros or IO, as the token route has read it. -/
+private structure Part where
+  text : String
+  offset : Nat
+  tokens : Tokens
+  /-- The module of the file in the tables. -/
+  module : Scope
+  /-- The scope of its names. The files of a program without a manifest share
+  the scope of the root. -/
+  scope : Scope
+  /-- The `use` items of the ordinary table of the module, by their starts. -/
+  imports : Std.HashSet Nat
+  source : Source
+  /-- The first token of the text with every item of the table: the place
+  that the request gives to a root module. -/
+  first : Option Span := none
+
+/-- The functions of the ordinary tables in a token-bearing module, as the
+token route calls them. A function with a signature that does not cross is
+unavailable here, and the ordinary functions of the module still call it. -/
+private def sharedFunctions (table : Std.HashMap Nat Indexed.FunctionSource.Function) (part : Part)
+    (unavailable : Std.HashMap String DiagnosticNote) :
+    Array Effects.Function × Std.HashMap String DiagnosticNote := Id.run do
+  let scope := part.scope
+  let mut functions := #[]
+  let mut unavailable := unavailable
+  for item in part.source.shared do
+    let some f := table[item.start]? | continue
+    match signature f with
+    | some (params, result) =>
+      functions := functions.push {
+        name := item.name, isPublic := item.isPublic,
+        params := params.map fun (name, ty) => ⟨{text := name, span := f.span, scope}, ty⟩,
+        result, contract := {}, body := default, external := true, home := some part.module.path }
+    | none => unavailable := unavailable.insert (scope.key f.name) (uncallable f.name f.span)
+  return (functions, unavailable)
+
 /-- Reconstruct every quoted token and all declarations before projecting
 the ordinary module headers. No syntax is accepted from a replacement
-string, a generated function or a user-supplied hygiene mark. -/
-def surface (j : Json) : Effects.Check SurfaceInput := do
+string, a generated function or a user-supplied hygiene mark.
+
+The table of a token-bearing module can hold functions and imports. The
+ordinary checker reads such a function, and this path reads its name alone,
+unless the function names a declaration of the token route: a macro, a
+function that this path reads, or an operation that only this path has. Then
+this path reads the function from its tokens like every function outside the
+table, and the ordinary checker does not see it. The same holds for the
+functions that name it, and so on, and for the entry `main` of a program
+with `--dep`. `routes` tells
+what a path names, from the index of the declarations. Each item of a file is
+read by this path or by the ordinary checker, from the same bytes. -/
+def surfaceWith (routes : Project → Effects.Check Routes) (j : Json) : Effects.Check SurfaceInput := do
   let raw ← readEffects (field j "effects")
   readEffects (fields raw ["flat", "files"])
   let entry ← readEffects (hasSurfaceEntry j)
@@ -205,7 +367,10 @@ def surface (j : Json) : Effects.Check SurfaceInput := do
     throw (protocolError "flat application label disagrees with its entry mode")
   if flat then readEffects (appFiles layout decoded)
   let mut project : Project := { root, sources := #[] }
+  let mut tables : Std.HashMap Scope ResourceSource.Module := {}
   for pkg in decoded.packages do
+    for m in pkg.modules do
+      tables := tables.insert ⟨pkg.id.source, m.pureModule.module.path⟩ m
     if pkg.id.name != "vastitas_monad" then continue
     for m in pkg.modules do
       let p := m.pureModule
@@ -251,8 +416,16 @@ def surface (j : Json) : Effects.Check SurfaceInput := do
   let rows ← readEffects ((field raw "files").bind Json.getArr?)
   let mut index := 0
   let mut total := 0
-  let mut projection : Std.HashMap Nat String := {}
   let mut seen : Std.HashSet Scope := {}
+  -- The functions of the tables of the token-bearing modules that the
+  -- ordinary checker can read, by the start of `fn`.
+  let mut table : Std.HashMap Nat Indexed.FunctionSource.Function := {}
+  -- The end of each of these functions, by the same start.
+  let mut ends : Std.HashMap Nat Nat := {}
+  -- The rows that the ordinary checker does not read, by their starts.
+  let mut dropped : Std.HashSet Nat := {}
+  let mut expected := 0
+  let mut parts : Array Part := #[]
   for file in layout.files, i in [:layout.files.size] do
     let required := legacy || (if flat then i > layout.entry else entry && i == layout.entry)
     let some row := rows[index]? | do
@@ -268,18 +441,25 @@ def surface (j : Json) : Effects.Check SurfaceInput := do
     let path ← readEffects (segments row "path")
     let key := Scope.mk owner path
     let some m := modules[key]? | throw (protocolError "unknown surface module")
-    readEffects (emptyModule m)
+    readEffects (tokenModule m)
     if !legacy && seen.contains key then throw (protocolError "duplicate surface module")
+    let some rowsOf := tables[key]? | throw (protocolError "unknown surface module")
+    let imports : Std.HashSet Nat := rowsOf.pureModule.module.imports.foldl (fun set i => set.insert i.span.start) {}
+    if !seen.contains key then
+      expected := expected + rowsOf.pureModule.functions.length + rowsOf.pureModule.module.imports.length
+      for f in rowsOf.pureModule.functions do
+        table := table.insert f.span.start f
+        ends := ends.insert f.span.start f.span.end
     seen := seen.insert key
     let (scope, library) ← readEffects (moduleScope file path owner roots flat legacy root i layout.entry)
     let ts ← Tokens.scan file.text offset scope
     readEffects (asTokens row ts)
     total := total + ts.size
     requireAt (total ≤ Limits.elaborationWork) ts.site "program token budget exceeded" "E_LIMIT"
-    let src ← Effects.Parse.source ts scope
+    let src ← Effects.Parse.source ts scope ends imports
     if library || scope.owner != root || !scope.path.isEmpty then
-      if let some f := src.functions.find? (·.name.text == "main") then
-        throw (Effects.problem "E_LIBRARY" "a library cannot define the program entry" f.name.span)
+      if let some name := (src.functions.map (·.name) ++ src.shared.map (·.name)).find? (·.text == "main") then
+        throw (Effects.problem "E_LIBRARY" "a library cannot define the program entry" name.span)
     if legacy || (flat && owner == root) then
       requireAt src.children.isEmpty ts.site "external modules require a manifest"
     for child in src.children do
@@ -287,10 +467,155 @@ def surface (j : Json) : Effects.Check SurfaceInput := do
       let some cm := modules[childKey]? | throw (protocolError "missing child module")
       unless project.publicModules[childKey]? == some child.isPublic &&
           (← readEffects (decodeSpan cm)) == child.span do throw (protocolError "incorrect external module binding")
-    projection := projection.insert offset (src.projection file.text offset)
-    project := { project with sources := project.sources.push src }
+    parts := parts.push { text := file.text, offset, tokens := ts, module := key, scope, imports, source := src }
   if index != rows.size || index == 0 then throw (protocolError "extraneous or empty surface file table")
+  -- Each row of a table is an item of the tokens of its module.
+  let found := parts.foldl (init := 0) fun n p =>
+    n + p.source.shared.size + (p.source.imports.filter (·.shared)).size
+  unless found == expected do
+    throw (protocolError "the declaration table of a token-bearing module differs from its tokens")
+  if found > 0 then
+    -- The index of the declarations, with every function of the tables as the
+    -- ordinary checker would read it. A function keeps its name, its
+    -- visibility and its place on either route, so the index answers for the
+    -- final choice too.
+    let mut first := project
+    for p in parts do
+      let (functions, unavailable) := sharedFunctions table p first.unavailable
+      first := { first with unavailable
+                            sources := first.sources.push { p.source with functions := p.source.functions ++ functions } }
+    let answers ← routes (ordinarySources decoded seen first)
+    let named := answers.named
+    -- For each function of the tables: whether it names a declaration of the
+    -- token route itself, and the functions of the tables that it names.
+    let mut names : Std.HashMap Nat Nat := {}
+    let mut starts : Std.HashMap Nat Nat := {}
+    let mut items : Array (Part × Shared) := #[]
+    for p in parts do
+      for item in p.source.shared do
+        names := names.insert item.name.span.start items.size
+        starts := starts.insert item.start items.size
+        items := items.push (p, item)
+    let mut users : Array (Array (Nat × TypePath)) := Array.replicate items.size #[]
+    let mut moved := Array.replicate items.size false
+    -- The path that leads a function to the token route, for a diagnostic.
+    let mut reasons : Array (Option TypePath) := Array.replicate items.size none
+    let mut work : Array Nat := #[]
+    for (p, item) in items, k in [:items.size] do
+      -- With `--dep` the entry is in a module below the generated root, and
+      -- only this path reads an entry there.
+      if flat && item.name.text == "main" then
+        moved := moved.set! k true
+        work := work.push k
+      let some f := table[item.start]? | continue
+      for path in (references f).2 do
+        match named { text := path.name, span := path.span, scope := p.scope } with
+        | .token =>
+          if reasons[k]!.isNone then reasons := reasons.set! k (some path)
+          unless moved[k]! do
+            moved := moved.set! k true
+            work := work.push k
+        | .function name =>
+          if let some callee := names[name]? then users := users.modify callee (·.push (k, path))
+        | .unavailable start =>
+          if let some callee := starts[start]? then users := users.modify callee (·.push (k, path))
+        | .other => pure ()
+    let mut next := 0
+    for _ in [:items.size] do
+      let some k := work[next]? | break
+      next := next + 1
+      for (user, path) in users[k]! do
+        if reasons[user]!.isNone then reasons := reasons.set! user (some path)
+        unless moved[user]! do
+          moved := moved.set! user true
+          work := work.push user
+    let mut movedNames : Std.HashSet Nat := {}
+    let mut movedItems : Array (Shared × Option TypePath) := #[]
+    for (_, item) in items, k in [:items.size] do
+      if moved[k]! then
+        dropped := dropped.insert item.start
+        table := table.erase item.start
+        ends := ends.erase item.start
+        movedNames := movedNames.insert item.name.span.start
+        movedItems := movedItems.push (item, reasons[k]!)
+    -- The ordinary checker refuses a binding with the name of a declaration
+    -- or an import that it reads. One with the name of a declaration of the
+    -- token route is the same error.
+    for (p, item) in items, k in [:items.size] do
+      if moved[k]! then continue
+      let some f := table[item.start]? | continue
+      for (name, span) in (references f).1 do
+        let shadows := match answers.bound { text := name, span, scope := p.scope } with
+          | .token => true
+          | .function callee => movedNames.contains callee
+          | .unavailable start => dropped.contains start
+          | .other => false
+        if shadows then
+          throw (Effects.problem "E_DUPLICATE" s!"binding '{name}' shadows a visible name" span)
+    -- An import that names a declaration of the token route means nothing to
+    -- the ordinary checker.
+    let mut read : Array Part := #[]
+    for part in parts do
+      let proposed := part.source.shared.map (·.extent) ++
+        (part.source.imports.filter (·.shared)).map (·.extent)
+      let place : Option Span :=
+        match (SourceText.File.ofText (part.source.projection part.text part.offset proposed) part.offset).next {} with
+        | .ok token => some token.span
+        | .error _ => none
+      let p : Part := { part with first := place }
+      for u in p.source.imports do
+        if !u.shared then continue
+        let onTokens := match named { text := u.name.text, span := u.name.span, scope := p.scope } with
+          | .token => true
+          | .function name => movedNames.contains name
+          | .unavailable start => dropped.contains start
+          | .other => false
+        if onTokens then dropped := dropped.insert u.start
+      if p.source.shared.any (movedNames.contains ·.name.span.start) then
+        match Effects.Parse.source p.tokens p.scope ends p.imports with
+        | .ok source => read := read.push { p with source }
+        | .error e =>
+          -- The function has a form that this route does not read. Tell why
+          -- the function is read here.
+          let inside := fun (item : Shared × Option TypePath) =>
+            item.1.extent.1 ≤ e.span.start && e.span.start < item.1.extent.2
+          match movedItems.find? inside with
+          | some (item, some path) => throw { e with notes := e.notes ++ [⟨
+              s!"`{item.name.text}` is read as a function with macros or IO because it names `{path.name}`",
+              path.span⟩] }
+          | some (item, none) => throw { e with notes := e.notes ++ [⟨
+              "with `--dep`, the entry of a file that has or names macros or IO is read as " ++
+              "a function with macros or IO", item.name.span⟩] }
+          | none => throw e
+      else read := read.push p
+    parts := read
+  let mut projection : Std.HashMap Nat String := {}
+  -- The place of a root module is the first token of its file. Where the
+  -- ordinary checker reads fewer items than the table holds, the request
+  -- names the first token of the text with every item, and the ordinary
+  -- checker gets the first token of the text that it reads.
+  let mut places : Std.HashMap Scope Span := {}
+  for p in parts do
+    let (functions, unavailable) := sharedFunctions table p project.unavailable
+    let kept := p.source.shared.map (·.extent) ++
+      (p.source.imports.filter fun u => u.shared && !dropped.contains u.start).map (·.extent)
+    let text := p.source.projection p.text p.offset kept
+    projection := projection.insert p.offset text
+    if let (false, true, some first) := (legacy, p.module.path.isEmpty, p.first) then
+      let some m := modules[p.module]? | throw (protocolError "unknown surface module")
+      let .ok last := (SourceText.File.ofText text p.offset).next {}
+        | throw (protocolError "wrong package root location")
+      if last.span != first then
+        unless (← readEffects (decodeSpan m)) == first do
+          throw (protocolError "root module must carry the span of the first item of its table")
+        places := places.insert p.module last.span
+    project := { project with unavailable
+                              sources := project.sources.push { p.source with functions := p.source.functions ++ functions } }
   project := ordinarySources decoded seen project
-  return ⟨project, ← readEffects (replaceSources (revisionInput j) projection), entry⟩
+  let tablesOf ← readEffects (dropRows (revisionInput j) seen dropped places)
+  -- The entry is a function like the others. Where it stays in the table,
+  -- the ordinary checker reads it and this path has no entry.
+  let ordinary := parts.any fun p => p.source.shared.any (·.name.text == "main")
+  return ⟨project, ← readEffects (replaceSources tablesOf projection), entry && !ordinary⟩
 
 end VastitasKernel.ResourceSource.Wire

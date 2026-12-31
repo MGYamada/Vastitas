@@ -199,10 +199,11 @@ private def callee (ts : Tokens) : Check (Tok × Array Ty) := do
     return (← path (ts.slice 0 (i-1)), ← args.mapM (Ty.parse Limits.typeNesting))
   return (← path ts, #[])
 
-/-- The evidence that a loop ends belongs to the ordinary function bodies. -/
+/-- The evidence that a loop ends belongs to the ordinary function bodies. A
+function is read here when it uses a macro or IO, or names such a function. -/
 private def noLoop (word : String) : String :=
-  s!"a module with macros or IO has no `{word}`; write `for _ in 0..bound \{ if done \{ break; } … }`, " ++
-    "or move the loop to a module without macros and IO"
+  s!"a function with macros or IO has no `{word}`; write `for _ in 0..bound \{ if done \{ break; } … }`, " ++
+    "or move the loop to a function without macros and IO"
 
 def expr : Nat → Tokens → Check Expr
   | 0, ts => .error (problem "E_LIMIT" "expression nesting limit exceeded" ts.site)

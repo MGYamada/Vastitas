@@ -61,16 +61,39 @@ structure Function where
   result : Ty
   contract : Contract
   body : Expr
-  /-- A function of an ordinary module. The ordinary checker has accepted its
-  body, and the ordinary emitter makes its code. This checker reads its
+  /-- A function of the ordinary tables. The ordinary checker has accepted
+  its body, and the ordinary emitter makes its code. This checker reads its
   name, visibility and signature, and no body. -/
   external : Bool := false
+  /-- The path of the module that holds an external function in the ordinary
+  tables, where it differs from the path of the scope: the files of a program
+  without a manifest share the scope of the root. -/
+  home : Option (List String) := none
   deriving Inhabited
 
 structure Use where
   name : Tok
   target : Tok
   isPublic : Bool
+  /-- The start of `use`: the place of the item in the ordinary table. -/
+  start : Nat := 0
+  /-- The bytes of the item, from `pub` or `use` to the semicolon. -/
+  extent : Nat × Nat := (0, 0)
+  /-- The ordinary table of the module holds the item too, and the ordinary
+  checker resolves it there. -/
+  shared : Bool := false
+  deriving Inhabited
+
+/-- A function item of a module with macros or IO that the ordinary table of
+the module holds. The ordinary checker reads its signature and its body. This
+parser reads its name, its visibility and its extent. -/
+structure Shared where
+  name : Tok
+  isPublic : Bool
+  /-- The start of `fn`: the place of the function in the ordinary table. -/
+  start : Nat
+  /-- The bytes of the item, from `pub` or `fn` to the end of the body. -/
+  extent : Nat × Nat
   deriving Inhabited
 
 structure Child where
@@ -85,8 +108,10 @@ structure Source where
   macros : Array Macro.Decl := #[]
   imports : Array Use := #[]
   children : Array Child := #[]
-  /-- The only declarations shared with the ordinary module checker. -/
+  /-- The `mod` items: declarations that the ordinary module checker reads too. -/
   headers : Array (Nat × Nat) := #[]
+  /-- The function items that the ordinary table of the module holds. -/
+  shared : Array Shared := #[]
   /-- A module of the ordinary grammar. Its table comes from the ordinary
   checker, which also resolved its imports. -/
   ordinary : Bool := false
@@ -206,7 +231,7 @@ private def useItem (ts : Tokens) (isPublic : Bool) : Check Use := do
   let name ← if splitAt == ts.size then pure (ts.token (splitAt-1)) else do
     requireAt (splitAt+2 == ts.size) ts.site "invalid import alias"
     ts.name (splitAt+1)
-  return ⟨name, target, isPublic⟩
+  return { name, target, isPublic }
 
 /-- Built-in operations that can also name a module, as in the ordinary parser.
 A path such as `complex::zero` names an item of the module. -/
@@ -214,8 +239,15 @@ private def moduleSpellings : List String :=
   ["Affine", "Base", "origin", "id", "compose", "apply", "dim", "complex"]
 
 /-- Find item boundaries without scanning the bodies of other items.
-A surface file cannot contain any unexamined classic declaration. -/
-def source (ts : Tokens) (scope : Scope) : Check Source := do
+A surface file cannot contain any unexamined classic declaration.
+
+`table` holds the functions that the ordinary table of the module gives to
+the ordinary checker: by the start of `fn`, the end of the function. This
+parser reads the body of every other function. An item of the table must be a
+whole item here, so no token stands between the two readings. `imports` holds
+the starts of the `use` items of that table. -/
+def source (ts : Tokens) (scope : Scope) (table : Std.HashMap Nat Nat := {})
+    (imports : Std.HashSet Nat := {}) : Check Source := do
   let mut out : Source := { scope }
   let mut start := 0
   for i in ts.top do
@@ -223,6 +255,7 @@ def source (ts : Tokens) (scope : Scope) : Check Source := do
     let isPublic := ts.val i == "pub"
     let j := if isPublic then i+1 else i
     let item := ts.token j
+    let first := (ts.token i).span.start
     match item.text with
     | "mod" =>
       let name ← if moduleSpellings.contains (ts.val (j+1)) then pure (ts.token (j+1)) else ts.name (j+1)
@@ -230,7 +263,7 @@ def source (ts : Tokens) (scope : Scope) : Check Source := do
       let stop := (ts.token (j+2)).span.end
       out := { out with
         children := out.children.push ⟨name.text, isPublic, { item.span with «end» := stop }⟩
-        headers := out.headers.push ((ts.token i).span.start, stop) }
+        headers := out.headers.push (first, stop) }
       start := j+3
     | "use" =>
       let mut stop := j+1
@@ -238,7 +271,10 @@ def source (ts : Tokens) (scope : Scope) : Check Source := do
         if ts.val k == ";" then break
         stop := stop+1
       ts.expect stop ";"
-      out := { out with imports := out.imports.push (← useItem (ts.slice j stop) isPublic) }
+      let u ← useItem (ts.slice j stop) isPublic
+      out := { out with imports := out.imports.push { u with
+        start := item.span.start, extent := (first, (ts.token stop).span.end)
+        shared := imports.contains item.span.start } }
       start := stop+1
     | "fn" | "macro" =>
       let mut openPos := j+1
@@ -252,9 +288,14 @@ def source (ts : Tokens) (scope : Scope) : Check Source := do
       start := ts.after openPos
       if item.text == "fn" then
         let name ← ts.name (j+1)
-        let signature ← functionSignature name (ts.slice (j+2) openPos) isPublic
-        let body ← expr maxDepth (ts.slice openPos start)
-        out := { out with functions := out.functions.push (signature body) }
+        if let some stop := table[item.span.start]? then
+          let last := (ts.token (start-1)).span.end
+          requireAt (last == stop) item.span "a function of the ordinary table is not an item of the tokens" "E_PROTOCOL"
+          out := { out with shared := out.shared.push ⟨name, isPublic, item.span.start, (first, last)⟩ }
+        else
+          let signature ← functionSignature name (ts.slice (j+2) openPos) isPublic
+          let body ← expr maxDepth (ts.slice openPos start)
+          out := { out with functions := out.functions.push (signature body) }
       else
         let d ← Macro.declare (ts.slice j start) isPublic
         Macro.audit d
@@ -264,10 +305,12 @@ def source (ts : Tokens) (scope : Scope) : Check Source := do
 
 end Parse
 
-def Source.projection (src : Source) (s : String) (base : Nat) : String := Id.run do
+/-- The text that the ordinary checker reads in place of a file with macros or
+IO: the `mod` items and the items of `kept`, each at its place, and blanks. -/
+def Source.projection (src : Source) (s : String) (base : Nat) (kept : Array (Nat × Nat) := #[]) : String := Id.run do
   let raw := s.toUTF8
   let mut bytes := ByteArray.mk <| raw.data.map fun b => if b == 10 then 10 else 32
-  for (first, stop) in src.headers do
+  for (first, stop) in src.headers ++ kept do
     bytes := raw.copySlice (first-base) bytes (first-base) (stop-first)
   return String.fromUTF8! bytes
 

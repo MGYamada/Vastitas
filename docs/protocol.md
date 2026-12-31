@@ -163,20 +163,58 @@ overloads, inferred effects, a macro's expansion or native code. The
 kernel reconstructs them. It limits each file to 65,536 tokens and the
 whole table to 1,000,000. An external child of a token-bearing module
 has a row of its own, or it keeps its declaration table. Its visibility
-and declaration span agree with the parent. A declaration table for a
-module with a row is an error.
+and declaration span agree with the parent.
+
+The declaration table of a module with a row holds functions and imports.
+Another declaration in it is an error (`E_PROTOCOL`), and the generated
+root of a program with `--dep` has no declaration. Each row of the table
+must be an item of the tokens of the module (`E_PROTOCOL`). A function row
+starts at the `fn` of an item and ends where the item ends. An import row
+starts at a `use` item.
+
+The kernel decides which checker reads each function of such a module. The
+table is a proposal of the driver and has no authority. The ordinary
+checker reads a function of the table unless the function names one of
+these:
+
+- a macro,
+- a function that the token replay reads,
+- an operation that the token replay alone has, such as `Ok` or `bind`.
+
+Such a function leaves the table, and so does each function of a table
+that names it, and so on. With `--dep`, the entry `main` leaves the table
+too, because it is in a module below the generated root. The token replay
+reads a function that left the table from its tokens, like every function
+without a row. An error in such a function carries a note with the name
+that made the function leave the table. An import of the table that leads
+to a declaration of the token replay leaves the table too. A binding of a
+function of the table with the name of a declaration of the token replay is
+an error (`E_DUPLICATE`), as it is in a function that the token replay
+reads.
+
+The projection of the module holds its `mod` items and the items that stay
+in the table, each at its place, with blanks elsewhere. So each byte of an
+item has one reader: the ordinary checker, which compares the rows with
+the projection, or the token replay. A root module with a row carries the
+span of the first token of the text with every item of its table. The
+ordinary checker receives the span of the first token of the projection.
+When the entry `main` stays in the table, the program has an ordinary
+entry, and the kernel audits the bodies of the token replay as it audits a
+library.
 
 A module without a row keeps its ordinary tables and the original
-physical checks. A token-bearing module can call a function of such a
-module, in its own package or in a dependency. The kernel takes the name,
+physical checks. A function that the token replay reads can call a function
+that the ordinary checker reads, in its own module, in its package or in a
+dependency. The kernel takes the name,
 the visibility, the declaration span and the signature of the function
 from the table that the ordinary checker accepts. It reads no body a
 second time. The function must be direct and without static parameters.
 Its parameters and its result must be `Int`, `Nat`, `Bool`, `Unit`, a
 pair of integers or a represented real or complex scalar. Dispatch
 families, indexed declarations, functions with `Fn` parameters and
-resources remain on the indexed path. Naming one of them from a
-token-bearing module is an error (`E_NAME`) that shows the declaration.
+resources remain on the indexed path. Naming one of them in a function
+that the token replay reads is an error (`E_NAME`) that shows the
+declaration.
 An import of such a module is a name of that module for a token-bearing
 module too. A public import passes on a public function or module, also
 through a private import of the same module, as the ordinary checker
@@ -227,9 +265,9 @@ protects every actual input from output overwrites.
 `Wire.surface` and runs the ordinary authority and dependency checks on
 it. The entry rule comes from the action and the root module. Revision
 comparison uses the original request, including its tokens. The projection
-keeps module headers, line feeds and byte extent. Token-bearing bodies
-are checked from their original text. An entry using this language cannot
-select `legacy_geometry`. The checker also audits token-bearing library
+keeps module headers, the items that stay in the tables, line feeds and
+byte extent. Token-bearing bodies are checked from their original text. A
+program whose root file has a row cannot select `legacy_geometry`. The checker also audits token-bearing library
 modules when the entry uses the indexed language. Dependency names grant
 no stream access. The kernel checks every function, including unused
 callbacks, before it can emit an executable. See the

@@ -378,6 +378,9 @@ structure Module where
   contributions : Array Contribution := #[]
   assembly : Option Assembly := none
   span : Span := {}
+  /-- The module of a file with macros or IO. Its table holds the imports
+  and the functions that the ordinary grammar reads of the file. -/
+  tokens : Bool := false
   deriving Inhabited
 
 structure Package where

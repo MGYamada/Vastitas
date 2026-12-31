@@ -1,0 +1,20 @@
+use monad::io::println;
+use monad::error::exit_status;
+
+// The smallest i with i * i >= n. The function has no macro and no IO.
+fn ceil_sqrt(n: Int) -> Int {
+    let mut i = 0;
+    while i < n && i * i < n {
+        i = i + 1;
+    }
+    i
+}
+
+fn program(out: &mut StdOut) -> Result<Int, IOError> !{io.stdout(out)} {
+    println!("{} {}", ceil_sqrt(17), ceil_sqrt(1000000));
+    Ok(0)
+}
+
+fn main() -> StdIO<Int> {
+    bind(StdIO::from_fn(program), exit_status)
+}

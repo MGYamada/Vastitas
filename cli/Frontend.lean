@@ -37,8 +37,11 @@ def compileFlatInputs (inputs : Inputs) (allowSurface := true) : IO Compiled := 
       Host.fail "E_UNSUPPORTED: VDTS cannot certify a token-based surface program"
     let files ← inputs.files.mapM fun f => inputs.accept (Surface.read f flatPackage #[])
     let entry := files[0]!
+    -- The one module of the unit holds the functions that the ordinary
+    -- grammar reads of the files.
+    let module ← inputs.accept (Surface.parseFlatShared limits files {own := some own})
     let package : Package := { source := flatPackage, name := "legacy_flat", version := "1.0.0",
-                               edition, modules := #[{ span := {} }] }
+                               edition, modules := #[module] }
     return ← compile { inputs with files } ⟨Host.lossy entry.path, entry, files, #[package], false⟩
   let module ← match parse limits (inputs.files.map File.toSource) with
     | .ok module => pure module

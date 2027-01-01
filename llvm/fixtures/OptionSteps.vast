@@ -1,0 +1,20 @@
+// Every step on an option: `None`, `Some`, the test of a pattern and the read
+// of a payload.
+fn last_even(limit: Nat) -> Option<Nat> {
+    let mut found: Option<Nat> = None;
+    let mut k: Nat = 0;
+    while k < limit {
+        if k + k < limit { found = Some(k); }
+        k = k + 1;
+    }
+    found
+}
+fn main() -> Int {
+    let mut total = 0;
+    let mut n: Nat = 0;
+    while n < 4 {
+        total = total + match last_even(n) { Some(k) => int(k) + 1, None => 0 };
+        n = n + 1;
+    }
+    total
+}

@@ -90,6 +90,8 @@ inductive Ty where
   | indexedApply (family : Path) (arguments : Array Argument)
   | named (name : String)
   | pair (element : String)
+  /-- `Option<T>` -/
+  | option (payload : Ty)
   /-- `F32<RR>` or `F64<RR>`, by its width. -/
   | real (format : String)
   | complex (format : String)
@@ -115,6 +117,23 @@ inductive Binding where
   | unpack (scheme point : String)
   | unpackFields (witness : String) (fields : Array String)
   deriving Inhabited
+
+/-- The pattern of an arm of a `match`. -/
+inductive Pattern where
+  /-- A name for the value, or `_`. -/
+  | bind (name : String) (span : Span)
+  | boolean (value : Bool) (span : Span)
+  /-- `None` -/
+  | absent (span : Span)
+  /-- `Some(p)` -/
+  | present (payload : Pattern) (span : Span)
+  deriving Inhabited
+
+/-- The names that a pattern binds, with their places. `_` binds nothing. -/
+def Pattern.bindings : Pattern → List (String × Span)
+  | .bind name span => if name == "_" then [] else [(name, span)]
+  | .present payload _ => payload.bindings
+  | .boolean .. | .absent _ => []
 
 mutual
   structure Expr where
@@ -142,6 +161,9 @@ mutual
     | pack (scheme point : Expr)
     /-- `loop { … }` in a place that takes its value. -/
     | loop (body : Block)
+    /-- `match subject { pattern => value, … }`: arm `i` has `patterns[i]`
+    and `values[i]`. -/
+    | choice (subject : Expr) (patterns : Array Pattern) (values : Array Expr)
 
   structure Block where
     statements : Array Statement

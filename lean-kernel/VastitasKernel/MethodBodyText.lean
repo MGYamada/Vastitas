@@ -153,15 +153,21 @@ private def twoArgs (name : String) (a b : Parser Unit) : Parser Unit := do
   b
   takeText ">"
 
+private def pureType : Core.PureType → Parser Unit
+  | .nat => takeText "Nat"
+  | .int => takeText "Int"
+  | .bool => takeText "Bool"
+  | .unit => takeText "Unit"
+  | .pair elem => spell ["Pair", "<", (match elem with | .nat => "Nat" | .int => "Int"), ">"]
+  | .real format => spell [format.label, "<", "RR", ">"]
+  | .complex format => spell [format.label, "<", "CC", ">"]
+  | .option payload => do
+    spell ["Option", "<"]
+    pureType payload
+    takeText ">"
+
 private def dataType : Source.DataType → Parser Unit
-  | .pure .nat => takeText "Nat"
-  | .pure .int => takeText "Int"
-  | .pure .bool => takeText "Bool"
-  | .pure .unit => takeText "Unit"
-  | .pure (.pair elem) => do
-    spell ["Pair", "<", (match elem with | .nat => "Nat" | .int => "Int"), ">"]
-  | .pure (.real format) => spell [format.label, "<", "RR", ">"]
-  | .pure (.complex format) => spell [format.label, "<", "CC", ">"]
+  | .pure type => pureType type
   | .legacy (.named name) => identifier name
   | .legacy (.point a b) => twoArgs "Point" (rawIndex a) (rawIndex b)
   | .legacy (.morphism a b) => twoArgs "Morphism" (rawIndex a) (rawIndex b)
@@ -247,6 +253,27 @@ private def withLoop (inLoop : Bool) (body : Parser Unit) : Parser Unit := do
   modify fun s => {s with inLoop := outer}
 
 private def controls (word : String) : Bool := word == "break" || word == "continue"
+
+/-- `match` is a name in an ordinary function. Only `as` can follow a name
+directly, so another word or a number begins the subject of a `match`. -/
+private def operandWord (word : String) : Bool :=
+  word != "as" && word.toList.head?.any fun ch => ch.isAlphanum || ch == '_'
+
+/-- The text of a pattern. `None` and `Some` are constructors here, so a
+binding has neither name. -/
+private def pattern (p : Pattern) : Parser Unit := do
+  let start ← here
+  match p with
+  | .bind name _ =>
+    if name == "None" || name == "Some" then throw "a pattern cannot bind the name of a constructor"
+    identifier name
+  | .boolean value _ => takeText (if value then "true" else "false")
+  | .absent _ => takeText "None"
+  | .present payload _ =>
+    spell ["Some", "("]
+    pattern payload
+    takeText ")"
+  sameSpan start p.span
 
 /-- A generated policy binding cannot be read by spelling its internal name. -/
 private def variableName (name : String) : Parser Unit := do
@@ -400,7 +427,9 @@ mutual
       | .float text _ => takeText text
       | .boolean b _ => takeText (if b then "true" else "false")
       | .unit _ => unless grouped > 0 do throw "expected a unit expression"
-      | .variable name _ => variableName name
+      | .variable name _ =>
+        variableName name
+        if name == "match" && operandWord (← peek) then throw "`match` before an operand begins a match expression"
       | .functionValue p _ => path p.path
       | .call callee args _ =>
         if callee.path == ["generic"] then throw "generic alone is not a callee"
@@ -498,6 +527,19 @@ mutual
       | .loopE body _ =>
         takeText "loop"
         withLoop true (block [] fuel body)
+      | .matchE scrutinee patterns values _ =>
+        takeText "match"
+        unless operandWord (← peek) do throw "a match expression begins before a name or a literal"
+        unless patterns.length == values.length && !patterns.isEmpty do throw "a match has one value for each pattern"
+        expr fuel 0 scrutinee
+        takeText "{"
+        for ((p, value), i) in (patterns.zip values).zipIdx do
+          if i != 0 then takeText ","
+          pattern p
+          operator "=>"
+          expr fuel 0 value
+        discard <| optional ","
+        takeText "}"
       for _ in [:grouped] do takeText ")"
       sameSpan start e.span
 

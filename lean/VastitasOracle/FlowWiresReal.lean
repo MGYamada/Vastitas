@@ -292,6 +292,106 @@ private theorem tagged (f : BinaryFloat.Format) (op : RealOp) (args : List Nat)
   simp [scalarLine,assign,text,tag,Line.text,String.append_assoc]
   exact String.append_assoc (s₁ := " ; ") (s₂ := "scalar.")
 
+/-- The tag of a step on an option holds no separator of a line, is no tag
+of a scalar step, and names its step and the kind of its payload. -/
+private theorem option_name (payload : Kind) (step : OptionOp) (boxed : payload.boxed = true) :
+    ("step." ++ optionTag payload step == "status") = false ∧ ' ' ∉ ("step." ++ optionTag payload step).toList ∧
+    ';' ∉ ("step." ++ optionTag payload step).toList ∧ '=' ∉ ("step." ++ optionTag payload step).toList ∧
+    (Registry.realOps.find? fun (g,k) => "scalar." ++ k.name g == "step." ++ optionTag payload step) = none ∧
+    ':' ∉ ("step." ++ step.name).toList ∧ ':' ∉ payload.name.toList ∧
+    readKind payload.name = some payload ∧
+    Registry.optionOps.find? ("step." ++ ·.name == "step." ++ step.name) = some step := by
+  cases payload with
+  | nat | int | option => cases step <;> decide +kernel
+  | pair e => cases e <;> cases step <;> decide +kernel
+  | _ => cases boxed
+
+/-- The call of a step on an option holds no separator of a line and begins as
+a call of the exact runtime. -/
+private theorem option_rhs (i : Nat) (payload : Kind) (step : OptionOp) (a : Nat) (boxed : payload.boxed = true) :
+    (∀ ch ∈ ['=',';'], ch ∉ (optionRhs i payload step a).text.toList) ∧
+    ∃ p ∈ ["call ptr", "call i32 @va"], (optionRhs i payload step a).text.startsWith p := by
+  constructor
+  · intro ch hc
+    have num := FlowData.decimal_safe (c := ch) (by simp at hc; rcases hc with rfl|rfl <;> decide)
+    simp at hc num
+    cases payload with
+    | nat | int | option =>
+      rcases hc with rfl|rfl <;> cases step <;>
+        simp [optionRhs,optionResult,optionInput,optionDefault,OptionOp.name,Kind.abi,Line.text,reg,num]
+    | pair e =>
+      rcases hc with rfl|rfl <;> cases step <;>
+        simp [optionRhs,optionResult,optionInput,optionDefault,OptionOp.name,Kind.abi,Line.text,reg,num]
+    | _ => cases boxed
+  · cases payload with
+    | nat | int | option | pair e =>
+      cases step
+      case isSome =>
+        exact ⟨"call i32 @va",by simp,by
+          apply String.startsWith_string_iff.mpr
+          simp [optionRhs,optionResult,optionInput,optionDefault,OptionOp.name,Kind.abi,Line.text]⟩
+      all_goals
+        exact ⟨"call ptr",by simp,by
+          apply String.startsWith_string_iff.mpr
+          simp [optionRhs,optionResult,optionInput,optionDefault,OptionOp.name,Kind.abi,Line.text]⟩
+    | _ => cases boxed
+
+/-- The line of a step on an option reads as that step. -/
+theorem simple_option (i : Nat) (payload : Kind) (step : OptionOp) (a : Nat) (ha : a < 100000)
+    (boxed : payload.boxed = true) :
+    Simple i (.option payload step a)
+      ((optionRhs i payload step a).text ++ " ; " ++ ("step." ++ optionTag payload step ++ " " ++ toString a)) := by
+  obtain ⟨hname,space,semi,eq,notReal,colonStep,colonKind,kind,found⟩ := option_name payload step boxed
+  obtain ⟨safe,p,hp,start⟩ := option_rhs i payload step a boxed
+  simp at semi eq
+  let tag := "step." ++ optionTag payload step ++ " " ++ toString a
+  let text := (optionRhs i payload step a).text ++ " ; " ++ tag
+  have blank := FlowData.decimal_safe (c := ' ') rfl a
+  have digitSemi := FlowData.decimal_safe (c := ';') rfl a
+  have digitEq := FlowData.decimal_safe (c := '=') rfl a
+  simp at digitSemi digitEq
+  have hit : text.startsWith p := by
+    apply String.startsWith_string_iff.mpr
+    simp only [text,String.toList_append]
+    exact (String.startsWith_string_iff.mp start).trans ((List.prefix_append ..).trans (List.prefix_append ..))
+  have ordinary' : ordinary text := by
+    apply ordinary_of hit
+    simp at hp
+    rcases hp with rfl|rfl <;> decide
+  have notUnit := neqUnit hit (by
+    simp at hp
+    rcases hp with rfl|rfl <;> decide)
+  have first : text.splitOn " ; " = [(optionRhs i payload step a).text,tag] :=
+    FlowData.split_second _ _ _ ' ' ';' [' '] rfl (by decide) (safe _ (by simp))
+      (by simp [tag,semi,digitSemi])
+  have second : tag.splitOn " " = ["step." ++ optionTag payload step,toString a] :=
+    FlowSplit.splitOn_simple _ _ _ ' ' [] rfl space blank
+  have third : ("step." ++ optionTag payload step).splitOn ":" = ["step." ++ step.name,payload.name] := by
+    have same : "step." ++ optionTag payload step = "step." ++ step.name ++ ":" ++ payload.name := by
+      simp [optionTag, String.append_assoc]
+    rw [same]
+    exact FlowSplit.splitOn_simple ("step." ++ step.name) ":" payload.name ':' [] rfl colonStep colonKind
+  have slot := FlowData.indexOf "" a ha
+  rw [String.empty_append] at slot
+  have ok : Simple i (.option payload step a) text := by
+    refine ⟨by simp [text,tag,safe '=' (by simp),eq,digitEq], ordinary',?_⟩
+    intros
+    simp only [readOp,notUnit,Bool.false_eq_true,↓reduceIte,first,readAnnotation,second,hname,notReal,third,
+      kind,found,slot,bind,Option.bind_some,pure]
+  exact ok
+
+include hd bound in
+/-- A step on an option is one line. -/
+theorem option_steps (narrow : Bool) (fs : Array Signature) (tables : Array FiniteTable)
+    (slots : Array Kind) (payload : Kind) (step : OptionOp) (a : Nat) (boxed : payload.boxed = true)
+    (typed : OpTyped fs slots (.option payload step a,dst)) :
+    Steps (row c fn i params) ((opLines narrow fs tables slots fn i dst (.option payload step a)).map Line.text)
+      (running w ops) (running w (ops.push (.option payload step a))) := by
+  have ha := one_arg typed (a := a) (ps := [optionInput payload step]) rfl bound
+  refine .cons (one _ _ _ _ _ _ _ hd bound (simple_option i payload step a ha boxed) _ ?_) .nil
+  simp [optionLine,Line.text,String.append_assoc]
+  exact String.append_assoc (s₁ := " ; ") (s₂ := "step.")
+
 include hd bound in
 private theorem scalar_steps (f : BinaryFloat.Format) (k : ScalarMap) (a : Nat) (ha : a < 100000) :
     Steps (row c fn i params) ((realLines f (assign i dst) i dst (reg i) (.scalar k) [a]).map Line.text)

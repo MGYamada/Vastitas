@@ -67,6 +67,34 @@ private def projection (kind : String) (second : Bool) :=
     keep field
     ret field
 
+/-- An option without a value is the scalar 0. An option with a value is an
+object with the tag 1 and that one field, as the runtime of Lean has `Option`.
+The argument is the unit value. -/
+private def optionNone := fn (v "option_none") [.i32] obj do
+  ret (.box 0)
+
+private def optionSome := fn (v "option_some") [obj] obj do
+  keep (p 0)
+  let out ← save (.call "lean_alloc_small_object_core" [n32 16])
+  initHeap out (n8 1) 1
+  poke (.refSlot out) (p 0)
+  ret out
+
+private def optionIsSome := fn (v "option_is_some") [obj] .i32 do
+  ret (.cast .zero .i32 (scalar (p 0)).negated)
+
+/-- The value of the option. For an option without one, the default value of
+the payload type: a pair of zeros where the second argument is not zero, and
+otherwise the scalar 0, which is the zero of `Nat` and `Int` and the option
+without a value. -/
+private def optionGet := fn (v "option_get") [obj,.i32] obj do
+  whenE (scalar (p 0)) do
+    reject ((p 1).eq (n32 0)) (.box 0)
+    ret (.pair (.box 0) (.box 0))
+  let value ← save (.field (p 0) false)
+  keep value
+  ret value
+
 private def toInt := fn (v "nat_to_int") [obj] obj do
   let a := p 0
   whenE (scalar a) do
@@ -213,6 +241,7 @@ private def magnitude := helper "vs_magnitude" [obj,.bit] obj do
 
 def functions (storage : Bool) :=
   [retain,release,toInt,neg,magnitude,mixed true,mixed false,start,exitStatus] ++
+  [optionNone,optionSome,optionIsSome,optionGet] ++
   (if storage then [extent] else []) ++
   [Arithmetic.add,.sub,.mul,.div].flatMap (fun op => [nat op,int op]) ++
   ["nat","int"].flatMap fun kind =>

@@ -293,6 +293,21 @@ partial def ty : Parser Ty := nested do
       (← advance).span⟩
   let t ← identifier
   let name := t.value
+  -- `Option` is a name. Before `<` in a type it is the option type.
+  if name == "Option" && (← atToken "<") then
+    discard (expect "<")
+    let first ← peek
+    let payload ← ty
+    -- The kernel names a payload type without an object, such as `Bool`.
+    -- Its request has no place for a payload that is no pure type.
+    let value := match payload with
+      | .named name => ["Nat", "Int", "Bool", "Unit"].contains name
+      | .pair _ | .option _ | .real _ | .complex _ => true
+      | _ => false
+    unless value do
+      throw ⟨"E_UNSUPPORTED", "the payload of an option is `Nat`, `Int`, a pair or an option", first.span⟩
+    discard closeType
+    return .option payload
   if (← get).package then
     if (name == "F32" || name == "F64") && (← atToken "<") then return ← represented t
     if (← atToken "::") || name == "Object" ||

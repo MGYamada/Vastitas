@@ -34,6 +34,9 @@ inductive Named where
   /-- A declaration of the ordinary tables that the token route cannot use,
   by the start of the declaration. -/
   | unavailable (start : Nat)
+  /-- `Some` or `None`. Both checkers have the constructors of an option. The
+  ordinary checker reads them in a function that it alone can read. -/
+  | option
   | other
   deriving Inhabited
 
@@ -182,6 +185,7 @@ private def crossing : Indexed.FunctionSource.FnType → Option Effects.Ty
     | .pair .int => some (.pair .int)
     | .real f => some (.real f)
     | .complex f => some (.complex f)
+    | .option _ => none
   | _ => none
 
 /-- The signature of an ordinary function for a call from a macro and IO
@@ -206,6 +210,8 @@ mutual
     | .branch condition yes no _ => exprNames condition ++ blockNames yes ++ blockNames no
     | .block body _ | .loopE body _ => blockNames body
     | .pack _ witness fields _ => exprNames witness ++ (fields.map exprNames).flatten
+    | .matchE scrutinee patterns values _ =>
+      exprNames scrutinee ++ (patterns.flatMap fun p => p.bindings.map .inl) ++ (values.map exprNames).flatten
     | .integer .. | .float .. | .boolean .. | .unit .. | .lifted .. => []
   private def stmtNames : Indexed.FunctionSource.Stmt → List ((String × Span) ⊕ TypePath)
     | .letE name _ value span | .mutE name _ value span => .inl (name, span) :: exprNames value
@@ -223,6 +229,44 @@ mutual
   private def blockNames : Indexed.FunctionSource.Block → List ((String × Span) ⊕ TypePath)
     | .mk statements result _ => (statements.map stmtNames).flatten ++ exprNames result
 end
+
+mutual
+  /-- Whether a body has a form that only the ordinary grammar has: `while`,
+  `loop` or a type `Fn<…>`. -/
+  private def exprOrdinary : Indexed.FunctionSource.Expr → Bool
+    | .loopE .. => true
+    | .lambda params result body _ =>
+      params.any (·.type matches .function _) || result matches .function _ || blockOrdinary body
+    | .call _ arguments _ | .finiteCall _ _ arguments _ | .finiteLookup _ arguments _ =>
+      (arguments.map exprOrdinary).any id
+    | .invoke callee arguments _ => exprOrdinary callee || (arguments.map exprOrdinary).any id
+    | .unary _ operand _ => exprOrdinary operand
+    | .binary _ left right _ => exprOrdinary left || exprOrdinary right
+    | .branch condition yes no _ => exprOrdinary condition || blockOrdinary yes || blockOrdinary no
+    | .block body _ => blockOrdinary body
+    | .pack _ witness fields _ => exprOrdinary witness || (fields.map exprOrdinary).any id
+    | .matchE scrutinee _ values _ => exprOrdinary scrutinee || (values.map exprOrdinary).any id
+    | .integer .. | .float .. | .boolean .. | .unit .. | .variable .. | .functionValue .. | .lifted .. => false
+  private def stmtOrdinary : Indexed.FunctionSource.Stmt → Bool
+    | .whileE .. | .loopE .. => true
+    | .letE _ annotation value _ | .mutE _ annotation value _ =>
+      annotation.any (· matches .function _) || exprOrdinary value
+    | .unpack value _ _ _ | .assign _ value _ => exprOrdinary value
+    | .ifE condition yes no _ =>
+      exprOrdinary condition || blockOrdinary yes || (match no with | some body => blockOrdinary body | none => false)
+    | .forE _ first last _ body _ => exprOrdinary first || exprOrdinary last || blockOrdinary body
+    | .breakE value _ => (match value with | some e => exprOrdinary e | none => false)
+    | .continueE _ => false
+  private def blockOrdinary : Indexed.FunctionSource.Block → Bool
+    | .mk statements result _ => (statements.map stmtOrdinary).any id || exprOrdinary result
+end
+
+/-- Whether only the ordinary checker can read a function: it has a finite
+binder, a type `Fn<…>`, a `while` or a `loop`. The checker of macros and IO
+has none of these forms. -/
+private def ordinaryOnly (f : Indexed.FunctionSource.Function) : Bool :=
+  !f.finiteBinders.isEmpty || f.params.any (·.type matches .function _) || f.result matches .function _ ||
+    blockOrdinary f.body
 
 /-- The names that a function of the ordinary table binds, with their places,
 and the paths that it uses, each once: a call, a function as a value, and a
@@ -528,6 +572,14 @@ def surfaceWith (routes : Project → Effects.Check Routes) (j : Json) : Effects
           unless moved[k]! do
             moved := moved.set! k true
             work := work.push k
+        | .option =>
+          -- This path cannot read a function with a form of the ordinary
+          -- grammar alone, and the ordinary checker has the constructors.
+          unless ordinaryOnly f do
+            if reasons[k]!.isNone then reasons := reasons.set! k (some path)
+            unless moved[k]! do
+              moved := moved.set! k true
+              work := work.push k
         | .function name =>
           if let some callee := names[name]? then users := users.modify callee (·.push (k, path))
         | .unavailable start =>
@@ -564,7 +616,7 @@ def surfaceWith (routes : Project → Effects.Check Routes) (j : Json) : Effects
       let some f := table[item.start]? | continue
       for (name, span) in (references f).1 do
         let shadows := match answers.bound { text := name, span, scope := p.scope } with
-          | .token => true
+          | .token | .option => true
           | .function callee => movedNames.contains callee
           | .unavailable start => dropped.contains start
           | .other => false
@@ -584,7 +636,7 @@ def surfaceWith (routes : Project → Effects.Check Routes) (j : Json) : Effects
       for u in p.source.imports do
         if !u.shared then continue
         let onTokens := match named { text := u.name.text, span := u.name.span, scope := p.scope } with
-          | .token => true
+          | .token | .option => true
           | .function name => movedNames.contains name
           | .unavailable start => dropped.contains start
           | .other => false

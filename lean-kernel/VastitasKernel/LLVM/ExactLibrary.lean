@@ -31,18 +31,36 @@ inductive Kind where
   /-- An integer that only the process status observes, as its low eight bits.
   Only the entry of a program holds one. -/
   | status
+  /-- An option, as an object of the exact runtime. The type of its payload
+  stays in the checked MidIR module. -/
+  | option
   deriving DecidableEq, Repr
 
 def Kind.name : Kind → String
   | .nat => "Nat" | .int => "Int" | .bool => "Bool" | .unit => "Unit" | .pair e => s!"Pair<{e.label}>"
   | .complex f => f.label ++ "<CC>"
   | .real f => f.label ++ "<RR>" | .indexed => "Indexed" | .finite => "Finite"
-  | .status => "Status"
+  | .status => "Status" | .option => "Option"
 def Kind.read : String → Option Kind
   | "Nat" => some .nat | "Int" => some .int | "Bool" => some .bool
   | "Pair<Nat>" => some (.pair .nat) | "Pair<Int>" => some (.pair .int) | _ => none
 def Kind.ofTy : MidIR.Ty → Option Kind
   | .nat => some .nat | .int => some .int | .bool => some .bool | .pair e => some (.pair e) | _ => none
+
+/-- The kinds of the payload of an option: the objects of the exact runtime. -/
+def Kind.boxed : Kind → Bool
+  | .nat | .int | .pair _ | .option => true
+  | _ => false
+
+/-- The default value of the payload of an option, by its kind: zero, a
+pair of zeros or the option without a value. -/
+def Kind.default : Kind → Indexed.Core.Semantics.Value
+  | .nat => .natural 0
+  | .int => .integer 0
+  | .pair .nat => .pairNat 0 0
+  | .pair .int => .pairInt 0 0
+  | .option => .absent
+  | _ => .unit
 
 /-- C uint32_t represents a Boolean without target-specific byte extension attributes. -/
 def Kind.abi : Kind → String

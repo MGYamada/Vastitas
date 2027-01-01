@@ -20,16 +20,26 @@ theorem accepted_actual_core (f : AcceptedHom a b) : f.checked.module = f.input 
 
 theorem encode_typed (type : PureType) (x : El type) (env : Declarations) (world : World) :
     ValueHasType env world (encode type x) (.pure type) := by
-  cases type with
+  induction type with
   | pair element => cases element <;> trivial
   | nat | int | bool | unit => trivial
   | real _ => exact ⟨rfl, x.bits.isLt⟩
   | complex _ => exact ⟨rfl, x.1.bits.isLt, x.2.bits.isLt⟩
+  | option payload ih =>
+    match x with
+    | none => trivial
+    | some inner => exact payload_typed.mp (ih inner)
 
 theorem typed_encoded (type : PureType) (value : Value)
     (typed : ValueHasType env world value (.pure type)) :
     ∃ x : El type, value = encode type x := by
-  cases type with
+  induction type generalizing value with
+  | option payload ih =>
+      cases value <;> simp only [ValueHasType] at typed
+      · exact ⟨none, rfl⟩
+      · rename_i inner
+        obtain ⟨x, rfl⟩ := ih inner (payload_typed.mpr typed)
+        exact ⟨some x, rfl⟩
   | pair element =>
       cases element <;> cases value <;> simp_all [ValueHasType, El, encode]
   | nat | int | bool | unit =>
@@ -50,7 +60,14 @@ theorem typed_encoded (type : PureType) (value : Value)
 
 @[simp] theorem decode_encode (type : PureType) (x : El type) :
     decode type (encode type x) = .success x := by
-  cases type with
+  induction type with
+  | option payload ih =>
+      match x with
+      | none => rfl
+      | some inner =>
+        show (decode payload (encode payload inner)).bind _ = _
+        rw [ih inner]
+        rfl
   | pair element => cases element <;> rfl
   | unit => cases x; rfl
   | nat | int | bool => rfl
@@ -64,7 +81,20 @@ theorem typed_encoded (type : PureType) (value : Value)
 
 theorem decode_success (type : PureType) (value : Value) (x : El type)
     (decoded : decode type value = .success x) : value = encode type x := by
-  cases type with
+  induction type generalizing value with
+  | option payload ih =>
+      cases value <;> simp only [decode, reduceCtorEq] at decoded
+      · cases EvalOutcome.success.inj decoded
+        rfl
+      · rename_i inner
+        cases found : decode payload inner with
+        | success y =>
+          rw [found] at decoded
+          cases EvalOutcome.success.inj decoded
+          rw [ih inner y found]
+          rfl
+        | outOfFuel => rw [found] at decoded; cases decoded
+        | failure problem => rw [found] at decoded; cases decoded
   | pair element =>
       cases element <;> cases value <;> simp_all [decode, encode]
       all_goals cases (EvalOutcome.success.inj decoded) <;> simp

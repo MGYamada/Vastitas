@@ -57,8 +57,15 @@ mutual
     | bound, .block body _ => freeBlock bound body
     | bound, .pack type witness fields _ => dataTypeUses bound type ++ freeExpr bound witness ++ fields.flatMap (freeExpr bound)
     | bound, .loopE body _ => freeBlock bound body
+    | bound, .matchE scrutinee patterns values _ => freeExpr bound scrutinee ++ freeArms bound patterns values
     | _, .integer .. | _, .float .. | _, .boolean .. | _, .unit _ | _, .lifted .. => []
   termination_by _ expr => (sizeOf expr, 0)
+  /-- The value of an arm reads the names of its pattern. -/
+  def freeArms (bound : List String) : List Pattern → List Expr → List Source.Path
+    | pattern :: patterns, value :: values =>
+      freeExpr (pattern.names ++ bound) value ++ freeArms bound patterns values
+    | _, _ => []
+  termination_by _ values => (sizeOf values, 0)
   def freeBlock (bound : List String) : Block → List Source.Path
     | .mk statements result _ => freeStatements bound statements result
   termination_by block => (sizeOf block, 0)
@@ -106,6 +113,8 @@ mutual
     | .block body _ => blockBindings body
     | .pack _ witness fields _ => exprBindings witness ++ fields.flatMap exprBindings
     | .loopE body _ => blockBindings body
+    | .matchE scrutinee patterns values _ =>
+      exprBindings scrutinee ++ patterns.flatMap Pattern.bindings ++ values.flatMap exprBindings
     | .integer .. | .float .. | .boolean .. | .unit _ | .variable .. | .functionValue .. | .lifted .. => []
   def blockBindings : Block → List (String × Span)
     | .mk statements result _ => statements.flatMap stmtBindings ++ exprBindings result
@@ -139,8 +148,14 @@ mutual
     | outer, .block body _ => blockScopes outer body
     | outer, .pack _ witness fields _ => lambdaScopes outer witness ++ fields.flatMap (lambdaScopes outer)
     | outer, .loopE body _ => blockScopes outer body
+    | outer, .matchE scrutinee patterns values _ => lambdaScopes outer scrutinee ++ armScopes outer patterns values
     | _, .integer .. | _, .float .. | _, .boolean .. | _, .unit _ | _, .variable .. | _, .functionValue .. | _, .lifted .. => []
   termination_by _ expr => (sizeOf expr, 0)
+  def armScopes (outer : List String) : List Pattern → List Expr → List LambdaScope
+    | pattern :: patterns, value :: values =>
+      lambdaScopes (pattern.names ++ outer) value ++ armScopes outer patterns values
+    | _, _ => []
+  termination_by _ values => (sizeOf values, 0)
   def blockScopes (outer : List String) : Block → List LambdaScope
     | .mk statements result _ => statementScopes outer statements result
   termination_by block => (sizeOf block, 0)
@@ -176,6 +191,7 @@ mutual
     | .binary _ left right _ => exprControl left ++ exprControl right
     | .branch condition yes no _ => exprControl condition ++ blockControl yes ++ blockControl no
     | .pack _ witness fields _ => exprControl witness ++ fields.flatMap exprControl
+    | .matchE scrutinee _ values _ => exprControl scrutinee ++ values.flatMap exprControl
     | .integer .. | .float .. | .boolean .. | .unit _ | .variable .. | .functionValue .. | .lifted .. => []
   def blockControl : Block → List Span
     | .mk statements result _ => statements.flatMap stmtControl ++ exprControl result
@@ -190,7 +206,7 @@ def Program.lambdaScopes (program : Program) : List (Namespace.Scope × LambdaSc
     (blockScopes (function.params.map (·.name)) function.body).map (owner.scope, ·)
 
 def available (index : Namespace.Indexed) (scope : Namespace.Scope) (path : Source.Path) : Bool :=
-  if [["int"], ["pair"], ["pair_first"], ["pair_second"],
+  if [["int"], ["pair"], ["pair_first"], ["pair_second"], ["Some"], ["None"],
       ["f32_of_int"], ["f64_of_int"], ["floor_int"], ["complex"], ["real_part"], ["imag_part"],
       ["Affine"], ["Base"], ["origin"], ["id"], ["dim"], ["compose"], ["apply"],
       [BaseKind.cinfReal.ringName]].contains path.path then true

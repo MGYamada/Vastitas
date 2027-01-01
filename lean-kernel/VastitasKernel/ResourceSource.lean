@@ -1095,6 +1095,8 @@ mutual
       | .block body _ | .loopE body _ => invalidBlock fuel body
       | .pack _ witness components _ =>
         invalidExpression fuel witness <|> components.findSome? (invalidExpression fuel)
+      | .matchE scrutinee _ values _ =>
+        invalidExpression fuel scrutinee <|> values.findSome? (invalidExpression fuel)
       | .integer .. | .float .. | .boolean .. | .unit _ | .variable .. | .functionValue .. | .lifted .. => none
   private def invalidStatement : Nat → Indexed.FunctionSource.Stmt → Option (Span × String)
     | 0, _ => none

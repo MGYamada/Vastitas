@@ -735,16 +735,80 @@ def resource_loop(tree, mode, grammar):
                 yield node
 
 
+OPTION_FORMS = frozenset({"MatchExpression", "OptionType"})
+
+
+def ordinary_alone(tokens, before=""):
+    """Whether the tokens of a function hold a form that the ordinary grammar alone has: `while` or
+    `loop`, a finite binder, or a type `Fn<…>` after `:` or `->`. `before` is the token before the first."""
+    previous = before
+    for index, token in enumerate(tokens):
+        if token in ("while", "loop") and previous not in ("::", "."):
+            return True
+        if token == "Fn" and previous in (":", "->") and tokens[index + 1:index + 2] == ["<"]:
+            return True
+        previous = token
+    return tokens[:1] == ["fn"] and tokens[2:3] == ["<"]
+
+
+def shared_form(tree, mode, grammar):
+    """A `match` expression or an option type that the checker of macros and IO reads: one outside
+    an ordinary function with a form of the ordinary grammar alone, and each one of flat mode
+    beside `pub` or a path. The other checker has its own grammar for the whole function."""
+    tokens = [leaf for leaf in tree.leaves()]
+    unit = tree
+    while unit.name != "OrdinaryFunction" and len(unit.children) == 1 and isinstance(unit.children[0], Node):
+        unit = unit.children[0]
+    if unit.name == "VisibleItem" or tree.name in ("Item", "EffectItem") and tokens[:1] == ["pub"]:
+        unit = next((child for child in unit.nodes() if child.name == "OrdinaryFunction"), unit)
+    direct = unit.name == "OrdinaryFunction" or tree.name not in ("Item", "EffectItem", "ResourceStatement")
+    inner = list(unit.leaves()) if unit.name == "OrdinaryFunction" else tokens
+    ordinary = direct and ordinary_alone(inner, ":" if tree.name == "Type" else "")
+    if ordinary and not (mode == "flat" and ("pub" in tokens or "::" in tokens)):
+        return
+    for node in tree.nodes():
+        if node.name in OPTION_FORMS:
+            yield node, PARSE_CODES
+            return
+
+
+def match_subject(tree, mode, grammar):
+    """A `match` whose subject begins with neither a name nor a number."""
+    for node in tree.nodes():
+        if node.name == "MatchExpression":
+            first = next(iter(node.children[1].leaves()), "")
+            if not (first[:1].isalnum() or first[:1] == "_") or first == "as":
+                yield node
+
+
+def bare_some(tree, mode, grammar):
+    """`Some` as a pattern without a pattern in parentheses."""
+    for node in tree.nodes():
+        if node.name == "Pattern" and node.children[:1] == ["Some"] and len(node.children) == 1:
+            yield node
+
+
+def some_payload(tree, mode, grammar):
+    """A call of `Some`, whose argument may have a type that is no payload type."""
+    for node in tree.nodes():
+        if node.name == "CallExpression" and isinstance(node.children[0], Node) \
+                and list(node.children[0].leaves()) == ["Some"]:
+            yield node
+
+
 @dataclass(frozen=True)
 class Rule:
     """A rule of the Reference: applies(tree, mode, grammar) yields each node that breaks it, or
     (node, codes) where the codes of the break differ from code. An optional rule allows its codes
-    without requiring a diagnostic: it may apply where the compiler accepts the text."""
+    without requiring a diagnostic: it may apply where the compiler accepts the text. A rule that
+    replaces the others names a text that another checker reads with its own grammar: no other
+    rule of the text requires its diagnostic then."""
     name: str
     place: str
     code: str
     applies: object
     optional: bool = False
+    replaces: bool = False
 
 
 # The rules of the Reference that make a derived text an error of the parse
@@ -822,6 +886,16 @@ RULES = (
          "resource function and a function with finite binders contain no mutable variable, loop or "
          "assignment",
          "E_UNSUPPORTED", resource_loop, optional=True),
+    Rule("match or an option type that the checker of macros and IO reads", "Macros, IO and UTF-8, Calls of "
+         "ordinary functions: match and Option<T> are the forms of the indexed language in a function with "
+         "a while, a loop, a finite binder or an Fn type, and the forms of that chapter in every other "
+         "function", "E_PARSE", shared_form, optional=True, replaces=True),
+    Rule("match subject that begins with another token", "Expressions, match expressions: the subject must "
+         "begin with a name or a number", "E_PARSE", match_subject, optional=True),
+    Rule("Some without a pattern", "Expressions, match expressions: Some takes one pattern in parentheses",
+         "E_PARSE", bare_some, optional=True),
+    Rule("payload of Some", "Expressions, Option values: the type of the argument must be a payload type "
+         "of an option", "E_UNSUPPORTED", some_payload, optional=True),
 )
 
 
@@ -914,7 +988,7 @@ def verdict(case, found):
     if wrong:
         return f"the compiler gives {wrong[0]}"
     required = [(rule, place, codes) for rule, place, codes in case.broken if not rule.optional]
-    if required:
+    if required and not any(rule.replaces for rule in case.rules):
         first = min(place for _, place, _ in required)
         place, code = found[0] if found else (None, None)
         if code in allowed or (code not in PARSE_CODES and place is not None and place <= first):

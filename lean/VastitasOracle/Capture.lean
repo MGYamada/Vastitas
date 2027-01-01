@@ -298,6 +298,7 @@ private def flowOp : ExactFlow.Op → Json
   | .finiteNe a b => Json.arr #[toJson "finite_ne",toJson a,toJson b]
   | .lookup table args => Json.arr #[toJson "lookup",toJson table,toJson args]
   | .view a => Json.arr #[toJson "view",toJson a]
+  | .option payload step a => Json.arr #[toJson "option",toJson payload.name,toJson step.name,toJson a]
 
 /-- A word of a storage call: a constant, or the slot of an extent of the run. -/
 private def argument : MidIR.StorageEffects.Argument Nat → Json

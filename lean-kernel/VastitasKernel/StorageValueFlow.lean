@@ -12,7 +12,7 @@ open Indexed.Core
 
 def scalar (type : PureType) : Bool := match type with
   | .nat | .int | .bool | .unit | .real _ | .complex _ => true
-  | .pair _ => false
+  | .pair _ | .option _ => false
 
 def representation : Scalar → PureType
   | .f32 => .real .binary32

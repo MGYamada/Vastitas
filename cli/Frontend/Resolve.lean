@@ -120,7 +120,8 @@ private def variableName (g : Globals) (name : String) (span : Span) (ringPositi
   else unless (← get).scope.contains name || g.functions.contains declared ||
       g.generics.contains declared || exactOp name do
     if (← get).scope.enclosing name then report (capture name span)
-    else report ⟨"E_NAME", s!"unknown value `{name}`", span⟩
+    -- `None` is the option without a value where nothing declares the name.
+    else unless name == "None" do report ⟨"E_NAME", s!"unknown value `{name}`", span⟩
 
 /-- The file of `stdlib/src/arithmetic/` and the module of `std::arithmetic`
 that define a function. `IndexedFunctionBodies.lean` has the same names for the
@@ -146,7 +147,8 @@ private def call (g : Globals) (name : String) (span : Span) (edges : Bool) : M 
     if edges then modify fun s => { s with calls := s.calls.push target }
   else if (← get).scope.contains name then return
   else if (← get).scope.enclosing name then report (capture name span)
-  else unless g.generics.contains declared || builtins.contains name || exactOp name do
+  -- `Some` makes an option where nothing declares the name.
+  else unless g.generics.contains declared || builtins.contains name || exactOp name || name == "Some" do
     let hint := match name with
       | "dimension" => "; note: the dimension of a vector or affine space is `dim(…)`, and physical dimensions are `nature::dimension`"
       | _ => arithmeticHelp name
@@ -219,6 +221,13 @@ mutual
       block g yes edges
       block g no edges
     | .block body | .loop body => block g body edges
+    | .choice subject patterns values =>
+      expr g subject edges false
+      for pattern in patterns, value in values do
+        let mark ← markScope
+        for (name, span) in pattern.bindings do bindName g name span
+        expr g value edges false
+        modify fun s => { s with scope := s.scope.truncate mark }
 end
 
 /-- DFS on explicit frames. A call chain may be much deeper than an

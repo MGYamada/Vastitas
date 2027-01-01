@@ -174,6 +174,7 @@ private def tyName : Ty → String
   | .unit => "Unit" | .bool => "Bool" | .nat => "Nat" | .int => "Int"
   | .pair .nat => "Pair<Nat>" | .pair .int => "Pair<Int>" | .real f => f.label ++ "<RR>" | .finite _ => "finite" | .indexed _ => "indexed"
   | .complex f => f.label ++ "<CC>"
+  | .option payload => "Option<" ++ tyName payload ++ ">"
   | .object .. => "object" | .package _ => "package"
 
 /-- One registry entry with the checked theorems that the oracle names for it. -/

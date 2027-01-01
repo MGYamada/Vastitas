@@ -95,6 +95,18 @@ def PackageHasType (env : Declarations) (witness : Object) (fields : List Indexe
     FieldsHaveTypes env.indexed (witnessWorld witness) fields
       (shape.instantiate shape.representative)
 
+/-- The values of a pure type, as `ValueHasType` gives them. The payload of
+an option reads this predicate, so `ValueHasType` itself has no recursion. -/
+def PayloadHasType : Value → PureType → Prop
+  | .natural _, .nat | .integer _, .int | .boolean _, .bool | .unit, .unit => True
+  | .pairNat _ _, .pair .nat | .pairInt _ _, .pair .int => True
+  | .real actual bits, .real expected => actual = expected ∧ bits < 2 ^ actual.width
+  | .complex actual re im, .complex expected =>
+    actual = expected ∧ re < 2 ^ actual.width ∧ im < 2 ^ actual.width
+  | .absent, .option _ => True
+  | .present value, .option payload => PayloadHasType value payload
+  | _, _ => False
+
 def ValueHasType (env : Declarations) (world : World) : Value → DataType → Prop
   | .finiteTag c tag, .finite expected => c = expected ∧ (FiniteSort.tags env.indexed c).any (·.contains tag) = true
   | .natural _, .pure .nat | .integer _, .pure .int
@@ -103,10 +115,19 @@ def ValueHasType (env : Declarations) (world : World) : Value → DataType → P
   | .real actual bits, .pure (.real expected) => actual = expected ∧ bits < 2 ^ actual.width
   | .complex actual re im, .pure (.complex expected) =>
     actual = expected ∧ re < 2 ^ actual.width ∧ im < 2 ^ actual.width
+  | .absent, .pure (.option _) => True
+  | .present value, .pure (.option payload) => PayloadHasType value payload
   | .object object, .object type => ObjectHasType env.indexed object type
   | .indexed value, .indexed application => IndexedHasType env.indexed world value application
   | .package witness fields, .package application => PackageHasType env witness fields application
   | _, _ => False
+
+/-- A value of a pure type is a payload of that type, and conversely. -/
+theorem payload_typed {env : Declarations} {world : World} {value : Value} {type : PureType} :
+    ValueHasType env world value (.pure type) ↔ PayloadHasType value type := by
+  cases value <;> cases type <;> first
+    | exact Iff.rfl
+    | (rename_i element; cases element <;> exact Iff.rfl)
 
 def ValueHasRef (env : Indexed.Environment) (world : World) (value : Value) : Option ObjectRef → Prop
   | none => True
@@ -191,11 +212,31 @@ def evalScalar (f : BinaryFloat.Format) : ScalarMap → Value → Option Value
     if f == g then some (.real f (if imag then im else re)) else none
   | _, _ => none
 
+/-- A value of each pure type: zero, `false`, `()` and the option without a
+value. The payload of an option without a value reads as this value. A
+`match` reads a payload only in an arm for `Some`, so no program observes it. -/
+def Value.default : PureType → Value
+  | .nat => .natural 0
+  | .int => .integer 0
+  | .bool => .boolean false
+  | .unit => .unit
+  | .pair .nat => .pairNat 0 0
+  | .pair .int => .pairInt 0 0
+  | .real format => .real format 0
+  | .complex format => .complex format 0 0
+  | .option _ => .absent
+
 def evalUnary : UnaryOp → Value → Option Value
   | .neg, .integer value => some (.integer (-value))
   | .neg, .real format bits => some (realValue (BinaryFloat.neg (BinaryFloat.fromBits format bits)))
   | .not, .boolean value => some (.boolean (!value))
   | .scalar f op, v => evalScalar f op v
+  | .absent _, .unit => some .absent
+  | .present, v => if v.plain then some (.present v) else none
+  | .isPresent, .absent => some (.boolean false)
+  | .isPresent, .present _ => some (.boolean true)
+  | .payload type, .absent => some (Value.default type)
+  | .payload _, .present value => some value
   | _, _ => none
 
 def evalNatBinary (operator : BinaryOp) (left right : Nat) : Option Value :=

@@ -139,7 +139,7 @@ the source.
 | `E_FORMAT` | A missing format literal, invalid field, unsupported value or unused argument | [Output macros](../language/macros-and-io.md#output-macros) |
 | `E_FUNCTION` | A callback or continuation with an unsuitable signature or target | [Functions and effects](../language/macros-and-io.md#functions-and-effects) |
 | `E_MACRO` | An invalid pattern, quote or substitution, or no unique most specific macro | [Macro declarations](../language/macros-and-io.md#macro-declarations) |
-| `E_MATCH` | An unknown constructor, missing case or unreachable arm | [Expressions and failure](../language/macros-and-io.md#expressions-and-failure) |
+| `E_MATCH` | An unknown constructor, missing case or unreachable arm | [`match` expressions](../language/expressions.md#match-expressions), [Expressions and failure](../language/macros-and-io.md#expressions-and-failure) |
 | `E_RESULT` | A `?` without a compatible error return, or a failure path that needs an explicit match | [Expressions and failure](../language/macros-and-io.md#expressions-and-failure) |
 | `E_STATEMENT` | A value other than `Unit` used as a statement | [Expressions and failure](../language/macros-and-io.md#expressions-and-failure) |
 | `E_UNUSED` | A `Result` or `StdIO` value discarded on at least one path | [Expressions and failure](../language/macros-and-io.md#expressions-and-failure) |

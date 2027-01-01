@@ -851,7 +851,7 @@ theorem term_goes {module : Module} : ∀ {fuel : Nat} {t : Term} {s : State} {r
     | scope inner => simp only [term]; simp only [eval] at evaluated; exact ih known reads evaluated
     | unary op inner type =>
       cases op with
-      | not | scalar => exact unknown_goes v known reads
+      | not | scalar | absent | present | isPresent | payload => exact unknown_goes v known reads
       | neg =>
         simp only [eval, bind, Option.bind_eq_some_iff] at evaluated
         obtain ⟨w, inside, evaluated⟩ := evaluated
@@ -1061,7 +1061,7 @@ theorem assume_sound {module : Module} : ∀ {fuel : Nat} {condition : Term} {pa
     | scope inner => simp only [assume]; simp only [eval] at evaluated; exact ih known reads evaluated
     | unary op inner type =>
       cases op with
-      | neg | scalar => simpa only [assume] using same
+      | neg | scalar | absent | present | isPresent | payload => simpa only [assume] using same
       | not =>
         simp only [assume]
         simp only [eval, bind, Option.bind_eq_some_iff] at evaluated

@@ -664,7 +664,7 @@ does reach.
 
 | Limit | Value | Counts | Code |
 | --- | --- | --- | --- |
-| `typeNesting` | 64 | The steps of decoding a function type of a request. A function type nested 63 deep is within the limit, and the parser reports `parseNesting` for a deeper source type | `E_PROTOCOL` |
+| `typeNesting` | 64 | The steps of decoding a function type or an option type of a request. A type nested 63 deep is within the limit, and the parser reports `parseNesting` for a deeper source type. The levels of the option type of `Some(e)`, which no text of the source holds, have the same limit | `E_PROTOCOL`, and `E_LIMIT` for `Some(e)` |
 | `sourceNesting` | 512 | The steps of decoding a body of a request. `parseNesting` and `astDepth` bound a source program first | `E_PROTOCOL` |
 | Nesting and numbers of a request | 16,384 levels, 64 digits | The nesting of the arrays and objects of a request, and the digits of one of its numbers, as [Responses](../protocol.md#responses) says | `E_PROTOCOL` |
 | `dependencyGraph` | 4096 | The packages on one chain of dependencies of a request. `packageNesting` bounds a source program first | `E_LIMIT` |

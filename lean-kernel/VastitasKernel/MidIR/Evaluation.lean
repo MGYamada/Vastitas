@@ -56,6 +56,29 @@ def exactValue : ExactOp → List Value → Option Value
   | .project e first, [p] => evalProject e first p
   | _, _ => none
 
+/-- The default value of a type, as `Value.default` gives it for a pure type. -/
+def defaultValue : Ty → Value
+  | .nat => .natural 0
+  | .int => .integer 0
+  | .bool => .boolean false
+  | .pair .nat => .pairNat 0 0
+  | .pair .int => .pairInt 0 0
+  | .real format => .real format 0
+  | .complex format => .complex format 0 0
+  | .option _ => .absent
+  | _ => .unit
+
+/-- The values of the steps on an option, as the operators of Core give them.
+`fallback` is the default value of the payload type. -/
+def optionValue (fallback : Value) : OptionOp → List Value → Option Value
+  | .none, [.unit] => some .absent
+  | .some, [value] => if value.plain then some (.present value) else none
+  | .isSome, [.absent] => some (.boolean false)
+  | .isSome, [.present _] => some (.boolean true)
+  | .get, [.absent] => some fallback
+  | .get, [.present value] => some value
+  | _, _ => none
+
 /-- The reference operation of an instruction sequence. Division is totalized. -/
 def realResult (f : BinaryFloat.Format) : RealOp → List Value → Option Value
   | .scalar k, [v] => evalScalar f k v
@@ -115,6 +138,7 @@ def denote {p : Phase} (env : Environment) (op : Opcode p) (args : List Value)
   | .integer n => if args.isEmpty then some (.integer n) else none
   | .real f bits => if args.isEmpty then some (.real f bits) else none
   | .realOp f op => realResult f op args
+  | .optionOp payload op => optionValue (defaultValue payload) op args
   | .finiteTag c t => if args.isEmpty then some (.finiteTag c t) else none
   | .finiteOrdinal c n => do
     guard args.isEmpty

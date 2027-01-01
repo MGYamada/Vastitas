@@ -342,6 +342,14 @@ kernel reads it from its tokens. A form of a program without a manifest
 that keeps a function with one of these forms out of the proposal is an
 error too (`E_UNSUPPORTED`).
 
+Both grammars have `match` and `Option<T>`, and both select the path of a
+file. For a function with one of the four forms above the scan counts
+neither (`options` of `Surface.chooser`), so such a function is in the
+proposal with its `match` expressions and its options. The names `Some`,
+`None` and `Option` in it do not count as names of the macro and IO
+language either. A function without these forms that has a `match` or an
+option type stays out of the proposal.
+
 The names that a captured file gives to `lead` leave out the functions
 that stay ordinary for sure (`Shared.sure`): no name in such a function can
 mean a macro, a function outside the proposal, an import or an operation of

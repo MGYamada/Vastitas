@@ -77,10 +77,20 @@ inductive Value where
   /-- The bits of a represented real scalar. -/
   | real (format : BinaryFloat.Format) (bits : Nat)
   | complex (format : BinaryFloat.Format) (re im : Nat)
+  /-- An option without a value. -/
+  | absent
+  /-- An option with its value. -/
+  | present (value : Value)
   | object (value : Object)
   | indexed (value : IndexedValue)
   | package (witness : Object) (fields : List IndexedValue)
   deriving Repr, DecidableEq
+
+/-- A value that an option holds: a value of a pure type. An object, a value
+of an indexed family and a package are none. -/
+def Value.plain : Value → Bool
+  | .object _ | .indexed _ | .package .. => false
+  | _ => true
 
 def Value.integer? : Value → Option Int
   | .integer value => some value

@@ -42,6 +42,15 @@ theorem real_value {env : Declarations} {world : World} {value : Value} {format 
   obtain ⟨rfl, _⟩ := typed
   exact ⟨_, rfl⟩
 
+/-- The default value of a pure type has that type. -/
+theorem default_typed (env : Declarations) (world : World) (type : PureType) :
+    ValueHasType env world (Value.default type) (.pure type) := by
+  cases type with
+  | pair element => cases element <;> trivial
+  | nat | int | bool | unit | option _ => trivial
+  | real format => exact ⟨rfl, Nat.two_pow_pos _⟩
+  | complex format => exact ⟨rfl, Nat.two_pow_pos _, Nat.two_pow_pos _⟩
+
 theorem unary_total {env : Declarations} {world : World} {operator : UnaryOp}
     {argument result : DataType} {value : Value}
     (rule : UnaryTyping operator argument result) (typed : ValueHasType env world value argument) :
@@ -74,6 +83,30 @@ theorem unary_total {env : Declarations} {world : World} {operator : UnaryOp}
   case not =>
     obtain ⟨rfl, rfl⟩ := rule
     cases value <;> simp_all [ValueHasType, evalUnary]
+  case absent payload =>
+    obtain ⟨rfl, rfl⟩ := rule
+    cases value <;> simp only [ValueHasType] at typed
+    exact ⟨.absent, rfl, trivial⟩
+  case present =>
+    cases argument <;> cases rule
+    have plain : value.plain = true := by cases value <;> first | rfl | cases typed
+    exact ⟨.present value, by simp [evalUnary, plain], payload_typed.mp typed⟩
+  case isPresent =>
+    obtain ⟨holds, rfl⟩ := rule
+    cases argument with
+    | pure type =>
+      cases type with
+      | option payload =>
+        cases value <;> simp only [ValueHasType] at typed
+        · exact ⟨_, rfl, trivial⟩
+        · exact ⟨_, rfl, trivial⟩
+      | _ => cases holds
+    | _ => cases holds
+  case payload type =>
+    obtain ⟨rfl, rfl⟩ := rule
+    cases value <;> simp only [ValueHasType] at typed
+    · exact ⟨_, rfl, default_typed env world type⟩
+    · exact ⟨_, rfl, payload_typed.mpr typed⟩
 
 /-- Every operator of a represented scalar has a value: IEEE arithmetic is total,
 and its comparisons decide. -/
@@ -98,6 +131,8 @@ theorem real_binary_total (env : Declarations) (world : World) {operator : Binar
     exact ⟨_, rfl, rfl, (VastitasKernel.BinaryFloat.fromBits format left).bits.isLt,
       (VastitasKernel.BinaryFloat.fromBits format right).bits.isLt⟩
 
+-- Each pair of value shapes is one case, and the two shapes of an option add to them.
+set_option maxHeartbeats 400000 in
 theorem binary_total {env : Declarations} {world : World} {operator : BinaryOp}
     {left right result : DataType} {lhs rhs : Value}
     (rule : BinaryTyping operator left right result)
@@ -306,6 +341,10 @@ theorem unary_not_object {operator : UnaryOp} {argument result : DataType}
   · cases rule.2
   · rename_i f k
     cases k <;> cases rule.2
+  · cases rule.2
+  · cases argument <;> simp [DataType.option?] at rule
+  · cases rule.2
+  · cases rule.2
 
 theorem binary_not_object {operator : BinaryOp} {left right result : DataType}
     (rule : BinaryTyping operator left right result) : ∀ type, result ≠ .object type := by

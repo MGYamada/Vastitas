@@ -9,8 +9,9 @@ have arbitrary precision, so arithmetic never overflows.
 >
 > ```text
 > Expression -> LiteralExpression | UnitExpression | PathExpression
->     | GroupedExpression | BlockExpression | NewmathExpression | FloatExpression | IfExpression | CallExpression
->     | OperatorExpression | LambdaExpression | PackExpression | FiniteLookupExpression | FiniteCallExpression
+>     | GroupedExpression | BlockExpression | NewmathExpression | FloatExpression | IfExpression | MatchExpression
+>     | CallExpression | OperatorExpression | LambdaExpression | PackExpression | FiniteLookupExpression
+>     | FiniteCallExpression
 > ```
 
 ## Literal expressions
@@ -329,6 +330,94 @@ Rules:
 ```vast
 {{#include ../../examples/book/expressions/sign.vast:sign}}
 ```
+
+## Option values
+
+`Some(e)` is the option that holds the value of `e`, and `None` is the option
+without a value. Both have an [option type](types.md#option-types).
+
+Rules:
+
+- `Some` and `None` are no reserved names. Where a binding in scope or a
+  declaration of the program has the name, the name means that binding or
+  declaration.
+- `Some` takes one argument. Another number of arguments is an error
+  (`E_ARITY`). `None` takes no argument list: `None(1)` is an error
+  (`E_NAME`).
+- `Some(e)` has the type `Option<T>` for the type `T` of `e`. Where
+  `Some(e)` has an expected type `Option<T>`, the expected type of `e` is `T`.
+- `T` must be a payload type of an option. Another type is an error
+  (`E_UNSUPPORTED`), as in `Some(true)`.
+- `None` takes its type from its expected type. Without an expected option
+  type `None` is an error (`E_TYPE`), as in `let o = None;`. An annotation
+  gives the type: `let o: Option<Int> = None;`.
+
+## `match` expressions
+
+> **Syntax**
+>
+> ```text
+> MatchExpression -> `match` Expression `{` MatchCase ( `,` MatchCase )* `,`? `}`
+> MatchCase -> Pattern `=>` Expression
+> Pattern -> `true` | `false` | `None` | `Some` `(` Pattern `)` | IDENTIFIER
+> ```
+
+`match e { p => a, q => b }` evaluates the **subject** `e` once. It then
+evaluates the value of the first arm whose pattern reads the value of `e`,
+and no other arm.
+
+| Pattern | Values that it reads |
+| --- | --- |
+| `true`, `false` | That value of type `Bool` |
+| `None` | The option without a value |
+| `Some(p)` | An option that holds a value that `p` reads |
+| A name | Every value. The name is a binding of the arm with that value. |
+| `_` | Every value. It binds nothing. |
+
+Rules:
+
+- `match` is no reserved name in an ordinary function. It begins a `match`
+  expression where a number or a name other than `as` follows it. So the
+  subject must begin with a name or a number, and `match (b) { … }` and
+  `match !b { … }` are errors (`E_PARSE`). Bind such a subject with `let`.
+- The subject must have type `Bool` or an option type. Another type is an
+  error (`E_TYPE`).
+- A pattern must read values of the type of its position: `true` and `false`
+  a `Bool`, and `None` and `Some(p)` an option. Another pattern is an error
+  (`E_TYPE`). In a pattern, `true`, `false`, `None` and `Some` are always
+  these patterns. `Some` takes one pattern in parentheses, and `None` takes
+  none. Each other form is an error (`E_PARSE`).
+- A name that a pattern binds follows the rules of
+  [`let`](statements.md#let-statements): a name of a binding in scope is an
+  error (`E_DUPLICATE`).
+- The arms together must read every value of the type of the subject, and
+  each arm must read a value that no earlier arm reads. A missing value, an
+  arm that reads no further value and a `match` without an arm are errors
+  (`E_MATCH`).
+- All arms must have the same type, which is the type of the expression. The
+  expected type of each arm is the expected type of the `match`, and an arm
+  after the first takes the type of the first arm. Arms of different types
+  are an error (`E_TYPE`).
+- An arm is an expression. [`break` and
+  `continue`](statements.md#break-and-continue) and an
+  [assignment](statements.md#assignments) to a variable outside the arm must
+  not stand in an arm (`E_UNSUPPORTED`). Assign the value of the `match`
+  instead, as the example does.
+- A `match` is no statement. As with every expression, `match … { … };` is an
+  error (`E_UNSUPPORTED`).
+- A file with a `match` expression is a file with macros or IO.
+  [Calls of ordinary functions](macros-and-io.md#calls-of-ordinary-functions)
+  says which of its functions have the `match` of this section.
+
+[`examples/book/expressions/option-match.vast`](https://github.com/MGYamada/Vastitas/blob/main/examples/book/expressions/option-match.vast)
+uses `--dep monad=./monad`. Its function `divisor` returns an option, and
+`primes_below` reads it:
+
+```vast
+{{#include ../../examples/book/expressions/option-match.vast:match}}
+```
+
+The program writes `10 25` on standard output.
 
 ## Call expressions
 

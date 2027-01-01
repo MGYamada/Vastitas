@@ -9,6 +9,7 @@ lake -d lean-kernel build \
   VastitasPublicTest.MidIR.ObjectRegression \
   VastitasPublicTest.LoopRegression \
   VastitasPublicTest.ScalarFloatRegression \
+  VastitasPublicTest.OptionRegression \
   VastitasPublicTest.StatusRegression \
   VastitasPublicTest.LLVM.Regression \
   VastitasPublicTest.LLVM.LookupRegression \

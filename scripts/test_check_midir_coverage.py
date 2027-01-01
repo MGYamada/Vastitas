@@ -577,7 +577,7 @@ class RepositoryTests(unittest.TestCase):
     def test_carriers_resolve_payload_names_in_their_own_namespace(self):
         ledger = json.loads((guard.ROOT / guard.LEDGER).read_text())
         carried = [row for row in ledger["coverage"] if row["disposition"] == "carried"]
-        self.assertEqual(len(carried), 33)
+        self.assertEqual(len(carried), 45)
         self.assertEqual({r["origin"].split(".")[-1] for r in carried
                           if r["carrier"] == "VastitasKernel.UnaryOp.scalar"},
                          {"abs", "component", "floor", "ofInt"})
@@ -587,6 +587,20 @@ class RepositoryTests(unittest.TestCase):
                           and r["carrier"] == "VastitasKernel.Indexed.Core.Term.unary"}
                          & {"absent", "present", "isPresent", "payload"},
                          {"absent", "present", "isPresent", "payload"})
+        # A unary term carries the vector without an item and the length; the
+        # type of a vector carries the type of its items.
+        by_origin = {r["origin"]: r["carrier"] for r in carried}
+        self.assertEqual({by_origin[f"VastitasKernel.UnaryOp.{name}"] for name in ("emptyVec", "length")},
+                         {"VastitasKernel.Indexed.Core.Term.unary"})
+        self.assertEqual(by_origin["VastitasKernel.VecElem.int"], "VastitasKernel.Indexed.Core.PureType.vec")
+        # A unary term carries the literal of an integer of a fixed width and
+        # its conversion; the type carries its kind.
+        self.assertEqual({by_origin[f"VastitasKernel.UnaryOp.{name}"] for name in ("literal", "widen")},
+                         {"VastitasKernel.Indexed.Core.Term.unary"})
+        self.assertEqual({by_origin[f"VastitasKernel.FixedInt.{kind}"] for kind in ("i64", "i32", "u8", "usize", "u64")},
+                         {"VastitasKernel.Indexed.Core.PureType.fixed"})
+        self.assertEqual(by_origin["VastitasKernel.Indexed.Core.PureType.fixed"],
+                         "VastitasKernel.Indexed.Core.DataType.pure")
         guard.validate(ledger, ledger["schema"])
         # `Term` in the payload of an indexed Core constructor is the indexed
         # Core term, not the Stage-0 `VastitasKernel.Term` of the same name.
@@ -764,7 +778,7 @@ class RegistryTests(unittest.TestCase):
         return next(e for e in registry["entries"] if e["tag"] == tag)
 
     def test_repository_registry_covers_every_construct_and_ledger_opcode(self):
-        self.assertEqual(self.check(), 101)
+        self.assertEqual(self.check(), 105)
         tags = {e["tag"] for e in self.registry["entries"]}
         options = {"option_none.v1", "option_some.v1", "option_is_some.v1", "option_get.v1"}
         self.assertEqual({e["tag"] for e in self.registry["entries"] if e["signature"] == {"rule": "payload"}},
@@ -776,8 +790,10 @@ class RegistryTests(unittest.TestCase):
         for width in (32, 64):
             self.assertTrue({f"f{width}_{op}.v1" for op in
                              ("of_int", "floor_int", "abs", "complex", "real_part", "imag_part")} <= tags)
-        self.assertEqual(len(self.registry["runtime_symbols"]), 44)
+        self.assertEqual(len(self.registry["runtime_symbols"]), 48)
         self.assertTrue({f"vastitas_option_{step}_v1" for step in ("none", "some", "is_some", "get")}
+                        <= set(self.registry["runtime_symbols"]))
+        self.assertTrue({f"vastitas_vec_{step}_v1" for step in ("new", "push", "len", "get")}
                         <= set(self.registry["runtime_symbols"]))
         self.assertEqual(len(self.registry["storage_symbols"]), 13)
         self.assertIn("vq_storage_exchange", self.registry["storage_symbols"])

@@ -17,6 +17,7 @@ def bounded : Value → Bool
   | .pairInt a b => a.natAbs.log2 < maxBits && b.natAbs.log2 < maxBits
   | .boolean _ | .unit | .real .. | .complex .. | .absent => true
   | .present value => bounded value
+  | .vector items => items.all fun item => item.natAbs.log2 < maxBits
   -- The work of the call that made the value bounds its size.
   | .object _ | .indexed _ | .package .. => true
   | _ => false
@@ -85,6 +86,7 @@ def evalOp {m : Type → Type} [Monad m] [MonadLiftT Option m] (call : Nat → L
     return .object object)
   | .status n => pure (.integer n)
   | .option payload step a => liftM (do Evaluation.optionValue payload.default step [← vs[a]?])
+  | .vec _ step args => liftM (do Evaluation.vecValue step (← args.mapM (vs[·]?)))
 
 /-- Resolve the branch from its Boolean SSA slot, preserving the chosen edge's arguments. -/
 def branchEdge (values : Array Value) (slot : Nat) (yes no : Edge) : Option Edge := do

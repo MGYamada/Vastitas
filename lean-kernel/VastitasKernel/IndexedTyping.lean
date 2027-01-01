@@ -142,6 +142,10 @@ def UnaryTyping (op : UnaryOp) (argument result : DataType) : Prop :=
   | .present => argument.option? = some result
   | .isPresent => argument.payload?.isSome = true ∧ result = .pure .bool
   | .payload type => argument = .pure (.option type) ∧ result = .pure type
+  | .emptyVec element => argument = .pure .unit ∧ result = .pure (.vec element)
+  | .length => argument.element?.isSome = true ∧ result = .pure .nat
+  | .literal kind value => argument = .pure .unit ∧ result = .pure (.fixed kind) ∧ kind.contains value = true
+  | .widen kind => argument = .pure (.fixed kind) ∧ result = .pure .int
 
 instance (op : UnaryOp) (argument result : DataType) : Decidable (UnaryTyping op argument result) := by
   cases op <;> unfold UnaryTyping <;> infer_instance
@@ -157,11 +161,13 @@ def BinaryTyping (op : BinaryOp) (left right result : DataType) : Prop :=
       (left = .pure .nat ∨ left = .pure .int ∨ left.represented = true) ∧ result = left
   | .eq | .ne => left = right ∧
       (left = .pure .nat ∨ left = .pure .int ∨ left = .pure .bool ∨ left = .pure .unit ∨ (left matches .finite _) ∨
-        left.represented = true) ∧ result = .pure .bool
+        left.represented = true ∨ left.fixed = true) ∧ result = .pure .bool
   | .lt | .le | .gt | .ge => left = right ∧
-      (left = .pure .nat ∨ left = .pure .int ∨ left.represented = true) ∧ result = .pure .bool
+      (left = .pure .nat ∨ left = .pure .int ∨ left.represented = true ∨ left.fixed = true) ∧ result = .pure .bool
   | .and | .or => left = right ∧ left = .pure .bool ∧ result = .pure .bool
   | .complex f => left = .pure (.real f) ∧ right = .pure (.real f) ∧ result = .pure (.complex f)
+  | .push => left.element? = some right ∧ result = left
+  | .item => left.element?.isSome = true ∧ right = .pure .int ∧ left.element?.bind DataType.option? = some result
 
 instance (op : BinaryOp) (left right result : DataType) : Decidable (BinaryTyping op left right result) := by
   cases op <;> unfold BinaryTyping <;> infer_instance
@@ -174,9 +180,13 @@ def operandMessage (op : BinaryOp) (left right : DataType) : String :=
     s!"`{symbol}` does not compare two values of type Pair<{element.label}>; compare their components, " ++
       s!"as in `pair_first(a) {symbol} pair_first(b) {join} pair_second(a) {symbol} pair_second(b)`"
   let scalar := "operator requires compatible scalar operands"
+  let fixed (kind : FixedInt) :=
+    s!"a value of type {kind.label} has the comparisons with a value of type {kind.label} only; " ++
+      "convert it with `int(...)` before arithmetic or a comparison with another type"
   match op, left, right with
   | .eq, .pure (.pair a), .pure (.pair b) => if a == b then pairs a "==" "&&" else scalar
   | .ne, .pure (.pair a), .pure (.pair b) => if a == b then pairs a "!=" "||" else scalar
+  | _, .pure (.fixed kind), _ | _, _, .pure (.fixed kind) => fixed kind
   | _, _, _ => scalar
 
 def BranchTyping (yes no result : Result) : Prop :=

@@ -284,6 +284,7 @@ Chapter: [Expressions](../language/expressions.md).
 ```text
 Expression -> LiteralExpression | UnitExpression | PathExpression
     | GroupedExpression | BlockExpression | NewmathExpression | FloatExpression | IfExpression | MatchExpression
+    | VectorExpression | ItemExpression | LengthExpression
     | CallExpression | OperatorExpression | LambdaExpression | PackExpression | FiniteLookupExpression
     | FiniteCallExpression
 ```
@@ -341,6 +342,15 @@ MatchCase -> Pattern `=>` Expression
 Pattern -> `true` | `false` | `None` | `Some` `(` Pattern `)` | IDENTIFIER
 ```
 
+[Vector expressions](../language/expressions.md#vector-expressions):
+
+```text
+VectorExpression -> `[` ( Expression ( `,` Expression )* `,`? )? `]`
+ItemExpression -> Expression `[` Expression `]`
+    | Expression `.` `get` `(` Expression `)`
+LengthExpression -> Expression `.` `len` `(` `)`
+```
+
 [Call expressions](../language/expressions.md#call-expressions):
 
 ```text
@@ -382,14 +392,20 @@ PackFields -> Expression ( `,` Expression )* `,`?
 Chapter: [Types](../language/types.md).
 
 ```text
-Type -> ScalarType | RepresentedType | PairType | OptionType | FunctionType | GeometricType
-    | IndexedType
+Type -> ScalarType | FixedWidthType | RepresentedType | PairType | OptionType | VectorType
+    | FunctionType | GeometricType | IndexedType
 ```
 
 [Scalar types](../language/types.md#scalar-types):
 
 ```text
 ScalarType -> `Nat` | `Int` | `Bool` | `Unit`
+```
+
+[Integer types of a fixed width](../language/types.md#integer-types-of-a-fixed-width):
+
+```text
+FixedWidthType -> `I64` | `I32` | `U8` | `USize` | `U64`
 ```
 
 [Represented scalar types](../language/types.md#represented-scalar-types):
@@ -407,7 +423,13 @@ PairType -> `Pair` `<` ( `Nat` | `Int` ) `>`
 [Option types](../language/types.md#option-types):
 
 ```text
-OptionType -> `Option` `<` ( `Nat` | `Int` | PairType | OptionType ) `>`
+OptionType -> `Option` `<` ( `Nat` | `Int` | FixedWidthType | PairType | OptionType | VectorType ) `>`
+```
+
+[Vector types](../language/types.md#vector-types):
+
+```text
+VectorType -> `Vec` `<` `Int` `>`
 ```
 
 [Function types](../language/types.md#function-types):

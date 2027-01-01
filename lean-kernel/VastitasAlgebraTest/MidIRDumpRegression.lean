@@ -129,6 +129,12 @@ private def calls : List (StorageEffects.Site Storage.Symbol) :=
   check "an option type reads back to the limit of types"
     ([MidIR.Ty.unit, .bool, .nat, .int, .pair .nat, option 1, option 2, option (Limits.typeNesting - 1)].all reads &&
       !reads (option Limits.typeNesting))
+  check "a vector type and an option of a vector read back"
+    ([MidIR.Ty.vec .int, .option (.vec .int)].all reads &&
+      (ty "{\"vec\":{\"element\":\"int\"}}").toOption == some (MidIR.Ty.vec .int) &&
+      ["{\"vec\":{}}", "{\"vec\":\"int\"}", "{\"vec\":{\"element\":\"nat\"}}",
+        "{\"vec\":{\"element\":\"int\"},\"pair\":{\"element\":\"nat\"}}", "\"vec\""].all
+        fun text => !(ty text).isOk)
   check "a type has one tag and each field of its constructor"
     ((ty "{\"option\":{\"payload\":\"nat\"}}").toOption == some (MidIR.Ty.option .nat) &&
       ["{\"option\":{\"payload\":\"nat\"},\"pair\":{\"element\":\"nat\"}}", "{\"option\":{}}",

@@ -507,16 +507,19 @@ theorem kinds_of {l r : Item} {a b v : Value} (left : Reads start results l a) (
     obtain ⟨n, hn⟩ := same.2.mp ⟨m, hm⟩
     exact integers m n hm hn
 
-/-- Both operands of an operation other than the division have one type. -/
-theorem numbers {op : BinaryOp} {a b v : Value} (evaluated : evalBinary op a b = some v) (other : (op == .div) = false) :
+/-- Both operands of an operation other than the division and the steps on a
+vector have one type. -/
+theorem numbers {op : BinaryOp} {a b v : Value} (evaluated : evalBinary op a b = some v)
+    (other : (op == .div || op == .push || op == .item) = false) :
     (∃ m n, a = .natural m ∧ b = .natural n ∧ evalNatBinary op m n = some v) ∨
     (∃ m n, a = .integer m ∧ b = .integer n ∧ evalIntBinary op m n = some v) ∨
     ((∀ m, a ≠ .natural m) ∧ (∀ m, a ≠ .integer m) ∧ (∀ m, b ≠ .natural m) ∧ (∀ m, b ≠ .integer m) ∧
       ((∀ n, v ≠ .natural n) ∧ ∀ n, v ≠ .integer n)) := by
+  have whole : (op == .div) = false := by cases op <;> first | rfl | exact absurd other (by decide)
   cases a <;> cases b <;> simp only [evalBinary, reduceCtorEq] at evaluated
   case natural.natural => exact .inl ⟨_, _, rfl, rfl, evaluated⟩
   case integer.integer => exact .inr (.inl ⟨_, _, rfl, rfl, evaluated⟩)
-  case natural.integer | integer.natural => simp [other] at evaluated
+  case natural.integer | integer.natural => simp [whole] at evaluated
   case real.real f x g y =>
     split at evaluated <;> try contradiction
     refine .inr (.inr ⟨by simp, by simp, by simp, by simp, ?_⟩)
@@ -527,6 +530,7 @@ theorem numbers {op : BinaryOp} {a b v : Value} (evaluated : evalBinary op a b =
     split at evaluated <;> try contradiction
     refine .inr (.inr ⟨by simp, by simp, by simp, by simp, ?_⟩)
     cases op <;> simp at evaluated <;> subst evaluated <;> simp
+  case vector.integer => cases op <;> first | exact absurd other (by decide) | simp at evaluated
   all_goals
     refine .inr (.inr ⟨by simp, by simp, by simp, by simp, ?_⟩)
     cases op <;> simp at evaluated <;> subst evaluated <;> simp
@@ -851,7 +855,15 @@ theorem term_goes {module : Module} : ∀ {fuel : Nat} {t : Term} {s : State} {r
     | scope inner => simp only [term]; simp only [eval] at evaluated; exact ih known reads evaluated
     | unary op inner type =>
       cases op with
-      | not | scalar | absent | present | isPresent | payload => exact unknown_goes v known reads
+      | not | scalar | absent | present | isPresent | payload | emptyVec | length | literal =>
+        exact unknown_goes v known reads
+      | widen kind =>
+        simp only [term]
+        simp only [eval, bind, Option.bind_eq_some_iff] at evaluated
+        obtain ⟨w, inside, evaluated⟩ := evaluated
+        obtain ⟨more, k, h, here⟩ := ih known reads inside
+        cases w <;> simp only [evalUnary, reduceCtorEq, Option.some.injEq] at evaluated <;> subst evaluated <;>
+          exact ⟨more, k, h, ⟨by simpa [number] using here.number, by simp, by simp⟩⟩
       | neg =>
         simp only [eval, bind, Option.bind_eq_some_iff] at evaluated
         obtain ⟨w, inside, evaluated⟩ := evaluated
@@ -930,7 +942,8 @@ theorem compared_sound {op : BinaryOp} {truth natural : Bool} {l r : Form} {case
         dsimp only at hl
         simpa using less (by have := signs h.1; omega)
       · simpa using (Int.lt_or_gt_of_ne distinct).imp less more
-  have other : (op == .div) = false := by cases op <;> first | rfl | simp [compared] at found
+  have other : (op == .div || op == .push || op == .item) = false := by
+    cases op <;> first | rfl | simp [compared] at found
   rcases numbers evaluated other with ⟨m, n, rfl, rfl, h⟩ | ⟨m, n, rfl, rfl, h⟩ | ⟨h1, h2, h3, h4, _⟩
   · subst left right
     cases op <;> cases truth <;> simp only [compared, reduceCtorEq, Option.some.injEq] at found <;> subst found <;>
@@ -1009,7 +1022,8 @@ theorem assume_sound {module : Module} : ∀ {fuel : Nat} {condition : Term} {pa
             have signs : ((term s left).2.natural <|> (term (term s left).1 right).2.natural) = some true →
                 0 ≤ number a ∧ 0 ≤ number b := by
               intro natural
-              have other : (op == .div) = false := by cases op <;> first | rfl | simp [compared] at found
+              have other : (op == .div || op == .push || op == .item) = false := by
+                cases op <;> first | rfl | simp [compared] at found
               rcases numbers evaluated other with ⟨m, n, rfl, rfl, _⟩ | ⟨m, n, rfl, rfl, _⟩ | ⟨h1, h2, h3, h4, _⟩
               · simp [number]
               · cases hn : (term s left).2.natural with
@@ -1061,7 +1075,8 @@ theorem assume_sound {module : Module} : ∀ {fuel : Nat} {condition : Term} {pa
     | scope inner => simp only [assume]; simp only [eval] at evaluated; exact ih known reads evaluated
     | unary op inner type =>
       cases op with
-      | neg | scalar | absent | present | isPresent | payload => simpa only [assume] using same
+      | neg | scalar | absent | present | isPresent | payload | emptyVec | length | literal | widen =>
+        simpa only [assume] using same
       | not =>
         simp only [assume]
         simp only [eval, bind, Option.bind_eq_some_iff] at evaluated

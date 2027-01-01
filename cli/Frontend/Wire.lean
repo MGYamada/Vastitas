@@ -172,6 +172,7 @@ private partial def ty (t : Ty) : Write := do
   | .named name => tag "named"; field "name" (string name)
   | .pair element => tag "pair"; field "element" (string element)
   | .option payload => tag "option"; field "payload" (ty payload)
+  | .vec element => tag "vec"; field "element" (ty element)
   | .real format =>
     tag "representation"
     field "format" (string format)
@@ -285,6 +286,16 @@ mutual
       tag "pack"
       field "scheme" (expr scheme)
       field "point" (expr point)
+    | .vector items => tag "vector"; field "items" (array items expr)
+    | .index value index =>
+      tag "index"
+      field "value" (expr value)
+      field "index" (expr index)
+    | .method name receiver args =>
+      tag "method"
+      field "name" (string name)
+      field "receiver" (expr receiver)
+      field "args" (array args expr)
     location e.span
     raw "}"
 

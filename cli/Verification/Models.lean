@@ -53,6 +53,15 @@ private def kindTerm : String → Option String
   | "F32<CC>" => some "(.complex .binary32)"
   | "F64<CC>" => some "(.complex .binary64)"
   | "Option" => some ".option"
+  | "Vec" => some ".vec"
+  | _ => none
+
+/-- A step on a vector. -/
+private def vecStep : String → Option String
+  | "vec_new" => some ".new"
+  | "vec_push" => some ".push"
+  | "vec_len" => some ".len"
+  | "vec_get" => some ".get"
   | _ => none
 
 /-- A step on an option. -/
@@ -70,6 +79,7 @@ private def payloadKind : String → Option String
   | "Pair<Nat>" => some "(.pair .nat)"
   | "Pair<Int>" => some "(.pair .int)"
   | "Option" => some ".option"
+  | "Vec" => some ".vec"
   | _ => none
 
 /-- The format of a represented scalar and the exponent of two that bounds its bits. -/
@@ -198,6 +208,9 @@ def flowOp (step : Json) : Gen String := do
     let some payload := payload.str?.bind payloadKind | throw "unsupported option payload"
     let some step := step.str?.bind optionStep | throw "unknown option step"
     return s!".option {payload} {step} {← natural a}"
+  | .arr #[.str "vec", .str "Int", step, refs] => do
+    let some step := step.str?.bind vecStep | throw "unknown vector step"
+    return s!".vec .int {step} [{← naturals refs}]"
   | _ => throw "unsupported instruction"
 
 private def below (bound : Nat) (j : Json) (message : String) : Gen Nat := do

@@ -21,7 +21,8 @@ def imports : List Sig :=
    foreignFn "lean_big_usize_to_nat" [.i64] obj, foreignFn "lean_big_size_t_to_int" [.i64] obj,
    foreignFn "lean_big_int64_to_int" [.i64] obj, foreignFn "lean_int64_of_big_int" [obj] .i64,
    foreignFn "lean_nat_log2" [obj] obj, foreignFn "lean_big_int_to_nat" [obj] obj,
-   foreignFn "lean_nat_overflow_mul" [.i64,.i64] obj, foreignFn "lean_int_big_neg" [obj] obj] ++
+   foreignFn "lean_nat_overflow_mul" [.i64,.i64] obj, foreignFn "lean_int_big_neg" [obj] obj,
+   foreignFn "mi_malloc" [.i64] obj, foreignFn "lean_array_push" [obj,obj] obj] ++
   ["nat","int"].flatMap fun kind =>
     let ops := if kind == "nat" then ["div","mod"] else ["ediv","emod"]
     (["add","sub","mul"] ++ ops ++ ["eq","lt","le"]).map fun name =>
@@ -84,16 +85,75 @@ private def optionIsSome := fn (v "option_is_some") [obj] .i32 do
   ret (.cast .zero .i32 (scalar (p 0)).negated)
 
 /-- The value of the option. For an option without one, the default value of
-the payload type: a pair of zeros where the second argument is not zero, and
-otherwise the scalar 0, which is the zero of `Nat` and `Int` and the option
-without a value. -/
+the payload type, which the second argument selects: 1 is a pair of zeros, 2
+is the vector without an item, and 0 is the scalar 0, which is the zero of
+`Nat` and `Int` and the option without a value. -/
 private def optionGet := fn (v "option_get") [obj,.i32] obj do
   whenE (scalar (p 0)) do
     reject ((p 1).eq (n32 0)) (.box 0)
+    reject ((p 1).eq (n32 2)) (.call (v "vec_new") [n32 0])
     ret (.pair (.box 0) (.box 0))
   let value ← save (.field (p 0) false)
   keep value
   ret value
+
+/-- The number of the items and the capacity of a vector, after its header. -/
+private def vecHeader (x : E) := E.payload .vector x
+
+/-- A vector is an array of the runtime of Lean: the header with the tag 246,
+the number of the items, the capacity, and then the items. The argument is
+the unit value. The memory comes from `mi_malloc`, as that runtime takes it,
+and a failure ends the program. -/
+private def vecNew := fn (v "vec_new") [.i32] obj do
+  let out ← save (.call "mi_malloc" [n 24])
+  whenE out.isNull do
+    invoke "llvm.trap" []
+    unreachableCode
+  clearSize out
+  initHeap out (n8 246) 0
+  put (vecHeader out) 0
+  set64 (vecHeader out) 8 0
+  ret out
+
+/-- The vector with one more item at its end. Both arguments are borrowed,
+so the runtime copies the items. -/
+private def vecPush := fn (v "vec_push") [obj,obj] obj do
+  keep (p 0)
+  keep (p 1)
+  ret (.call "lean_array_push" [p 0,p 1])
+
+private def vecLen := fn (v "vec_len") [obj] obj do
+  ret (.box ((vecHeader (p 0)).get 0))
+
+/-- The index as a machine word, or the number of the items `p 1` for an
+index that is negative or not below that number. A scalar `Int` has 32 bits,
+and a negative one is a large unsigned word. A large integer is below the
+number of the items only where that number has more than 31 bits. -/
+private def vecIndex := helper "vx_index" [obj,.i64] .i64 do
+  let index := p 0
+  whenE (scalar index) do
+    let i ← save (signed index)
+    ret (.mux (i.lt (p 1)) i (p 1))
+  reject ((p 1).le 2147483647) (p 1)
+  reject ((E.call (v "int_lt") [index,.box 0]).ne (n32 0)) (p 1)
+  let size ← save (.call "lean_big_size_t_to_int" [p 1])
+  let below ← save (E.call (v "int_lt") [index,size])
+  drop size
+  reject (below.eq (n32 0)) (p 1)
+  ret (.call "lean_int64_of_big_int" [index])
+
+/-- The item at an index as an option, and the option without a value for an
+index that is negative or not below the number of the items. -/
+private def vecGet := fn (v "vec_get") [obj,obj] obj do
+  let size ← save ((vecHeader (p 0)).get 0)
+  let i ← save (.call "vx_index" [p 1,size])
+  reject (i.ge size) (.box 0)
+  let value ← save (E.peek (.arraySlot (p 0) i))
+  keep value
+  let out ← save (.call "lean_alloc_small_object_core" [n32 16])
+  initHeap out (n8 1) 1
+  poke (.refSlot out) value
+  ret out
 
 private def toInt := fn (v "nat_to_int") [obj] obj do
   let a := p 0
@@ -241,7 +301,7 @@ private def magnitude := helper "vs_magnitude" [obj,.bit] obj do
 
 def functions (storage : Bool) :=
   [retain,release,toInt,neg,magnitude,mixed true,mixed false,start,exitStatus] ++
-  [optionNone,optionSome,optionIsSome,optionGet] ++
+  [optionNone,optionSome,optionIsSome,optionGet,vecNew,vecPush,vecLen,vecIndex,vecGet] ++
   (if storage then [extent] else []) ++
   [Arithmetic.add,.sub,.mul,.div].flatMap (fun op => [nat op,int op]) ++
   ["nat","int"].flatMap fun kind =>

@@ -721,7 +721,10 @@ private def singletonOpening (f : File) (finite : Bool) : Nat → Token → Exce
           return ← singletonOpening f finite fuel (← f.next stream.after)
         let (parts, after) ← path f t.after
         if after.kind matches .symbol ',' | .symbol ')' then
-          unless parts.length == 1 && ["Nat", "Int", "Bool", "Unit", "Scheme", "CInfScheme"].contains (parts.headD "") do
+          -- An integer type of a fixed width is a type and no selector.
+          let name := parts.headD ""
+          unless parts.length == 1 && (["Nat", "Int", "Bool", "Unit", "Scheme", "CInfScheme"].contains name ||
+              (FixedInt.ofLabel? name).isSome) do
             throw "physical method with a dispatch selector missing from request"
         return ← singletonOpening f finite fuel after
     | .word "requires" =>

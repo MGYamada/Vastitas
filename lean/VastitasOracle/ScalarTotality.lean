@@ -22,7 +22,9 @@ theorem encode_typed (type : PureType) (x : El type) (env : Declarations) (world
     ValueHasType env world (encode type x) (.pure type) := by
   induction type with
   | pair element => cases element <;> trivial
+  | vec element => cases element; trivial
   | nat | int | bool | unit => trivial
+  | fixed kind => exact fixed_typed env world kind x.val x.property
   | real _ => exact ⟨rfl, x.bits.isLt⟩
   | complex _ => exact ⟨rfl, x.1.bits.isLt, x.2.bits.isLt⟩
   | option payload ih =>
@@ -42,8 +44,16 @@ theorem typed_encoded (type : PureType) (value : Value)
         exact ⟨some x, rfl⟩
   | pair element =>
       cases element <;> cases value <;> simp_all [ValueHasType, El, encode]
+  | vec element =>
+      cases element
+      cases value <;> simp only [ValueHasType] at typed
+      exact ⟨_, rfl⟩
   | nat | int | bool | unit =>
       cases value <;> simp_all [ValueHasType, El, encode]
+  | fixed kind =>
+      rcases fixed_value typed with ⟨n, rfl, signed, inside⟩ | ⟨n, rfl, unsigned, inside⟩
+      · exact ⟨⟨n, inside⟩, by simp [encode, VastitasKernel.FixedInt.value, signed]⟩
+      · exact ⟨⟨n, inside⟩, by simp [encode, VastitasKernel.FixedInt.value, unsigned]⟩
   | real format =>
       cases value <;> simp only [ValueHasType] at typed
       obtain ⟨rfl, bound⟩ := typed
@@ -69,8 +79,15 @@ theorem typed_encoded (type : PureType) (value : Value)
         rw [ih inner]
         rfl
   | pair element => cases element <;> rfl
+  | vec element => cases element; rfl
   | unit => cases x; rfl
   | nat | int | bool => rfl
+  | fixed kind =>
+      obtain ⟨n, inside⟩ := x
+      cases signed : kind.signed
+      · have back : ((n.toNat : Nat) : Int) = n := Int.toNat_of_nonneg (fixed_nonnegative signed inside)
+        simp [encode, decode, VastitasKernel.FixedInt.value, signed, back, inside]
+      · simp [encode, decode, VastitasKernel.FixedInt.value, signed, inside]
   | real format =>
       cases x
       simp [encode, decode, VastitasKernel.BinaryFloat.fromBits, BitVec.isLt]
@@ -98,9 +115,22 @@ theorem decode_success (type : PureType) (value : Value) (x : El type)
   | pair element =>
       cases element <;> cases value <;> simp_all [decode, encode]
       all_goals cases (EvalOutcome.success.inj decoded) <;> simp
+  | vec element =>
+      cases element
+      cases value <;> simp only [decode, reduceCtorEq] at decoded
+      cases EvalOutcome.success.inj decoded
+      rfl
   | nat | int | bool | unit =>
       cases value <;> simp_all [decode, encode]
       all_goals cases (EvalOutcome.success.inj decoded) <;> rfl
+  | fixed kind =>
+      cases value <;> simp only [decode, reduceCtorEq] at decoded
+      all_goals
+        split at decoded
+        next inside =>
+          cases EvalOutcome.success.inj decoded
+          simp [encode, VastitasKernel.FixedInt.value, inside.1]
+        next => cases decoded
   | real format =>
       cases value <;> simp only [decode, reduceCtorEq] at decoded
       split at decoded

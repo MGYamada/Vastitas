@@ -55,6 +55,12 @@ private def option : List Name :=
   [``VastitasOracle.MidIR.option_from_core, ``VastitasOracle.MidIR.default_from_core,
    ``VastitasOracle.MidIR.unary_constructor_coverage]
 
+/-- A step on a vector computes the value of its operator of Core, and the
+second IR computes the same value from the same operands. -/
+private def vec : VecOp → List Name
+  | .new | .len => [``VastitasOracle.MidIR.vec_from_core, ``VastitasOracle.MidIR.unary_constructor_coverage]
+  | .push | .get => [``VastitasOracle.MidIR.selected_binary, ``VastitasOracle.MidIR.binary_constructor_coverage]
+
 private def realLiteral : List Name := [``VastitasOracle.MidIR.real_literal_constructor_coverage]
 
 private def literal : List Name := [``VastitasOracle.MidIR.literal_constructor_coverage]
@@ -123,6 +129,7 @@ def evidence : List (String × List Name) :=
   [("f32.const.v1", realLiteral), ("f64.const.v1", realLiteral)] ++
   Registry.realOps.map (fun (f, op) => (op.name f ++ ".v1", real op)) ++
   Registry.optionOps.map (fun op => (op.name ++ ".v1", option)) ++
+  Registry.vecOps.map (fun (element, op) => (op.name element ++ ".v1", vec op)) ++
   [("control.ret.v1", [``VastitasOracle.MidIR.execute_run_with, ``VastitasOracle.MidIR.checked_runWith]),
    ("control.jump.v1", [``VastitasOracle.MidIR.branch_constructor_coverage, ``VastitasOracle.MidIR.execute_run_with]),
    ("control.branch.v1", [``VastitasOracle.MidIR.branch_constructor_coverage, ``VastitasOracle.MidIR.runWith_callBranch]),
@@ -150,6 +157,7 @@ def closure : List (Name × Name) := [
   (``Comparison, ``Registry.comparisons_complete),
   (``RealOp, ``Registry.realOps_complete),
   (``OptionOp, ``Registry.optionOps_complete),
+  (``VecOp, ``Registry.vecOps_complete),
   (``IntLiteral, ``Registry.intLiteral_registered),
   (``Terminator, ``Registry.terminator_registered),
   (``StorageEffects.Callee, ``Registry.callee_registered),
@@ -162,6 +170,15 @@ def closure : List (Name × Name) := [
 theorem pure_type_carried (type : VastitasKernel.Indexed.Core.PureType) :
     (Ty.ofCore (.pure type)).isSome := by
   cases type <;> rfl
+
+/-- The type lowering keeps the item type of a vector. -/
+theorem vec_element_carried (element : VastitasKernel.VecElem) :
+    Ty.ofCore (.pure (.vec element)) = some (.vec element) := rfl
+
+/-- The type lowering gives an integer type of a fixed width the `Int` where
+the type has a sign and the `Nat` where it has none. -/
+theorem fixed_kind_carried (kind : VastitasKernel.FixedInt) :
+    Ty.ofCore (.pure (.fixed kind)) = some (Ty.ofFixed kind) := rfl
 
 /-- The type lowering keeps every finite sort as the same MidIR finite type. -/
 theorem finite_type_carried (sort : VastitasKernel.Indexed.FiniteSort) :
@@ -192,7 +209,12 @@ def carried : List (Name × Name × Name) :=
     [``VastitasKernel.Indexed.Core.PureType.nat, ``VastitasKernel.Indexed.Core.PureType.int,
      ``VastitasKernel.Indexed.Core.PureType.bool, ``VastitasKernel.Indexed.Core.PureType.unit,
      ``VastitasKernel.Indexed.Core.PureType.pair, ``VastitasKernel.Indexed.Core.PureType.real,
-     ``VastitasKernel.Indexed.Core.PureType.complex, ``VastitasKernel.Indexed.Core.PureType.option] ++
+     ``VastitasKernel.Indexed.Core.PureType.complex, ``VastitasKernel.Indexed.Core.PureType.option,
+     ``VastitasKernel.Indexed.Core.PureType.vec, ``VastitasKernel.Indexed.Core.PureType.fixed] ++
+  carriedBy ``VastitasKernel.Indexed.Core.PureType.vec ``vec_element_carried [``VastitasKernel.VecElem.int] ++
+  carriedBy ``VastitasKernel.Indexed.Core.PureType.fixed ``fixed_kind_carried
+    [``VastitasKernel.FixedInt.i64, ``VastitasKernel.FixedInt.i32, ``VastitasKernel.FixedInt.u8,
+     ``VastitasKernel.FixedInt.usize, ``VastitasKernel.FixedInt.u64] ++
   [(``VastitasKernel.Indexed.Core.DataType.pure, ``VastitasKernel.Indexed.Core.Term.ascribe, ``pure_type_carried),
    (``VastitasKernel.Indexed.Core.DataType.finite, ``VastitasKernel.Indexed.Core.Term.ascribe, ``finite_type_carried),
    (``VastitasKernel.Indexed.Core.DataType.indexed, ``VastitasKernel.Indexed.Core.Term.ascribe, ``indexed_type_carried),
@@ -207,7 +229,8 @@ def carried : List (Name × Name × Name) :=
   carriedBy ``VastitasKernel.Indexed.Core.Term.unary ``VastitasOracle.MidIR.unary_constructor_coverage
     [``VastitasKernel.UnaryOp.neg, ``VastitasKernel.UnaryOp.not, ``VastitasKernel.UnaryOp.scalar,
      ``VastitasKernel.UnaryOp.absent, ``VastitasKernel.UnaryOp.present, ``VastitasKernel.UnaryOp.isPresent,
-     ``VastitasKernel.UnaryOp.payload] ++
+     ``VastitasKernel.UnaryOp.payload, ``VastitasKernel.UnaryOp.emptyVec, ``VastitasKernel.UnaryOp.length,
+     ``VastitasKernel.UnaryOp.literal, ``VastitasKernel.UnaryOp.widen] ++
   carriedBy ``VastitasKernel.UnaryOp.scalar ``VastitasOracle.MidIR.unary_constructor_coverage
     [``VastitasKernel.ScalarMap.ofInt, ``VastitasKernel.ScalarMap.floor, ``VastitasKernel.ScalarMap.abs,
      ``VastitasKernel.ScalarMap.component] ++

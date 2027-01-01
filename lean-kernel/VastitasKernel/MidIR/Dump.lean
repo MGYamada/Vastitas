@@ -121,6 +121,7 @@ deriving instance ToJson, FromJson for VastitasKernel.Indexed.Core.Reverse.Site
 deriving instance ToJson, FromJson for VastitasKernel.Indexed.Core.Reverse.Seed
 deriving instance ToJson, FromJson for VastitasKernel.Indexed.Core.Reverse.Entry
 deriving instance ToJson, FromJson for VastitasKernel.PairElem
+deriving instance ToJson, FromJson for VastitasKernel.VecElem
 deriving instance ToJson, FromJson for VastitasKernel.Indexed.FiniteSort
 deriving instance ToJson for VastitasKernel.MidIR.Ty
 
@@ -143,6 +144,7 @@ private def readTy : Nat → Json → Except String Ty
     | some "real" => do return .real (← fromJson? (← fields "real" #[`format])[0]!)
     | some "complex" => do return .complex (← fromJson? (← fields "complex" #[`format])[0]!)
     | some "option" => do return .option (← readTy fuel (← fields "option" #[`payload])[0]!)
+    | some "vec" => do return .vec (← fromJson? (← fields "vec" #[`element])[0]!)
     | some "finite" => do return .finite (← fromJson? (← fields "finite" #[`carrier])[0]!)
     | some "indexed" => do return .indexed (← fromJson? (← fields "indexed" #[`application])[0]!)
     | some "object" => do
@@ -158,6 +160,7 @@ deriving instance ToJson, FromJson for VastitasKernel.MidIR.ExactOp
 deriving instance ToJson, FromJson for VastitasKernel.ScalarMap
 deriving instance ToJson, FromJson for VastitasKernel.MidIR.RealOp
 deriving instance ToJson, FromJson for VastitasKernel.MidIR.OptionOp
+deriving instance ToJson, FromJson for VastitasKernel.MidIR.VecOp
 deriving instance ToJson, FromJson for VastitasKernel.Storage.Loan
 deriving instance ToJson, FromJson for VastitasKernel.Storage.Numerical.VectorOrigin
 deriving instance ToJson, FromJson for VastitasKernel.Storage.Numerical.Precision
@@ -212,6 +215,7 @@ inductive OpcodeData where
   | real (format : BinaryFloat.Format) (bits : Nat)
   | realOp (format : BinaryFloat.Format) (op : RealOp)
   | optionOp (payload : Ty) (op : OptionOp)
+  | vecOp (element : VecElem) (op : VecOp)
   | view (source : ObjectType) (before : Option Indexed.ObjectRef) (type : ObjectType) (after : Option Indexed.ObjectRef)
   | callWith (target : CallTarget) (substitution : List (Indexed.ObjectRef × Indexed.ObjectRef))
   | pack (application : Application) (type : ObjectType) (witness : Indexed.ObjectRef) (fields : List Application)
@@ -242,6 +246,7 @@ def data {p : Phase} : Opcode p → OpcodeData
   | .real f bits => .real f bits
   | .realOp f op => .realOp f op
   | .optionOp t op => .optionOp t op
+  | .vecOp e op => .vecOp e op
   | .view s b t a => .view s b t a
   | .callWith t s => .callWith t s
   | .pack a t w f => .pack a t w f
@@ -272,6 +277,7 @@ def opcode : (p : Phase) → OpcodeData → Option (Opcode p)
   | _, .real f bits => some (.real f bits)
   | _, .realOp f op => some (.realOp f op)
   | _, .optionOp t op => some (.optionOp t op)
+  | _, .vecOp e op => some (.vecOp e op)
   | _, .view s b t a => some (.view s b t a)
   | _, .callWith t s => some (.callWith t s)
   | _, .pack a t w f => some (.pack a t w f)

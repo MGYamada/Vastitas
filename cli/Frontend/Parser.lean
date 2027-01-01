@@ -16,6 +16,9 @@ def keywords : List String :=
 def exactOperators : List String := ["add", "sub", "neg", "mul", "div"]
 
 def scalar (name : String) : Bool := ["Nat", "Int", "Bool", "Unit"].contains name
+/-- The integer types of a fixed width. Each is a name and not a reserved
+word: it is a type where a type stands alone. -/
+def fixedWidth (name : String) : Bool := ["I64", "I32", "U8", "USize", "U64"].contains name
 def setting (name : String) : Bool := name == "Scheme" || name == "CInfScheme"
 def ring (name : String) : Bool := name == "CInfReal"
 def abstractSelector (name : String) : Bool := name == "Any" || name == "Number"
@@ -301,19 +304,28 @@ partial def ty : Parser Ty := nested do
     -- The kernel names a payload type without an object, such as `Bool`.
     -- Its request has no place for a payload that is no pure type.
     let value := match payload with
-      | .named name => ["Nat", "Int", "Bool", "Unit"].contains name
-      | .pair _ | .option _ | .real _ | .complex _ => true
+      | .named name => scalar name || fixedWidth name
+      | .pair _ | .option _ | .vec _ | .real _ | .complex _ => true
       | _ => false
     unless value do
-      throw ⟨"E_UNSUPPORTED", "the payload of an option is `Nat`, `Int`, a pair or an option", first.span⟩
+      throw ⟨"E_UNSUPPORTED", "the payload of an option is `Nat`, `Int`, an integer of a fixed width, a pair, a vector or an option", first.span⟩
     discard closeType
     return .option payload
+  -- `Vec` is a name. Before `<` and a scalar type it is the type of a vector.
+  -- `Vec<X>` with another name is a type of the program.
+  if name == "Vec" && (← atToken "<") && ["Int", "Nat", "Bool", "Unit", "I64", "U8"].contains (← lookahead).value then
+    discard (expect "<")
+    let item ← advance
+    unless item.value == "Int" do throw ⟨"E_UNSUPPORTED", "the items of a vector are `Int`", item.span⟩
+    discard closeType
+    return .vec (.named "Int")
   if (← get).package then
     if (name == "F32" || name == "F64") && (← atToken "<") then return ← represented t
     if (← atToken "::") || name == "Object" ||
         (!concreteType name && !abstractSelector name && (← atToken "<")) then
       return ← indexedType t
   if scalar name || setting name then return .named name
+  if fixedWidth name then return .named name
   match name with
   | "Pair" =>
     discard (expect "<")

@@ -200,7 +200,8 @@ def shared (limits : Limits) (file : File) (names : Names) (package : Bool) (sin
     let inner := (t.extract item.keyword item.stop).map (·.token)
     -- A function with macros or IO has no loop, no finite binder and no
     -- `Fn` type. The ordinary parser alone reads a function with one of
-    -- these forms, with the options and the `match` that both grammars have.
+    -- these forms, with the options, the vectors of integers and the `match`
+    -- that both grammars have.
     let only := ordinaryForm inner
     if choice head last.span.stop only.isNone != .indexed then continue
     -- The forms of a program without a manifest that keep a function from
@@ -235,8 +236,10 @@ def shared (limits : Limits) (file : File) (names : Names) (package : Bool) (sin
         bytes := copy bytes item
         functions := functions + 1
         let (inside, path) := moduleNames inner
-        -- The kernel keeps such a function with the constructors of an option.
-        let inside := if only.isSome then inside.filter (!["Some", "None", "Option"].contains ·) else inside
+        -- The kernel keeps such a function with the constructors of an option
+        -- and the reads of a vector.
+        let inside := if only.isSome then
+            inside.filter (!["Some", "None", "Option", "Vec", "len", "get"].contains ·) else inside
         proposed := proposed.insert item.name (inside, path)
   if foreign then return plain
   -- A function is not sure when a name in it can mean a declaration of the

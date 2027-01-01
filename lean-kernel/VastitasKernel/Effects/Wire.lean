@@ -174,18 +174,31 @@ private def moduleScope (file : PhysicalSources.File) (path : List String) (owne
   if owner == root && path.isEmpty != (i == entry) then throw "surface entry differs from the physical entry"
   return (⟨owner, path⟩, false)
 
+/-- The type of a value that is one object of the exact runtime for both
+routes of compilation: an integer, an integer of a fixed width, a pair of
+integers, an option of such a value and a vector of integers. -/
+private def crossingObject : Indexed.Core.PureType → Option Effects.Ty
+  | .int => some .int
+  | .nat => some .nat
+  | .fixed .i64 => some .i64
+  | .fixed .i32 => some .i32
+  | .fixed .u8 => some .u8
+  | .fixed .usize => some .usize
+  | .fixed .u64 => some .u64
+  | .pair .nat => some (.pair .nat)
+  | .pair .int => some (.pair .int)
+  | .option payload => (crossingObject payload).map .option
+  | .vec .int => some (.vec .int)
+  | .bool | .unit | .real _ | .complex _ => none
+
 /-- The type of a value that both routes of compilation represent. -/
 private def crossing : Indexed.FunctionSource.FnType → Option Effects.Ty
   | .data (.pure t) => match t with
-    | .int => some .int
-    | .nat => some .nat
     | .bool => some .bool
     | .unit => some .unit
-    | .pair .nat => some (.pair .nat)
-    | .pair .int => some (.pair .int)
     | .real f => some (.real f)
     | .complex f => some (.complex f)
-    | .option _ => none
+    | t => crossingObject t
   | _ => none
 
 /-- The signature of an ordinary function for a call from a macro and IO
@@ -212,6 +225,7 @@ mutual
     | .pack _ witness fields _ => exprNames witness ++ (fields.map exprNames).flatten
     | .matchE scrutinee patterns values _ =>
       exprNames scrutinee ++ (patterns.flatMap fun p => p.bindings.map .inl) ++ (values.map exprNames).flatten
+    | .vector _ operands _ => (operands.map exprNames).flatten
     | .integer .. | .float .. | .boolean .. | .unit .. | .lifted .. => []
   private def stmtNames : Indexed.FunctionSource.Stmt → List ((String × Span) ⊕ TypePath)
     | .letE name _ value span | .mutE name _ value span => .inl (name, span) :: exprNames value
@@ -246,6 +260,7 @@ mutual
     | .block body _ => blockOrdinary body
     | .pack _ witness fields _ => exprOrdinary witness || (fields.map exprOrdinary).any id
     | .matchE scrutinee _ values _ => exprOrdinary scrutinee || (values.map exprOrdinary).any id
+    | .vector _ operands _ => (operands.map exprOrdinary).any id
     | .integer .. | .float .. | .boolean .. | .unit .. | .variable .. | .functionValue .. | .lifted .. => false
   private def stmtOrdinary : Indexed.FunctionSource.Stmt → Bool
     | .whileE .. | .loopE .. => true

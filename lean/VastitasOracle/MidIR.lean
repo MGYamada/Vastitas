@@ -86,6 +86,7 @@ def denote {p : Phase} (env : Environment) (op : Opcode p) (args : List Value)
   -- The read of a payload gives the default value of the payload type for
   -- an option without a value.
   | .optionOp payload op => Evaluation.optionValue (Evaluation.defaultValue payload) op args
+  | .vecOp _ op => Evaluation.vecValue op args
   | .finiteTag c t => if args.isEmpty then some (.finiteTag c t) else none
   | .finiteOrdinal c n => do
     guard args.isEmpty
@@ -145,6 +146,7 @@ theorem execute_denote_with (resolve : Resolver) (env : Environment) (op : Opcod
   | real f bits => cases h; rfl
   | realOp f op => cases h; rfl
   | optionOp payload op => cases h; rfl
+  | vecOp element op => cases h; rfl
   | boolAnd | boolOr | boolNot => cases h; rfl
   | compare k t => cases h; rfl
   | lookupTag s => cases h; rfl

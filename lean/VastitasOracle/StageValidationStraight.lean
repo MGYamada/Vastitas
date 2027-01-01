@@ -234,6 +234,20 @@ theorem binary_sound (env : Environment) {op : BinaryOp} {lt rt : Core.DataType}
       simp only [evalBinary, beq_self_eq_true, ↓reduceIte, evalRealBinary]
       exact h
     next => cases h
+  case push =>
+    cases hc
+    cases a <;> cases b <;> simp [Evaluation.denote, Evaluation.vecValue] at h
+    simp [evalBinary, ← h]
+  case item =>
+    cases hc
+    cases a <;> cases b <;> simp [Evaluation.denote, Evaluation.vecValue] at h
+    rename_i items index
+    subst h
+    simp only [evalBinary]
+    by_cases negative : index < 0
+    · simp [negative]
+    · simp only [negative, ↓reduceIte]
+      cases items[index.toNat]? <;> rfl
   case and =>
     cases hc; cases a <;> cases b <;> simp [Evaluation.denote] at h; simp [evalBinary, ← h]
   case or =>
@@ -543,6 +557,7 @@ theorem walk_sound (env : Environment) (call : Evaluation.Resolver) (m : Core.Mo
       change MidIR.lookupValue env site xs = Evaluation.lookupValue env site xs
       rw [MidIR.lookupValue, Evaluation.lookupValue, MidIR.checked_lookupKey]
   | .unary (.scalar ..) .., _, _, _, _, h, _ | .real .., _, _, _, _, h, _ | .region .., _, _, _, _, h, _
+  | .unary (.literal ..) .., _, _, _, _, h, _ | .unary (.widen _) .., _, _, _, _, h, _
   | .unit, _, _, _, _, h, _ | .primitive .., _, _, _, _, h, _ | .call _ _ (_ :: _) _, _, _, _, _, h, _
   | .branch .., _, _, _, _, h, _ | .pack .., _, _, _, _, h, _ | .unpack .., _, _, _, _, h, _ => by
       simp [StraightLine.walk] at h

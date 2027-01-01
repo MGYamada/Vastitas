@@ -56,7 +56,8 @@ def UnaryTyping (op : UnaryOp) (arg result : Ty) : Prop :=
   match op with
   | .neg => arg = .int ∧ result = .int
   | .not => arg = .bool ∧ result = .bool
-  | .scalar .. | .absent _ | .present | .isPresent | .payload _ => False
+  | .scalar .. | .absent _ | .present | .isPresent | .payload _ | .emptyVec _ | .length | .literal .. | .widen _ =>
+    False
 
 instance (op : UnaryOp) (arg result : Ty) : Decidable (UnaryTyping op arg result) := by
   cases op <;> unfold UnaryTyping <;> infer_instance
@@ -68,7 +69,7 @@ def BinaryTyping (op : BinaryOp) (left right result : Ty) : Prop :=
       (left = .nat ∨ left = .int ∨ left = .bool ∨ left = .unit) ∧ result = .bool
   | .lt | .le | .gt | .ge => (left = .nat ∨ left = .int) ∧ result = .bool
   | .and | .or => left = .bool ∧ result = .bool
-  | .complex .. => False
+  | .complex .. | .push | .item => False
 
 instance (op : BinaryOp) (left right result : Ty) :
     Decidable (BinaryTyping op left right result) := by

@@ -342,13 +342,32 @@ kernel reads it from its tokens. A form of a program without a manifest
 that keeps a function with one of these forms out of the proposal is an
 error too (`E_UNSUPPORTED`).
 
-Both grammars have `match` and `Option<T>`, and both select the path of a
-file. For a function with one of the four forms above the scan counts
-neither (`options` of `Surface.chooser`), so such a function is in the
-proposal with its `match` expressions and its options. The names `Some`,
-`None` and `Option` in it do not count as names of the macro and IO
-language either. A function without these forms that has a `match` or an
-option type stays out of the proposal.
+Both grammars have `match`, `Option<T>`, `Vec<Int>`, the brackets of a
+vector and the integer types of a fixed width `I64`, `I32`, `U8`, `USize`
+and `U64`, and each selects the path of a file. For a function with one of
+the four forms above the scan counts none of them (`options` of
+`Surface.chooser`), so such a function is in the proposal with its `match`
+expressions, its options, its vectors and its integers of a fixed width. The
+names `Some`, `None`, `Option`, `Vec`, `len` and `get` in it do not count as
+names of the macro and IO language either. A function without these forms
+that has a `match`, an option type, a vector type, a bracket or an integer
+type of a fixed width stays out of the proposal.
+
+The parser of the ordinary grammar reads each of the five names as a type
+where a type stands alone (`fixedWidth` of `Frontend/Parser.lean`), and it
+reserves none of them. Such a type is no dispatch selector
+(`Decl.dispatch`), so a function with a parameter of one of them is a direct
+function. A module whose abstract type, import, function or contract has one
+of the five names has no integer type of that name (`bound` of `group` in
+`Frontend/Families.lean`): the name is a selector there, and the function is
+a method. The kernel applies the same rule to every type of the module.
+
+After an `if` with `else` or a floating-point block at the start of a
+statement, `blockForm` of `Frontend/Expressions.lean` reads the brackets by
+their text (`brackets`): one expression and `]` make an index of the value
+of the `if` or of the block, and `]` at once or a comma make a vector after
+the statement. The kernel reads the same text again (`afterControl` of
+`MethodBodyText.lean`) and refuses a tree with the other reading.
 
 The names that a captured file gives to `lead` leave out the functions
 that stay ordinary for sure (`Shared.sure`): no name in such a function can

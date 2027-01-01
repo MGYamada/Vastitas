@@ -73,6 +73,9 @@ def readAnnotation (tag : String) : Option Op := do
     match Registry.realOps.find? fun (f,op) => "scalar." ++ op.name f == name with
     | some (f, op) => return .realOp f op (← (slots.splitOn ",").mapM (indexOf · ""))
     | none =>
+      -- A step on a vector names the step, which names the type of the items.
+      if let some (element, step) := Registry.vecOps.find? fun (e, op) => "step." ++ op.name e == name then
+        return .vec element step (← (slots.splitOn ",").mapM (indexOf · ""))
       -- A step on an option names the step and the kind of the payload.
       let [step, kind] := name.splitOn ":" | none
       return .option (← readKind kind) (← Registry.optionOps.find? ("step." ++ ·.name == step)) (← indexOf slots "")

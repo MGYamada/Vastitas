@@ -80,6 +80,8 @@ private def close (header : Nat) (params : Array Ty) (jumps : List Pending) : Bu
 def binaryCode {phase : Phase} (op : BinaryOp) (left right : Core.DataType) : Option (Opcode phase) :=
   match op with
   | .complex f => some (.realOp f .complex)
+  | .push => some (.vecOp (Ty.elementOf left) .push)
+  | .item => some (.vecOp (Ty.elementOf left) .get)
   | .and => some Opcode.boolAnd
   | .or => some Opcode.boolOr
   | .eq => (Ty.ofCore left).map (.compare .eq ·)
@@ -94,7 +96,16 @@ def binaryCode {phase : Phase} (op : BinaryOp) (left right : Core.DataType) : Op
       return .realOp f (.binary (← Arithmetic.ofCore op))
     | _, _ => (ExactOp.binary op left right).map .exactOp
 
-/-- The type of the operand selects the negation. -/
+/-- The constant of a literal of an integer type of a fixed width: an `Int`
+where the type has a sign and a `Nat` where it has none. -/
+def fixedConstant {phase : Phase} (kind : FixedInt) (value : Int) : Opcode phase :=
+  if kind.signed then .integer value else .natural value.toNat
+
+/-- The type of the operand selects the negation. A literal of an integer
+type of a fixed width is a constant after its operand, which it does not
+read. `int(x)` of a value of such a type without a sign is the conversion of
+a `Nat`; with a sign the value is the `Int`, and the lowering appends no
+instruction. -/
 def unaryCode (phase : Phase) (op : UnaryOp) (operand : Core.DataType) : Opcode phase :=
   match op, operand with
   | .not, _ => .boolNot
@@ -103,6 +114,10 @@ def unaryCode (phase : Phase) (op : UnaryOp) (operand : Core.DataType) : Opcode 
   | .present, type => .optionOp (Ty.pureOf type) .some
   | .isPresent, type => .optionOp (Ty.payloadOf type) .isSome
   | .payload type, _ => .optionOp (Ty.ofPure type) .get
+  | .emptyVec element, _ => .vecOp element .new
+  | .length, type => .vecOp (Ty.elementOf type) .len
+  | .literal kind value, _ => fixedConstant kind value
+  | .widen _, _ => .exactOp .natToInt
   | .neg, .pure (.real f) => .realOp f .neg
   | .neg, _ => .exactOp .neg
 
@@ -218,6 +233,14 @@ private def lowerTerm (resolve : Links) (ctx : List (Nat × Ref)) : Core.Term �
   | .unary .isPresent arg _ => do
     emit (.optionOp (Ty.payloadOf arg.result.type) .isSome) [← lowerTerm resolve ctx arg]
   | .unary (.payload type) arg _ => do emit (.optionOp (Ty.ofPure type) .get) [← lowerTerm resolve ctx arg]
+  | .unary (.emptyVec element) arg _ => do emit (.vecOp element .new) [← lowerTerm resolve ctx arg]
+  | .unary .length arg _ => do emit (.vecOp (Ty.elementOf arg.result.type) .len) [← lowerTerm resolve ctx arg]
+  | .unary (.literal kind value) arg _ => do
+    let _ ← lowerTerm resolve ctx arg
+    emit (fixedConstant kind value) []
+  | .unary (.widen kind) arg _ => do
+    if kind.signed then lowerTerm resolve ctx arg
+    else emit (.exactOp .natToInt) [← lowerTerm resolve ctx arg]
   | .natural n => emit (.natural n) []
   | .integer n => emit (.integer n) []
   | .unary .neg arg ann => do
@@ -458,6 +481,30 @@ private theorem appends_operand {term arg : Core.Term} {code : Opcode .optimizat
   rw [lowered]
   exact emit_live _ _ _ _ _
 
+/-- Lower an operand once and append one constant at its live exit. The
+constant does not read the operand. -/
+def AppendsConstant (term arg : Core.Term) (code : Opcode .optimization) : Prop :=
+  ∀ resolve ctx blocks,
+    (lowerTerm resolve ctx term).run blocks =
+      (do let (_, after) ← (lowerTerm resolve ctx arg).run blocks
+          (emit code []).run after) ∧
+    ∀ ref (prior : Array Draft) (params : Array Ty) (output : Option Core.Output) (ops : Array (Op .optimization)),
+      (lowerTerm resolve ctx arg).run blocks = some (ref, prior.push {params, output, ops}) →
+      (lowerTerm resolve ctx term).run blocks =
+        some (⟨prior.size, params.size + ops.size⟩,
+          prior.push {params, output, ops := ops.push ⟨code, []⟩})
+
+private theorem appends_constant {term arg : Core.Term} {code : Opcode .optimization}
+    (action : ∀ resolve ctx, lowerTerm resolve ctx term = (do let _ ← lowerTerm resolve ctx arg; emit code [])) :
+    AppendsConstant term arg code := by
+  intro resolve ctx blocks
+  rw [action]
+  refine ⟨rfl, ?_⟩
+  intro ref prior params output ops lowered
+  change ((lowerTerm resolve ctx arg).run blocks >>= fun (_, after) => (emit code []).run after) = _
+  rw [lowered]
+  exact emit_live _ _ _ _ _
+
 /-- The binary constructor has three routes. Fold an exact comparison of literals,
 emit the statically selected opcode after evaluating both operands, or reject. -/
 def LowersBinary (op : BinaryOp) (left right : Core.Term) (result : Core.Result) : Prop :=
@@ -502,6 +549,10 @@ def unaryType : UnaryOp → VastitasKernel.MidIR.Ty
   | .absent _ => .unit
   | .present => .int
   | .isPresent | .payload _ => .option .int
+  | .emptyVec _ => .unit
+  | .length => .vec .int
+  | .literal .. => .unit
+  | .widen kind => Ty.ofFixed kind
 
 def unaryParameter (op : UnaryOp) : Core.Result :=
   ⟨match op with
@@ -509,7 +560,11 @@ def unaryParameter (op : UnaryOp) : Core.Result :=
     | .scalar f k => Core.scalarOperand f k
     | .absent _ => .pure .unit
     | .present => .pure .int
-    | .isPresent | .payload _ => .pure (.option .int), none⟩
+    | .isPresent | .payload _ => .pure (.option .int)
+    | .emptyVec _ => .pure .unit
+    | .length => .pure (.vec .int)
+    | .literal .. => .pure .unit
+    | .widen kind => .pure (.fixed kind), none⟩
 
 def unaryOutput : UnaryOp → Ty
   | .scalar f k => RealOp.result f (.scalar k)
@@ -517,6 +572,10 @@ def unaryOutput : UnaryOp → Ty
   | .present => .option .int
   | .isPresent => .bool
   | .payload type => Ty.ofPure type
+  | .emptyVec element => .vec element
+  | .length => .nat
+  | .literal kind _ => Ty.ofFixed kind
+  | .widen _ => .int
   | op => unaryType op
 
 def unaryResult : UnaryOp → Core.Result
@@ -525,13 +584,29 @@ def unaryResult : UnaryOp → Core.Result
   | .present => ⟨.pure (.option .int), none⟩
   | .isPresent => ⟨.pure .bool, none⟩
   | .payload type => ⟨.pure type, none⟩
+  | .emptyVec element => ⟨.pure (.vec element), none⟩
+  | .length => ⟨.pure .nat, none⟩
+  | .literal kind _ => ⟨.pure (.fixed kind), none⟩
+  | .widen _ => ⟨.pure .int, none⟩
   | op => unaryParameter op
 
 /-- `None` and the read of a payload name the payload type. The statements
 about a function with one parameter take the integer, as for the other steps
-on an option. -/
+on an option. They are about a step that is one instruction on its operand,
+which a literal of an integer type of a fixed width and `int(x)` of a value of
+such a type with a sign are not. -/
 def unaryCanonical : UnaryOp → Bool
   | .absent payload | .payload payload => payload == .int
+  | .literal .. => false
+  | .widen kind => !kind.signed
+  | _ => true
+
+/-- A unary step that is one instruction on its operand. A literal of an
+integer type of a fixed width is a constant after its operand, and `int(x)` of
+a value of such a type with a sign appends no instruction. -/
+def unaryInstruction : UnaryOp → Bool
+  | .literal .. => false
+  | .widen kind => !kind.signed
   | _ => true
 
 /-- Boolean negation always lowers its operand. Integer negation has an
@@ -539,8 +614,12 @@ additional path for an exact signed literal with the required Core result. -/
 def LowersUnary (op : UnaryOp) (arg : Core.Term) (result : Core.Result) : Prop :=
   match op with
   | .scalar f k => AppendsOperand (.unary op arg result) arg (.realOp f (.scalar k))
-  | .absent _ | .present | .isPresent | .payload _ =>
+  | .absent _ | .present | .isPresent | .payload _ | .emptyVec _ | .length =>
     AppendsOperand (.unary op arg result) arg (unaryCode _ op arg.result.type)
+  | .literal kind value => AppendsConstant (.unary op arg result) arg (fixedConstant kind value)
+  | .widen kind =>
+    if kind.signed then ∀ resolve ctx, lowerTerm resolve ctx (.unary op arg result) = lowerTerm resolve ctx arg
+    else AppendsOperand (.unary op arg result) arg (.exactOp .natToInt)
   | .not => AppendsOperand (.unary .not arg result) arg .boolNot
   | .neg =>
     match IntLiteral.inspect (.unary .neg arg result) with
@@ -555,6 +634,21 @@ theorem lowers_unary (op : UnaryOp) (arg : Core.Term) (result : Core.Result) : L
   | present => exact appends_operand (fun _ _ => rfl)
   | isPresent => exact appends_operand (fun _ _ => rfl)
   | payload type => exact appends_operand (fun _ _ => rfl)
+  | emptyVec element => exact appends_operand (fun _ _ => rfl)
+  | length => exact appends_operand (fun _ _ => rfl)
+  | literal kind value => exact appends_constant (fun _ _ => rfl)
+  | widen kind =>
+    simp only [LowersUnary]
+    split
+    next signed =>
+      intro resolve ctx
+      rw [lowerTerm]
+      simp only [signed, ↓reduceIte]
+    next unsigned =>
+      apply appends_operand
+      intro resolve ctx
+      rw [lowerTerm]
+      simp only [unsigned, Bool.false_eq_true, ↓reduceIte]
   | neg =>
     unfold LowersUnary
     cases literal : IntLiteral.inspect (.unary .neg arg result) with
@@ -1427,6 +1521,15 @@ theorem lower_unary_parameter (env : Environment) (key : FunctionSource.Compiler
     | present => exact lowers_unary .present (.variable symbol ann) (unaryResult .present)
     | isPresent => exact lowers_unary .isPresent (.variable symbol ann) (unaryResult .isPresent)
     | payload type => exact lowers_unary (.payload type) (.variable symbol ann) (unaryResult (.payload type))
+    | emptyVec element =>
+      exact lowers_unary (.emptyVec element) (.variable symbol ann) (unaryResult (.emptyVec element))
+    | length => exact lowers_unary .length (.variable symbol ann) (unaryResult .length)
+    | literal kind value => cases canonical
+    | widen kind =>
+      have unsigned : kind.signed = false := by simpa [unaryCanonical] using canonical
+      have lowered := lowers_unary (.widen kind) (.variable symbol ann) (unaryResult (.widen kind))
+      simp only [LowersUnary, unsigned, Bool.false_eq_true, ↓reduceIte] at lowered
+      exact lowered
   have step := (append resolve ctx start).2 ⟨0,0⟩ #[] #[unaryType op] none #[] arg
   have type : Ty.ofCore (unaryResult op).type = some (unaryOutput op) := by
     cases op <;> try rfl
@@ -1448,6 +1551,8 @@ theorem lower_unary_parameter (env : Environment) (key : FunctionSource.Compiler
     case payload payload =>
       cases fixed payload (.inr rfl)
       with_unfolding_all rfl
+    case literal kind value => cases canonical
+    case widen kind => cases kind <;> first | with_unfolding_all rfl | cases canonical
 
 /-- The incoming integer on each edge is a different entry slot, even though
 the two parameters have identical types. Both jump to one typed join. -/

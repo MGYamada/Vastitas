@@ -766,6 +766,74 @@ of the payload, from which the reader takes that kind.
 `OptionRegression` compares the Core value, both MidIR phases, the LLVM model
 and the text read again, and `tests/options.lean` has the public commands.
 
+A [vector](../language/types.md#vector-types) is a pure value of Core too:
+the type `PureType.vec` with the item type `VecElem.int` and the value
+`Value.vector` with a list of integers. Core has four steps. The unary step
+`emptyVec` gives the vector without an item, and the binary step `push`
+gives a vector with one more item at its end. The unary step `length` gives
+a `Nat`, and the binary step `item` gives an option of the item at an
+index, without a value where the index is negative or not below the length.
+The source has no form for `push`. The body checker turns `[a, b]` into
+`emptyVec` and one `push` for each item, and it turns an index of type `Nat`
+into an `Int` first. MidIR has one opcode with the item type for each step
+(`vec_new.v1`, `vec_push.v1`, `vec_len.v1` and `vec_get.v1`). The LLVM text
+has one runtime call for each, and its line ends in the mark
+`; step.vec_<step>` with the slots of its operands. A vector is one object
+of the exact runtime, so a vector and an option pass between the code of
+the two checkers as that object. `VectorRegression` compares the Core value,
+both MidIR phases, the LLVM model and the text read again, and
+`tests/vectors.lean` has the public commands.
+
+> **Implementation note.** `push` copies the items of its operand, so a
+> vector expression with `n` items takes time proportional to `n²`, and each
+> read of an item allocates its option. Both are recorded gaps of the
+> [performance contract](../storage-ownership.md#fast-like-c), and
+> [History](#history) names their issue.
+
+An [integer of a fixed width](../language/types.md#integer-types-of-a-fixed-width)
+is a pure value of Core as well: the type `PureType.fixed` with a kind
+`FixedInt`. It has no value constructor of its own. A value of a type with a
+sign is `Value.integer`, a value of a type without one is `Value.natural`,
+and the typing of a value keeps it in the range of the kind. Core has two
+unary steps. `literal kind n` on the unit operand gives the value `n`, and
+its typing requires `n` in the range of the kind. `widen kind` gives the
+value as an `Int`. The comparisons of Core take two operands of one kind.
+The body checker gives an integer literal the step `literal` where the
+expected type has a kind, and it turns `int` of a value of a kind into
+`widen`. `int` gives its argument the type `Nat` for a literal. An argument
+with a variable of a kind as a result (`fixedResult`) has its type without
+that context, and so has an argument whose results are variables and calls
+alone (`ownType`): no literal of it takes a type from the context. A minus sign in front of a literal gives a literal of a kind
+with a sign alone (`fixedNegation`), as in the checker of macros and IO.
+
+The five names are not reserved, so a module can declare one of them. The
+elaboration of an annotation (`Source.Bodies.type`) refuses an integer type
+of a fixed width whose name a declaration, an import or a dependency alias
+of the module has (`Source.Bodies.taken`, `E_TYPE`). Every type of a
+signature and of a body passes there, so one source has one reading: with
+an abstract type `U8` in the module, the request that lists `f(x: U8)` as a
+direct function fails, and the request that lists it as a method of the
+selector `U8` is the one that the kernel accepts. The straight fragment of
+the validator (`StraightLine.simple`) leaves out the step `widen`, which
+`walk` does not match.
+
+MidIR has no opcode for these types. The type lowering gives `int` for a
+kind with a sign and `nat` for a kind without one. A literal is the
+constant of that type after the instructions of its operand, `widen` of a
+kind with a sign appends no instruction, and `widen` of a kind without a
+sign is `nat_to_int.v1`. A comparison is the exact comparison at `int` or
+`nat`. A value is the object of the exact runtime that the macro and IO
+language has for it, so it passes between the code of the two checkers as
+that object. The rank check of a loop reads `widen` as the number of its
+operand. `FixedRegression` compares the Core value, both MidIR phases, the
+LLVM model and the text, and `tests/fixed.lean` has the public commands.
+
+> **Implementation note.** A value of these types is an object of the exact
+> runtime and no machine integer, so each comparison is a call of the
+> runtime. This is a recorded gap of the
+> [performance contract](../storage-ownership.md#fast-like-c), and
+> [History](#history) names its issue.
+
 `IndexedCoreRegression` has 34 cases, including actual package/function/primitive
 composition and forged annotation, substitution, scope, freshness, declaration
 and dependency failures. `bash scripts/check_indexed_native.sh` compiles and runs
@@ -979,6 +1047,17 @@ native-toolchain refinement remain pending.
   [Indexed declarations](../indexed-source.md).
 - The sorted check of declaration IDs replaced a comparison of every pair in
   [#1037](https://github.com/MGYamada/Vastitas/issues/1037).
+- Options and vectors of integers are pure values of Core from step 3a of
+  [#1323](https://github.com/MGYamada/Vastitas/issues/1323).
+  [#1336](https://github.com/MGYamada/Vastitas/issues/1336) owns the cost of
+  a vector against C, and
+  [#1337](https://github.com/MGYamada/Vastitas/issues/1337) the forms of a
+  vector that the source does not have.
+- The integer types of a fixed width are pure types of Core from the same
+  step. [#1339](https://github.com/MGYamada/Vastitas/issues/1339) owns the
+  forms that the source does not have for them, and
+  [#1340](https://github.com/MGYamada/Vastitas/issues/1340) the cost of a
+  value against C.
 
 ### Finite geometry migration acceptance
 

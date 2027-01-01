@@ -1011,6 +1011,13 @@ A type that applies a family of an `indexed` declaration to its arguments, such
 as `geo::Point<X, geo::Base>`, or the type `Object<D, M>` of an object. See
 [Indexed types](../language/types.md#indexed-types).
 
+## Integer type of a fixed width
+
+One of the types `I64`, `I32`, `U8`, `USize` and `U64`. A value of such a
+type is an integer of the range of the type. The types have literals,
+comparisons and the conversion `int`, and no arithmetic. See
+[Integer types of a fixed width](../language/types.md#integer-types-of-a-fixed-width).
+
 ## Involution
 
 The scalar involution of a linear implementation: the identity for real
@@ -1037,9 +1044,13 @@ The module that declares a grant or a delegation. See
 
 ## Item
 
-A declaration at the top level of a source file or of a module, such as a
-function, a generic or a module. Statements and expressions occur only inside
-items. See [Items](../language/items.md).
+The word has two meanings:
+
+1. A declaration at the top level of a source file or of a module, such as a
+   function, a generic or a module. Statements and expressions occur only
+   inside items. See [Items](../language/items.md).
+2. One of the integers of a value of type `Vec<Int>`, at a position that
+   counts from 0. See [Vector types](../language/types.md#vector-types).
 
 ## Jacobian step
 
@@ -1103,6 +1114,11 @@ offset, the numbers of stored rows and columns, the leading dimension in
 cells and a transposition flag. See
 [Storage types](../storage/resource-programs.md#storage-types) and the
 [guide](../guide/storage.md#layouts).
+
+## Length
+
+The number of the [items](#item) of a value of type `Vec<Int>`. See
+[Vector expressions](../language/expressions.md#vector-expressions).
 
 ## Limit
 
@@ -2473,9 +2489,14 @@ branch: it makes D nonzero on the chart D(g). See
 
 ## Vector
 
-A [view](#view) of storage presented as the column of coordinates of a
-vector of a [space](#space) in a [basis](#basis). `vector` declares one. See
-[Vectors](../linalg/transforms-and-metrics.md#vectors).
+The word has two meanings:
+
+1. A [view](#view) of storage presented as the column of coordinates of a
+   vector of a [space](#space) in a [basis](#basis). `vector` declares one.
+   See [Vectors](../linalg/transforms-and-metrics.md#vectors).
+2. A value of type `Vec<Int>`: a finite sequence of integers, its
+   [items](#item). It is a pure value, and it names no storage. See
+   [Vector types](../language/types.md#vector-types).
 
 ## Verdict
 

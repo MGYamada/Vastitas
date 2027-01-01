@@ -23,6 +23,9 @@ private structure Stream where
   belongs only to the outer block of a function returning StdIO. -/
   entry : FunctionSource.Entry := .direct
   plan : Option ActionPlan := none
+  /-- The `[` that follows a conditional statement with every arm or a
+  floating-point statement. -/
+  afterControl : Option Span := none
 
 private abbrev Parser := ReaderT File (EStateM String Stream)
 
@@ -165,6 +168,8 @@ private def pureType : Core.PureType → Parser Unit
     spell ["Option", "<"]
     pureType payload
     takeText ">"
+  | .vec element => spell ["Vec", "<", element.label, ">"]
+  | .fixed kind => takeText kind.label
 
 private def dataType : Source.DataType → Parser Unit
   | .pure type => pureType type
@@ -419,6 +424,8 @@ mutual
       let .ok (e, slash) := slashView (← get).policies e | throw "missing scoped division call"
       let firstOperand := match e with
         | .binary _ left _ _ | .invoke left _ _ => some left.span.start
+        -- An index and a method follow their first operand.
+        | .vector form (left :: _) _ => if form == .literal then none else some left.span.start
         | _ => none
       let mut grouped ← openings Limits.sourceNesting firstOperand
       let required := if grouped > 0 then 0 else minPower
@@ -540,6 +547,35 @@ mutual
           expr fuel 0 value
         discard <| optional ","
         takeText "}"
+      | .vector .literal items _ =>
+        -- After a conditional with every arm or a floating-point block, one
+        -- expression in brackets reads an item of its value. A vector there
+        -- is empty or has a comma after its first item.
+        let follows := (← get).afterControl == some (← here)
+        takeText "["
+        match items with
+        | first :: rest =>
+          if follows then
+            expr fuel 0 first
+            unless (← peek) == "," do
+              throw "one expression in brackets after a conditional or a floating-point block reads an item of its value"
+            takeText ","
+            separated rest (expr fuel 0) "]"
+          else separated items (expr fuel 0) "]"
+        | [] => takeText "]"
+      | .vector .index [value, index] _ =>
+        expr fuel 15 value
+        takeText "["
+        expr fuel 0 index
+        takeText "]"
+      | .vector .length [value] _ =>
+        expr fuel 15 value
+        spell [".", "len", "(", ")"]
+      | .vector .get [value, index] _ =>
+        expr fuel 15 value
+        spell [".", "get", "("]
+        separated [index] (expr fuel 0) ")"
+      | .vector .. => throw "a vector form has one or two operands"
       for _ in [:grouped] do takeText ")"
       sameSpan start e.span
 
@@ -560,7 +596,16 @@ mutual
         -- the other mistake, because `-` and a call take no `Unit`.
         if complete s then
           let next ← peek
-          if (next == "-" || next == "(") && valuedArm s then throw "an operator after a conditional takes its value"
+          if (next == "-" || next == "(") && valuedArm s then
+            throw "an operator after a conditional takes its value"
+        -- A vector after a conditional or a floating-point block begins the
+        -- result of the block: no statement begins with `[`.
+        let floating := match s with
+          | .ifE condition yes no _ => floatStatement condition yes no
+          | _ => false
+        if (complete s || floating) && (← peek) == "[" then
+          let bracket ← here
+          modify fun stream => { stream with afterControl := some bracket }
       -- An output in the result has the number of the statements.
       unless pending.isEmpty || pending == [statements.length] do throw "observation outside the source block"
       if let some p := plan then

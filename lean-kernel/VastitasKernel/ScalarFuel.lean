@@ -107,6 +107,8 @@ def El : PureType → Type
   | .real format => BinaryFloat.Scalar format
   | .complex format => BinaryFloat.Scalar format × BinaryFloat.Scalar format
   | .option payload => Option (El payload)
+  | .vec .int => List Int
+  | .fixed kind => { value : Int // kind.contains value = true }
 
 def encode : (type : PureType) → El type → Value
   | .nat, x => .natural x
@@ -119,6 +121,8 @@ def encode : (type : PureType) → El type → Value
   | .complex format, x => .complex format x.1.bits.toNat x.2.bits.toNat
   | .option _, none => .absent
   | .option payload, some x => .present (encode payload x)
+  | .vec .int, x => .vector x
+  | .fixed kind, x => kind.value x.val
 
 def decode : (type : PureType) → Value → EvalOutcome (El type)
   | .nat, .natural x => .success x
@@ -136,6 +140,12 @@ def decode : (type : PureType) → Value → EvalOutcome (El type)
     else .failure .invalidOperand
   | .option _, .absent => .success none
   | .option payload, .present value => (decode payload value).bind fun x => .success (some x)
+  | .vec .int, .vector x => .success x
+  | .fixed kind, .integer x =>
+    if inside : kind.signed = true ∧ kind.contains x = true then .success ⟨x, inside.2⟩ else .failure .invalidOperand
+  | .fixed kind, .natural x =>
+    if inside : kind.signed = false ∧ kind.contains (Int.ofNat x) = true then .success ⟨Int.ofNat x, inside.2⟩
+    else .failure .invalidOperand
   | _, _ => .failure .invalidOperand
 
 def parameter (type : PureType) : Parameter := ⟨0, ⟨.pure type, none⟩⟩

@@ -29,6 +29,7 @@ import tests.finite_monads
 import tests.finite_natural_transformations
 import tests.finite_opposite
 import tests.finite_tables
+import tests.fixed
 import tests.finite_values
 import tests.flat_frontend
 import tests.frame_dimension_declarations
@@ -114,6 +115,7 @@ import tests.tree_source
 import tests.two_level
 import tests.usability
 import tests.usability_kernel
+import tests.vectors
 import tests.verification
 import tests.verification_modes
 

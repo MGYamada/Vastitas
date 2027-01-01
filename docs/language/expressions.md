@@ -10,6 +10,7 @@ have arbitrary precision, so arithmetic never overflows.
 > ```text
 > Expression -> LiteralExpression | UnitExpression | PathExpression
 >     | GroupedExpression | BlockExpression | NewmathExpression | FloatExpression | IfExpression | MatchExpression
+>     | VectorExpression | ItemExpression | LengthExpression
 >     | CallExpression | OperatorExpression | LambdaExpression | PackExpression | FiniteLookupExpression
 >     | FiniteCallExpression
 > ```
@@ -61,6 +62,14 @@ Rules:
 - These rules assign types. They do not evaluate the expression. A binding
   keeps its type, and unary minus requires `Int`, so
   `let n: Nat = -1;` is an error (`E_TYPE`).
+- An integer literal has an
+  [integer type of a fixed width](types.md#integer-types-of-a-fixed-width)
+  where the expected type is that type. Under `I64` and `I32` the literal
+  may have one minus sign in front of it. Its value must be in the range of
+  the type: `let b: U8 = 256;` and `let c: I32 = -2147483649;` are errors
+  (`E_TYPE`). Under a type without a sign a minus sign is the negation of
+  an `Int`, so `let b: U8 = -0;` is an error (`E_TYPE`).
+  A sum, a difference or a product of literals has no such type (`E_TYPE`).
 - The arguments of [`pair`](#built-in-functions) take no expected type from
   the call.
 - A floating-point literal has type `F32<RR>` where the expected type is
@@ -419,6 +428,75 @@ uses `--dep monad=./monad`. Its function `divisor` returns an option, and
 
 The program writes `10 25` on standard output.
 
+## Vector expressions
+
+> **Syntax**
+>
+> ```text
+> VectorExpression -> `[` ( Expression ( `,` Expression )* `,`? )? `]`
+> ItemExpression -> Expression `[` Expression `]`
+>     | Expression `.` `get` `(` Expression `)`
+> LengthExpression -> Expression `.` `len` `(` `)`
+> ```
+
+`[a, b, c]` is the [vector](types.md#vector-types) with the values of `a`,
+`b` and `c` as its items, in that order. `[]` is the vector without an item.
+The **length** of a vector is the number of its items.
+
+| Expression | Type | Value |
+| --- | --- | --- |
+| `[a, b]` | `Vec<Int>` | The vector of the items, in order |
+| `xs.len()`, `len(xs)` | `Nat` | The length of `xs` |
+| `xs[i]`, `xs.get(i)`, `get(xs, i)` | `Option<Int>` | `Some` of the item at position `i`, or `None` |
+
+Rules:
+
+- Each item of a vector expression must have type `Int`, which is its
+  expected type. An item of another type is an error (`E_TYPE`), as in
+  `[true]` and in `[n]` for `n: Nat`.
+- A vector expression has at most 512 items. A longer one is an error
+  (`E_LIMIT`).
+- The expression before `[`, before `.len()` and before `.get(…)`, and the
+  first argument of `len` and of `get`, must be a vector. Another type is an
+  error (`E_TYPE`).
+- The index must have type `Nat` or `Int`. Another type is an error
+  (`E_TYPE`).
+- Positions count from 0. `xs[i]` is `Some` of the item at position `i`
+  where `i` is at least 0 and less than the length of `xs`, and `None` for
+  every other index. No index is an error when the program runs.
+- `xs[i]` is an option, so it is no operand of arithmetic: `xs[0] + 1` is an
+  error (`E_TYPE`). A [`match` expression](#match-expressions) reads the item.
+- The three forms are postfix forms. They bind more tightly than every
+  operator: in `a + xs.len()` the length belongs to `xs`.
+- `len` and `get` are no reserved names. Where a binding in scope or a
+  declaration of the program has the name, the name means that binding or
+  declaration, and `len(xs)` or `get(xs, i)` is a call of it. The forms
+  `xs.len()` and `xs.get(i)` always read the vector.
+- `len` takes one argument and `get` takes two. `xs.len()` takes none and
+  `xs.get(i)` takes one. Another number of arguments is an error
+  (`E_ARITY`).
+- A vector has no other method. `xs.push(1)` is an error (`E_PARSE`), and no
+  expression gives a vector with one more item.
+- [`if` statements](statements.md#if-statements) gives the meaning of `[`
+  after an `if` with `else` at the beginning of a statement.
+- The condition of a `while` loop that compares a variable with `xs.len()`
+  gives no evidence that the [loop ends](statements.md#loops-that-end)
+  (`E_TERMINATION`). Bind the length first, as in `let n = xs.len();`, or
+  use `for i in 0..xs.len()`.
+- A file with a vector expression is a file with macros or IO.
+  [Calls of ordinary functions](macros-and-io.md#calls-of-ordinary-functions)
+  says which of its functions have the forms of this section.
+
+[`examples/book/expressions/vector-items.vast`](https://github.com/MGYamada/Vastitas/blob/main/examples/book/expressions/vector-items.vast)
+uses `--dep monad=./monad`. Its function `largest` reads each item of a
+vector, and `squares` builds one:
+
+```vast
+{{#include ../../examples/book/expressions/vector-items.vast:items}}
+```
+
+The program writes `9 -1` on standard output.
+
 ## Call expressions
 
 > **Syntax**
@@ -496,8 +574,8 @@ Each operator accepts the operand types in this table:
 | Binary `-` | Two `Int` | `Int` |
 | `/` | Two `Nat` | `Nat` |
 | `/` | Two `Int`, or a `Nat` and an `Int` in either order | `Int` |
-| `==` `!=` | Two `Nat`, two `Int`, two `Bool` or two `Unit` | `Bool` |
-| `<` `<=` `>` `>=` | Two `Nat`, or two `Int` | `Bool` |
+| `==` `!=` | Two `Nat`, two `Int`, two `Bool`, two `Unit` or two values of one [integer type of a fixed width](types.md#integer-types-of-a-fixed-width) | `Bool` |
+| `<` `<=` `>` `>=` | Two `Nat`, two `Int` or two values of one integer type of a fixed width | `Bool` |
 | `&&` `\|\|` | Two `Bool` | `Bool` |
 
 Inside a [`float` block](#floating-point-blocks-with-float) the arithmetic
@@ -580,7 +658,7 @@ These functions are always in scope, and their names are reserved:
 
 | Call | Arguments | Result |
 | --- | --- | --- |
-| `int(n)` | `n: Nat` | `n` as an `Int` |
+| `int(n)` | `n: Nat`, or `n` of an [integer type of a fixed width](types.md#integer-types-of-a-fixed-width) | `n` as an `Int` |
 | `pair(x, y)` | Two `Nat`, or two `Int` | The [pair](types.md#pair-types) of `x` and `y` |
 | `pair_first(p)` | `p: Pair<T>` | The first component, of type `T` |
 | `pair_second(p)` | `p: Pair<T>` | The second component, of type `T` |
@@ -590,9 +668,25 @@ geometry.
 
 Rules:
 
-- The argument of `int` must have type `Nat`. Another type is an error
-  (`E_TYPE`). No function converts an `Int` to a `Nat`. A difference of natural
-  numbers below zero is `int(a) - int(b)`.
+- The argument of `int` must have type `Nat` or an integer type of a fixed
+  width. Another type is an error (`E_TYPE`). No function converts an `Int`
+  to a `Nat`. A difference of natural numbers below zero is
+  `int(a) - int(b)`.
+- A literal in the argument of `int` has type `Nat`. An argument of an
+  integer type of a fixed width is one of these:
+  - a variable or a call;
+  - a block, an `if` or a `match` whose results are variables and calls
+    alone, as in `int(if c { f() } else { g() })` and
+    `int({ let x: I64 = 1; x })`. A call of an operator by name, such as
+    `add(a, b)`, does not count;
+  - a block, an `if` or a `match` that has a variable of such a type as a
+    result, also beside a literal, as in `int(if c { a } else { 7 })`. A
+    `match` on a variable that holds an option of such a type can give the
+    payload.
+
+  Another argument of such a type is an error (`E_TYPE`), as in
+  `int(match f(x) { Some(v) => v, None => 0 })`: bind its value with `let`
+  and convert the variable.
 - The two arguments of `pair` must have the same type, `Nat` or `Int`, which
   each argument determines alone. Other arguments are an error (`E_TYPE`).
   `pair(0, 1)` is a `Pair<Int>`, so `let p: Pair<Nat> = pair(0, 1);` is an

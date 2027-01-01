@@ -182,12 +182,14 @@ these:
 - a macro,
 - a function that the token replay reads,
 - an operation that the token replay alone has, such as `Ok` or `bind`,
-- `Some` or `None`, unless the function has a form that the token replay
-  cannot read: a finite binder, a type `Fn<…>`, a `while` or a `loop`. Both
-  checkers have these two constructors.
+- `Some`, `None`, `len` or `get`, unless the function has a form that the
+  token replay cannot read: a finite binder, a type `Fn<…>`, a `while` or a
+  `loop`. Both checkers have these four names.
 
-Both checkers have `match` and the option type too. Neither makes a function
-leave the table: the driver leaves a function with one of them and without a
+Both checkers have `match`, the option type, the type `Vec<Int>` and the
+brackets of a vector and of an index too, and the five integer types of a
+fixed width `I64`, `I32`, `U8`, `USize` and `U64`. None of them makes a
+function leave the table: the driver leaves a function with one of them and without a
 form above out of its proposal, and the kernel reads a proposed function with
 the ordinary checker. Each checker accepts such a function by its own rules.
 
@@ -1541,15 +1543,24 @@ encoded as `[]`. Requirement names use their containing method's span.
 
 Types use a `kind` tag:
 
-- `named`: `name` is `Nat`, `Int`, `Bool`, `Unit`, `Scheme`, or `CInfScheme`.
+- `named`: `name` is `Nat`, `Int`, `Bool`, `Unit`, `Scheme`, or `CInfScheme`,
+  or one of the integer types of a fixed width `I64`, `I32`, `U8`, `USize`
+  and `U64`. Lean refuses such an integer type in a module whose
+  declaration, import or dependency alias has its name (`E_TYPE`): there
+  the name is a selector alone.
 - `pair`: `element` is the string `Nat` or `Int`, for example
   `{"kind":"pair","element":"Nat"}`. Lean independently rejects other elements.
   This is a closed homogeneous value family, not general parametric data.
 - `option`: `payload: Type`, for example
   `{"kind":"option","payload":{"kind":"named","name":"Int"}}`. The payload
-  is a scalar, a pair, a represented scalar or an option (`E_PROTOCOL`
-  otherwise). Of these Lean admits `Nat`, `Int`, a pair and an option
-  (`E_UNSUPPORTED` for the others). Type nesting is bounded to 64 levels.
+  is a scalar, an integer type of a fixed width, a pair, a represented
+  scalar, a vector or an option (`E_PROTOCOL` otherwise). Of these Lean
+  admits `Nat`, `Int`, an integer type of a fixed width, a pair, a vector
+  and an option (`E_UNSUPPORTED` for the others). Type nesting is
+  bounded to 64 levels.
+- `vec`: `element: Type`, for example
+  `{"kind":"vec","element":{"kind":"named","name":"Int"}}`. The element is
+  `Int` (`E_PROTOCOL` otherwise).
 - `point`: `target: Index`, `source: Index`.
 - `morphism`: `source: Index`, `target: Index`.
 - `pointed`: `setting` is `Scheme` or `CInfScheme`; `base` holds a coefficient
@@ -1588,6 +1599,10 @@ values can occur in ordinary function contracts and data expressions, but not
 in dispatch keys/selectors or recursive Fn contracts.
 
 - `integer`: decimal unsigned `value` string (unary minus is separate).
+  Where the expected type is an integer type of a fixed width, the value
+  is in the range of the type, with a unary minus in front of it where the
+  type has a sign (`E_TYPE` otherwise). A type without a sign has no value
+  with a unary minus (`E_TYPE`).
 - `boolean`: boolean `value`.
 - `unit`: no payload.
 - `variable`: `name`.
@@ -1599,6 +1614,10 @@ in dispatch keys/selectors or recursive Fn contracts.
   `left: Expr`, `right: Expr`.
 - `if`: `condition: Expr`, `then_branch: Block`, `else_branch: Block`.
 - `match`: `scrutinee: Expr`, `arms: [{ "pattern": Pattern, "value": Expr }...]`.
+- `vector`: `items: [Expr...]`, the items of `[a, b]` in order.
+- `index`: `value: Expr`, `index: Expr`, for `value[index]`.
+- `method`: `name`, `receiver: Expr`, `args: [Expr...]`. The name is `len`
+  with no argument or `get` with one (`E_PROTOCOL` otherwise).
 - `block`: `body: Block`.
 - `loop`: `body: Block`. The expression has the value of its `break`, and it
   may occur only as the value of a `let` or `assign` statement or as the
@@ -1615,6 +1634,19 @@ of its file, so a changed one that the checker would accept by itself yields
 `E_FUNCTION_SOURCE`.
 [`match` expressions](language/expressions.md#match-expressions) gives the
 rules of types, coverage and reachability, which Lean checks.
+
+`len(xs)` and `get(xs, i)` are `call`s with the callee `len` or `get`. Lean
+reads them as the length and the read of an item only where no binding and
+no declaration has the name. A `vector` has at most 512 items (`E_LIMIT`).
+The checker reads each vector, index and method again from the bytes of its
+file. After an `if` statement with `else` and after a floating-point
+statement, it reads the brackets as the
+[rule of the source](language/statements.md#if-statements) says: a `vector`
+there is empty or has a comma after its first item, and one expression
+without a comma is an `index` of the value of the `if` or of the block. A
+tree with the other reading yields `E_FUNCTION_SOURCE`.
+[Vector expressions](language/expressions.md#vector-expressions) gives the
+rules of types, which Lean checks.
 
 An ordinary function name may occur as `variable`; a generic family may not.
 A string `call` may refer to a local Fn binding. The `invoke` form supports

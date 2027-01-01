@@ -149,6 +149,12 @@ Rules:
   `match` and `macro` are also reserved. In an ordinary function they are
   identifiers, as in `let match = 1;`. There `match` before a name or a
   number begins a [`match` expression](expressions.md#match-expressions).
+- A function with macros or IO has no declaration and no binding with the
+  name of a type or of a constructor of its grammar, such as `Option`,
+  `Vec`, `String`, `Some`, `None` and the five
+  [integer types of a fixed width](types.md#integer-types-of-a-fixed-width)
+  (`E_RESERVED`). In an ordinary function each of these names is an
+  identifier.
 - `dimension` is no reserved name. A function, a module, a dependency alias
   and a name that `use` binds may be `dimension`, as in
   `use nature::dimension;`.

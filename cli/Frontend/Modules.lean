@@ -68,11 +68,17 @@ structure Items where
   module : Module
   families : Array Decl := #[]
 
-private def Items.close (items : Items) : Except Diagnostic Module := do
+/-- `proposal` tells that the items are the proposal of a file with macros or
+IO. Such a file imports the error types of one number from the library of
+IO, as in `use monad::io::ErrorKind;`, and the kernel reads that import for
+the checker of macros and IO alone. So the import takes no such name here.
+The kernel refuses the type where the import names something else. -/
+private def Items.close (items : Items) (proposal := false) : Except Diagnostic Module := do
   let m := items.module
   let imported := Std.HashSet.ofArray ((m.imports.filter external).map (·.name))
-  let bound := Std.HashSet.ofArray (m.imports.map (·.name) ++ m.abstracts.map (·.name))
-  let grouped ← group items.families imported bound
+  let taking := m.imports.filter fun i => !(proposal && errorCode i.name)
+  let bound := Std.HashSet.ofArray (taking.map (·.name) ++ m.abstracts.map (·.name))
+  let grouped ← group items.families imported bound proposal
   return { m with
     functions := grouped.functions
     generics := grouped.generics
@@ -135,13 +141,13 @@ end Parser
 /-- Parse one physical file. An external file already has a slot from the `mod`
 item that declares it. Without one the file is the root of a package. -/
 def parseModule (limits : Limits) (file : Source) (path : Array String) (isPublic : Bool)
-    (declaration : Option Span) (remaining : Nat) : Except Diagnostic Parsed :=
+    (declaration : Option Span) (remaining : Nat) (proposal := false) : Except Diagnostic Parsed :=
   Parser.whole limits file true do
     let span := declaration.getD (← Parser.peek).span
     let mut parsed : Parsed := { remaining }
     if declaration.isNone then parsed ← Parser.reserve parsed span
     let (after, items) ← Parser.moduleItems ⟨{ path, isPublic, span }, #[]⟩ false parsed
-    return { after with modules := after.modules.push (← ofExcept items.close) }
+    return { after with modules := after.modules.push (← ofExcept (items.close proposal)) }
 
 /-- Parse the files of a flat unit with dependencies as one root module, which
 has the place of the first file. -/

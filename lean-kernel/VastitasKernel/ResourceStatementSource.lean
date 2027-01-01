@@ -85,6 +85,7 @@ def pureTypeTokens : Indexed.Core.PureType → List ExactLexeme
   | .option payload => [.ident "Option", .punctuation '<'] ++ pureTypeTokens payload ++ [.punctuation '>']
   | .vec element => [.ident "Vec", .punctuation '<', .ident element.label, .punctuation '>']
   | .fixed kind => [.ident kind.label]
+  | .code kind => [.ident kind.label]
   | .result value error =>
     [.ident "Result", .punctuation '<'] ++ pureTypeTokens value ++ [.punctuation ','] ++ pureTypeTokens error ++
       [.punctuation '>']

@@ -120,6 +120,24 @@ private def constructorAt (input : Input) (scope : Namespace.Scope) (name : Stri
   unless path.path == [name] do return false
   return !(← declares input scope path)
 
+/-- The number of a value of an error type of one number. -/
+private def decoded (kind : ErrorCode) (value : Core.Term) : Core.Term :=
+  .unary (.decode kind) value ⟨.pure .nat, none⟩
+
+/-- `ErrorKind::Name`: the kind of an IO error by its name, where no
+declaration, import or dependency of the module has the name `ErrorKind`, no
+binding has it and the path names no declaration. The type of the name
+follows the same rule, so a source has one reading. -/
+private def kindConstant? (input : Input) (scope : Namespace.Scope) (ctx : Context) (path : Source.Path) :
+    M (Option Core.Term) := do
+  let [owner, name] := path.path | return none
+  unless owner == ErrorCode.errorKind.label do return none
+  if ctx.any (·.source.name == owner) || Source.Bodies.taken input.body.index scope owner then return none
+  if (← declares input scope ⟨[owner], path.span⟩) || (← declares input scope path) then return none
+  let some tag := ErrorCode.kindTag? name
+    | error path.span "E_NAME" s!"`{owner}::{name}` is no kind of an IO error"
+  return some (.unary (.encode .errorKind) (.natural tag) ⟨.pure (.code .errorKind), none⟩)
+
 private def truth : Core.Result := ⟨.pure .bool, none⟩
 
 namespace Arms
@@ -933,7 +951,9 @@ mutual
               | error span "E_TYPE" "`None` takes its type from its context; help: give the type, as in `let value: Option<Int> = None;`"
             pure ⟨.unary (.absent payload) .unit ⟨.pure (.option payload), none⟩, none, none⟩
           else resolveValue input scope ⟨[name], span⟩
-      | .functionValue path _ => resolveValue input scope path
+      | .functionValue path _ => do
+          if let some kind ← kindConstant? input scope ctx path then pure ⟨kind, none, none⟩
+          else resolveValue input scope path
       | .lifted id _ => do
           let definition ← prepared input id span
           unless definition.definition.isLambda do error span "E_INTERNAL_FUNCTION" "lifted reference does not name a lambda"
@@ -976,7 +996,11 @@ mutual
             (expression fuel input scope ctx)
           if (left.result.type.scalar || right.result.type.scalar) && !input.native then
             error span "E_OPERATOR" representedHelp
-          checkedBinary operator left right span
+          -- Two kinds of an IO error are equal where their tags are.
+          if (operator == .eq || operator == .ne) && left.result.type == .pure (.code .errorKind) &&
+              right.result.type == .pure (.code .errorKind) then
+            checkedBinary operator (decoded .errorKind left) (decoded .errorKind right) span
+          else checkedBinary operator left right span
       | .branch condition yes no _ => do
           let condition ← data (← expression fuel input scope ctx condition (some (.pure .bool))) span
           let (yes, no) ← if ← inferFromElse (literalOperator input scope ctx) yes no expected then do

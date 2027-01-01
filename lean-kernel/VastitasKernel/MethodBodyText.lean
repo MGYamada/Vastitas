@@ -170,6 +170,7 @@ private def pureType : Core.PureType → Parser Unit
     takeText ">"
   | .vec element => spell ["Vec", "<", element.label, ">"]
   | .fixed kind => takeText kind.label
+  | .code kind => takeText kind.label
   | .result value error => do
     spell ["Result", "<"]
     pureType value

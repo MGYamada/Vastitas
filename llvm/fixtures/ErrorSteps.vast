@@ -1,0 +1,24 @@
+// Every step on an error type of one number: the constant of a kind, the
+// equality of two kinds, and a value of each type that a function takes and
+// returns.
+fn pick(n: Int) -> ErrorKind {
+    let mut k = 0;
+    while k < 1 { k = k + 1; }
+    if n == 0 { ErrorKind::NotFound } else { ErrorKind::Other }
+}
+fn keep(u: Option<UTF8Error>) -> Option<UTF8Error> {
+    let mut k = 0;
+    while k < 1 { k = k + 1; }
+    u
+}
+fn main() -> Int {
+    let mut total = 0;
+    let mut n = 0;
+    while n < 3 {
+        if pick(n) == ErrorKind::NotFound { total = total + 10; }
+        if pick(n) != ErrorKind::NotFound { total = total + 1; }
+        total = total + match keep(None) { Some(u) => 100, None => 0 };
+        n = n + 1;
+    }
+    total
+}

@@ -146,6 +146,8 @@ def UnaryTyping (op : UnaryOp) (argument result : DataType) : Prop :=
   | .length => argument.element?.isSome = true ∧ result = .pure .nat
   | .literal kind value => argument = .pure .unit ∧ result = .pure (.fixed kind) ∧ kind.contains value = true
   | .widen kind => argument = .pure (.fixed kind) ∧ result = .pure .int
+  | .encode kind => argument = .pure .nat ∧ result = .pure (.code kind)
+  | .decode kind => argument = .pure (.code kind) ∧ result = .pure .nat
   | .success error => argument.success? error = some result
   | .failure value => argument.failure? value = some result
   | .isSuccess => argument.parts?.isSome = true ∧ result = .pure .bool
@@ -192,6 +194,10 @@ def operandMessage (op : BinaryOp) (left right : DataType) : String :=
   | .eq, .pure (.pair a), .pure (.pair b) => if a == b then pairs a "==" "&&" else scalar
   | .ne, .pure (.pair a), .pure (.pair b) => if a == b then pairs a "!=" "||" else scalar
   | _, .pure (.fixed kind), _ | _, _, .pure (.fixed kind) => fixed kind
+  | _, .pure (.code .errorKind), _ | _, _, .pure (.code .errorKind) =>
+    "a value of type ErrorKind has `==` and `!=` with a value of type ErrorKind only"
+  | _, .pure (.code .utf8Error), _ | _, _, .pure (.code .utf8Error) =>
+    "a value of type UTF8Error has no operator"
   | _, _, _ => scalar
 
 def BranchTyping (yes no result : Result) : Prop :=

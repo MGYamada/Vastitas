@@ -217,6 +217,9 @@ def available (index : Namespace.Indexed) (scope : Namespace.Scope) (path : Sour
   else if index.byPackage.contains CompatibilityProfile.profileId.source &&
       path.path == [BaseKind.qq.ringName] then true
   else if (Namespace.resolve index scope path.path path.span).isOk then true
+  -- `ErrorKind::Name` is the kind of an IO error where no declaration has
+  -- the name `ErrorKind`. The body checker reads the name of the kind.
+  else if path.path.length == 2 && path.path.head? == some ErrorCode.errorKind.label then true
   -- A finite member uses the namespace of its carrier or category declaration.
   -- The body checker validates the tag and its nominal type.
   else

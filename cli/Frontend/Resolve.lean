@@ -120,8 +120,11 @@ private def variableName (g : Globals) (name : String) (span : Span) (ringPositi
   else unless (← get).scope.contains name || g.functions.contains declared ||
       g.generics.contains declared || exactOp name do
     if (← get).scope.enclosing name then report (capture name span)
-    -- `None` is the option without a value where nothing declares the name.
-    else unless name == "None" do report ⟨"E_NAME", s!"unknown value `{name}`", span⟩
+    -- `None` is the option without a value where nothing declares the name,
+    -- and `ErrorKind::Name` is the kind of an IO error. The kernel reads the
+    -- name of the kind.
+    else unless name == "None" || name.startsWith "ErrorKind::" do
+      report ⟨"E_NAME", s!"unknown value `{name}`", span⟩
 
 /-- The file of `stdlib/src/arithmetic/` and the module of `std::arithmetic`
 that define a function. `IndexedFunctionBodies.lean` has the same names for the

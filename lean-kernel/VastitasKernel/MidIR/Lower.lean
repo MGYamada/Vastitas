@@ -105,7 +105,9 @@ def fixedConstant {phase : Phase} (kind : FixedInt) (value : Int) : Opcode phase
 type of a fixed width is a constant after its operand, which it does not
 read. `int(x)` of a value of such a type without a sign is the conversion of
 a `Nat`; with a sign the value is the `Int`, and the lowering appends no
-instruction. -/
+instruction. A value of an error type of one number is its `Nat`, so the two
+steps between them append no instruction either, and no statement reads the
+code that this function gives them. -/
 def unaryCode (phase : Phase) (op : UnaryOp) (operand : Core.DataType) : Opcode phase :=
   match op, operand with
   | .not, _ => .boolNot
@@ -117,7 +119,7 @@ def unaryCode (phase : Phase) (op : UnaryOp) (operand : Core.DataType) : Opcode 
   | .emptyVec element, _ => .vecOp element .new
   | .length, type => .vecOp (Ty.elementOf type) .len
   | .literal kind value, _ => fixedConstant kind value
-  | .widen _, _ => .exactOp .natToInt
+  | .widen _, _ | .encode _, _ | .decode _, _ => .exactOp .natToInt
   | .success error, type => .resultOp (Ty.pureOf type) (Ty.ofPure error) .ok
   | .failure value, type => .resultOp (Ty.ofPure value) (Ty.pureOf type) .err
   | .isSuccess, type => .resultOp (Ty.valueOf type) (Ty.errorOf type) .isOk
@@ -246,6 +248,7 @@ private def lowerTerm (resolve : Links) (ctx : List (Nat × Ref)) : Core.Term �
   | .unary (.widen kind) arg _ => do
     if kind.signed then lowerTerm resolve ctx arg
     else emit (.exactOp .natToInt) [← lowerTerm resolve ctx arg]
+  | .unary (.encode _) arg _ | .unary (.decode _) arg _ => lowerTerm resolve ctx arg
   | .unary (.success error) arg _ => do
     emit (.resultOp (Ty.pureOf arg.result.type) (Ty.ofPure error) .ok) [← lowerTerm resolve ctx arg]
   | .unary (.failure value) arg _ => do
@@ -569,6 +572,7 @@ def unaryType : UnaryOp → VastitasKernel.MidIR.Ty
   | .length => .vec .int
   | .literal .. => .unit
   | .widen kind => Ty.ofFixed kind
+  | .encode _ | .decode _ => .nat
   | .success _ | .failure _ => .int
   | .isSuccess | .successValue .. | .failureValue .. => .result .int .int
 
@@ -583,6 +587,8 @@ def unaryParameter (op : UnaryOp) : Core.Result :=
     | .length => .pure (.vec .int)
     | .literal .. => .pure .unit
     | .widen kind => .pure (.fixed kind)
+    | .encode _ => .pure .nat
+    | .decode kind => .pure (.code kind)
     | .success _ | .failure _ => .pure .int
     | .isSuccess | .successValue .. | .failureValue .. => .pure (.result .int .int), none⟩
 
@@ -613,6 +619,8 @@ def unaryResult : UnaryOp → Core.Result
   | .length => ⟨.pure .nat, none⟩
   | .literal kind _ => ⟨.pure (.fixed kind), none⟩
   | .widen _ => ⟨.pure .int, none⟩
+  | .encode kind => ⟨.pure (.code kind), none⟩
+  | .decode _ => ⟨.pure .nat, none⟩
   | .success error => ⟨.pure (.result .int error), none⟩
   | .failure value => ⟨.pure (.result value .int), none⟩
   | .isSuccess => ⟨.pure .bool, none⟩
@@ -624,21 +632,23 @@ def unaryResult : UnaryOp → Core.Result
 a result name the types of its parts. The statements
 about a function with one parameter take the integer, as for the other steps
 on an option. They are about a step that is one instruction on its operand,
-which a literal of an integer type of a fixed width and `int(x)` of a value of
-such a type with a sign are not. -/
+which a literal of an integer type of a fixed width, `int(x)` of a value of
+such a type with a sign and the two steps on an error type of one number are
+not. -/
 def unaryCanonical : UnaryOp → Bool
   | .absent payload | .payload payload => payload == .int
-  | .literal .. => false
+  | .literal .. | .encode _ | .decode _ => false
   | .widen kind => !kind.signed
   | .success type | .failure type => type == .int
   | .successValue value error | .failureValue value error => value == .int && error == .int
   | _ => true
 
 /-- A unary step that is one instruction on its operand. A literal of an
-integer type of a fixed width is a constant after its operand, and `int(x)` of
-a value of such a type with a sign appends no instruction. -/
+integer type of a fixed width is a constant after its operand. `int(x)` of a
+value of such a type with a sign appends no instruction, and neither do the
+two steps on an error type of one number. -/
 def unaryInstruction : UnaryOp → Bool
-  | .literal .. => false
+  | .literal .. | .encode _ | .decode _ => false
   | .widen kind => !kind.signed
   | _ => true
 
@@ -654,6 +664,7 @@ def LowersUnary (op : UnaryOp) (arg : Core.Term) (result : Core.Result) : Prop :
   | .widen kind =>
     if kind.signed then ∀ resolve ctx, lowerTerm resolve ctx (.unary op arg result) = lowerTerm resolve ctx arg
     else AppendsOperand (.unary op arg result) arg (.exactOp .natToInt)
+  | .encode _ | .decode _ => ∀ resolve ctx, lowerTerm resolve ctx (.unary op arg result) = lowerTerm resolve ctx arg
   | .not => AppendsOperand (.unary .not arg result) arg .boolNot
   | .neg =>
     match IntLiteral.inspect (.unary .neg arg result) with
@@ -688,6 +699,8 @@ theorem lowers_unary (op : UnaryOp) (arg : Core.Term) (result : Core.Result) : L
       intro resolve ctx
       rw [lowerTerm]
       simp only [unsigned, Bool.false_eq_true, ↓reduceIte]
+  | encode kind => exact fun _ _ => by rw [lowerTerm]
+  | decode kind => exact fun _ _ => by rw [lowerTerm]
   | neg =>
     unfold LowersUnary
     cases literal : IntLiteral.inspect (.unary .neg arg result) with
@@ -1576,6 +1589,8 @@ theorem lower_unary_parameter (env : Environment) (key : FunctionSource.Compiler
       have lowered := lowers_unary (.widen kind) (.variable symbol ann) (unaryResult (.widen kind))
       simp only [LowersUnary, unsigned, Bool.false_eq_true, ↓reduceIte] at lowered
       exact lowered
+    | encode kind => cases canonical
+    | decode kind => cases canonical
     | success error => exact lowers_unary (.success error) (.variable symbol ann) (unaryResult (.success error))
     | failure value => exact lowers_unary (.failure value) (.variable symbol ann) (unaryResult (.failure value))
     | isSuccess => exact lowers_unary .isSuccess (.variable symbol ann) (unaryResult .isSuccess)
@@ -1612,6 +1627,8 @@ theorem lower_unary_parameter (env : Environment) (key : FunctionSource.Compiler
       with_unfolding_all rfl
     case literal kind value => cases canonical
     case widen kind => cases kind <;> first | with_unfolding_all rfl | cases canonical
+    case encode kind => cases canonical
+    case decode kind => cases canonical
     case success error =>
       cases one error (.inl rfl)
       with_unfolding_all rfl

@@ -19,6 +19,11 @@ def scalar (name : String) : Bool := ["Nat", "Int", "Bool", "Unit"].contains nam
 /-- The integer types of a fixed width. Each is a name and not a reserved
 word: it is a type where a type stands alone. -/
 def fixedWidth (name : String) : Bool := ["I64", "I32", "U8", "USize", "U64"].contains name
+/-- The error types of one number. Each is a name and not a reserved word. -/
+def errorCode (name : String) : Bool := ["ErrorKind", "UTF8Error"].contains name
+/-- A name that is a type where a type stands alone and nothing of the module
+has the name: an integer type of a fixed width or an error type of one number. -/
+def namedType (name : String) : Bool := fixedWidth name || errorCode name
 def setting (name : String) : Bool := name == "Scheme" || name == "CInfScheme"
 def ring (name : String) : Bool := name == "CInfReal"
 def abstractSelector (name : String) : Bool := name == "Any" || name == "Number"
@@ -291,13 +296,13 @@ private def represented (first : Token) : Parser Ty := do
   return .real first.value
 
 /-- The types of the values that an option or a result holds, as a message names them. -/
-def heldTypes : String := "`Nat`, `Int`, an integer of a fixed width, a pair, a vector or an option"
+def heldTypes : String := "`Nat`, `Int`, an integer of a fixed width, `ErrorKind`, `UTF8Error`, a pair, a vector or an option"
 
 /-- Whether a type has the form of a pure type, which the request names as
 the part of an option or a result. The kernel decides which of them a part
 can be. -/
 def pureForm : Ty → Bool
-  | .named name => scalar name || fixedWidth name
+  | .named name => scalar name || namedType name
   | .pair _ | .option _ | .vec _ | .result .. | .real _ | .complex _ => true
   | _ => false
 
@@ -346,7 +351,7 @@ partial def ty : Parser Ty := nested do
         (!concreteType name && !abstractSelector name && (← atToken "<")) then
       return ← indexedType t
   if scalar name || setting name then return .named name
-  if fixedWidth name then return .named name
+  if namedType name then return .named name
   match name with
   | "Pair" =>
     discard (expect "<")

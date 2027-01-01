@@ -107,12 +107,14 @@ def bindName (input : Input) (scope : Namespace.Scope) (ctx : TypeContext)
   let _ ← Namespace.binder input.index scope name span
   if (ctx.lookup name).isSome then fail span "E_DUPLICATE" s!"binding '{name}' is already in scope"
 
-/-- The kinds of the integers of a fixed width in the type, also as the
-payload of an option and as a part of a result. -/
-private def fixedIn : Core.PureType → List FixedInt
-  | .fixed kind => [kind]
-  | .option payload => fixedIn payload
-  | .result value error => fixedIn value ++ fixedIn error
+/-- The names in the type that are types and no reserved words, each with the
+words for its sort: the integer types of a fixed width and the error types of
+one number, also as the payload of an option and as a part of a result. -/
+private def namedIn : Core.PureType → List (String × String)
+  | .fixed kind => [(kind.label, "integer type")]
+  | .code kind => [(kind.label, "error type")]
+  | .option payload => namedIn payload
+  | .result value error => namedIn value ++ namedIn error
   | _ => []
 
 /-- A declaration, an import or a dependency of the module has the name. -/
@@ -133,14 +135,15 @@ def type (input : Input) (scope : Namespace.Scope) (ctx : TypeContext)
   -- An indexed type `F<…>` has the place of the path of its family. The
   -- request has no place for `Object<D, K>` or a type of the core syntax.
   let place := match raw with | .application path _ => path.span | _ => span
-  -- The five names are not reserved. A module whose declaration, import or
-  -- dependency has one of them has no integer type of that name, so a source
-  -- has one reading whatever the request says.
+  -- The names of the integer types of a fixed width and of the error types
+  -- of one number are not reserved. A module whose declaration, import or
+  -- dependency has one of them has no type of that name, so a source has one
+  -- reading whatever the request says.
   if let .pure pure := type then
-    for kind in fixedIn pure do
-      if taken input.index scope kind.label then
-        fail place "E_TYPE" (s!"`{kind.label}` is a declaration, an import or a dependency of this module, " ++
-          s!"which has no integer type `{kind.label}`")
+    for (name, sort) in namedIn pure do
+      if taken input.index scope name then
+        fail place "E_TYPE" (s!"`{name}` is a declaration, an import or a dependency of this module, " ++
+          s!"which has no {sort} `{name}`")
   unless type.Valid input.declarations do
     let code := match raw with | .legacy (.point ..) | .legacy (.morphism ..) => "E_BASE" | _ => "E_TYPE"
     fail place code s!"invalid indexed annotation {← typeLabel input type}"

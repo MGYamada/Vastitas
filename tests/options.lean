@@ -123,7 +123,7 @@ fn main() -> Int \{ {pad} steps(40) * 10 + guarded(None) + guarded(Some(50)) }"
       ("o: Option<Bool>", "Int", "1", "E_UNSUPPORTED", "type `Option<Bool>` is not supported"),
       ("n: Int", "Option<F64<RR>>", "None", "E_UNSUPPORTED", "is not supported"),
       -- A payload that is no pure value has the same code, from the parser or from `Some`.
-      ("o: Option<Scheme>", "Int", "1", "E_UNSUPPORTED", "the payload of an option is `Nat`, `Int`, an integer of a fixed width, a pair, a vector or an option"),
+      ("o: Option<Scheme>", "Int", "1", "E_UNSUPPORTED", "the payload of an option is `Nat`, `Int`, an integer of a fixed width, `ErrorKind`, `UTF8Error`, a pair, a vector or an option"),
       ("o: Option<Fn<Int, Int>>", "Int", "1", "E_UNSUPPORTED", "the payload of an option is"),
       ("n: Int", "Int", "let X = Affine(QQ, 2); let o = Some(X); n", "E_UNSUPPORTED", "the payload of an option is"),
       ("n: Int", "Int", "let o = None; n", "E_TYPE", "`None` takes its type from its context"),

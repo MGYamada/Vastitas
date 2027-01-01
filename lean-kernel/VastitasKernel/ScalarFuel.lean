@@ -109,6 +109,7 @@ def El : PureType → Type
   | .option payload => Option (El payload)
   | .vec .int => List Int
   | .fixed kind => { value : Int // kind.contains value = true }
+  | .code _ => Nat
   | .result value error => El value ⊕ El error
 
 def encode : (type : PureType) → El type → Value
@@ -124,6 +125,7 @@ def encode : (type : PureType) → El type → Value
   | .option payload, some x => .present (encode payload x)
   | .vec .int, x => .vector x
   | .fixed kind, x => kind.value x.val
+  | .code _, x => .natural x
   | .result value _, .inl x => .success (encode value x)
   | .result _ error, .inr x => .failure (encode error x)
 
@@ -149,6 +151,7 @@ def decode : (type : PureType) → Value → EvalOutcome (El type)
   | .fixed kind, .natural x =>
     if inside : kind.signed = false ∧ kind.contains (Int.ofNat x) = true then .success ⟨Int.ofNat x, inside.2⟩
     else .failure .invalidOperand
+  | .code _, .natural x => .success x
   | .result type _, .success value => (decode type value).bind fun x => .success (.inl x)
   | .result _ type, .failure error => (decode type error).bind fun x => .success (.inr x)
   | _, _ => .failure .invalidOperand

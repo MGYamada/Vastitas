@@ -16,6 +16,7 @@ import tests.edit_method_bodies
 import tests.edition_families
 import tests.elaboration_budget
 import tests.emit_golden
+import tests.error_types
 import tests.exact_affine_models
 import tests.exact_operators
 import tests.examples

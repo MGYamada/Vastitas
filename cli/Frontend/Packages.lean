@@ -455,7 +455,7 @@ private structure Graph where
 edit it like a family. -/
 private def Function.singleton (f : Function) : Bool :=
   f.name != "main" && f.entry == .direct && f.binders.isEmpty && f.observations.isEmpty &&
-    (checkSignature f.params f.result f.span fixedWidth).isOk
+    (checkSignature f.params f.result f.span namedType).isOk
 
 private def graph (packages : Array Package) : Graph := Id.run do
   let mut indices := {}

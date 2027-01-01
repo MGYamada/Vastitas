@@ -63,6 +63,8 @@ private theorem unary_shapes {op : UnaryOp} {l out : Core.DataType} (instruction
   cases op
   case scalar f k => exact .inl ⟨f,k,rfl,typed⟩
   case literal kind value => cases instruction
+  case encode kind => cases instruction
+  case decode kind => cases instruction
   case widen kind =>
     obtain ⟨rfl, rfl⟩ := typed
     exact .inr (.inr (.inr (.inr (.inl ⟨kind, rfl, by simpa [unaryInstruction] using instruction, rfl, rfl⟩))))
@@ -225,7 +227,8 @@ theorem scalar_from_core (env : Environment) (phase : Phase) (f : BinaryFloat.Fo
 operator of Core. A literal of an integer type of a fixed width is a constant
 after its operand, with the value of the step for every value of the operand.
 `int(x)` of a value of such a type with a sign appends no instruction, and the
-step gives the value of its operand. -/
+step gives the value of its operand. A step of an error type of one number
+appends no instruction either: the value of the type is its number. -/
 theorem unary_constructor_coverage (m : Core.Module) (op : UnaryOp) (arg : Core.Term)
     (ann : Core.Result) (vs : Values) (fuel : Nat) (resolve : Resolver) (world : World) :
     LowersUnary op arg ann ∧
@@ -256,8 +259,12 @@ theorem unary_constructor_coverage (m : Core.Module) (op : UnaryOp) (arg : Core.
     (∀ kind, op = .widen kind → kind.signed = true → Core.Typing.UnaryTyping op arg.result.type ann.type →
       Ty.ofCore ann.type = Ty.ofCore arg.result.type ∧
       ∀ v, ValueHasType m.declarations world v arg.result.type → eval m fuel vs arg = some v →
+        eval m (fuel+1) vs (.unary op arg ann) = some v) ∧
+    (∀ kind, op = .encode kind ∨ op = .decode kind → Core.Typing.UnaryTyping op arg.result.type ann.type →
+      Ty.ofCore ann.type = Ty.ofCore arg.result.type ∧
+      ∀ v, ValueHasType m.declarations world v arg.result.type → eval m fuel vs arg = some v →
         eval m (fuel+1) vs (.unary op arg ann) = some v) := by
-  refine ⟨lowers_unary .., ?_, ?_, ?_, ?_⟩
+  refine ⟨lowers_unary .., ?_, ?_, ?_, ?_, ?_⟩
   · intro instruction typed
     have observed : ∀ {code : Option Value} {v : Value}, code = evalUnary op v →
         code = evalUnary op v ∧ (eval m fuel vs arg = some v → code = eval m (fuel+1) vs (.unary op arg ann)) := by
@@ -367,6 +374,14 @@ theorem unary_constructor_coverage (m : Core.Module) (op : UnaryOp) (arg : Core.
       rcases fixed_value held with ⟨n, rfl, _⟩ | ⟨n, rfl, unsigned, _⟩
       · rfl
       · rw [signed] at unsigned; cases unsigned
+  · rintro kind (rfl | rfl) typed
+    all_goals
+      obtain ⟨input, output⟩ := typed
+      refine ⟨by rw [input, output]; rfl, ?_⟩
+      intro v held evaluated
+      rw [input] at held
+      rw [eval, evaluated]
+      cases v <;> first | rfl | exact False.elim held
 
 /-- The admitted method's owner, specialization and Core call select the same
 typed result at every call depth in both linked MidIR modules. -/
@@ -458,6 +473,8 @@ theorem linked_unary_method {json main} {req : PackageLink.Request json main}
       simpa [fn, guard, denote, unaryCode, unaryParameter, unaryType, unaryOutput, evalUnary,
         Evaluation.vecValue, Ty.elementOf] using observed
     case literal kind value => cases canonical
+    case encode kind => cases canonical
+    case decode kind => cases canonical
     case widen kind =>
       have unsigned : kind.signed = false := by simpa [unaryCanonical] using canonical
       rcases fixed_value typed with ⟨n, rfl, signed, _⟩ | ⟨n, rfl, _⟩

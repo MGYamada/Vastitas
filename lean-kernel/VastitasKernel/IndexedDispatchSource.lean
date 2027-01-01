@@ -20,6 +20,7 @@ def pureType (type : Core.PureType) : RawType :=
   | .option payload => .named (Core.PureType.option payload).label
   | .vec element => .named (Core.PureType.vec element).label
   | .fixed kind => .named kind.label
+  | .code kind => .named kind.label
   | .result value error => .named (Core.PureType.result value error).label
 
 structure Method where

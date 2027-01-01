@@ -58,6 +58,7 @@ def typeLabel (env : Core.Declarations) (geometry : Option (GeometryProfile Decl
   | .pure (.option payload) => (Core.PureType.option payload).label
   | .pure (.vec element) => (Core.PureType.vec element).label
   | .pure (.fixed kind) => kind.label
+  | .pure (.result value error) => (Core.PureType.result value error).label
   | .object type => objectTypeLabel env geometry type
   | .indexed app | .package app =>
     let name := match geometry with

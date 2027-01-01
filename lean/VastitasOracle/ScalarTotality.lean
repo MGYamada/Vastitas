@@ -31,6 +31,10 @@ theorem encode_typed (type : PureType) (x : El type) (env : Declarations) (world
     match x with
     | none => trivial
     | some inner => exact payload_typed.mp (ih inner)
+  | result valueType errorType valueIh errorIh =>
+    match x with
+    | .inl inner => exact payload_typed.mp (valueIh inner)
+    | .inr inner => exact payload_typed.mp (errorIh inner)
 
 theorem typed_encoded (type : PureType) (value : Value)
     (typed : ValueHasType env world value (.pure type)) :
@@ -42,6 +46,14 @@ theorem typed_encoded (type : PureType) (value : Value)
       · rename_i inner
         obtain ⟨x, rfl⟩ := ih inner (payload_typed.mpr typed)
         exact ⟨some x, rfl⟩
+  | result valueType errorType valueIh errorIh =>
+      cases value <;> simp only [ValueHasType] at typed
+      · rename_i inner
+        obtain ⟨x, rfl⟩ := valueIh inner (payload_typed.mpr typed)
+        exact ⟨.inl x, rfl⟩
+      · rename_i inner
+        obtain ⟨x, rfl⟩ := errorIh inner (payload_typed.mpr typed)
+        exact ⟨.inr x, rfl⟩
   | pair element =>
       cases element <;> cases value <;> simp_all [ValueHasType, El, encode]
   | vec element =>
@@ -78,6 +90,16 @@ theorem typed_encoded (type : PureType) (value : Value)
         show (decode payload (encode payload inner)).bind _ = _
         rw [ih inner]
         rfl
+  | result valueType errorType valueIh errorIh =>
+      match x with
+      | .inl inner =>
+        show (decode valueType (encode valueType inner)).bind _ = _
+        rw [valueIh inner]
+        rfl
+      | .inr inner =>
+        show (decode errorType (encode errorType inner)).bind _ = _
+        rw [errorIh inner]
+        rfl
   | pair element => cases element <;> rfl
   | vec element => cases element; rfl
   | unit => cases x; rfl
@@ -109,6 +131,26 @@ theorem decode_success (type : PureType) (value : Value) (x : El type)
           rw [found] at decoded
           cases EvalOutcome.success.inj decoded
           rw [ih inner y found]
+          rfl
+        | outOfFuel => rw [found] at decoded; cases decoded
+        | failure problem => rw [found] at decoded; cases decoded
+  | result valueType errorType valueIh errorIh =>
+      cases value <;> simp only [decode, reduceCtorEq] at decoded
+      · rename_i inner
+        cases found : decode valueType inner with
+        | success y =>
+          rw [found] at decoded
+          cases EvalOutcome.success.inj decoded
+          rw [valueIh inner y found]
+          rfl
+        | outOfFuel => rw [found] at decoded; cases decoded
+        | failure problem => rw [found] at decoded; cases decoded
+      · rename_i inner
+        cases found : decode errorType inner with
+        | success y =>
+          rw [found] at decoded
+          cases EvalOutcome.success.inj decoded
+          rw [errorIh inner y found]
           rfl
         | outOfFuel => rw [found] at decoded; cases decoded
         | failure problem => rw [found] at decoded; cases decoded

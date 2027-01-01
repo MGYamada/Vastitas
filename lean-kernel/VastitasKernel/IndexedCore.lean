@@ -174,9 +174,16 @@ def scalarResult (f : BinaryFloat.Format) : ScalarMap → DataType
   | .floor => .pure .int
   | _ => .pure (.real f)
 
-/-- The message for an option whose payload has no object of the exact runtime. -/
+/-- The types of the values that an option or a result holds, as a message names them. -/
+def heldTypes : String :=
+  "`Nat`, `Int`, an integer of a fixed width, a pair, a vector or an option"
+
+/-- The message for an option or a result with a part that has no object of
+the exact runtime. The innermost such type chooses the sentence. -/
 def unsupportedOption (type : PureType) : String :=
-  s!"type `{type.label}` is not supported: the payload of an option is `Nat`, `Int`, an integer of a fixed width, a pair, a vector or an option"
+  s!"type `{type.label}` is not supported: " ++ (match type.refused with
+    | some (.result ..) => s!"the value and the error of a result are {heldTypes}"
+    | _ => s!"the payload of an option is {heldTypes}")
 
 /-- The option of a pure type. No other type has one. -/
 def DataType.option? : DataType → Option DataType
@@ -186,6 +193,21 @@ def DataType.option? : DataType → Option DataType
 /-- The payload type of an option. -/
 def DataType.payload? : DataType → Option DataType
   | .pure (.option payload) => some (.pure payload)
+  | _ => none
+
+/-- The result of a pure type with this error type: the type of `Ok(x)`. -/
+def DataType.success? (error : PureType) : DataType → Option DataType
+  | .pure value => some (.pure (.result value error))
+  | _ => none
+
+/-- The result of this value type with a pure type as its error: the type of `Err(e)`. -/
+def DataType.failure? (value : PureType) : DataType → Option DataType
+  | .pure error => some (.pure (.result value error))
+  | _ => none
+
+/-- The type of the value and the type of the error of a result. -/
+def DataType.parts? : DataType → Option (PureType × PureType)
+  | .pure (.result value error) => some (value, error)
   | _ => none
 
 /-- The type of the items of a vector. -/

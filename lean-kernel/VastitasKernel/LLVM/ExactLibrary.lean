@@ -37,20 +37,24 @@ inductive Kind where
   /-- A vector, as an object of the exact runtime. The type of its items
   stays in the checked MidIR module. -/
   | vec
+  /-- A result, as an object of the exact runtime. The types of its value and
+  of its error stay in the checked MidIR module. -/
+  | outcome
   deriving DecidableEq, Repr
 
 def Kind.name : Kind → String
   | .nat => "Nat" | .int => "Int" | .bool => "Bool" | .unit => "Unit" | .pair e => s!"Pair<{e.label}>"
   | .complex f => f.label ++ "<CC>"
   | .real f => f.label ++ "<RR>" | .indexed => "Indexed" | .finite => "Finite"
-  | .status => "Status" | .option => "Option" | .vec => "Vec"
+  | .status => "Status" | .option => "Option" | .vec => "Vec" | .outcome => "Result"
 def Kind.read : String → Option Kind
   | "Nat" => some .nat | "Int" => some .int | "Bool" => some .bool
   | "Pair<Nat>" => some (.pair .nat) | "Pair<Int>" => some (.pair .int) | _ => none
 def Kind.ofTy : MidIR.Ty → Option Kind
   | .nat => some .nat | .int => some .int | .bool => some .bool | .pair e => some (.pair e) | _ => none
 
-/-- The kinds of the payload of an option: the objects of the exact runtime. -/
+/-- The kinds of the payload of an option, and of the value and the error of
+a result: the objects of the exact runtime with a default value of their kind. -/
 def Kind.boxed : Kind → Bool
   | .nat | .int | .pair _ | .option | .vec => true
   | _ => false

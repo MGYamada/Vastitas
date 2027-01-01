@@ -83,12 +83,16 @@ inductive Value where
   | present (value : Value)
   /-- A vector of integers, by its items in order. -/
   | vector (items : List Int)
+  /-- A result with its value. -/
+  | success (value : Value)
+  /-- A result with its error. -/
+  | failure (error : Value)
   | object (value : Object)
   | indexed (value : IndexedValue)
   | package (witness : Object) (fields : List IndexedValue)
   deriving Repr, DecidableEq
 
-/-- A value that an option holds: a value of a pure type. An object, a value
+/-- A value that an option or a result holds: a value of a pure type. An object, a value
 of an indexed family and a package are none. -/
 def Value.plain : Value → Bool
   | .object _ | .indexed _ | .package .. => false

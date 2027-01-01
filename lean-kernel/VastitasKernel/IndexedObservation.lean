@@ -30,9 +30,9 @@ structure Output where
 namespace Observation
 
 /-- Streams display exact data and the unsigned bits of represented reals.
-An option and a vector have no text. -/
+An option, a vector and a result have no text. -/
 def displayable : DataType → Bool
-  | .pure (.complex _) | .pure (.option _) | .pure (.vec _) => false
+  | .pure (.complex _) | .pure (.option _) | .pure (.vec _) | .pure (.result _ _) => false
   | .pure _ => true
   | _ => false
 

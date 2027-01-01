@@ -335,7 +335,7 @@ private def route (idx : Index) (shared : List String) : Target → Named
   | .macros _ => .token
   | .builtin name =>
     if shared.contains name then .other
-    else if ["Some", "None", "len", "get"].contains name then .option else .token
+    else if ["Some", "None", "Ok", "Err", "len", "get"].contains name then .option else .token
   | .function i => match idx.functions[i]? with
     | some f => if f.external then .function f.name.span.start else .token
     | none => .other

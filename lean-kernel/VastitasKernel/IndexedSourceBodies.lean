@@ -107,12 +107,13 @@ def bindName (input : Input) (scope : Namespace.Scope) (ctx : TypeContext)
   let _ ← Namespace.binder input.index scope name span
   if (ctx.lookup name).isSome then fail span "E_DUPLICATE" s!"binding '{name}' is already in scope"
 
-/-- The kind of an integer of a fixed width in the type, also as the payload
-of an option. -/
-private def fixedIn : Core.PureType → Option FixedInt
-  | .fixed kind => some kind
+/-- The kinds of the integers of a fixed width in the type, also as the
+payload of an option and as a part of a result. -/
+private def fixedIn : Core.PureType → List FixedInt
+  | .fixed kind => [kind]
   | .option payload => fixedIn payload
-  | _ => none
+  | .result value error => fixedIn value ++ fixedIn error
+  | _ => []
 
 /-- A declaration, an import or a dependency of the module has the name. -/
 def taken (index : Namespace.Indexed) (scope : Namespace.Scope) (name : String) : Bool :=
@@ -136,7 +137,7 @@ def type (input : Input) (scope : Namespace.Scope) (ctx : TypeContext)
   -- dependency has one of them has no integer type of that name, so a source
   -- has one reading whatever the request says.
   if let .pure pure := type then
-    if let some kind := fixedIn pure then
+    for kind in fixedIn pure do
       if taken input.index scope kind.label then
         fail place "E_TYPE" (s!"`{kind.label}` is a declaration, an import or a dependency of this module, " ++
           s!"which has no integer type `{kind.label}`")

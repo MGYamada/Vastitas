@@ -43,6 +43,8 @@ inductive Ty where
   | option (payload : Ty)
   /-- `Vec<T>` with the type of its items. -/
   | vec (element : VecElem)
+  /-- `Result<T, E>` with the type of its value and the type of its error. -/
+  | result (value error : Ty)
   | finite (carrier : FiniteSort)
   /-- A value of an indexed family, such as a smooth map or a covector, with
   its family and nominal object indices. Equal dimensions never make two
@@ -61,6 +63,7 @@ inductive Ty where
 def Ty.valid (env : Environment) : Ty → Bool
   | .unit | .bool | .nat | .int | .pair _ | .real _ | .complex _ | .vec _ => true
   | .option payload => payload.valid env
+  | .result value error => value.valid env && error.valid env
   | .finite c => (FiniteSort.tags env c).isSome
   | .indexed application => validApplication env application
   | .object type none => decide (type.Valid env)
@@ -84,12 +87,15 @@ def Ty.ofPure : Core.PureType → Ty
   | .option payload => .option (Ty.ofPure payload)
   | .vec element => .vec element
   | .fixed kind => Ty.ofFixed kind
+  | .result value error => .result (Ty.ofPure value) (Ty.ofPure error)
 
 /-- Every pure type is a type of any module. -/
 theorem Ty.ofPure_valid (env : Environment) (type : Core.PureType) : (Ty.ofPure type).valid env = true := by
   induction type with
   | option payload valid => exact valid
   | fixed kind => cases kind <;> rfl
+  | result value error valueValid errorValid =>
+    simp only [Ty.ofPure, Ty.valid, valueValid, errorValid, Bool.and_self]
   | _ => rfl
 
 /-- The type of a pure value: the operand of `Some`. A checked operand has no
@@ -102,6 +108,18 @@ def Ty.pureOf : Core.DataType → Ty
 Unit stands for one. -/
 def Ty.payloadOf : Core.DataType → Ty
   | .pure (.option payload) => Ty.ofPure payload
+  | _ => .unit
+
+/-- The type of the value of a result. A checked operand has no other type,
+and Unit stands for one. -/
+def Ty.valueOf : Core.DataType → Ty
+  | .pure (.result value _) => Ty.ofPure value
+  | _ => .unit
+
+/-- The type of the error of a result. A checked operand has no other type,
+and Unit stands for one. -/
+def Ty.errorOf : Core.DataType → Ty
+  | .pure (.result _ error) => Ty.ofPure error
   | _ => .unit
 
 /-- The item type of a vector. A checked operand has no other type, and the
@@ -122,6 +140,7 @@ def Ty.ofCore : Core.DataType → Option Ty
   | .pure (.option payload) => some (.option (Ty.ofPure payload))
   | .pure (.vec element) => some (.vec element)
   | .pure (.fixed kind) => some (Ty.ofFixed kind)
+  | .pure (.result value error) => some (.result (Ty.ofPure value) (Ty.ofPure error))
   | .finite c => some (.finite c)
   | .indexed application => some (.indexed application)
   | .object type => some (.object type none)
@@ -257,6 +276,35 @@ def OptionOp.result (payload : Ty) : OptionOp → Ty
 
 def OptionOp.name : OptionOp → String
   | .none => "option_none" | .some => "option_some" | .isSome => "option_is_some" | .get => "option_get"
+
+/-- One step on a result. The type of the value and the type of the error of
+the opcode give the types. -/
+inductive ResultOp where
+  /-- `Ok(x)` -/
+  | ok
+  /-- `Err(e)` -/
+  | err
+  | isOk
+  /-- The value of the result, or the default value of its type. -/
+  | getOk
+  /-- The error of the result, or the default value of its type. -/
+  | getErr
+  deriving DecidableEq, Repr
+
+def ResultOp.operands (value error : Ty) : ResultOp → List Ty
+  | .ok => [value]
+  | .err => [error]
+  | .isOk | .getOk | .getErr => [.result value error]
+
+def ResultOp.result (value error : Ty) : ResultOp → Ty
+  | .ok | .err => .result value error
+  | .isOk => .bool
+  | .getOk => value
+  | .getErr => error
+
+def ResultOp.name : ResultOp → String
+  | .ok => "result_ok" | .err => "result_err" | .isOk => "result_is_ok"
+  | .getOk => "result_get_ok" | .getErr => "result_get_err"
 
 /-- One step on a vector. The item type of the opcode gives the types. -/
 inductive VecOp where
@@ -440,6 +488,7 @@ inductive Opcode : Phase → Type where
   | finiteOrdinal (carrier : FiniteSort) (ordinal : Nat) : Opcode .execution
   | optionOp {p} (payload : Ty) (op : OptionOp) : Opcode p
   | vecOp {p} (element : VecElem) (op : VecOp) : Opcode p
+  | resultOp {p} (value error : Ty) (op : ResultOp) : Opcode p
   | lookupTag (s : FiniteLookup) : Opcode .optimization
   | lookupOrdinal (s : FiniteLookup) : Opcode .execution
   | boolAnd {p} : Opcode p
@@ -475,6 +524,7 @@ def tag : Opcode p → String
   | .realOp f op => op.name f ++ ".v1"
   | .optionOp _ op => op.name ++ ".v1"
   | .vecOp element op => op.name element ++ ".v1"
+  | .resultOp _ _ op => op.name ++ ".v1"
   | .finiteTag .. => "finite.tag.v1"
   | .finiteOrdinal .. => "finite.ordinal.v1"
   | .lookupTag _ => "finite.lookup.tag.v1"
@@ -504,6 +554,7 @@ def operands : Opcode p → List Ty
   | .realOp f op => op.operands f
   | .optionOp payload op => op.operands payload
   | .vecOp element op => op.operands element
+  | .resultOp value error op => op.operands value error
   | .call t | .pullback _ t => t.params
   | .primitive _ operands _ => operands
   | .view source before _ _ => [.object source before]
@@ -527,6 +578,7 @@ def result : Opcode p → Ty
   | .realOp f op => op.result f
   | .optionOp payload op => op.result payload
   | .vecOp element op => op.result element
+  | .resultOp value error op => op.result value error
   | .call t | .pullback _ t => t.result
   | .storage .. | .shaped _ => .unit
   | .transfer s _ reading => if reading then .cell s else .unit
@@ -550,6 +602,7 @@ def valid (env : Environment) : Opcode p → Bool
   | .vecOp .. => true
   | .real f bits => bits < 2 ^ f.width
   | .optionOp payload _ => payload.valid env
+  | .resultOp value error _ => value.valid env && error.valid env
   | .finiteTag c t => (FiniteSort.tags env c).any (·.contains t)
   -- The ordinal is the first position of its tag.
   | .finiteOrdinal c n => (FiniteSort.tags env c).any fun tags => tags[n]?.any (tags.idxOf? · == some n)
@@ -597,6 +650,7 @@ def execute (env : Environment) : Opcode .optimization → Option (Opcode .execu
   | .realOp f op => some (.realOp f op)
   | .optionOp payload op => some (.optionOp payload op)
   | .vecOp element op => some (.vecOp element op)
+  | .resultOp value error op => some (.resultOp value error op)
   | .boolAnd => some .boolAnd
   | .boolOr => some .boolOr
   | .boolNot => some .boolNot

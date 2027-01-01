@@ -569,7 +569,7 @@ evidence = [
   "tests/midir_coverage.lean::no_row_is_refused_or_pending",
 ]
 note = """
-The ledger at config/midir-coverage.json gives every one of the 733 constructors
+The ledger at config/midir-coverage.json gives every one of the 746 constructors
 a disposition and has no pending row; CI runs the coverage check with
 `--require-complete`, which also compares every row with the compiled Lean
 export. An admitted row names its fixtures, its opcode, whose registry entry
@@ -667,13 +667,15 @@ note = "The builder propagates failure from either arm. On success it uses the a
 [property."compiler-ir.coverage".claim.unary-lowering]
 status = "proved-oracle"
 evidence = ["VastitasOracle.MidIR.unary_constructor_coverage", "VastitasOracle.MidIR.linked_unary_method"]
-premises = ["the linked method has one parameter and applies one unary operation to that parameter under a checked function revision", "in the linked method, the option without a value and the read of a payload name the payload type Int"]
+premises = ["the linked method has one parameter and applies one unary operation to that parameter under a checked function revision", "in the linked method, the option without a value and the read of a payload name the payload type Int", "in the linked method, each step on a result that names a part type names Int"]
 note = """
 The builder lowers each Boolean operand once. Integer negation uses the boxed opcode or folds an exact signed literal.
 Negation of a represented scalar is one operation of its format and folds nothing.
 Each of the four steps on an option is one operation that keeps the payload type: the option without a value,
 the option with a value, the test for a value and the read of the payload.
 The vector without an item and the length of a vector are one operation each, with the type of the items.
+Each of the five steps on a result is one operation that keeps the types of the value and of the error: the
+result with a value, the result with an error, the test for a value and the reads of the two parts.
 A literal of an integer type of a fixed width is the constant of its value after the instructions of its operand.
 The conversion of such a value to Int is the conversion of a Nat for a type without a sign, and it appends no
 operation for a type with a sign.
@@ -2445,12 +2447,34 @@ evidence = [
   "tests/vectors.lean::a_vector_literal_has_a_limit_on_its_items",
   "tests/vectors.lean::values_pass_between_the_two_checkers",
   "tests/vectors.lean::a_stream_shows_no_vector",
+  "tests/vectors.lean::a_lambda_reads_a_vector",
   "tests/vectors.lean::the_text_names_each_step_on_a_vector",
   "tests/vectors.lean::a_changed_vector_in_the_request_does_not_match_its_source",
   "tests/vectors.lean::the_kernel_reads_the_brackets_after_a_conditional_again",
   "tests/vectors.lean::the_brackets_after_a_float_block_follow_the_conditional",
 ]
 note = "Programs of the indexed language with vectors of integers return their known values as native executables: a vector expression, the length and the read of an item, which gives no value for an index that is negative or not below the length. A vector and an option pass between a function of the indexed language and a function with macros or IO as one object. The module holds one runtime call for each step on a vector, and its line names the step and the slots of its operands. The Lean regression compares the Core value, both MidIR phases, the LLVM model and the module read again; the checks refuse a step on a value of another type, and the reader refuses a line with another call or step and a module without a declaration. The public commands refuse an item that is no Int, a vector expression with more than 512 items and a request whose vector, index or method differs from its source text, also where the brackets follow a conditional. A vector expression with n items copies its items at each step, and a read allocates an option: the cost is unmeasured against C (#1336)."
+
+[property."compiler-ir.llvm-bytes".claim.boxed-results]
+status = "tested"
+evidence = [
+  "VastitasPublicTest.ResultRegression",
+  "tests/results.lean::a_result_carries_a_value_or_an_error",
+  "tests/results.lean::a_result_holds_the_objects_of_the_exact_runtime",
+  "tests/results.lean::a_match_on_a_result_evaluates_its_subject_once_and_one_arm",
+  "tests/results.lean::a_match_on_a_result_is_exhaustive_and_has_no_dead_arm",
+  "tests/results.lean::a_result_has_two_part_types",
+  "tests/results.lean::a_result_type_nests_to_the_limit_of_types",
+  "tests/results.lean::a_declared_name_is_no_constructor",
+  "tests/results.lean::a_function_without_a_loop_keeps_its_checker",
+  "tests/results.lean::a_result_passes_between_the_two_checkers",
+  "tests/results.lean::a_part_of_a_result_follows_the_rules_of_its_type",
+  "tests/results.lean::a_stream_shows_no_result",
+  "tests/results.lean::the_text_names_each_step_on_a_result",
+  "tests/results.lean::a_changed_match_in_the_request_does_not_match_its_source",
+  "tests/results.lean::the_request_names_the_two_parts_of_a_result_type",
+]
+note = "Programs of the indexed language with results return their known values as native executables: Ok and Err under an expected type and a match with the patterns Ok(p) and Err(p), also for a part that is an option, a pair, a vector or an integer of a fixed width. A match evaluates its subject once and one arm. A result passes between a function of the indexed language and a function with macros or IO as one object. The module holds one runtime call for each step on a result, and its line names the step and the kinds of the value and of the error. The Lean regression compares the Core value, both MidIR phases, the LLVM model and the module read again; the checks refuse a part without an object and a step on a value of another type, and the reader refuses a line with another step or kind and a module without a declaration. The public commands refuse a match that leaves a value out or has an arm that reads no further value, a part type without an object, a result inside a result or an option, a constructor without an expected result type, a result as the value that a stream shows, a type beyond 64 levels, a part with the name of an integer type of a fixed width that the module declares and a request whose match or result type differs from its source. A lambda builds and reads a result. The forms that the source does not have for a result are recorded (#1343). Each result is an object that its constructor allocates: the cost is unmeasured against C (#1344)."
 
 [property."compiler-ir.llvm-bytes".claim.boxed-regression]
 status = "tested"

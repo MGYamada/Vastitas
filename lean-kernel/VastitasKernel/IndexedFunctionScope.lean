@@ -210,7 +210,7 @@ def Program.lambdaScopes (program : Program) : List (Namespace.Scope × LambdaSc
     (blockScopes (function.params.map (·.name)) function.body).map (owner.scope, ·)
 
 def available (index : Namespace.Indexed) (scope : Namespace.Scope) (path : Source.Path) : Bool :=
-  if [["int"], ["pair"], ["pair_first"], ["pair_second"], ["Some"], ["None"],
+  if [["int"], ["pair"], ["pair_first"], ["pair_second"], ["Some"], ["None"], ["Ok"], ["Err"], ["len"], ["get"],
       ["f32_of_int"], ["f64_of_int"], ["floor_int"], ["complex"], ["real_part"], ["imag_part"],
       ["Affine"], ["Base"], ["origin"], ["id"], ["dim"], ["compose"], ["apply"],
       [BaseKind.cinfReal.ringName]].contains path.path then true

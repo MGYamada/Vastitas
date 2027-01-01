@@ -16,7 +16,7 @@ for every payload type. The vector without an item and the number of the
 items of a vector are the steps on a vector with one operand. A literal of an
 integer type of a fixed width is a constant of an `Int` or of a `Nat`, and
 `int(x)` of a value of such a type without a sign is the conversion of a
-`Nat`. -/
+`Nat`. A step on a result has one tag for every pair of types of its parts. -/
 def unaryTags : List String :=
   [(unaryCode .optimization .not (.pure .bool)).tag, (unaryCode .optimization .neg (.pure .int)).tag,
     (Opcode.integer (p := .optimization) 0).tag,
@@ -27,7 +27,9 @@ def unaryTags : List String :=
         (unaryCode .optimization (.scalar f k) (Core.scalarOperand f k)).tag) ++
     ([OptionOp.none,.some,.isSome,.get].map fun step => (Opcode.optionOp (p := .optimization) .int step).tag) ++
     ([VecOp.new,.len].map fun step => (Opcode.vecOp (p := .optimization) .int step).tag) ++
-    [(Opcode.natural (p := .optimization) 0).tag, (Opcode.exactOp (p := .optimization) .natToInt).tag]
+    [(Opcode.natural (p := .optimization) 0).tag, (Opcode.exactOp (p := .optimization) .natToInt).tag] ++
+    ([ResultOp.ok,.err,.isOk,.getOk,.getErr].map fun step =>
+      (Opcode.resultOp (p := .optimization) .int .int step).tag)
 
 /-- The steps on an option, with the types of the operand and of the result. -/
 def OptionShape (op : UnaryOp) (l out : Core.DataType) : Prop :=
@@ -42,11 +44,19 @@ def VecShape (op : UnaryOp) (l out : Core.DataType) : Prop :=
   (∃ element, op = .emptyVec element ∧ l = .pure .unit ∧ out = .pure (.vec element)) ∨
   (∃ element, op = .length ∧ l = .pure (.vec element) ∧ out = .pure .nat)
 
+/-- The steps on a result, with the types of the operand and of the result. -/
+def ResultShape (op : UnaryOp) (l out : Core.DataType) : Prop :=
+  (∃ value error, op = .success error ∧ l = .pure value ∧ out = .pure (.result value error)) ∨
+  (∃ value error, op = .failure value ∧ l = .pure error ∧ out = .pure (.result value error)) ∨
+  (∃ value error, op = .isSuccess ∧ l = .pure (.result value error) ∧ out = .pure .bool) ∨
+  (∃ value error, op = .successValue value error ∧ l = .pure (.result value error) ∧ out = .pure value) ∨
+  (∃ value error, op = .failureValue value error ∧ l = .pure (.result value error) ∧ out = .pure error)
+
 /-- The operand type of an accepted application selects the instruction. -/
 private theorem unary_shapes {op : UnaryOp} {l out : Core.DataType} (instruction : unaryInstruction op = true)
     (typed : Core.Typing.UnaryTyping op l out) :
     (∃ f k, op = .scalar f k ∧ l = Core.scalarOperand f k ∧ out = Core.scalarResult f k) ∨
-    OptionShape op l out ∨ VecShape op l out ∨
+    OptionShape op l out ∨ VecShape op l out ∨ ResultShape op l out ∨
     (∃ kind, op = .widen kind ∧ kind.signed = false ∧ l = .pure (.fixed kind) ∧ out = .pure .int) ∨
     (out = l ∧ ((op = .not ∧ l = .pure .bool) ∨ (op = .neg ∧ l = .pure .int) ∨
       ∃ f, op = .neg ∧ l = .pure (.real f))) := by
@@ -55,8 +65,8 @@ private theorem unary_shapes {op : UnaryOp} {l out : Core.DataType} (instruction
   case literal kind value => cases instruction
   case widen kind =>
     obtain ⟨rfl, rfl⟩ := typed
-    exact .inr (.inr (.inr (.inl ⟨kind, rfl, by simpa [unaryInstruction] using instruction, rfl, rfl⟩)))
-  case not => obtain ⟨rfl, rfl⟩ := typed; exact .inr (.inr (.inr (.inr ⟨rfl, .inl ⟨rfl, rfl⟩⟩)))
+    exact .inr (.inr (.inr (.inr (.inl ⟨kind, rfl, by simpa [unaryInstruction] using instruction, rfl, rfl⟩))))
+  case not => obtain ⟨rfl, rfl⟩ := typed; exact .inr (.inr (.inr (.inr (.inr ⟨rfl, .inl ⟨rfl, rfl⟩⟩))))
   case emptyVec element =>
     obtain ⟨rfl, rfl⟩ := typed
     exact .inr (.inr (.inl (.inl ⟨element, rfl, rfl, rfl⟩)))
@@ -70,9 +80,9 @@ private theorem unary_shapes {op : UnaryOp} {l out : Core.DataType} (instruction
     | _ => cases holds
   case neg =>
     obtain ⟨rfl | h, rfl⟩ := typed
-    · exact .inr (.inr (.inr (.inr ⟨rfl, .inr (.inl ⟨rfl, rfl⟩)⟩)))
+    · exact .inr (.inr (.inr (.inr (.inr ⟨rfl, .inr (.inl ⟨rfl, rfl⟩)⟩))))
     · obtain ⟨f, rfl⟩ := represented_format h
-      exact .inr (.inr (.inr (.inr ⟨rfl, .inr (.inr ⟨f, rfl, rfl⟩)⟩)))
+      exact .inr (.inr (.inr (.inr (.inr ⟨rfl, .inr (.inr ⟨f, rfl, rfl⟩)⟩))))
   case absent payload =>
     obtain ⟨rfl, rfl⟩ := typed
     exact .inr (.inl (.inl ⟨payload, rfl, rfl, rfl⟩))
@@ -90,6 +100,27 @@ private theorem unary_shapes {op : UnaryOp} {l out : Core.DataType} (instruction
   case payload type =>
     obtain ⟨rfl, rfl⟩ := typed
     exact .inr (.inl (.inr (.inr (.inr ⟨type, rfl, rfl, rfl⟩))))
+  case success error =>
+    cases l <;> cases typed
+    exact .inr (.inr (.inr (.inl (.inl ⟨_, error, rfl, rfl, rfl⟩))))
+  case failure value =>
+    cases l <;> cases typed
+    exact .inr (.inr (.inr (.inl (.inr (.inl ⟨value, _, rfl, rfl, rfl⟩)))))
+  case isSuccess =>
+    obtain ⟨holds, rfl⟩ := typed
+    cases l with
+    | pure type =>
+      cases type with
+      | result value error =>
+        exact .inr (.inr (.inr (.inl (.inr (.inr (.inl ⟨value, error, rfl, rfl, rfl⟩))))))
+      | _ => cases holds
+    | _ => cases holds
+  case successValue value error =>
+    obtain ⟨rfl, rfl⟩ := typed
+    exact .inr (.inr (.inr (.inl (.inr (.inr (.inr (.inl ⟨value, error, rfl, rfl, rfl⟩)))))))
+  case failureValue value error =>
+    obtain ⟨rfl, rfl⟩ := typed
+    exact .inr (.inr (.inr (.inl (.inr (.inr (.inr (.inr ⟨value, error, rfl, rfl, rfl⟩)))))))
 
 /-- A step on an option has its tag among the tags of a unary operator. -/
 private theorem option_tag (payload : MidIR.Ty) (step : OptionOp) :
@@ -107,6 +138,30 @@ private theorem option_arity (env : Environment) (phase : Phase) (payload : MidI
   · cases step <;> rfl
   · cases wrong rfl
   · cases step <;> cases v <;> rfl
+
+/-- A step on a result has its tag among the tags of a unary operator. -/
+private theorem result_tag (value error : MidIR.Ty) (step : ResultOp) :
+    (Opcode.resultOp (p := .optimization) value error step).tag ∈ unaryTags := by
+  have all : ∀ step : ResultOp, (step.name ++ ".v1") ∈ unaryTags := by
+    intro step
+    cases step <;> decide
+  exact all step
+
+/-- A step on a result reads one operand. -/
+private theorem result_arity (env : Environment) (phase : Phase) (value error : MidIR.Ty) (step : ResultOp)
+    (r : Resolver) (args : List Value) (wrong : args.length ≠ 1) :
+    denote env (.resultOp (p := phase) value error step) args r = none := by
+  rcases args with _ | ⟨v, _ | ⟨w, rest⟩⟩
+  · cases step <;> rfl
+  · cases wrong rfl
+  · cases step <;> cases v <;> rfl
+
+/-- A step on a result of two pure types is a valid instruction. -/
+private theorem result_valid (env : Environment) (phase : Phase) (value error : Core.PureType) (step : ResultOp) :
+    (Opcode.resultOp (p := phase) (Ty.ofPure value) (Ty.ofPure error) step).valid env = true := by
+  show ((Ty.ofPure value).valid env && (Ty.ofPure error).valid env) = true
+  rw [Ty.ofPure_valid, Ty.ofPure_valid]
+  rfl
 
 /-- A step on a vector with one operand has its tag among the tags of a unary
 operator. -/
@@ -139,9 +194,10 @@ private theorem pure_type (type : Core.PureType) : Ty.ofCore (.pure type) = some
 /-- The default value of a type of MidIR is the default value of its pure type. -/
 theorem default_from_core (type : Core.PureType) :
     Evaluation.defaultValue (Ty.ofPure type) = Value.default type := by
-  cases type with
+  induction type with
   | pair element => cases element <;> rfl
   | fixed kind => cases kind <;> rfl
+  | result value error same _ => exact congrArg Value.success same
   | _ => rfl
 
 /-- A step on an option computes the value of its operator of Core. The read
@@ -150,6 +206,15 @@ theorem option_from_core (env : Environment) (phase : Phase) (op : UnaryOp) (l o
     (shape : OptionShape op l out) (v : Value) (r : Resolver) :
     denote env (unaryCode phase op l) [v] r = evalUnary op v := by
   rcases shape with ⟨payload, rfl, rfl, _⟩ | ⟨payload, rfl, rfl, _⟩ | ⟨payload, rfl, rfl, _⟩ | ⟨payload, rfl, rfl, _⟩
+  all_goals cases v <;> first | rfl | exact congrArg some (default_from_core _)
+
+/-- A step on a result computes the value of its operator of Core. The read of
+a part gives the same default value for a result that holds the other part. -/
+theorem result_from_core (env : Environment) (phase : Phase) (op : UnaryOp) (l out : Core.DataType)
+    (shape : ResultShape op l out) (v : Value) (r : Resolver) :
+    denote env (unaryCode phase op l) [v] r = evalUnary op v := by
+  rcases shape with ⟨value, error, rfl, rfl, _⟩ | ⟨value, error, rfl, rfl, _⟩ | ⟨value, error, rfl, rfl, _⟩ |
+    ⟨value, error, rfl, rfl, _⟩ | ⟨value, error, rfl, rfl, _⟩
   all_goals cases v <;> first | rfl | exact congrArg some (default_from_core _)
 
 theorem scalar_from_core (env : Environment) (phase : Phase) (f : BinaryFloat.Format)
@@ -200,7 +265,7 @@ theorem unary_constructor_coverage (m : Core.Module) (op : UnaryOp) (arg : Core.
       refine ⟨equal, fun evaluated => ?_⟩
       rw [eval, evaluated, equal]; rfl
     rcases unary_shapes instruction typed with
-      ⟨f,k,rfl,input,output⟩ | option | vec | ⟨kind, rfl, unsigned, input, output⟩ | ⟨same,shape⟩
+      ⟨f,k,rfl,input,output⟩ | option | vec | outcome | ⟨kind, rfl, unsigned, input, output⟩ | ⟨same,shape⟩
     · rw [input,output]
       refine ⟨?_, rfl, fun phase => ⟨rfl, ?_, ?_, ?_, fun v _ => observed (scalar_from_core ..), ?_⟩⟩
       · cases f <;> cases k with
@@ -233,6 +298,18 @@ theorem unary_constructor_coverage (m : Core.Module) (op : UnaryOp) (arg : Core.
         exact ⟨vec_tag _ _ (by simp), rfl, fun phase =>
           ⟨rfl, rfl, rfl, rfl, fun v _ => observed (computes phase v),
             fun args wrong => vec_arity _ _ _ _ (by simp) _ args wrong⟩⟩
+    · have computes := fun phase v => result_from_core m.declarations.indexed phase op _ _ outcome v resolve
+      rcases outcome with ⟨value, error, rfl, input, output⟩ | ⟨value, error, rfl, input, output⟩ |
+        ⟨value, error, rfl, input, output⟩ | ⟨value, error, rfl, input, output⟩ |
+        ⟨value, error, rfl, input, output⟩
+      all_goals
+        rw [input] at computes
+        rw [input, output]
+        refine ⟨result_tag _ _ _, rfl, fun phase =>
+          ⟨result_valid _ phase value error _, rfl, ?_, ?_, fun v _ => observed (computes phase v),
+            fun args wrong => result_arity _ _ _ _ _ _ args wrong⟩⟩
+        · first | rfl | (rw [pure_type]; rfl)
+        · first | rfl | exact pure_type _
     · rw [input, output]
       refine ⟨?_, rfl, fun phase => ⟨rfl, rfl, ?_, rfl, fun v held => ?_, ?_⟩⟩
       · show (Opcode.exactOp (p := .optimization) .natToInt).tag ∈ unaryTags
@@ -352,6 +429,30 @@ theorem linked_unary_method {json main} {req : PackageLink.Request json main}
       cases v <;> try exact False.elim typed
       simpa [fn, guard, denote, unaryCode, unaryParameter, unaryType, unaryOutput, evalUnary,
         Evaluation.vecValue] using observed
+    case success type =>
+      obtain rfl : type = .int := by simpa [unaryCanonical] using canonical
+      cases v <;> try exact False.elim typed
+      simpa [fn, guard, denote, unaryCode, unaryParameter, unaryType, unaryOutput, evalUnary,
+        Evaluation.resultValue, Value.plain, Ty.pureOf, Ty.ofPure] using observed
+    case failure type =>
+      obtain rfl : type = .int := by simpa [unaryCanonical] using canonical
+      cases v <;> try exact False.elim typed
+      simpa [fn, guard, denote, unaryCode, unaryParameter, unaryType, unaryOutput, evalUnary,
+        Evaluation.resultValue, Value.plain, Ty.pureOf, Ty.ofPure] using observed
+    case isSuccess =>
+      cases v <;> try exact False.elim typed
+      all_goals simpa [fn, guard, denote, unaryCode, unaryParameter, unaryType, unaryOutput, evalUnary,
+        Evaluation.resultValue, Ty.valueOf, Ty.errorOf, Ty.ofPure] using observed
+    case successValue valueType errorType =>
+      obtain ⟨rfl, rfl⟩ : valueType = .int ∧ errorType = .int := by simpa [unaryCanonical] using canonical
+      cases v <;> try exact False.elim typed
+      all_goals simpa [fn, guard, denote, unaryCode, unaryParameter, unaryType, unaryOutput, evalUnary,
+        Evaluation.resultValue, Evaluation.defaultValue, Value.default, Ty.ofPure] using observed
+    case failureValue valueType errorType =>
+      obtain ⟨rfl, rfl⟩ : valueType = .int ∧ errorType = .int := by simpa [unaryCanonical] using canonical
+      cases v <;> try exact False.elim typed
+      all_goals simpa [fn, guard, denote, unaryCode, unaryParameter, unaryType, unaryOutput, evalUnary,
+        Evaluation.resultValue, Evaluation.defaultValue, Value.default, Ty.ofPure] using observed
     case length =>
       cases v <;> try exact False.elim typed
       simpa [fn, guard, denote, unaryCode, unaryParameter, unaryType, unaryOutput, evalUnary,

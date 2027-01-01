@@ -146,6 +146,11 @@ def UnaryTyping (op : UnaryOp) (argument result : DataType) : Prop :=
   | .length => argument.element?.isSome = true ∧ result = .pure .nat
   | .literal kind value => argument = .pure .unit ∧ result = .pure (.fixed kind) ∧ kind.contains value = true
   | .widen kind => argument = .pure (.fixed kind) ∧ result = .pure .int
+  | .success error => argument.success? error = some result
+  | .failure value => argument.failure? value = some result
+  | .isSuccess => argument.parts?.isSome = true ∧ result = .pure .bool
+  | .successValue value error => argument = .pure (.result value error) ∧ result = .pure value
+  | .failureValue value error => argument = .pure (.result value error) ∧ result = .pure error
 
 instance (op : UnaryOp) (argument result : DataType) : Decidable (UnaryTyping op argument result) := by
   cases op <;> unfold UnaryTyping <;> infer_instance

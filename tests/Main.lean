@@ -88,6 +88,7 @@ import tests.resource_initialization_records
 import tests.resource_source
 import tests.resource_value_source
 import tests.resource_work_budget
+import tests.results
 import tests.reverse_core
 import tests.runtime_shape_source
 import tests.safediv

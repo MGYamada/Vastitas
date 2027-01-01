@@ -97,6 +97,32 @@ private def optionGet := fn (v "option_get") [obj,.i32] obj do
   keep value
   ret value
 
+/-- A result is an object with one field: the tag 0 with the value for `Ok`,
+and the tag 1 with the error for `Err`. The runtime of the macro and IO route
+boxes the two constructors in the same way, so a result passes between the
+two routes. -/
+private def resultBox (name : String) (tag : Nat) := fn (v name) [obj] obj do
+  keep (p 0)
+  let out ← save (.call "lean_alloc_small_object_core" [n32 16])
+  initHeap out (n8 tag) 1
+  poke (.refSlot out) (p 0)
+  ret out
+
+private def resultIsOk := fn (v "result_is_ok") [obj] .i32 do
+  ret (.cast .zero .i32 ((E.tag (p 0)).eq (n8 0)))
+
+/-- The part of a result with the tag `tag`. For a result with the other
+tag, the default value of the type of the part, which the second argument
+selects as for the payload of an option. -/
+private def resultGet (name : String) (tag : Nat) := fn (v name) [obj,.i32] obj do
+  whenE ((E.tag (p 0)).ne (n8 tag)) do
+    reject ((p 1).eq (n32 0)) (.box 0)
+    reject ((p 1).eq (n32 2)) (.call (v "vec_new") [n32 0])
+    ret (.pair (.box 0) (.box 0))
+  let value ← save (.field (p 0) false)
+  keep value
+  ret value
+
 /-- The number of the items and the capacity of a vector, after its header. -/
 private def vecHeader (x : E) := E.payload .vector x
 
@@ -302,6 +328,8 @@ private def magnitude := helper "vs_magnitude" [obj,.bit] obj do
 def functions (storage : Bool) :=
   [retain,release,toInt,neg,magnitude,mixed true,mixed false,start,exitStatus] ++
   [optionNone,optionSome,optionIsSome,optionGet,vecNew,vecPush,vecLen,vecIndex,vecGet] ++
+  [resultBox "result_ok" 0,resultBox "result_err" 1,resultIsOk,resultGet "result_get_ok" 0,
+   resultGet "result_get_err" 1] ++
   (if storage then [extent] else []) ++
   [Arithmetic.add,.sub,.mul,.div].flatMap (fun op => [nat op,int op]) ++
   ["nat","int"].flatMap fun kind =>

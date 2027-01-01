@@ -97,6 +97,8 @@ inductive Ty where
   | option (payload : Ty)
   /-- `Vec<Int>`, by the type of its items. -/
   | vec (element : Ty)
+  /-- `Result<T, E>` -/
+  | result (value error : Ty)
   /-- `F32<RR>` or `F64<RR>`, by its width. -/
   | real (format : String)
   | complex (format : String)
@@ -132,12 +134,16 @@ inductive Pattern where
   | absent (span : Span)
   /-- `Some(p)` -/
   | present (payload : Pattern) (span : Span)
+  /-- `Ok(p)` -/
+  | success (payload : Pattern) (span : Span)
+  /-- `Err(p)` -/
+  | failure (payload : Pattern) (span : Span)
   deriving Inhabited
 
 /-- The names that a pattern binds, with their places. `_` binds nothing. -/
 def Pattern.bindings : Pattern → List (String × Span)
   | .bind name span => if name == "_" then [] else [(name, span)]
-  | .present payload _ => payload.bindings
+  | .present payload _ | .success payload _ | .failure payload _ => payload.bindings
   | .boolean .. | .absent _ => []
 
 mutual

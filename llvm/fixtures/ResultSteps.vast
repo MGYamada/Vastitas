@@ -1,0 +1,20 @@
+// Every step on a result: `Ok`, `Err`, the test of a pattern and the read of
+// the value and of the error.
+fn halve(n: Int) -> Result<Int, Nat> {
+    let mut steps: Nat = 0;
+    let mut rest = n;
+    while rest > 1 {
+        rest = rest / 2;
+        steps = steps + 1;
+    }
+    if n < 0 { Err(steps) } else { Ok(rest + int(steps)) }
+}
+fn main() -> Int {
+    let mut total = 0;
+    let mut n = 0 - 1;
+    while n < 6 {
+        total = total + match halve(n) { Ok(value) => value, Err(count) => int(count) + 10 };
+        n = n + 1;
+    }
+    total
+}

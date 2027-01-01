@@ -176,7 +176,8 @@ private def moduleScope (file : PhysicalSources.File) (path : List String) (owne
 
 /-- The type of a value that is one object of the exact runtime for both
 routes of compilation: an integer, an integer of a fixed width, a pair of
-integers, an option of such a value and a vector of integers. -/
+integers, an option of such a value, a vector of integers and a result of two
+such values. -/
 private def crossingObject : Indexed.Core.PureType → Option Effects.Ty
   | .int => some .int
   | .nat => some .nat
@@ -189,6 +190,7 @@ private def crossingObject : Indexed.Core.PureType → Option Effects.Ty
   | .pair .int => some (.pair .int)
   | .option payload => (crossingObject payload).map .option
   | .vec .int => some (.vec .int)
+  | .result value error => do return .result (← crossingObject value) (← crossingObject error)
   | .bool | .unit | .real _ | .complex _ => none
 
 /-- The type of a value that both routes of compilation represent. -/

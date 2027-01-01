@@ -290,6 +290,17 @@ private def represented (first : Token) : Parser Ty := do
     throw ⟨"E_TYPE", "a numerical representation target must be RR or CC", target.span⟩
   return .real first.value
 
+/-- The types of the values that an option or a result holds, as a message names them. -/
+def heldTypes : String := "`Nat`, `Int`, an integer of a fixed width, a pair, a vector or an option"
+
+/-- Whether a type has the form of a pure type, which the request names as
+the part of an option or a result. The kernel decides which of them a part
+can be. -/
+def pureForm : Ty → Bool
+  | .named name => scalar name || fixedWidth name
+  | .pair _ | .option _ | .vec _ | .result .. | .real _ | .complex _ => true
+  | _ => false
+
 partial def ty : Parser Ty := nested do
   if ← atToken "fn" then
     throw ⟨"E_PARSE", "function types use Fn<Input, Output>; fn(...) -> ... introduces a function expression",
@@ -303,14 +314,24 @@ partial def ty : Parser Ty := nested do
     let payload ← ty
     -- The kernel names a payload type without an object, such as `Bool`.
     -- Its request has no place for a payload that is no pure type.
-    let value := match payload with
-      | .named name => scalar name || fixedWidth name
-      | .pair _ | .option _ | .vec _ | .real _ | .complex _ => true
-      | _ => false
-    unless value do
-      throw ⟨"E_UNSUPPORTED", "the payload of an option is `Nat`, `Int`, an integer of a fixed width, a pair, a vector or an option", first.span⟩
+    unless pureForm payload do
+      throw ⟨"E_UNSUPPORTED", s!"the payload of an option is {heldTypes}", first.span⟩
     discard closeType
     return .option payload
+  -- `Result` is a name. Before `<` in a type it is the result type.
+  if name == "Result" && (← atToken "<") then
+    discard (expect "<")
+    let first ← peek
+    let value ← ty
+    discard (expect ",")
+    let second ← peek
+    let error ← ty
+    -- The kernel names a part without an object, as for an option.
+    for (part, place) in [(value, first), (error, second)] do
+      unless pureForm part do
+        throw ⟨"E_UNSUPPORTED", s!"the value and the error of a result are {heldTypes}", place.span⟩
+    discard closeType
+    return .result value error
   -- `Vec` is a name. Before `<` and a scalar type it is the type of a vector.
   -- `Vec<X>` with another name is a type of the program.
   if name == "Vec" && (← atToken "<") && ["Int", "Nat", "Bool", "Unit", "I64", "U8"].contains (← lookahead).value then

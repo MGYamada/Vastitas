@@ -34,7 +34,8 @@ theorem show_line (item : Nat × Option String) : L (outputGlobal item) := by
     safeParts
 
 theorem prelude (c : Code) : LS c.preludeLines := by
-  simp only [Code.preludeLines,primitiveLines,primitiveSymbol,conversionLines,optionLines,vecLines,complexLines]
+  simp only [Code.preludeLines,primitiveLines,primitiveSymbol,conversionLines,optionLines,vecLines,resultLines,
+    complexLines]
   safeParts
   all_goals first
     | with_reducible apply storage

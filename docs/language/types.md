@@ -11,7 +11,7 @@ the types of storage.
 >
 > ```text
 > Type -> ScalarType | FixedWidthType | RepresentedType | PairType | OptionType | VectorType
->     | FunctionType | GeometricType | IndexedType
+>     | ResultType | FunctionType | GeometricType | IndexedType
 > ```
 
 Rules:
@@ -129,7 +129,8 @@ Rules:
   integers.
 - A type of this section may be the type of a parameter, a result, a
   binding, a variable that a loop changes, the branches of an `if`, the arms
-  of a `match` or the payload of an option.
+  of a `match`, the payload of an option or a part of a
+  [result type](#result-types).
 - The [rank of a loop](statements.md#loops-that-end) is a number of type
   `Nat` or `Int`. `int(limit)` in the condition of a loop bounds the loop as
   a variable of type `Int` does. A comparison of two values of these types
@@ -277,8 +278,8 @@ Rules:
   deeper type is an error (`E_LIMIT`), in the text of a type and as the type
   of `Some(e)`. [Limits](../appendix/limits.md) lists `typeNesting`.
 - An option type may be the type of a parameter, a result, a binding, a
-  variable that a loop changes, the branches of an `if` or the arms of a
-  `match`.
+  variable that a loop changes, the branches of an `if`, the arms of a
+  `match` or a part of a [result type](#result-types).
 - An option has no operator. `==` between two options is an error
   (`E_OPERATOR`).
 - A stream shows no option. `show_or_exit` and `write_line_or_exit` of
@@ -313,7 +314,8 @@ Rules:
   [assignment](statements.md#assignments) gives a variable another vector.
 - A vector type may be the type of a parameter, a result, a binding, a
   variable that a loop changes, the branches of an `if`, the arms of a
-  `match` or the payload of an option.
+  `match`, the payload of an option or a part of a
+  [result type](#result-types).
 - A vector has no operator. `==` between two vectors and `+` between two
   vectors are errors (`E_OPERATOR`).
 - No stream shows a vector. A file with a vector is a file with macros or
@@ -328,6 +330,51 @@ Rules:
 - A file with a vector type is a file with macros or IO.
   [Calls of ordinary functions](macros-and-io.md#calls-of-ordinary-functions)
   says which of its functions have the vector type of this section.
+
+## Result types
+
+> **Syntax**
+>
+> ```text
+> ResultType -> `Result` `<` ResultPart `,` ResultPart `>`
+> ResultPart -> `Nat` | `Int` | FixedWidthType | PairType | OptionType | VectorType
+> ```
+
+A value of type `Result<T, E>` holds one value of type `T` or one error of
+type `E`, and never both. [`Ok` and `Err`](expressions.md#result-values)
+build a result, and a [`match` expression](expressions.md#match-expressions)
+reads it.
+
+Rules:
+
+- Each of the two types must be `Nat`, `Int`, an
+  [integer type of a fixed width](#integer-types-of-a-fixed-width), a pair
+  type, an [option type](#option-types) or a [vector type](#vector-types).
+  Another type is an error (`E_UNSUPPORTED`), as in `Result<Bool, Int>` and
+  `Result<Unit, Int>`.
+- A result type is no part of another result type and no payload of an
+  option. `Result<Result<Int, Int>, Int>` and `Option<Result<Int, Int>>`
+  are errors (`E_UNSUPPORTED`).
+- A result type has two types. `Result<Int>` is an error (`E_PARSE`).
+- The levels of a result type are one more than the levels of its deeper
+  part, and a type has at most 64 levels. A deeper type is an error
+  (`E_LIMIT`). [Limits](../appendix/limits.md) lists `typeNesting`.
+- A result type may be the type of a parameter, a result, a binding, a
+  variable that a loop changes, the branches of an `if` or the arms of a
+  `match`.
+- A result has no operator. `==` between two results is an error
+  (`E_OPERATOR`).
+- No stream shows a result. `show_or_exit` and `write_line_or_exit` of
+  [Standard IO](programs.md#standard-io) refuse one (`E_TYPE`).
+- [Function types](#function-types) excludes result types from function
+  types, and [Function values](functions.md#function-values) from the
+  signature of a function that takes or returns a function. Each is an error
+  (`E_TYPE`).
+- `Result` is no reserved name. Before `<` in a type it is the result type,
+  and elsewhere it is an identifier.
+- A file with a result type is a file with macros or IO.
+  [Calls of ordinary functions](macros-and-io.md#calls-of-ordinary-functions)
+  says which of its functions have the result type of this section.
 
 ## Function types
 

@@ -834,6 +834,42 @@ LLVM model and the text, and `tests/fixed.lean` has the public commands.
 > [performance contract](../storage-ownership.md#fast-like-c), and
 > [History](#history) names its issue.
 
+A [result](../language/types.md#result-types) is a pure value of Core: the
+type `PureType.result` with the types of its value and of its error, and
+the values `success` and `failure`. The two types are objects of the exact
+runtime (`PureType.boxed`), and a result is none, so a result is no part of
+a result and no payload of an option. Core has five unary steps. `success`
+with the type of the error and `failure` with the type of the value build a
+result, `isSuccess` tests for a value, and `successValue` and `failureValue`
+with both types read a part. A read is total: on a result with the other
+part it gives the default value of the type that it reads, and the default
+value of a result type is `success` of the default of its value type. The
+body checker takes both types of `Ok(e)` and `Err(e)` from the expected
+type. `Arms.plan` turns the patterns `Ok(p)` and `Err(p)` into the test
+`isSuccess` or its negation and a read behind that test, as it does for an
+option. `displayable` of `IndexedObservation.lean` excludes a result, so no
+stream shows one.
+
+MidIR has the type `Ty.result` and one opcode for the five steps
+(`Opcode.resultOp` with both types and a `ResultOp`): `result_ok.v1`,
+`result_err.v1`, `result_is_ok.v1`, `result_get_ok.v1` and
+`result_get_err.v1`. The LLVM model has the kind `outcome`, and the text has
+one runtime call for each step. Its line ends in the mark
+`; step.<step>:<kind>:<kind>` with the kinds of the value and of the error,
+from which the reader takes both: the two colons keep the mark apart from
+the mark of a step on an option. A read passes the default of its part as
+the read of a payload does. The runtime object has one field, with the tag
+0 for a value and the tag 1 for an error, which is the object of the macro
+and IO language, so a result passes between the code of the two checkers as
+that object. `ResultRegression` compares the Core value, both MidIR phases,
+the LLVM model and the text read again, and `tests/results.lean` has the
+public commands.
+
+> **Implementation note.** `Ok` and `Err` allocate an object, and the test
+> and each read are calls of the runtime. This is a recorded gap of the
+> [performance contract](../storage-ownership.md#fast-like-c), and
+> [History](#history) names its issue.
+
 `IndexedCoreRegression` has 34 cases, including actual package/function/primitive
 composition and forged annotation, substitution, scope, freshness, declaration
 and dependency failures. `bash scripts/check_indexed_native.sh` compiles and runs
@@ -1058,6 +1094,11 @@ native-toolchain refinement remain pending.
   forms that the source does not have for them, and
   [#1340](https://github.com/MGYamada/Vastitas/issues/1340) the cost of a
   value against C.
+- Results are pure values of Core from the same step.
+  [#1343](https://github.com/MGYamada/Vastitas/issues/1343) owns the forms
+  that the source does not have for them, and
+  [#1344](https://github.com/MGYamada/Vastitas/issues/1344) the cost of a
+  result against C.
 
 ### Finite geometry migration acceptance
 

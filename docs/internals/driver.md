@@ -342,16 +342,17 @@ kernel reads it from its tokens. A form of a program without a manifest
 that keeps a function with one of these forms out of the proposal is an
 error too (`E_UNSUPPORTED`).
 
-Both grammars have `match`, `Option<T>`, `Vec<Int>`, the brackets of a
-vector and the integer types of a fixed width `I64`, `I32`, `U8`, `USize`
-and `U64`, and each selects the path of a file. For a function with one of
-the four forms above the scan counts none of them (`options` of
+Both grammars have `match`, `Option<T>`, `Result<T, E>`, `Vec<Int>`, the
+brackets of a vector and the integer types of a fixed width `I64`, `I32`,
+`U8`, `USize` and `U64`, and each selects the path of a file. For a function
+with one of the four forms above the scan counts none of them (`options` of
 `Surface.chooser`), so such a function is in the proposal with its `match`
-expressions, its options, its vectors and its integers of a fixed width. The
-names `Some`, `None`, `Option`, `Vec`, `len` and `get` in it do not count as
-names of the macro and IO language either. A function without these forms
-that has a `match`, an option type, a vector type, a bracket or an integer
-type of a fixed width stays out of the proposal.
+expressions, its options, its results, its vectors and its integers of a
+fixed width. The names `Some`, `None`, `Option`, `Ok`, `Err`, `Result`,
+`Vec`, `len` and `get` in it do not count as names of the macro and IO
+language either. A function without these forms that has a `match`, an
+option type, a result type, a vector type, a bracket or an integer type of a
+fixed width stays out of the proposal.
 
 The parser of the ordinary grammar reads each of the five names as a type
 where a type stands alone (`fixedWidth` of `Frontend/Parser.lean`), and it

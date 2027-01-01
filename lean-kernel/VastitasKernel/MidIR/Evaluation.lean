@@ -54,6 +54,13 @@ def exactValue : ExactOp → List Value → Option Value
   | .natToInt, [.natural a] => some (.integer (Int.ofNat a))
   | .pair e, [a,b] => evalPair e a b
   | .project e first, [p] => evalProject e first p
+  | .fault tag, args =>
+    match tag.part?, args with
+    | some _, [part] => if part.plain then some (.fault tag part) else none
+    | none, [] => some (.fault tag .unit)
+    | _, _ => none
+  | .faultTag, [.fault tag _] => some (.natural tag.tag)
+  | .faultPart part, [.fault tag value] => some (if tag == part.fault then value else Value.default part.type)
   | _, _ => none
 
 /-- The default value of a type, as `Value.default` gives it for a pure type. -/
@@ -68,6 +75,7 @@ def defaultValue : Ty → Value
   | .option _ => .absent
   | .vec _ => .vector []
   | .result value _ => .success (defaultValue value)
+  | .ioError => .fault .unexpectedEof .unit
   | _ => .unit
 
 /-- The values of the steps on a vector, as the operators of Core give them. -/

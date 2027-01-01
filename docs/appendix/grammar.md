@@ -340,7 +340,8 @@ IfExpression ->
 MatchExpression -> `match` Expression `{` MatchCase ( `,` MatchCase )* `,`? `}`
 MatchCase -> Pattern `=>` Expression
 Pattern -> `true` | `false` | `None` | `Some` `(` Pattern `)`
-    | `Ok` `(` Pattern `)` | `Err` `(` Pattern `)` | IDENTIFIER
+    | `Ok` `(` Pattern `)` | `Err` `(` Pattern `)`
+    | `IOError` `::` IDENTIFIER ( `(` Pattern `)` )? | IDENTIFIER
 ```
 
 [Vector expressions](../language/expressions.md#vector-expressions):
@@ -412,7 +413,7 @@ FixedWidthType -> `I64` | `I32` | `U8` | `USize` | `U64`
 [Error types](../language/types.md#error-types):
 
 ```text
-ErrorType -> `ErrorKind` | `UTF8Error`
+ErrorType -> `ErrorKind` | `UTF8Error` | `IOError`
 ```
 
 [Represented scalar types](../language/types.md#represented-scalar-types):

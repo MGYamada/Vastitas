@@ -172,12 +172,13 @@ the program writes `10 63 -1 7`.
 > **Syntax**
 >
 > ```text
-> ErrorType -> `ErrorKind` | `UTF8Error`
+> ErrorType -> `ErrorKind` | `UTF8Error` | `IOError`
 > ```
 
 A value of an **error type** says what failed. A value of type `ErrorKind`
-is a kind of an IO error, and a value of type `UTF8Error` is the error of
-bytes that are no UTF-8 text.
+is a kind of an IO error, a value of type `UTF8Error` is the error of
+bytes that are no UTF-8 text, and a value of type `IOError` is an
+**IO error**: the error of an operation of IO.
 [Macros, IO and UTF-8](macros-and-io.md) describes the operations that give
 such values.
 
@@ -194,13 +195,14 @@ such values.
 
 Rules:
 
-- The two types are distinct from each other, from `Nat` and from `Int`.
+- The three types are distinct from each other, from `Nat` and from `Int`.
   There is no literal of an error type and no conversion (`E_TYPE`): an
   integer literal has no error type, and
   [`int`](expressions.md#built-in-functions) takes no value of one.
 - `==` and `!=` take two values of type `ErrorKind` and compare the kinds.
   A kind has no order and no arithmetic (`E_OPERATOR`). A value of type
-  `UTF8Error` has no operator (`E_OPERATOR`).
+  `UTF8Error` or `IOError` has no operator (`E_OPERATOR`). A
+  [`match`](expressions.md#match-expressions) reads an IO error.
 - A name after `ErrorKind::` that the list does not have is an error
   (`E_NAME`). The constant is valid in flat mode and in manifest mode.
 - An error of the system can have a kind without a name of the list. Such a
@@ -217,21 +219,22 @@ Rules:
 - No stream shows a value of an error type. `show_or_exit` and
   `write_line_or_exit` of [Standard IO](programs.md#standard-io) refuse one
   (`E_TYPE`).
-- In an ordinary function the two names are not reserved. A module whose
+- In an ordinary function the three names are not reserved. A module whose
   declaration, import or dependency alias has one of these names has that
   declaration under the name and no error type of that name (`E_TYPE`), and
   a path from the name is a path of that declaration. The imports
-  `use monad::io::ErrorKind;` and `use std::utf8::UTF8Error;` name the types
-  of this section. In every other module the name is the type of this
-  section where a type stands.
-- A binding of an ordinary function may have one of the two names.
-  `ErrorKind::Name` in the scope of such a binding is an error (`E_NAME`).
+  `use monad::io::ErrorKind;`, `use monad::io::IOError;` and
+  `use std::utf8::UTF8Error;` name the types of this section. In every
+  other module the name is the type of this section where a type stands.
+- A binding of an ordinary function may have one of the three names.
+  `ErrorKind::Name` and `IOError::Name` in the scope of such a binding are
+  errors (`E_NAME`), and so is a pattern `IOError::Name` there (`E_TYPE`).
 - A [function with macros or IO](macros-and-io.md#calls-of-ordinary-functions)
-  reads `ErrorKind`, `UTF8Error` and `ErrorKind::Name` as the forms of its
-  chapter, whatever the module declares. A macro and a function with macros
-  or IO take neither name from an ordinary function. A function with macros
-  or IO has no declaration and no binding of the name `UTF8Error`
-  (`E_RESERVED`).
+  reads `ErrorKind`, `UTF8Error`, `IOError`, `ErrorKind::Name` and
+  `IOError::Name` as the forms of its chapter, whatever the module declares.
+  A macro and a function with macros or IO take none of the names from an
+  ordinary function. A function with macros or IO has no declaration and no
+  binding of the name `UTF8Error` or `IOError` (`E_RESERVED`).
 - A file with one of these types is a file with macros or IO.
   [Calls of ordinary functions](macros-and-io.md#calls-of-ordinary-functions)
   says which of its functions have the types of this section. Such a file
@@ -249,6 +252,48 @@ kind of the error of a step. The program uses `--dep monad=./monad`:
 
 For the steps 3, 4 and 5 and for three attempts after an error of kind
 `TimedOut` the program writes `0 31 0 7`.
+
+### IO errors
+
+An IO error has one of eight constructors. Five of them hold one value, the
+part of the error:
+
+| Constructor | Part | Error |
+| --- | --- | --- |
+| `IOError::UnexpectedEOF` | None | The input ended before a value. |
+| `IOError::InvalidUTF8(e)` | `UTF8Error` | The bytes of a token are no UTF-8 text. |
+| `IOError::InvalidInteger` | None | A token is no integer. |
+| `IOError::OutOfRange` | None | A number is outside the range of its type. |
+| `IOError::ReadFault(n)` | `Nat` | A read failed with the code `n`. |
+| `IOError::WriteFault(n)` | `Nat` | A write failed with the code `n`. |
+| `IOError::Os(code)` | `I32` | The system failed with the code `code`. |
+| `IOError::Kind(k)` | `ErrorKind` | An error of the kind `k` without a code of the system. |
+
+[IO error values](expressions.md#io-error-values) gives the expressions
+that make an IO error, and a [`match`](expressions.md#match-expressions)
+reads one with a pattern for each constructor.
+
+Rules:
+
+- An IO error follows the rules of an error type above.
+- The ordinary checker reads an IO error with `match` alone. The methods
+  `kind()` and `raw_os_error()` and the type `&IOError` are forms of a
+  [function with macros or IO](macros-and-io.md#calls-of-ordinary-functions)
+  (`E_PARSE` in an ordinary function).
+- An IO error that a function with macros or IO makes is the same value in
+  an ordinary function, with the same constructor and the same part, and an
+  IO error that an ordinary function makes is that value in a function with
+  macros or IO.
+
+[`examples/book/types/io-errors.vast`](https://github.com/MGYamada/Vastitas/blob/main/examples/book/types/io-errors.vast)
+gives the number of attempts that an operation gets after an error, and it
+gives the error of a step. The program uses `--dep monad=./monad`:
+
+```vast
+{{#include ../../examples/book/types/io-errors.vast:errors}}
+```
+
+The program writes `3 0 1 12` on standard output.
 
 ## Represented scalar types
 

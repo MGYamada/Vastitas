@@ -16,7 +16,9 @@ for every payload type. The vector without an item and the number of the
 items of a vector are the steps on a vector with one operand. A literal of an
 integer type of a fixed width is a constant of an `Int` or of a `Nat`, and
 `int(x)` of a value of such a type without a sign is the conversion of a
-`Nat`. A step on a result has one tag for every pair of types of its parts. -/
+`Nat`. A step on a result has one tag for every pair of types of its parts.
+A step on an `IOError` has the tag of its operation: one for each constructor,
+one for the tag and one for each part. -/
 def unaryTags : List String :=
   [(unaryCode .optimization .not (.pure .bool)).tag, (unaryCode .optimization .neg (.pure .int)).tag,
     (Opcode.integer (p := .optimization) 0).tag,
@@ -29,7 +31,10 @@ def unaryTags : List String :=
     ([VecOp.new,.len].map fun step => (Opcode.vecOp (p := .optimization) .int step).tag) ++
     [(Opcode.natural (p := .optimization) 0).tag, (Opcode.exactOp (p := .optimization) .natToInt).tag] ++
     ([ResultOp.ok,.err,.isOk,.getOk,.getErr].map fun step =>
-      (Opcode.resultOp (p := .optimization) .int .int step).tag)
+      (Opcode.resultOp (p := .optimization) .int .int step).tag) ++
+    (VastitasKernel.IOFault.all.map fun tag => (Opcode.exactOp (p := .optimization) (.fault tag)).tag) ++
+    [(Opcode.exactOp (p := .optimization) .faultTag).tag] ++
+    (VastitasKernel.IOPart.all.map fun part => (Opcode.exactOp (p := .optimization) (.faultPart part)).tag)
 
 /-- The steps on an option, with the types of the operand and of the result. -/
 def OptionShape (op : UnaryOp) (l out : Core.DataType) : Prop :=
@@ -52,11 +57,18 @@ def ResultShape (op : UnaryOp) (l out : Core.DataType) : Prop :=
   (∃ value error, op = .successValue value error ∧ l = .pure (.result value error) ∧ out = .pure value) ∨
   (∃ value error, op = .failureValue value error ∧ l = .pure (.result value error) ∧ out = .pure error)
 
+/-- The steps on an `IOError` with one operand, with the types of the operand
+and of the result: a constructor with its part, the tag and a part. -/
+def FaultShape (op : UnaryOp) (l out : Core.DataType) : Prop :=
+  (∃ part : VastitasKernel.IOPart, op = .fault part.fault ∧ l = .pure part.type ∧ out = .pure .ioError) ∨
+  (op = .faultTag ∧ l = .pure .ioError ∧ out = .pure .nat) ∨
+  (∃ part, op = .faultPart part ∧ l = .pure .ioError ∧ out = .pure part.type)
+
 /-- The operand type of an accepted application selects the instruction. -/
 private theorem unary_shapes {op : UnaryOp} {l out : Core.DataType} (instruction : unaryInstruction op = true)
     (typed : Core.Typing.UnaryTyping op l out) :
     (∃ f k, op = .scalar f k ∧ l = Core.scalarOperand f k ∧ out = Core.scalarResult f k) ∨
-    OptionShape op l out ∨ VecShape op l out ∨ ResultShape op l out ∨
+    OptionShape op l out ∨ VecShape op l out ∨ ResultShape op l out ∨ FaultShape op l out ∨
     (∃ kind, op = .widen kind ∧ kind.signed = false ∧ l = .pure (.fixed kind) ∧ out = .pure .int) ∨
     (out = l ∧ ((op = .not ∧ l = .pure .bool) ∨ (op = .neg ∧ l = .pure .int) ∨
       ∃ f, op = .neg ∧ l = .pure (.real f))) := by
@@ -67,8 +79,8 @@ private theorem unary_shapes {op : UnaryOp} {l out : Core.DataType} (instruction
   case decode kind => cases instruction
   case widen kind =>
     obtain ⟨rfl, rfl⟩ := typed
-    exact .inr (.inr (.inr (.inr (.inl ⟨kind, rfl, by simpa [unaryInstruction] using instruction, rfl, rfl⟩))))
-  case not => obtain ⟨rfl, rfl⟩ := typed; exact .inr (.inr (.inr (.inr (.inr ⟨rfl, .inl ⟨rfl, rfl⟩⟩))))
+    exact .inr (.inr (.inr (.inr (.inr (.inl ⟨kind, rfl, by simpa [unaryInstruction] using instruction, rfl, rfl⟩)))))
+  case not => obtain ⟨rfl, rfl⟩ := typed; exact .inr (.inr (.inr (.inr (.inr (.inr ⟨rfl, .inl ⟨rfl, rfl⟩⟩)))))
   case emptyVec element =>
     obtain ⟨rfl, rfl⟩ := typed
     exact .inr (.inr (.inl (.inl ⟨element, rfl, rfl, rfl⟩)))
@@ -82,9 +94,9 @@ private theorem unary_shapes {op : UnaryOp} {l out : Core.DataType} (instruction
     | _ => cases holds
   case neg =>
     obtain ⟨rfl | h, rfl⟩ := typed
-    · exact .inr (.inr (.inr (.inr (.inr ⟨rfl, .inr (.inl ⟨rfl, rfl⟩)⟩))))
+    · exact .inr (.inr (.inr (.inr (.inr (.inr ⟨rfl, .inr (.inl ⟨rfl, rfl⟩)⟩)))))
     · obtain ⟨f, rfl⟩ := represented_format h
-      exact .inr (.inr (.inr (.inr (.inr ⟨rfl, .inr (.inr ⟨f, rfl, rfl⟩)⟩))))
+      exact .inr (.inr (.inr (.inr (.inr (.inr ⟨rfl, .inr (.inr ⟨f, rfl, rfl⟩)⟩)))))
   case absent payload =>
     obtain ⟨rfl, rfl⟩ := typed
     exact .inr (.inl (.inl ⟨payload, rfl, rfl, rfl⟩))
@@ -123,6 +135,25 @@ private theorem unary_shapes {op : UnaryOp} {l out : Core.DataType} (instruction
   case failureValue value error =>
     obtain ⟨rfl, rfl⟩ := typed
     exact .inr (.inr (.inr (.inl (.inr (.inr (.inr (.inr ⟨value, error, rfl, rfl, rfl⟩)))))))
+  case fault tag =>
+    obtain ⟨rfl, rfl⟩ := typed
+    have held : ∀ part : VastitasKernel.IOPart, tag = part.fault →
+        FaultShape (.fault tag) (.pure tag.operand) (.pure .ioError) := by
+      rintro part rfl
+      exact .inl ⟨part, rfl, by cases part <;> rfl, rfl⟩
+    cases tag
+    case invalidUtf8 => exact .inr (.inr (.inr (.inr (.inl (held .invalidUtf8 rfl)))))
+    case readFault => exact .inr (.inr (.inr (.inr (.inl (held .readFault rfl)))))
+    case writeFault => exact .inr (.inr (.inr (.inr (.inl (held .writeFault rfl)))))
+    case os => exact .inr (.inr (.inr (.inr (.inl (held .os rfl)))))
+    case kind => exact .inr (.inr (.inr (.inr (.inl (held .kind rfl)))))
+    all_goals cases instruction
+  case faultTag =>
+    obtain ⟨rfl, rfl⟩ := typed
+    exact .inr (.inr (.inr (.inr (.inl (.inr (.inl ⟨rfl, rfl, rfl⟩))))))
+  case faultPart part =>
+    obtain ⟨rfl, rfl⟩ := typed
+    exact .inr (.inr (.inr (.inr (.inl (.inr (.inr ⟨part, rfl, rfl, rfl⟩))))))
 
 /-- A step on an option has its tag among the tags of a unary operator. -/
 private theorem option_tag (payload : MidIR.Ty) (step : OptionOp) :
@@ -210,6 +241,25 @@ theorem option_from_core (env : Environment) (phase : Phase) (op : UnaryOp) (l o
   rcases shape with ⟨payload, rfl, rfl, _⟩ | ⟨payload, rfl, rfl, _⟩ | ⟨payload, rfl, rfl, _⟩ | ⟨payload, rfl, rfl, _⟩
   all_goals cases v <;> first | rfl | exact congrArg some (default_from_core _)
 
+/-- A step on an `IOError` has its tag among the tags of a unary operator. -/
+private theorem fault_tag (step : ExactOp)
+    (named : (∃ tag, step = .fault tag) ∨ step = .faultTag ∨ ∃ part, step = .faultPart part) :
+    (Opcode.exactOp (p := .optimization) step).tag ∈ unaryTags := by
+  rcases named with ⟨tag, rfl⟩ | rfl | ⟨part, rfl⟩
+  · cases tag <;> decide
+  · decide
+  · cases part <;> decide
+
+/-- A step on an `IOError` computes the value of its operator of Core. The
+read of a part gives the same default value for another constructor. -/
+theorem fault_from_core (env : Environment) (phase : Phase) (op : UnaryOp) (l out : Core.DataType)
+    (shape : FaultShape op l out) (v : Value) (r : Resolver) :
+    denote env (unaryCode phase op l) [v] r = evalUnary op v := by
+  rcases shape with ⟨part, rfl, rfl, _⟩ | ⟨rfl, rfl, _⟩ | ⟨part, rfl, rfl, _⟩
+  · cases part <;> rfl
+  · cases v <;> rfl
+  · cases v <;> rfl
+
 /-- A step on a result computes the value of its operator of Core. The read of
 a part gives the same default value for a result that holds the other part. -/
 theorem result_from_core (env : Environment) (phase : Phase) (op : UnaryOp) (l out : Core.DataType)
@@ -263,8 +313,14 @@ theorem unary_constructor_coverage (m : Core.Module) (op : UnaryOp) (arg : Core.
     (∀ kind, op = .encode kind ∨ op = .decode kind → Core.Typing.UnaryTyping op arg.result.type ann.type →
       Ty.ofCore ann.type = Ty.ofCore arg.result.type ∧
       ∀ v, ValueHasType m.declarations world v arg.result.type → eval m fuel vs arg = some v →
-        eval m (fuel+1) vs (.unary op arg ann) = some v) := by
-  refine ⟨lowers_unary .., ?_, ?_, ?_, ?_, ?_⟩
+        eval m (fuel+1) vs (.unary op arg ann) = some v) ∧
+    (∀ tag, op = .fault tag → tag.part? = none → Core.Typing.UnaryTyping op arg.result.type ann.type →
+      ∀ phase, let code := Opcode.exactOp (p := phase) (.fault tag)
+        code.tag ∈ unaryTags ∧ code.valid m.declarations.indexed = true ∧ code.operands = [] ∧
+        Ty.ofCore ann.type = some code.result ∧
+        ∀ v, ValueHasType m.declarations world v arg.result.type → eval m fuel vs arg = some v →
+          denote m.declarations.indexed code [] resolve = eval m (fuel+1) vs (.unary op arg ann)) := by
+  refine ⟨lowers_unary .., ?_, ?_, ?_, ?_, ?_, ?_⟩
   · intro instruction typed
     have observed : ∀ {code : Option Value} {v : Value}, code = evalUnary op v →
         code = evalUnary op v ∧ (eval m fuel vs arg = some v → code = eval m (fuel+1) vs (.unary op arg ann)) := by
@@ -272,7 +328,7 @@ theorem unary_constructor_coverage (m : Core.Module) (op : UnaryOp) (arg : Core.
       refine ⟨equal, fun evaluated => ?_⟩
       rw [eval, evaluated, equal]; rfl
     rcases unary_shapes instruction typed with
-      ⟨f,k,rfl,input,output⟩ | option | vec | outcome | ⟨kind, rfl, unsigned, input, output⟩ | ⟨same,shape⟩
+      ⟨f,k,rfl,input,output⟩ | option | vec | outcome | fault | ⟨kind, rfl, unsigned, input, output⟩ | ⟨same,shape⟩
     · rw [input,output]
       refine ⟨?_, rfl, fun phase => ⟨rfl, ?_, ?_, ?_, fun v _ => observed (scalar_from_core ..), ?_⟩⟩
       · cases f <;> cases k with
@@ -317,6 +373,35 @@ theorem unary_constructor_coverage (m : Core.Module) (op : UnaryOp) (arg : Core.
             fun args wrong => result_arity _ _ _ _ _ _ args wrong⟩⟩
         · first | rfl | (rw [pure_type]; rfl)
         · first | rfl | exact pure_type _
+    · have computes := fun phase v => fault_from_core m.declarations.indexed phase op _ _ fault v resolve
+      rcases fault with ⟨part, rfl, input, output⟩ | ⟨rfl, input, output⟩ | ⟨part, rfl, input, output⟩
+      · rw [input] at computes
+        rw [input, output]
+        refine ⟨fault_tag _ (.inl ⟨_, rfl⟩), rfl, fun phase =>
+          ⟨rfl, ?_, ?_, rfl, fun v _ => observed (computes phase v), ?_⟩⟩
+        · cases part <;> rfl
+        · cases part <;> rfl
+        · rintro (_ | ⟨v, _ | ⟨w, rest⟩⟩) wrong
+          · cases part <;> rfl
+          · cases wrong rfl
+          · cases part <;> rfl
+      · rw [input] at computes
+        rw [input, output]
+        refine ⟨fault_tag _ (.inr (.inl rfl)), rfl, fun phase =>
+          ⟨rfl, rfl, rfl, rfl, fun v _ => observed (computes phase v), ?_⟩⟩
+        rintro (_ | ⟨v, _ | ⟨w, rest⟩⟩) wrong
+        · rfl
+        · cases wrong rfl
+        · cases v <;> rfl
+      · rw [input] at computes
+        rw [input, output]
+        refine ⟨fault_tag _ (.inr (.inr ⟨_, rfl⟩)), rfl, fun phase =>
+          ⟨rfl, rfl, rfl, ?_, fun v _ => observed (computes phase v), ?_⟩⟩
+        · cases part <;> rfl
+        · rintro (_ | ⟨v, _ | ⟨w, rest⟩⟩) wrong
+          · rfl
+          · cases wrong rfl
+          · cases v <;> rfl
     · rw [input, output]
       refine ⟨?_, rfl, fun phase => ⟨rfl, rfl, ?_, rfl, fun v held => ?_, ?_⟩⟩
       · show (Opcode.exactOp (p := .optimization) .natToInt).tag ∈ unaryTags
@@ -382,6 +467,16 @@ theorem unary_constructor_coverage (m : Core.Module) (op : UnaryOp) (arg : Core.
       rw [input] at held
       rw [eval, evaluated]
       cases v <;> first | rfl | exact False.elim held
+  · rintro tag rfl plain typed phase
+    obtain ⟨input, output⟩ := typed
+    cases tag <;> first | exact absurd plain (by decide) | skip
+    all_goals
+      refine ⟨by cases phase <;> decide, rfl, rfl, by rw [output]; rfl, ?_⟩
+      intro v held evaluated
+      rw [input] at held
+      cases v <;> try exact False.elim held
+      rw [eval, evaluated]
+      rfl
 
 /-- The admitted method's owner, specialization and Core call select the same
 typed result at every call depth in both linked MidIR modules. -/
@@ -475,6 +570,22 @@ theorem linked_unary_method {json main} {req : PackageLink.Request json main}
     case literal kind value => cases canonical
     case encode kind => cases canonical
     case decode kind => cases canonical
+    case fault tag =>
+      cases tag
+      case unexpectedEof | invalidInteger | outOfRange => cases canonical
+      all_goals
+        cases v <;> try exact False.elim typed
+        all_goals simpa [fn, guard, denote, unaryCode, unaryParameter, unaryType, unaryOutput, evalUnary,
+          Evaluation.exactValue, Value.plain, Ty.ofPure, VastitasKernel.IOFault.part?,
+          VastitasKernel.IOFault.operand, VastitasKernel.IOPart.type] using observed
+    case faultTag =>
+      cases v <;> try exact False.elim typed
+      all_goals simpa [fn, guard, denote, unaryCode, unaryParameter, unaryType, unaryOutput, evalUnary,
+        Evaluation.exactValue] using observed
+    case faultPart part =>
+      cases part <;> cases v <;> try exact False.elim typed
+      all_goals simpa [fn, guard, denote, unaryCode, unaryParameter, unaryType, unaryOutput, evalUnary,
+        Evaluation.exactValue, Ty.ofPure, VastitasKernel.IOPart.type, VastitasKernel.IOPart.fault] using observed
     case widen kind =>
       have unsigned : kind.signed = false := by simpa [unaryCanonical] using canonical
       rcases fixed_value typed with ⟨n, rfl, signed, _⟩ | ⟨n, rfl, _⟩

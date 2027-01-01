@@ -38,6 +38,7 @@ def kindTag : Kind → Nat
   | .int => 0 | .nat => 1 | .bool => 2 | .unit => 3 | .pair .int => 4 | .pair .nat => 5 | .indexed => 6
   -- Real output has its own typed ABI. No variadic call takes these kinds.
   | .real _ => 7 | .finite => 8 | .status => 9 | .complex _ => 10 | .option => 11 | .vec => 12 | .outcome => 13
+  | .fault => 14
 
 def primitiveSymbol (result : Kind) : Line :=
   ["@vastitas_primitive_", (primitiveResults.lookup result).getD "", "_v1"]
@@ -112,8 +113,9 @@ def optionResult (payload : Kind) : OptionOp → Kind
 def optionTag (payload : Kind) (step : OptionOp) : String := step.name ++ ":" ++ payload.name
 
 /-- The second argument of the read of a payload: the default value is a pair
-for 1, a vector for 2 and the scalar zero for 0. The runtime returns the
-default value for an option without one. -/
+for 1, a vector for 2 and the scalar zero for 0, which is also the option
+without a value and the `IOError` of the first constructor. The runtime
+returns the default value for an option without one. -/
 def optionDefault : Kind → OptionOp → String
   | .pair _, .get => ", i32 1"
   | .vec, .get => ", i32 2"

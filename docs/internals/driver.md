@@ -344,8 +344,8 @@ error too (`E_UNSUPPORTED`).
 
 Both grammars have `match`, `Option<T>`, `Result<T, E>`, `Vec<Int>`, the
 brackets of a vector, the integer types of a fixed width `I64`, `I32`,
-`U8`, `USize` and `U64` and the error types `ErrorKind` and `UTF8Error`,
-and each selects the path of a file. For a function
+`U8`, `USize` and `U64` and the error types `ErrorKind`, `UTF8Error` and
+`IOError`, and each selects the path of a file. For a function
 with one of the four forms above the scan counts none of them (`options` of
 `Surface.chooser`), so such a function is in the proposal with its `match`
 expressions, its options, its results, its vectors, its integers of a
@@ -356,7 +356,7 @@ macro and IO language either. A function without these forms that has a
 type of a fixed width or an error type stays out of the proposal.
 
 The parser of the ordinary grammar reads each of the five names and each of
-the two names of an error type as a type where a type stands alone
+the three names of an error type as a type where a type stands alone
 (`namedType` of `Frontend/Parser.lean`), and it reserves none of them. Such
 a type is no dispatch selector (`Decl.dispatch`), so a function with a
 parameter of one of them is a direct function. A module whose abstract
@@ -368,16 +368,21 @@ with macros or IO has no method, so the name of an error type is the type
 there also where a function of the proposal has the name (`proposal` of
 `group`), and the kernel refuses the type.
 
-`ErrorKind::Name` is a path of the ordinary grammar in both modes
-(`reference` of `Frontend/Expressions.lean`), and the kernel decides
-whether it is the constant of a kind. In the scan, `ErrorKind` before `::`
-selects the macro and IO language for a function without one of the four
-forms alone, and in a function with one of them the path keeps the function
-in the proposal (`foreignPath` of `Frontend/Routes.lean`). The import
-`use monad::io::ErrorKind;` of a file with macros or IO binds no name in the
-proposal (`proposal` of `Items.close`), so the name stays the type for the
-proposed functions. The kernel leaves an import of a declaration of the
-macro and IO language out of the view of the ordinary checker as well.
+`ErrorKind::Name` and `IOError::Name` are paths of the ordinary grammar in
+both modes (`reference` of `Frontend/Expressions.lean`), and the kernel
+decides whether the first is the constant of a kind and the second a
+constructor of an IO error. A pattern `IOError::Name` or `IOError::Name(p)`
+is the pattern `fault` of `Frontend/Syntax.lean` with the name as the source
+has it, and the kernel reads the name. In the scan, `ErrorKind` or
+`IOError` before `::` selects the macro and IO language for a function
+without one of the four forms alone, and in a function with one of them the
+path keeps the function in the proposal (`foreignPath` of
+`Frontend/Routes.lean`). An import of an error type of a file with macros
+or IO, such as `use monad::io::ErrorKind;` and `use monad::io::IOError;`,
+binds no name in the proposal (`proposal` of `Items.close`), so the name
+stays the type for the proposed functions. The kernel leaves an import of a
+declaration of the macro and IO language out of the view of the ordinary
+checker as well.
 
 After an `if` with `else` or a floating-point block at the start of a
 statement, `blockForm` of `Frontend/Expressions.lean` reads the brackets by
@@ -393,8 +398,10 @@ the macro and IO language, and the same holds for the proposed functions
 that it names. The driver decides that from the tokens. A name that the
 function binds as a parameter, with `let` or with `for` means that binding,
 `self::name` means the declaration `name` of the module,
-`ErrorKind::Name` is a kind where no item and no dependency of the file has
-the name `ErrorKind`, and any other path can lead anywhere. A file that names such a function alone is not
+`ErrorKind::Name` is a kind and `IOError::Name` a constructor where no item
+and no dependency of the file has the name before the `::`
+(`errorOwners` of `Frontend/Routes.lean`), and any other path can lead
+anywhere. A file that names such a function alone is not
 captured. A file of the ordinary grammar that is captured gets the same
 set when the loader captures it, so a file that names only its sure
 functions keeps its grammar.

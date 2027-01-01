@@ -124,6 +124,9 @@ Rules:
   function it is that constant where no binding in scope and no
   declaration, import or dependency alias of the module has the name
   `ErrorKind`, as [Error types](types.md#error-types) says.
+- A path from `IOError` is a form of an
+  [IO error value](#io-error-values) in both modes, under the same
+  condition on the name `IOError`.
 - `generic` alone is not a path expression. Where an expression begins, it is
   an error (`E_PARSE`) in both modes, as
   [Keywords](lexical-structure.md#keywords) says of a strict keyword.
@@ -389,6 +392,38 @@ Rules:
   expected type of its body, and the type of a parameter is the expected
   type of an argument.
 
+## IO error values
+
+`IOError::Name` and `IOError::Name(e)` are the
+[IO error](types.md#io-errors) of the constructor `Name`, and `e` gives its
+part. Both have the type `IOError`. The first is a
+[path expression](#path-expressions), and the second is a call of one.
+
+| Expression | Value |
+| --- | --- |
+| `IOError::UnexpectedEOF`, `IOError::InvalidInteger`, `IOError::OutOfRange` | The error of that constructor |
+| `IOError::InvalidUTF8(e)`, `IOError::ReadFault(e)`, `IOError::WriteFault(e)`, `IOError::Os(e)`, `IOError::Kind(e)` | The error of that constructor with the value of `e` as its part |
+| `IOError::from_raw_os_error(e)` | `IOError::Os(e)` |
+| `IOError::from(e)` | The value of `e` for an IO error, and `IOError::Kind(e)` for a kind |
+
+Rules:
+
+- A name after `IOError::` that is none of the eight constructors,
+  `from_raw_os_error` or `from` is an error (`E_NAME`).
+- A constructor with a part, `from_raw_os_error` and `from` take one
+  argument, and a constructor without a part takes none and has no
+  parentheses. Another number of arguments is an error (`E_ARITY`).
+- The expected type of the argument of a constructor is the type of its
+  part, and the argument must have that type (`E_TYPE`): `UTF8Error` for
+  `InvalidUTF8`, `Nat` for `ReadFault` and `WriteFault`, `I32` for `Os` and
+  for `from_raw_os_error`, and `ErrorKind` for `Kind`.
+- The argument of `IOError::from` must have the type `IOError` or
+  `ErrorKind` (`E_TYPE`).
+- These forms are valid in flat mode and in manifest mode. In an ordinary
+  function they are the forms of this section where no binding in scope and
+  no declaration, import or dependency alias of the module has the name
+  `IOError`, as [Error types](types.md#error-types) says.
+
 ## `match` expressions
 
 > **Syntax**
@@ -397,7 +432,8 @@ Rules:
 > MatchExpression -> `match` Expression `{` MatchCase ( `,` MatchCase )* `,`? `}`
 > MatchCase -> Pattern `=>` Expression
 > Pattern -> `true` | `false` | `None` | `Some` `(` Pattern `)`
->     | `Ok` `(` Pattern `)` | `Err` `(` Pattern `)` | IDENTIFIER
+>     | `Ok` `(` Pattern `)` | `Err` `(` Pattern `)`
+>     | `IOError` `::` IDENTIFIER ( `(` Pattern `)` )? | IDENTIFIER
 > ```
 
 `match e { p => a, q => b }` evaluates the **subject** `e` once. It then
@@ -411,6 +447,8 @@ and no other arm.
 | `Some(p)` | An option that holds a value that `p` reads |
 | `Ok(p)` | A result that holds a value that `p` reads |
 | `Err(p)` | A result that holds an error that `p` reads |
+| `IOError::Name` | The IO error of the constructor `Name`, which has no part |
+| `IOError::Name(p)` | An IO error of the constructor `Name` with a part that `p` reads |
 | A name | Every value. The name is a binding of the arm with that value. |
 | `_` | Every value. It binds nothing. |
 
@@ -420,18 +458,35 @@ Rules:
   expression where a number or a name other than `as` follows it. So the
   subject must begin with a name or a number, and `match (b) { … }` and
   `match !b { … }` are errors (`E_PARSE`). Bind such a subject with `let`.
-- The subject must have type `Bool`, an option type or a result type.
-  Another type is an error (`E_TYPE`).
+- The subject must have type `Bool`, an option type, a result type or the
+  type `IOError`. Another type is an error (`E_TYPE`).
 - A pattern must read values of the type of its position: `true` and `false`
-  a `Bool`, `None` and `Some(p)` an option, and `Ok(p)` and `Err(p)` a
-  result. Another pattern is an error (`E_TYPE`). In a pattern, `true`,
+  a `Bool`, `None` and `Some(p)` an option, `Ok(p)` and `Err(p)` a
+  result, and `IOError::Name` and `IOError::Name(p)` an IO error. Another
+  pattern is an error (`E_TYPE`). In a pattern, `true`,
   `false`, `None`, `Some`, `Ok` and `Err` are always these patterns. `Some`,
   `Ok` and `Err` take one pattern in parentheses, and `None` takes none.
-  Each other form is an error (`E_PARSE`).
+  Each other form is an error (`E_PARSE`), and so is another name before
+  parentheses, as in `Os(c)`.
+- The name after `IOError::` in a pattern is one of the
+  [eight constructors](types.md#io-errors) (`E_NAME`). A constructor with a
+  part takes one pattern in parentheses, and a constructor without a part
+  takes none (`E_ARITY`). The pattern of a part is a name or `_`: the type
+  of a part has no other pattern.
+- `IOError::Name` is a pattern where no binding in scope and no
+  declaration, import or dependency alias of the module has the name
+  `IOError` (`E_TYPE`), as [Error types](types.md#error-types) says.
+- Where a pattern reads an IO error, a name alone that is the name of a
+  constructor is an error (`E_MATCH`): it would bind the whole error. Write
+  `IOError::Name` for the constructor.
 - No pattern names a [kind of an IO error](types.md#error-types).
   `ErrorKind::Name` in a pattern of an ordinary function is an error
   (`E_UNSUPPORTED`). Compare the value with `==`, as in
-  `kind == ErrorKind::NotFound`.
+  `kind == ErrorKind::NotFound`. Where a pattern reads a kind, as the
+  pattern of the part of `IOError::Kind` does, a name alone that is the name
+  of a kind is an error (`E_MATCH`): it would bind every kind. A
+  [function with macros or IO](macros-and-io.md#calls-of-ordinary-functions)
+  reads such a name as that kind.
 - A name that a pattern binds follows the rules of
   [`let`](statements.md#let-statements): a name of a binding in scope is an
   error (`E_DUPLICATE`).

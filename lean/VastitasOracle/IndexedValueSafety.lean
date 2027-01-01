@@ -53,7 +53,7 @@ theorem default_typed (env : Declarations) (world : World) (type : PureType) :
   induction type with
   | pair element => cases element <;> trivial
   | vec element => cases element; trivial
-  | nat | int | bool | unit | option _ | code _ => trivial
+  | nat | int | bool | unit | option _ | code _ | ioError => trivial
   | fixed kind => exact fixed_typed env world kind 0 (by cases kind <;> rfl)
   | real format => exact ⟨rfl, Nat.two_pow_pos _⟩
   | complex format => exact ⟨rfl, Nat.two_pow_pos _, Nat.two_pow_pos _⟩
@@ -175,6 +175,26 @@ theorem unary_total {env : Declarations} {world : World} {operator : UnaryOp}
     cases value <;> simp only [ValueHasType] at typed
     · exact ⟨_, rfl, default_typed env world errorType⟩
     · exact ⟨_, rfl, payload_typed.mpr typed⟩
+  case fault tag =>
+    obtain ⟨rfl, rfl⟩ := rule
+    have plain : value.plain = true := by cases tag <;> cases value <;> first | rfl | cases typed
+    exact ⟨.fault tag value, by simp [evalUnary, plain], payload_typed.mp typed⟩
+  case faultTag =>
+    obtain ⟨rfl, rfl⟩ := rule
+    cases value <;> simp only [ValueHasType] at typed
+    exact ⟨_, rfl, trivial⟩
+  case faultPart part =>
+    obtain ⟨rfl, rfl⟩ := rule
+    cases value <;> simp only [ValueHasType] at typed
+    rename_i tag inner
+    refine ⟨_, rfl, ?_⟩
+    by_cases same : tag = part.fault
+    · subst same
+      simp only [beq_self_eq_true, ↓reduceIte]
+      cases part <;> exact payload_typed.mpr typed
+    · have differ : (tag == part.fault) = false := by simpa using same
+      simp only [differ]
+      exact default_typed env world part.type
 
 /-- Every operator of a represented scalar has a value: IEEE arithmetic is total,
 and its comparisons decide. -/
@@ -467,6 +487,9 @@ theorem unary_not_object {operator : UnaryOp} {argument result : DataType}
   · cases rule.2
   · cases argument <;> simp [DataType.success?] at rule
   · cases argument <;> simp [DataType.failure?] at rule
+  · cases rule.2
+  · cases rule.2
+  · cases rule.2
   · cases rule.2
   · cases rule.2
   · cases rule.2

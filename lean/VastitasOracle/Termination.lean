@@ -856,7 +856,7 @@ theorem term_goes {module : Module} : ∀ {fuel : Nat} {t : Term} {s : State} {r
     | unary op inner type =>
       cases op with
       | not | scalar | absent | present | isPresent | payload | emptyVec | length | literal | encode | decode
-      | success | failure | isSuccess | successValue | failureValue =>
+      | success | failure | isSuccess | successValue | failureValue | fault | faultTag | faultPart =>
         exact unknown_goes v known reads
       | widen kind =>
         simp only [term]
@@ -1077,7 +1077,7 @@ theorem assume_sound {module : Module} : ∀ {fuel : Nat} {condition : Term} {pa
     | unary op inner type =>
       cases op with
       | neg | scalar | absent | present | isPresent | payload | emptyVec | length | literal | widen | encode | decode
-      | success | failure | isSuccess | successValue | failureValue =>
+      | success | failure | isSuccess | successValue | failureValue | fault | faultTag | faultPart =>
         simpa only [assume] using same
       | not =>
         simp only [assume]

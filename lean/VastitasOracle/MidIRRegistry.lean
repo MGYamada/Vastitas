@@ -40,6 +40,11 @@ private def exact (op : ExactOp) : List Name :=
   | .natToInt => [``VastitasOracle.MidIR.nat_to_int_constructor_coverage]
   | .pair _ => [``VastitasOracle.MidIR.pair_from_core, ``VastitasOracle.MidIR.pair_constructor_coverage]
   | .project .. => [``VastitasOracle.MidIR.pair_projections, ``VastitasOracle.MidIR.projection_constructor_coverage]
+  -- A step on an `IOError` computes the value of its operator of Core, and
+  -- the second IR computes the same value from the same operand.
+  | .fault _ | .faultTag | .faultPart _ =>
+    [``VastitasOracle.MidIR.fault_from_core, ``VastitasOracle.MidIR.default_from_core,
+     ``VastitasOracle.MidIR.unary_constructor_coverage]
 
 private def real (op : RealOp) : List Name :=
   match op with
@@ -223,7 +228,8 @@ def carried : List (Name × Name × Name) :=
      ``VastitasKernel.Indexed.Core.PureType.pair, ``VastitasKernel.Indexed.Core.PureType.real,
      ``VastitasKernel.Indexed.Core.PureType.complex, ``VastitasKernel.Indexed.Core.PureType.option,
      ``VastitasKernel.Indexed.Core.PureType.vec, ``VastitasKernel.Indexed.Core.PureType.fixed,
-     ``VastitasKernel.Indexed.Core.PureType.result, ``VastitasKernel.Indexed.Core.PureType.code] ++
+     ``VastitasKernel.Indexed.Core.PureType.result, ``VastitasKernel.Indexed.Core.PureType.code,
+     ``VastitasKernel.Indexed.Core.PureType.ioError] ++
   carriedBy ``VastitasKernel.Indexed.Core.PureType.vec ``vec_element_carried [``VastitasKernel.VecElem.int] ++
   carriedBy ``VastitasKernel.Indexed.Core.PureType.fixed ``fixed_kind_carried
     [``VastitasKernel.FixedInt.i64, ``VastitasKernel.FixedInt.i32, ``VastitasKernel.FixedInt.u8,
@@ -248,10 +254,19 @@ def carried : List (Name × Name × Name) :=
      ``VastitasKernel.UnaryOp.literal, ``VastitasKernel.UnaryOp.widen,
      ``VastitasKernel.UnaryOp.encode, ``VastitasKernel.UnaryOp.decode,
      ``VastitasKernel.UnaryOp.success, ``VastitasKernel.UnaryOp.failure, ``VastitasKernel.UnaryOp.isSuccess,
-     ``VastitasKernel.UnaryOp.successValue, ``VastitasKernel.UnaryOp.failureValue] ++
+     ``VastitasKernel.UnaryOp.successValue, ``VastitasKernel.UnaryOp.failureValue,
+     ``VastitasKernel.UnaryOp.fault, ``VastitasKernel.UnaryOp.faultTag, ``VastitasKernel.UnaryOp.faultPart] ++
   carriedBy ``VastitasKernel.UnaryOp.scalar ``VastitasOracle.MidIR.unary_constructor_coverage
     [``VastitasKernel.ScalarMap.ofInt, ``VastitasKernel.ScalarMap.floor, ``VastitasKernel.ScalarMap.abs,
      ``VastitasKernel.ScalarMap.component] ++
+  carriedBy ``VastitasKernel.UnaryOp.fault ``VastitasOracle.MidIR.unary_constructor_coverage
+    [``VastitasKernel.IOFault.unexpectedEof, ``VastitasKernel.IOFault.invalidUtf8,
+     ``VastitasKernel.IOFault.invalidInteger, ``VastitasKernel.IOFault.outOfRange,
+     ``VastitasKernel.IOFault.readFault, ``VastitasKernel.IOFault.writeFault, ``VastitasKernel.IOFault.os,
+     ``VastitasKernel.IOFault.kind] ++
+  carriedBy ``VastitasKernel.UnaryOp.faultPart ``VastitasOracle.MidIR.unary_constructor_coverage
+    [``VastitasKernel.IOPart.invalidUtf8, ``VastitasKernel.IOPart.readFault, ``VastitasKernel.IOPart.writeFault,
+     ``VastitasKernel.IOPart.os, ``VastitasKernel.IOPart.kind] ++
   carriedBy ``VastitasKernel.Indexed.Core.Term.real ``VastitasOracle.MidIR.real_literal_constructor_coverage
     [``VastitasKernel.BinaryFloat.Format.binary32, ``VastitasKernel.BinaryFloat.Format.binary64] ++
   carriedBy ``StorageNominal.Meaning.tree ``tree_step_carried

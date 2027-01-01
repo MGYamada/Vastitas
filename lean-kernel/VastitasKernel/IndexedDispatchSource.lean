@@ -22,6 +22,7 @@ def pureType (type : Core.PureType) : RawType :=
   | .fixed kind => .named kind.label
   | .code kind => .named kind.label
   | .result value error => .named (Core.PureType.result value error).label
+  | .ioError => .named "IOError"
 
 structure Method where
   target : Source.Path

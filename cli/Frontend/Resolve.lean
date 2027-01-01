@@ -121,9 +121,9 @@ private def variableName (g : Globals) (name : String) (span : Span) (ringPositi
       g.generics.contains declared || exactOp name do
     if (← get).scope.enclosing name then report (capture name span)
     -- `None` is the option without a value where nothing declares the name,
-    -- and `ErrorKind::Name` is the kind of an IO error. The kernel reads the
-    -- name of the kind.
-    else unless name == "None" || name.startsWith "ErrorKind::" do
+    -- `ErrorKind::Name` is the kind of an IO error and `IOError::Name` a
+    -- constructor of one. The kernel reads the name after the `::`.
+    else unless name == "None" || name.startsWith "ErrorKind::" || name.startsWith "IOError::" do
       report ⟨"E_NAME", s!"unknown value `{name}`", span⟩
 
 /-- The file of `stdlib/src/arithmetic/` and the module of `std::arithmetic`
@@ -151,9 +151,10 @@ private def call (g : Globals) (name : String) (span : Span) (edges : Bool) : M 
   else if (← get).scope.contains name then return
   else if (← get).scope.enclosing name then report (capture name span)
   -- `Some` makes an option, `Ok` and `Err` make a result, and `len` and `get`
-  -- read a vector, where nothing declares the name.
+  -- read a vector, where nothing declares the name. `IOError::Name(e)` makes
+  -- an IO error, and the kernel reads the name of the constructor.
   else unless g.generics.contains declared || builtins.contains name || exactOp name ||
-      ["Some", "Ok", "Err", "len", "get"].contains name do
+      ["Some", "Ok", "Err", "len", "get"].contains name || name.startsWith "IOError::" do
     let hint := match name with
       | "dimension" => "; note: the dimension of a vector or affine space is `dim(…)`, and physical dimensions are `nature::dimension`"
       | _ => arithmeticHelp name

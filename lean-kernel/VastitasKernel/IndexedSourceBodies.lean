@@ -113,6 +113,7 @@ one number, also as the payload of an option and as a part of a result. -/
 private def namedIn : Core.PureType → List (String × String)
   | .fixed kind => [(kind.label, "integer type")]
   | .code kind => [(kind.label, "error type")]
+  | .ioError => [("IOError", "error type")]
   | .option payload => namedIn payload
   | .result value error => namedIn value ++ namedIn error
   | _ => []

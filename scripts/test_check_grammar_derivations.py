@@ -417,7 +417,7 @@ class RuleTests(unittest.TestCase):
         shared = ("match, an option type, a result type, a vector, an integer type of a fixed width or an error type "
                   "that the checker of macros and IO reads")
         loop = Node("Statement", [Node("WhileStatement", ["while", expression("a"), block()])])
-        for name in ("ErrorKind", "UTF8Error"):
+        for name in ("ErrorKind", "UTF8Error", "IOError"):
             with self.subTest(name=name):
                 error = Node("ErrorType", [name])
                 # Without a loop the function is one of the other grammar, which has its own types of this name.
@@ -547,6 +547,13 @@ class RuleTests(unittest.TestCase):
         self.assertEqual(self.names(match(expression("b"), ["Ok", "(", Node("Pattern", ["x"]), ")"],
                                           ["Err", "(", Node("Pattern", ["y"]), ")"])), [])
         self.assertEqual(self.names(match(expression("b"), ["Some", "(", Node("Pattern", ["x"]), ")"], ["None"])), [])
+        # A pattern of an IO error names the type before `::`, as a constructor of the other grammar does.
+        qualifier = "type of a library with macros or IO before ::"
+        self.assertEqual(self.names(match(expression("b"), ["IOError", "::", "x"], ["y"])), [qualifier])
+        self.assertEqual(self.names(match(expression("b"), ["IOError", "::", "x", "(", Node("Pattern", ["z"]), ")"],
+                                          ["y"])), [qualifier])
+        self.assertEqual(self.names(match(expression("b"), ["Err", "(", Node("Pattern", ["IOError", "::", "x"]), ")"],
+                                          ["y"])), [qualifier])
         def call(callee, argument):
             return Node("Expression", [Node("CallExpression", [
                 callee, "(", Node("CallArguments", [argument]), ")"])])

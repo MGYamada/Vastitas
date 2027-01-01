@@ -407,7 +407,7 @@ def Code.validEntry (c : Code) (entry : Nat) : Bool := Id.run do
     bytes := bytes + (label.getD "").utf8ByteSize
     unless prior < i && !b.params.isEmpty &&
         !(b.params.head? matches some .indexed | some .finite | some .status | some (.complex _) | some .option |
-          some .vec | some .outcome) &&
+          some .vec | some .outcome | some .fault) &&
         bytes ≤ maxLabelBytes do
       return false
     prior := i
@@ -618,6 +618,7 @@ def readKind : String → Option Kind
   | "Option" => some .option
   | "Vec" => some .vec
   | "Result" => some .outcome
+  | "IOError" => some .fault
   | "F32<CC>" => some (.complex .binary32) | "F64<CC>" => some (.complex .binary64)
   | "F32<RR>" => some (.real .binary32) | "F64<RR>" => some (.real .binary64)
   | t => Kind.read t

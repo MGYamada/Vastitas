@@ -577,7 +577,7 @@ class RepositoryTests(unittest.TestCase):
     def test_carriers_resolve_payload_names_in_their_own_namespace(self):
         ledger = json.loads((guard.ROOT / guard.LEDGER).read_text())
         carried = [row for row in ledger["coverage"] if row["disposition"] == "carried"]
-        self.assertEqual(len(carried), 56)
+        self.assertEqual(len(carried), 73)
         self.assertEqual({r["origin"].split(".")[-1] for r in carried
                           if r["carrier"] == "VastitasKernel.UnaryOp.scalar"},
                          {"abs", "component", "floor", "ofInt"})
@@ -786,7 +786,7 @@ class RegistryTests(unittest.TestCase):
         return next(e for e in registry["entries"] if e["tag"] == tag)
 
     def test_repository_registry_covers_every_construct_and_ledger_opcode(self):
-        self.assertEqual(self.check(), 110)
+        self.assertEqual(self.check(), 124)
         tags = {e["tag"] for e in self.registry["entries"]}
         options = {"option_none.v1", "option_some.v1", "option_is_some.v1", "option_get.v1"}
         results = {f"result_{step}.v1" for step in ("ok", "err", "is_ok", "get_ok", "get_err")}
@@ -799,7 +799,11 @@ class RegistryTests(unittest.TestCase):
         for width in (32, 64):
             self.assertTrue({f"f{width}_{op}.v1" for op in
                              ("of_int", "floor_int", "abs", "complex", "real_part", "imag_part")} <= tags)
-        self.assertEqual(len(self.registry["runtime_symbols"]), 53)
+        self.assertEqual(len(self.registry["runtime_symbols"]), 67)
+        self.assertTrue({f"fault_{step}.v1" for step in guard.FAULT_STEPS} <= tags)
+        self.assertEqual(len(guard.FAULT_STEPS), 14)
+        self.assertTrue({f"vastitas_fault_{step}_v1" for step in guard.FAULT_STEPS}
+                        <= set(self.registry["runtime_symbols"]))
         self.assertTrue({f"vastitas_result_{step}_v1" for step in ("ok", "err", "is_ok", "get_ok", "get_err")}
                         <= set(self.registry["runtime_symbols"]))
         self.assertTrue({f"vastitas_option_{step}_v1" for step in ("none", "some", "is_some", "get")}

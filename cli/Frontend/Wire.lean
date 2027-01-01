@@ -226,6 +226,10 @@ private partial def pattern (p : Pattern) : Write := do
   | .present payload span => tag "some"; field "payload" (pattern payload); location span
   | .success payload span => tag "ok"; field "payload" (pattern payload); location span
   | .failure payload span => tag "err"; field "payload" (pattern payload); location span
+  | .fault name payload span =>
+    tag "fault"; field "name" (string name)
+    if let some payload := payload then field "payload" (pattern payload)
+    location span
   raw "}"
 
 mutual

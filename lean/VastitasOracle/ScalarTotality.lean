@@ -35,6 +35,9 @@ theorem encode_typed (type : PureType) (x : El type) (env : Declarations) (world
     match x with
     | .inl inner => exact payload_typed.mp (valueIh inner)
     | .inr inner => exact payload_typed.mp (errorIh inner)
+  | ioError =>
+    match x with
+    | ⟨tag, part⟩ => exact fault_typed env world tag part
 
 theorem typed_encoded (type : PureType) (value : Value)
     (typed : ValueHasType env world value (.pure type)) :
@@ -54,6 +57,26 @@ theorem typed_encoded (type : PureType) (value : Value)
       · rename_i inner
         obtain ⟨x, rfl⟩ := errorIh inner (payload_typed.mpr typed)
         exact ⟨.inr x, rfl⟩
+  | ioError =>
+      cases value <;> simp only [ValueHasType] at typed
+      rename_i tag part
+      cases tag
+      case os =>
+        have fixed : ValueHasType env world part (.pure (.fixed .i32)) := payload_typed.mpr typed
+        rcases fixed_value fixed with ⟨n, rfl, _, inside⟩ | ⟨n, rfl, unsigned, _⟩
+        · exact ⟨⟨.os, ⟨n, inside⟩⟩, rfl⟩
+        · exact absurd unsigned (by decide)
+      case unexpectedEof => cases part <;> first | exact ⟨⟨.unexpectedEof, ()⟩, rfl⟩ | exact False.elim typed
+      case invalidInteger => cases part <;> first | exact ⟨⟨.invalidInteger, ()⟩, rfl⟩ | exact False.elim typed
+      case outOfRange => cases part <;> first | exact ⟨⟨.outOfRange, ()⟩, rfl⟩ | exact False.elim typed
+      case invalidUtf8 =>
+        cases part <;> first | exact False.elim typed | (rename_i n; exact ⟨⟨.invalidUtf8, n⟩, rfl⟩)
+      case readFault =>
+        cases part <;> first | exact False.elim typed | (rename_i n; exact ⟨⟨.readFault, n⟩, rfl⟩)
+      case writeFault =>
+        cases part <;> first | exact False.elim typed | (rename_i n; exact ⟨⟨.writeFault, n⟩, rfl⟩)
+      case kind =>
+        cases part <;> first | exact False.elim typed | (rename_i n; exact ⟨⟨.kind, n⟩, rfl⟩)
   | pair element =>
       cases element <;> cases value <;> simp_all [ValueHasType, El, encode]
   | vec element =>
@@ -80,6 +103,30 @@ theorem typed_encoded (type : PureType) (value : Value)
       refine ⟨(VastitasKernel.BinaryFloat.fromBits f re, VastitasKernel.BinaryFloat.fromBits f im), ?_⟩
       simp [encode, VastitasKernel.BinaryFloat.fromBits, Nat.mod_eq_of_lt r, Nat.mod_eq_of_lt i]
 
+/-- The part of an `IOError` of a constructor decodes to the value that it
+was made from. -/
+private theorem fault_decoded (tag : VastitasKernel.IOFault) (part : FaultEl tag) :
+    decodeFault tag (faultValue tag part) = .success part := by
+  cases tag
+  case os =>
+    obtain ⟨n, inside⟩ := part
+    simp [decodeFault, faultValue, VastitasKernel.FixedInt.value, VastitasKernel.FixedInt.signed, inside]
+  case unexpectedEof | invalidInteger | outOfRange => cases part; rfl
+  all_goals rfl
+
+/-- A value that decodes as the part of an `IOError` of a constructor is the
+value of what it decodes to. -/
+private theorem fault_encoded (tag : VastitasKernel.IOFault) (part : Value) (y : FaultEl tag)
+    (decoded : decodeFault tag part = .success y) : part = faultValue tag y := by
+  cases tag <;> cases part <;> simp only [decodeFault, reduceCtorEq] at decoded
+  all_goals first
+    | rfl
+    | (cases EvalOutcome.success.inj decoded; rfl)
+    | (split at decoded
+       · cases EvalOutcome.success.inj decoded
+         simp [faultValue, VastitasKernel.FixedInt.value, VastitasKernel.FixedInt.signed]
+       · cases decoded)
+
 @[simp] theorem decode_encode (type : PureType) (x : El type) :
     decode type (encode type x) = .success x := by
   induction type with
@@ -99,6 +146,12 @@ theorem typed_encoded (type : PureType) (value : Value)
       | .inr inner =>
         show (decode errorType (encode errorType inner)).bind _ = _
         rw [errorIh inner]
+        rfl
+  | ioError =>
+      match x with
+      | ⟨tag, part⟩ =>
+        show (decodeFault tag (faultValue tag part)).bind _ = _
+        rw [fault_decoded tag part]
         rfl
   | pair element => cases element <;> rfl
   | vec element => cases element; rfl
@@ -154,6 +207,17 @@ theorem decode_success (type : PureType) (value : Value) (x : El type)
           rfl
         | outOfFuel => rw [found] at decoded; cases decoded
         | failure problem => rw [found] at decoded; cases decoded
+  | ioError =>
+      cases value <;> simp only [decode, reduceCtorEq] at decoded
+      rename_i tag part
+      cases found : decodeFault tag part with
+      | success y =>
+        rw [found] at decoded
+        cases EvalOutcome.success.inj decoded
+        rw [fault_encoded tag part y found]
+        rfl
+      | outOfFuel => rw [found] at decoded; cases decoded
+      | failure problem => rw [found] at decoded; cases decoded
   | pair element =>
       cases element <;> cases value <;> simp_all [decode, encode]
       all_goals cases (EvalOutcome.success.inj decoded) <;> simp

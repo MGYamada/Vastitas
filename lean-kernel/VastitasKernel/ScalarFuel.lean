@@ -111,6 +111,7 @@ def El : PureType → Type
   | .fixed kind => { value : Int // kind.contains value = true }
   | .code _ => Nat
   | .result value error => El value ⊕ El error
+  | .ioError => (tag : IOFault) × FaultEl tag
 
 def encode : (type : PureType) → El type → Value
   | .nat, x => .natural x
@@ -128,6 +129,15 @@ def encode : (type : PureType) → El type → Value
   | .code _, x => .natural x
   | .result value _, .inl x => .success (encode value x)
   | .result _ error, .inr x => .failure (encode error x)
+  | .ioError, ⟨tag, x⟩ => .fault tag (faultValue tag x)
+
+/-- The part of an `IOError` of a constructor, from its value. -/
+def decodeFault : (tag : IOFault) → Value → EvalOutcome (FaultEl tag)
+  | .unexpectedEof, .unit | .invalidInteger, .unit | .outOfRange, .unit => .success ()
+  | .invalidUtf8, .natural x | .readFault, .natural x | .writeFault, .natural x | .kind, .natural x => .success x
+  | .os, .integer x =>
+    if inside : FixedInt.i32.contains x = true then .success ⟨x, inside⟩ else .failure .invalidOperand
+  | _, _ => .failure .invalidOperand
 
 def decode : (type : PureType) → Value → EvalOutcome (El type)
   | .nat, .natural x => .success x
@@ -154,6 +164,7 @@ def decode : (type : PureType) → Value → EvalOutcome (El type)
   | .code _, .natural x => .success x
   | .result type _, .success value => (decode type value).bind fun x => .success (.inl x)
   | .result _ type, .failure error => (decode type error).bind fun x => .success (.inr x)
+  | .ioError, .fault tag part => (decodeFault tag part).bind fun x => .success ⟨tag, x⟩
   | _, _ => .failure .invalidOperand
 
 def parameter (type : PureType) : Parameter := ⟨0, ⟨.pure type, none⟩⟩

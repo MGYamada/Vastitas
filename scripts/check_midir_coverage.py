@@ -29,7 +29,7 @@ REGISTRY = "config/midir-registry.json"
 CORPUS = "examples/corpus.toml"
 # Adding a source here is a reviewable scope change, never a wildcard admission.
 SOURCE_NAMES = (
-    "BinaryFloat", "Core", "Indexed", "IndexedCore", "FiniteSort", "FiniteLookup", "FiniteLookupLayout", "Storage", "StorageLayout", "StorageCodegen",
+    "BinaryFloat", "Core", "IOFault", "Indexed", "IndexedCore", "FiniteSort", "FiniteLookup", "FiniteLookupLayout", "Storage", "StorageLayout", "StorageCodegen",
     "StorageDiagonalData", "StorageTensorLayout", "StorageFunctionSyntax",
     "StorageNumerical", "StorageRealization", "StorageOwnedPackages", "StorageFunctionReceipts", "StorageFunctionContext",
     "NumericalCoverage", "StorageShapeExpr", "StorageShapes",
@@ -82,6 +82,10 @@ BINARY_OPERATOR_OPCODES = {
     "and": "midir.bool.and.v1", "or": "midir.bool.or.v1",
     "push": "midir.vec_push.v1", "item": "midir.vec_get.v1",
 }
+# The steps on an IO error: one for each constructor, the tag and one for each part.
+FAULT_PARTS = ("invalid_utf8", "read_fault", "write_fault", "os", "kind")
+FAULT_STEPS = ("unexpected_eof", "invalid_utf8", "invalid_integer", "out_of_range", "read_fault", "write_fault",
+               "os", "kind", "tag", *(f"get_{part}" for part in FAULT_PARTS))
 EXACT_MAPPINGS = {
     **{f"VastitasKernel.BinaryOp.{op}": (f"binary {op}", opcode, "VastitasOracle.MidIR.binary_operator_coverage")
        for op, opcode in BINARY_OPERATOR_OPCODES.items()},
@@ -105,7 +109,8 @@ EXACT_MAPPINGS = {
                            *(f"midir.option_{step}.v1" for step in ("none", "some", "is_some", "get")),
                            "midir.vec_new.v1", "midir.vec_len.v1",
                            "midir.nat.const.v1", "midir.nat_to_int.v1",
-                           *(f"midir.result_{step}.v1" for step in ("ok", "err", "is_ok", "get_ok", "get_err"))],
+                           *(f"midir.result_{step}.v1" for step in ("ok", "err", "is_ok", "get_ok", "get_err")),
+                           *(f"midir.fault_{name}.v1" for name in FAULT_STEPS)],
         "VastitasOracle.MidIR.unary_constructor_coverage"),
     "VastitasKernel.Indexed.Core.Term.real": (
         "represented literal", ["midir.f32.const.v1", "midir.f64.const.v1"],

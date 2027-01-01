@@ -35,6 +35,8 @@ theorem exact_symbols (op : ExactOp) (args : List Nat) :
   | nat a | int a => cases a <;> simp [LLVM.ExactLibrary.symbol, LLVM.ExactLibrary.Step.callee, Registry.runtimeSymbol, ExactOp.name, Arithmetic.name]
   | pair e => cases e <;> simp [LLVM.ExactLibrary.symbol, LLVM.ExactLibrary.Step.callee, Registry.runtimeSymbol, ExactOp.name]
   | project e b => cases e <;> cases b <;> simp [LLVM.ExactLibrary.symbol, LLVM.ExactLibrary.Step.callee, Registry.runtimeSymbol, ExactOp.name]
+  | fault tag => cases tag <;> simp [LLVM.ExactLibrary.symbol, LLVM.ExactLibrary.Step.callee, Registry.runtimeSymbol, ExactOp.name, IOFault.key]
+  | faultPart part => cases part <;> simp [LLVM.ExactLibrary.symbol, LLVM.ExactLibrary.Step.callee, Registry.runtimeSymbol, ExactOp.name, IOPart.fault, IOFault.key]
   | _ => simp [LLVM.ExactLibrary.symbol, LLVM.ExactLibrary.Step.callee, Registry.runtimeSymbol, ExactOp.name]
 
 /-- The boxed emitter names the registered predicate of every Nat/Int comparison. -/

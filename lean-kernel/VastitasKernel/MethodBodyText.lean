@@ -177,6 +177,7 @@ private def pureType : Core.PureType → Parser Unit
     takeText ","
     pureType error
     takeText ">"
+  | .ioError => takeText "IOError"
 
 private def dataType : Source.DataType → Parser Unit
   | .pure type => pureType type
@@ -291,6 +292,12 @@ private def pattern (p : Pattern) : Parser Unit := do
     takeText ")"
   | .failure payload _ =>
     spell ["Err", "("]
+    pattern payload
+    takeText ")"
+  | .plainFault name _ => path ["IOError", name]
+  | .fault name payload _ =>
+    path ["IOError", name]
+    takeText "("
     pattern payload
     takeText ")"
   sameSpan start p.span

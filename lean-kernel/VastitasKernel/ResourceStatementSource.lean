@@ -89,6 +89,7 @@ def pureTypeTokens : Indexed.Core.PureType → List ExactLexeme
   | .result value error =>
     [.ident "Result", .punctuation '<'] ++ pureTypeTokens value ++ [.punctuation ','] ++ pureTypeTokens error ++
       [.punctuation '>']
+  | .ioError => [.ident "IOError"]
 
 def tokens (fields : List ExactLexeme) : Parser Unit := do
   for field in fields do

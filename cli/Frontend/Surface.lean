@@ -134,9 +134,10 @@ private def scan (file : Source) (names : Names) (here : Thunk Bindings) (start 
     -- These type spellings can also be variable names on the indexed path.
     if t.value == "new" && previous == "::" && before == "String" then return .tokens
     if t.value == "[" && (previous == "&" || (previous == "mut" && before == "&")) then return .tokens
-    -- The ordinary grammar has `ErrorKind::Name` too, in a function that it
-    -- alone can read.
-    if t.value == "::" && qualifiers.contains previous && (options || previous != "ErrorKind") then
+    -- The ordinary grammar has `ErrorKind::Name` and `IOError::Name` too, in
+    -- a function that it alone can read.
+    if t.value == "::" && qualifiers.contains previous &&
+        (options || !["ErrorKind", "IOError"].contains previous) then
       let choice := names.choose here.get head previous
       if choice != .indexed then return choice
     if before == "io" && previous == "." && ["file","fs"].contains t.value then return .tokens
@@ -204,12 +205,12 @@ private def scan (file : Source) (names : Names) (here : Thunk Bindings) (start 
       let typePosition := [":", "->", "&"].contains previous || typeArgument ||
         (before == "&" && previous == "mut")
       -- The ordinary grammar has `match`, `Option<T>`, `Vec<Int>`,
-      -- `Result<T, E>`, the integer types of a fixed width and the error
-      -- types of one number too. `options` is false for a function that
-      -- this grammar alone can read.
+      -- `Result<T, E>`, the integer types of a fixed width, the error types
+      -- of one number and `IOError` too. `options` is false for a function
+      -- that this grammar alone can read.
       let selects := options ||
-        !["match", "Option", "Vec", "Result", "I64", "I32", "U8", "USize", "U64", "ErrorKind", "UTF8Error"].contains
-          t.value
+        !["match", "Option", "Vec", "Result", "I64", "I32", "U8", "USize", "U64", "ErrorKind", "UTF8Error",
+          "IOError"].contains t.value
       if selects && (item || input || (value && t.value == "match") || (typePosition && types.contains t.value)) then
         -- A path such as match::g or Option::generic::q can name an
         -- indexed family. Its first segment alone selects no IO syntax.
@@ -233,9 +234,9 @@ def needed (file : Source) (names : Names := {}) : Bool := choose file names != 
 /-- The choice of each item of a file: `choose`, for the tokens from the
 token `first` up to the byte `stop`, with the declarations and the imports of
 the whole file. With `options` false, `match`, `Option<T>`, `Vec<Int>`,
-`Result<T, E>`, the brackets of a vector, the integer types of a fixed width
-and the error types of one number choose nothing: the ordinary grammar has
-them. -/
+`Result<T, E>`, the brackets of a vector, the integer types of a fixed width,
+the error types of one number and `IOError` choose nothing: the ordinary
+grammar has them. -/
 def chooser (file : Source) (names : Names := {}) : Token → Nat → Bool → Choice :=
   let here := Thunk.mk fun _ => bindings file
   fun first stop options =>

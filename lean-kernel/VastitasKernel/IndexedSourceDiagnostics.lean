@@ -60,6 +60,7 @@ def typeLabel (env : Core.Declarations) (geometry : Option (GeometryProfile Decl
   | .pure (.fixed kind) => kind.label
   | .pure (.code kind) => kind.label
   | .pure (.result value error) => (Core.PureType.result value error).label
+  | .pure .ioError => "IOError"
   | .object type => objectTypeLabel env geometry type
   | .indexed app | .package app =>
     let name := match geometry with

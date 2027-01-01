@@ -138,6 +138,31 @@ private def kindConstant? (input : Input) (scope : Namespace.Scope) (ctx : Conte
     | error path.span "E_NAME" s!"`{owner}::{name}` is no kind of an IO error"
   return some (.unary (.encode .errorKind) (.natural tag) ⟨.pure (.code .errorKind), none⟩)
 
+/-- Whether `IOError` names the type of an IO error here: no declaration,
+import or dependency of the module has the name and no binding has it. The
+type of the name follows the same rule, so a source has one reading. -/
+private def faultOwner (input : Input) (scope : Namespace.Scope) (ctx : Context) (span : Span) : M Bool := do
+  if ctx.any (·.source.name == "IOError") || Source.Bodies.taken input.body.index scope "IOError" then return false
+  return !(← declares input scope ⟨["IOError"], span⟩)
+
+/-- The name after `IOError::`, where `IOError` names the type of an IO error
+and the path names no declaration. -/
+private def faultName? (input : Input) (scope : Namespace.Scope) (ctx : Context) (path : Source.Path) :
+    M (Option String) := do
+  let [owner, name] := path.path | return none
+  unless owner == "IOError" do return none
+  unless ← faultOwner input scope ctx path.span do return none
+  if ← declares input scope path then return none
+  return some name
+
+/-- The constructor of an IO error with a name of the source.
+`from_raw_os_error` is the constructor `Os`. -/
+private def faultOf (name : String) (span : Span) : M IOFault := do
+  if name == "from_raw_os_error" then return .os
+  let some tag := IOFault.ofLabel? name
+    | error span "E_NAME" s!"`IOError::{name}` is no constructor of an IO error"
+  return tag
+
 private def truth : Core.Result := ⟨.pure .bool, none⟩
 
 namespace Arms
@@ -171,6 +196,18 @@ def failures (patterns : List Pattern) : List Pattern :=
     | .failure payload _ => some payload
     | _ => none
 
+/-- Whether a pattern is the constructor of an IO error without a part that
+has this name. -/
+def plain (name : String) : Pattern → Bool
+  | .plainFault found _ => found == name
+  | _ => false
+
+/-- The patterns under the constructor of an IO error with this name. -/
+def parts (name : String) (patterns : List Pattern) : List Pattern :=
+  patterns.filterMap fun
+    | .fault found payload _ => if found == name then some payload else none
+    | _ => none
+
 /-- Whether the patterns leave no value of the type without an arm. -/
 def covers : Core.PureType → List Pattern → Bool
   | .bool, patterns => patterns.any catches || (patterns.any (reads true) && patterns.any (reads false))
@@ -178,6 +215,13 @@ def covers : Core.PureType → List Pattern → Bool
     patterns.any catches || (patterns.any absent && covers payload (payloads patterns))
   | .result value error, patterns =>
     patterns.any catches || (covers value (successes patterns) && covers error (failures patterns))
+  -- The part of a constructor of an IO error has a type without a
+  -- constructor of its own, so a name or `_` alone reads every value of it.
+  | .ioError, patterns =>
+    patterns.any catches || IOFault.all.all fun tag =>
+      match tag.part? with
+      | none => patterns.any (plain tag.label)
+      | some _ => (parts tag.label patterns).any catches
   | _, patterns => patterns.any catches
 
 private def payloadType : Core.PureType → Option Core.PureType
@@ -203,6 +247,10 @@ def shadowed : Option Core.PureType → List Pattern → Pattern → Bool
     earlier.any catches || shadowed (type.bind valueType) (successes earlier) payload
   | type, earlier, .failure payload _ =>
     earlier.any catches || shadowed (type.bind errorType) (failures earlier) payload
+  | _, earlier, .plainFault name _ => earlier.any catches || earlier.any (plain name)
+  | _, earlier, .fault name payload _ =>
+    earlier.any catches ||
+      shadowed (((IOFault.ofLabel? name).bind (·.part?)).map (·.type)) (parts name earlier) payload
 
 /-- The type of a value that a pattern cannot read, as a diagnostic names it. -/
 private def label : Core.DataType → String
@@ -221,14 +269,43 @@ private def under (holds : Core.Term) (read : Core.Term → Core.Term) (probe sy
     | some inner => .branch holds (.letE probe (read tested) inner) (.boolean false) truth
   (some test, if values.isEmpty then [] else (symbol, read subject) :: values, added)
 
+/-- Whether an IO error has this constructor: the tag of the value is the tag
+of the constructor. -/
+private def holdsFault (tag : IOFault) (tested : Core.Term) : Core.Term :=
+  .binary .eq (.unary .faultTag tested ⟨.pure .nat, none⟩) (.natural tag.tag) truth
+
+/-- The constructor of an IO error that a pattern names, for a value of the
+type. -/
+private def faultPattern (input : Input) (scope : Namespace.Scope) (ctx : Context) (name : String) (span : Span)
+    (tested : Core.Term) : M IOFault := do
+  unless ← faultOwner input scope ctx span do
+    error span "E_TYPE" ("`IOError` is a declaration, an import, a dependency or a binding here, " ++
+      s!"so `IOError::{name}` is no pattern of an IO error")
+  let some tag := IOFault.ofLabel? name
+    | error span "E_NAME" s!"`IOError::{name}` is no constructor of an IO error"
+  unless tested.result.type == .pure .ioError do
+    error span "E_TYPE" s!"the pattern `IOError::{name}` reads an IO error; the value has {label tested.result.type}"
+  return tag
+
 /-- What an arm does with the value that it reads: the test that selects it,
 or none when it takes every value, then the values of its names and the
 bindings of those names. The test and the arm name each payload with a symbol
 of their own. -/
 def plan (input : Input) (scope : Namespace.Scope) (ctx : Context) :
     Core.Term → Core.Term → Pattern → M (Option Core.Term × List (Nat × Core.Term) × Context)
-  | _, subject, .bind name span => do
+  | tested, subject, .bind name span => do
     if name == "_" then return (none, [], [])
+    -- The checker of macros and IO reads such a name as the constructor, so
+    -- the name binds no IO error in either checker.
+    if tested.result.type == .pure .ioError && (IOFault.ofLabel? name).isSome then
+      error span "E_MATCH" (s!"`{name}` would bind the whole IO error here; " ++
+        s!"write `IOError::{name}` for the constructor")
+    -- The checker of macros and IO reads the name of a kind as that kind, and
+    -- this checker has no pattern for one, so the name binds no kind in
+    -- either checker.
+    if tested.result.type == .pure (.code .errorKind) && (ErrorCode.kindTag? name).isSome then
+      error span "E_MATCH" (s!"`{name}` would bind every kind of an IO error here, and this `match` has no " ++
+        s!"pattern for a kind; compare the value with `==`, as in `kind == ErrorKind::{name}`")
     body (Source.Bodies.bindName input.body scope ctx.data name span)
     let symbol ← fresh
     return (none, [(symbol, subject)], [⟨⟨name, ⟨symbol, subject.result⟩, span⟩, none, none, .fixed⟩])
@@ -266,6 +343,20 @@ def plan (input : Input) (scope : Namespace.Scope) (ctx : Context) :
     let inner ← plan input scope ctx (.variable probe result) (.variable symbol result) payload
     return under (.unary .not (.unary .isSuccess tested truth) truth) (.unary (.failureValue valueT errorT) · result)
       probe symbol tested subject inner
+  | tested, _, .plainFault name span => do
+    let tag ← faultPattern input scope ctx name span tested
+    if tag.part?.isSome then
+      error span "E_ARITY" s!"`IOError::{name}` holds a value; write its pattern, as in `IOError::{name}(value)`"
+    return (some (holdsFault tag tested), [], [])
+  | tested, subject, .fault name payload span => do
+    let tag ← faultPattern input scope ctx name span tested
+    let some part := tag.part?
+      | error span "E_ARITY" s!"`IOError::{name}` holds no value; write `IOError::{name}`"
+    let result : Core.Result := ⟨.pure part.type, none⟩
+    let probe ← fresh
+    let symbol ← fresh
+    let inner ← plan input scope ctx (.variable probe result) (.variable symbol result) payload
+    return under (holdsFault tag tested) (.unary (.faultPart part) · result) probe symbol tested subject inner
 
 end Arms
 
@@ -698,6 +789,7 @@ private def fixedPart? (ctx : Context) (subject : Expr) (pattern : Pattern) : Op
         | .pure (.option (.fixed _)), .present (.bind bound _) _ => some bound
         | .pure (.result (.fixed _) _), .success (.bind bound _) _ => some bound
         | .pure (.result _ (.fixed _)), .failure (.bind bound _) _ => some bound
+        | .pure .ioError, .fault "Os" (.bind bound _) _ => some bound
         | _, _ => none
   | _ => none
 
@@ -953,6 +1045,11 @@ mutual
           else resolveValue input scope ⟨[name], span⟩
       | .functionValue path _ => do
           if let some kind ← kindConstant? input scope ctx path then pure ⟨kind, none, none⟩
+          else if let some name ← faultName? input scope ctx path then
+            if name == "from" then error span "E_ARITY" "IOError::from expects 1 argument, found 0"
+            let tag ← faultOf name span
+            if tag.part?.isSome then error span "E_ARITY" s!"IOError::{name} expects 1 argument, found 0"
+            pure ⟨.unary (.fault tag) .unit ⟨.pure .ioError, none⟩, none, none⟩
           else resolveValue input scope path
       | .lifted id _ => do
           let definition ← prepared input id span
@@ -1050,9 +1147,10 @@ mutual
               | .pure .bool => some Core.PureType.bool
               | .pure (.option payload) => some (.option payload)
               | .pure (.result value error) => some (.result value error)
+              | .pure .ioError => some .ioError
               | _ => none)
             | error scrutinee.span "E_TYPE"
-                s!"`match` reads a `Bool`, an `Option` or a `Result`; the value has {Arms.label read.result.type}"
+                s!"`match` reads a `Bool`, an `Option`, a `Result` or an `IOError`; the value has {Arms.label read.result.type}"
           if patterns.isEmpty then error span "E_MATCH" "empty match"
           let symbol ← fresh
           let subject := Core.Term.variable symbol read.result
@@ -1147,6 +1245,29 @@ mutual
         if let .pure (.fixed kind) := value.result.type then
           return ⟨.unary (.widen kind) value ⟨.pure .int, none⟩, none, none⟩
         return ⟨.natToInt value, none, none⟩
+      -- A constructor of an IO error with its part.
+      if let some name ← faultName? input scope ctx path then
+        -- `IOError::from` keeps an IO error and makes one of a kind.
+        if name == "from" then
+          let [argument] := arguments
+            | error span "E_ARITY" s!"IOError::from expects 1 argument, found {arguments.length}"
+          let value ← data (← expression fuel input scope ctx argument none) argument.span
+          match value.result.type with
+          | .pure .ioError => return ⟨value, none, none⟩
+          | .pure (.code .errorKind) => return ⟨.unary (.fault .kind) value ⟨.pure .ioError, none⟩, none, none⟩
+          | type =>
+            error argument.span "E_TYPE"
+              s!"`IOError::from` takes an `ErrorKind` or an `IOError`; the value has {Arms.label type}"
+        let tag ← faultOf name span
+        let some part := tag.part?
+          | error span "E_ARITY" s!"IOError::{name} holds no value; write `IOError::{name}`"
+        let [argument] := arguments
+          | error span "E_ARITY" s!"IOError::{name} expects 1 argument, found {arguments.length}"
+        let value ← data (← expression fuel input scope ctx argument (some (.pure part.type))) argument.span
+        unless value.result.type == .pure part.type do
+          error argument.span "E_TYPE"
+            s!"`IOError::{name}` holds a value of type `{part.type.label}`; the value has {Arms.label value.result.type}"
+        return ⟨.unary (.fault tag) value ⟨.pure .ioError, none⟩, none, none⟩
       if path.path == ["pair"] then
         let [first, second] := arguments | error span "E_ARITY" "pair expects two arguments"
         let first ← data (← expression fuel input scope ctx first none) span

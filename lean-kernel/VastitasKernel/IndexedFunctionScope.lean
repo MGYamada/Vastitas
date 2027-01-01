@@ -218,8 +218,10 @@ def available (index : Namespace.Indexed) (scope : Namespace.Scope) (path : Sour
       path.path == [BaseKind.qq.ringName] then true
   else if (Namespace.resolve index scope path.path path.span).isOk then true
   -- `ErrorKind::Name` is the kind of an IO error where no declaration has
-  -- the name `ErrorKind`. The body checker reads the name of the kind.
-  else if path.path.length == 2 && path.path.head? == some ErrorCode.errorKind.label then true
+  -- the name `ErrorKind`, and `IOError::Name` a constructor of an IO error
+  -- where none has the name `IOError`. The body checker reads the name.
+  else if path.path.length == 2 &&
+      (path.path.head? == some ErrorCode.errorKind.label || path.path.head? == some "IOError") then true
   -- A finite member uses the namespace of its carrier or category declaration.
   -- The body checker validates the tag and its nominal type.
   else

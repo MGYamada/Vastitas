@@ -318,6 +318,16 @@ private def rejectsEdits (term : Json → Gen String) (model : String) (edits : 
   ("nat_pair_second", "(.project .nat false)"), ("int_pair", "(.pair .int)"),
   ("int_pair_first", "(.project .int true)"), ("int_pair_second", "(.project .int false)")].all
     fun (name,term) => spells flowOp s!"[\"apply\", \"{name}\", [4, 2]]" s!".exact (.apply {term} [4, 2])"
+-- The steps on an `IOError`: one for each constructor, the tag and one for each part.
+#guard [("fault_unexpected_eof", "(.fault .unexpectedEof)"), ("fault_invalid_utf8", "(.fault .invalidUtf8)"), ("fault_invalid_integer", "(.fault .invalidInteger)"), ("fault_out_of_range", "(.fault .outOfRange)"), ("fault_read_fault", "(.fault .readFault)"), ("fault_write_fault", "(.fault .writeFault)"), ("fault_os", "(.fault .os)"), ("fault_kind", "(.fault .kind)"),
+  ("fault_tag", ".faultTag"), ("fault_get_invalid_utf8", "(.faultPart .invalidUtf8)"), ("fault_get_read_fault", "(.faultPart .readFault)"), ("fault_get_write_fault", "(.faultPart .writeFault)"), ("fault_get_os", "(.faultPart .os)"), ("fault_get_kind", "(.faultPart .kind)")].all
+    fun (name,term) => spells flowOp s!"[\"apply\", \"{name}\", [3]]" s!".exact (.apply {term} [3])"
+#guard spells flowOp r#"["apply", "fault_out_of_range", []]"# ".exact (.apply (.fault .outOfRange) [])"
+#guard rejects flowOp [r#"["apply", "fault_eof", []]"#, r#"["apply", "fault_get_out_of_range", [0]]"#,
+  r#"["apply", "fault_get", [0]]"#]
+#guard spells flowBlock
+  r#"{"params": ["IOError"], "ops": [["option", "IOError", "option_some", 0], ["result", "Int", "IOError", "result_err", 0]], "exit": ["ret", 1]}"#
+  "⟨[.fault], [.option .fault .some 0, .outcome .int .fault .err 0], .ret 1⟩"
 #guard ["eq", "ne", "lt", "le", "gt", "ge"].all fun op =>
   [("Int", ".int"), ("Nat", ".nat")].all fun (sort,term) =>
     spells flowOp s!"[\"compare\", \"{sort}\", \"exact.{op}.v1\", 1, 2]" s!".exact (.compare {term} .{op} 1 2)"

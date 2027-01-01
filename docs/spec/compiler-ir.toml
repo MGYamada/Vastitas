@@ -569,7 +569,7 @@ evidence = [
   "tests/midir_coverage.lean::no_row_is_refused_or_pending",
 ]
 note = """
-The ledger at config/midir-coverage.json gives every one of the 751 constructors
+The ledger at config/midir-coverage.json gives every one of the 772 constructors
 a disposition and has no pending row; CI runs the coverage check with
 `--require-complete`, which also compares every row with the compiled Lean
 export. An admitted row names its fixtures, its opcode, whose registry entry
@@ -680,6 +680,9 @@ A literal of an integer type of a fixed width is the constant of its value after
 The conversion of such a value to Int is the conversion of a Nat for a type without a sign, and it appends no
 operation for a type with a sign.
 A step of an error type of one number appends no operation: the value of the type is its number.
+Each step on an IO error is one operation: one for each of the eight constructors, one for the number of the
+constructor and one for each of the five parts. A constructor without a part reads no operand: the builder lowers
+the unit operand and appends the constant of the constructor.
 Both phases preserve the Core value and reject wrong operand types and arities. Linked Core calls and both MidIR
 invokers agree for Boolean and integer parameter negation at every call depth. The assembled integer fixture
 returns the negative of 2^128 + 43. Its identity sibling returns the positive value under a different revision.
@@ -2496,6 +2499,27 @@ evidence = [
   "tests/error_types.lean::the_request_does_not_choose_the_reading_of_a_name",
 ]
 note = "Programs of the indexed language with the error types of one number return their known values as native executables: the type ErrorKind with a constant for each of the 39 names of a kind of an IO error and the equality of two kinds, and the type UTF8Error, each also as the payload of an option and as a part of a result. A value of such a type is the Nat of its number for both routes of compilation, so a kind and a UTF8Error pass between a function of the indexed language and a function with macros or IO as one object, and each of the 39 names has one tag for both. The steps of a type add no runtime call. The Lean regression compares the Core value, both MidIR phases, the LLVM model and the module read again; the checks refuse a step on a value of another type, a value of one type in the place of the other, and a comparison or an arithmetic operation on the values themselves. The public commands refuse a literal, a conversion, an order and an arithmetic operation on a value of such a type, an operator on a UTF8Error, a constant with a name that is no kind, a pattern that names a kind, a value of such a type as the value that a stream shows, and such a type as an item of a vector, an element of a pair or a part of a function type. The two names are not reserved for the ordinary checker: a module whose declaration, import or dependency has one of them has no error type of that name in a function that this checker reads, and a path that a declaration of the package has is no constant. An ordinary function finds the name of the kind of each error of the system with a code that macOS and Linux share, and a kind without a name equals no constant. The kernel reads the types, the constants and the comparisons again from the source text and refuses a changed request."
+
+[property."compiler-ir.llvm-bytes".claim.boxed-io-errors]
+status = "tested"
+evidence = [
+  "VastitasPublicTest.IOErrorRegression",
+  "tests/io_errors.lean::an_io_error_has_constructors_and_a_match",
+  "tests/io_errors.lean::a_wrong_constructor_or_pattern_is_refused",
+  "tests/io_errors.lean::an_io_error_is_no_number",
+  "tests/io_errors.lean::an_io_error_stands_in_an_option_and_in_a_result",
+  "tests/io_errors.lean::an_io_error_has_its_places_and_the_types_of_its_parts",
+  "tests/io_errors.lean::a_function_without_a_loop_keeps_its_checker",
+  "tests/io_errors.lean::io_errors_pass_between_the_two_checkers",
+  "tests/io_errors.lean::errors_of_the_libraries_pass_to_the_ordinary_checker",
+  "tests/io_errors.lean::the_text_calls_the_runtime_for_an_io_error",
+  "tests/io_errors.lean::a_stream_shows_no_io_error",
+  "tests/io_errors.lean::a_declared_name_is_no_io_error",
+  "tests/io_errors.lean::a_path_of_the_package_is_no_constructor",
+  "tests/io_errors.lean::a_changed_request_does_not_match_its_source",
+  "tests/io_errors.lean::the_request_does_not_choose_the_reading_of_a_name",
+]
+note = "Programs of the indexed language with IO errors return their known values as native executables: the type IOError with its eight constructors, IOError::from_raw_os_error, IOError::from and a match with the patterns IOError::Name and IOError::Name(p), also as the payload of an option and as a part of a result. An error is one object for both routes of compilation, a boxed tag for a constructor without a part and an object with the tag and one field for a constructor with a part, so an error passes between a function of the indexed language and a function with macros or IO as one object, and each constructor has one tag for both. The module holds one runtime call for each step: one function for each constructor, one for the number of the constructor and one for each of the five parts. The Lean regression pins the eight names and tags and compares the Core value, both MidIR phases, the LLVM model and the module read again; the checks refuse a constructor with an operand of another type, a read of a part at another type, and a comparison, an arithmetic operation and a conversion on the errors themselves, and the reader refuses a call with a name that the runtime does not have and a module without a declaration or with a changed one. The public commands refuse a constructor and a pattern with a name that is no constructor, with a part that the constructor does not have or without the part that it has, a match that leaves a constructor out or has an arm that reads no further value, a name alone that would bind the whole error in the place of a constructor, an operator on an error, an error as the value that a stream shows, and the type as an item of a vector, an element of a pair or a part of a function type. The name is not reserved for the ordinary checker: a module whose declaration, import or dependency has it has no error type of that name in a function that this checker reads, and a path that a declaration of the package has is no constructor. An error of the system, an error that the runtime makes at the end of the input and a UTF8Error as the part of an error pass to an ordinary function and back to the methods of the library. The kernel reads the type, the constructors and the patterns again from the source text and refuses a changed request. The forms that the source does not have for an IO error are recorded (#1352). Each error with a part is an object that its constructor allocates: the cost is unmeasured against C (#1353)."
 
 [property."compiler-ir.llvm-bytes".claim.boxed-regression]
 status = "tested"

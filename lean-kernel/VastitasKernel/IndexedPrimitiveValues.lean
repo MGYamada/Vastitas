@@ -2,6 +2,7 @@ import VastitasKernel.BinaryFloat
 import VastitasKernel.IndexedSmoothContracts
 import VastitasKernel.FiniteSort
 import VastitasKernel.PrimitiveRuntime
+import VastitasKernel.IOFault
 
 set_option autoImplicit false
 
@@ -87,6 +88,9 @@ inductive Value where
   | success (value : Value)
   /-- A result with its error. -/
   | failure (error : Value)
+  /-- An `IOError` of a constructor with its part. A constructor without a
+  part holds `()`. -/
+  | fault (tag : VastitasKernel.IOFault) (part : Value)
   | object (value : Object)
   | indexed (value : IndexedValue)
   | package (witness : Object) (fields : List IndexedValue)

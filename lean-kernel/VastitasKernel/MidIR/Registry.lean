@@ -117,7 +117,8 @@ def both (tag : String) (family : Family) (signature : Signature) : Entry :=
 def exactOps : List ExactOp :=
   [.nat .add, .nat .sub, .nat .mul, .nat .div, .int .add, .int .sub, .int .mul, .int .div,
    .natIntDiv, .intNatDiv, .neg, .natToInt, .pair .nat, .pair .int,
-   .project .nat true, .project .nat false, .project .int true, .project .int false]
+   .project .nat true, .project .nat false, .project .int true, .project .int false] ++
+  IOFault.all.map .fault ++ [.faultTag] ++ IOPart.all.map .faultPart
 
 def formats : List BinaryFloat.Format := [.binary32, .binary64]
 
@@ -160,6 +161,8 @@ theorem exactOps_complete (op : ExactOp) : op ∈ exactOps := by
   | nat a | int a => cases a <;> decide
   | pair e => cases e <;> decide
   | project e b => cases e <;> cases b <;> decide
+  | fault tag => cases tag <;> decide
+  | faultPart part => cases part <;> decide
   | _ => decide
 
 theorem comparisons_complete (k : Comparison) : k ∈ comparisons := by cases k <;> decide
@@ -419,6 +422,7 @@ theorem meaning_registered (m : StorageNominal.Meaning) : meaningEntry m ∈ mea
 nominal storage operations. -/
 def all : List Entry := opcodes ++ terminators ++ callees ++ meanings
 
+set_option maxRecDepth 4096 in
 theorem tags_unique : (all.map Entry.tag).Nodup := by decide
 
 /-! The external symbols at the LLVM boundary. Exact Nat/Int constants,

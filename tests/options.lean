@@ -114,7 +114,7 @@ fn main() -> Int \{ {pad} steps(40) * 10 + guarded(None) + guarded(Some(50)) }"
       ("o: Option<Int>", "match o { true => 1, false => 0 }", "E_TYPE", "the pattern `true` reads a `Bool`"),
       ("o: Option<Int>", "match o { Some(x) => x, None => true }", "E_TYPE", "expected Int, found Bool"),
       ("o: Option<Int>", "match o { Some(pad) => pad, None => 0 }", "E_DUPLICATE", "binding 'pad' is already in scope"),
-      ("n: Int", "match n { x => x }", "E_TYPE", "`match` reads a `Bool`, an `Option` or a `Result`; the value has the type `Int`")] do
+      ("n: Int", "match n { x => x }", "E_TYPE", "`match` reads a `Bool`, an `Option`, a `Result` or an `IOError`; the value has the type `Int`")] do
     let message ← reject (unit parameter "Int" body) code "match.vast"
     expect! message.contains text, message
 
@@ -123,7 +123,7 @@ fn main() -> Int \{ {pad} steps(40) * 10 + guarded(None) + guarded(Some(50)) }"
       ("o: Option<Bool>", "Int", "1", "E_UNSUPPORTED", "type `Option<Bool>` is not supported"),
       ("n: Int", "Option<F64<RR>>", "None", "E_UNSUPPORTED", "is not supported"),
       -- A payload that is no pure value has the same code, from the parser or from `Some`.
-      ("o: Option<Scheme>", "Int", "1", "E_UNSUPPORTED", "the payload of an option is `Nat`, `Int`, an integer of a fixed width, `ErrorKind`, `UTF8Error`, a pair, a vector or an option"),
+      ("o: Option<Scheme>", "Int", "1", "E_UNSUPPORTED", "the payload of an option is `Nat`, `Int`, an integer of a fixed width, `ErrorKind`, `UTF8Error`, `IOError`, a pair, a vector or an option"),
       ("o: Option<Fn<Int, Int>>", "Int", "1", "E_UNSUPPORTED", "the payload of an option is"),
       ("n: Int", "Int", "let X = Affine(QQ, 2); let o = Some(X); n", "E_UNSUPPORTED", "the payload of an option is"),
       ("n: Int", "Int", "let o = None; n", "E_TYPE", "`None` takes its type from its context"),

@@ -138,13 +138,16 @@ inductive Pattern where
   | success (payload : Pattern) (span : Span)
   /-- `Err(p)` -/
   | failure (payload : Pattern) (span : Span)
+  /-- `IOError::Name` or `IOError::Name(p)`: a constructor of an IO error by
+  its name, with the pattern of its part where the source has one. -/
+  | fault (name : String) (payload : Option Pattern) (span : Span)
   deriving Inhabited
 
 /-- The names that a pattern binds, with their places. `_` binds nothing. -/
 def Pattern.bindings : Pattern → List (String × Span)
   | .bind name span => if name == "_" then [] else [(name, span)]
-  | .present payload _ | .success payload _ | .failure payload _ => payload.bindings
-  | .boolean .. | .absent _ => []
+  | .present payload _ | .success payload _ | .failure payload _ | .fault _ (some payload) _ => payload.bindings
+  | .boolean .. | .absent _ | .fault _ none _ => []
 
 mutual
   structure Expr where

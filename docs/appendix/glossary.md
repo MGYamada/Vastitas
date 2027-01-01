@@ -663,10 +663,11 @@ The word has two qualified uses:
 
 ## Error type
 
-One of the types `ErrorKind` and `UTF8Error`. A value of type `ErrorKind` is
-a kind of an IO error, with a constant `ErrorKind::Name` for each kind and
-the comparisons `==` and `!=`. A value of type `UTF8Error` is the error of
-bytes that are no UTF-8 text. See
+One of the types `ErrorKind`, `UTF8Error` and `IOError`. A value of type
+`ErrorKind` is a kind of an IO error, with a constant `ErrorKind::Name` for
+each kind and the comparisons `==` and `!=`. A value of type `UTF8Error` is
+the error of bytes that are no UTF-8 text. A value of type `IOError` is an
+[IO error](#io-error). See
 [Error types](../language/types.md#error-types).
 
 ## Event
@@ -1038,6 +1039,13 @@ a binding of it. See
 A value of type `StdIO<T>` that describes a computation the host can run
 once. It produces a `T` and can perform the [declared stream
 effects](../language/macros-and-io.md#functions-and-effects).
+
+## IO error
+
+A value of type `IOError`: the error of an operation of IO. It has one of
+eight constructors, such as `IOError::UnexpectedEOF` and `IOError::Os(code)`,
+and five of them hold one value. A `match` expression reads it. See
+[IO errors](../language/types.md#io-errors).
 
 ## Isomorphism
 

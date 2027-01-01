@@ -1,0 +1,42 @@
+// Every step on an IO error: each constructor, the test of a pattern and the
+// read of each part.
+fn make(n: Int, text: Option<UTF8Error>) -> IOError {
+    let mut pad = 0;
+    while pad < 1 { pad = pad + 1; }
+    if n == 0 { IOError::UnexpectedEOF }
+    else if n == 1 { match text { Some(u) => IOError::InvalidUTF8(u), None => IOError::InvalidInteger } }
+    else if n == 2 { IOError::OutOfRange }
+    else if n == 3 { IOError::ReadFault(3) }
+    else if n == 4 { IOError::WriteFault(4) }
+    else if n == 5 { IOError::Os(5) }
+    else { IOError::Kind(ErrorKind::NotFound) }
+}
+fn held(e: IOError) -> Option<UTF8Error> {
+    let mut pad = 0;
+    while pad < 1 { pad = pad + 1; }
+    match e { IOError::InvalidUTF8(u) => Some(u), _ => None }
+}
+fn code(e: IOError) -> Int {
+    let mut pad = 0;
+    while pad < 1 { pad = pad + 1; }
+    match e {
+        IOError::UnexpectedEOF => 1,
+        IOError::InvalidUTF8(u) => 2,
+        IOError::InvalidInteger => 3,
+        IOError::OutOfRange => 4,
+        IOError::ReadFault(n) => 10 + int(n),
+        IOError::WriteFault(n) => 20 + int(n),
+        IOError::Os(c) => 30 + int(c),
+        IOError::Kind(k) => if k == ErrorKind::NotFound { 40 } else { 50 },
+    }
+}
+fn main() -> Int {
+    let mut total = 0;
+    let mut n = 0;
+    while n < 7 {
+        let e = make(n, None);
+        total = total + code(e) + match held(e) { Some(u) => 100, None => 0 };
+        n = n + 1;
+    }
+    total
+}

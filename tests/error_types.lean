@@ -97,8 +97,17 @@ operator. -/
         "this `match` has no pattern for a kind of an IO error; compare the value with `==`"),
       ("k: Option<ErrorKind>", "Int", "match k { Some(ErrorKind::NotFound) => 1, _ => 0 }", "E_UNSUPPORTED",
         "this `match` has no pattern for a kind of an IO error"),
+      -- The checker of macros and IO reads the name of a kind alone as that
+      -- kind, so the name binds no kind here.
+      ("k: Option<ErrorKind>", "Int", "match k { Some(NotFound) => 1, _ => 0 }", "E_MATCH",
+        "`NotFound` would bind every kind of an IO error here, and this `match` has no pattern for a kind; " ++
+        "compare the value with `==`, as in `kind == ErrorKind::NotFound`"),
+      ("r: Result<Int, ErrorKind>", "Int", "match r { Err(Other) => 1, _ => 0 }", "E_MATCH",
+        "`Other` would bind every kind of an IO error here"),
+      ("r: Result<ErrorKind, Int>", "Int", "match r { Ok(TimedOut) => 1, _ => 0 }", "E_MATCH",
+        "`TimedOut` would bind every kind of an IO error here"),
       ("k: ErrorKind", "Int", "match k { other => 1 }", "E_TYPE",
-        "`match` reads a `Bool`, an `Option` or a `Result`; the value has the type `ErrorKind`")] do
+        "`match` reads a `Bool`, an `Option`, a `Result` or an `IOError`; the value has the type `ErrorKind`")] do
     let message ← reject (unit parameters result body) code "refused.vast"
     expect! message.contains text, s!"{body}: {message}"
 
@@ -141,9 +150,9 @@ fn main() -> Int \{ f(7) }" #[] (exits 42) "name.vast"
 
 /-- A function without a form of the ordinary grammar alone stays with the
 checker of macros and IO, and a function with a loop goes to the ordinary
-checker. Both read the types, the constants and the equality. A `match` with
-the kinds as patterns belongs to the checker of macros and IO alone, and so
-does the type `IOError`. -/
+checker. Both read the types, the constants and the equality, and a
+parameter of the type `IOError`. A `match` with the kinds as patterns belongs
+to the checker of macros and IO alone. -/
 @[test] def a_function_without_a_loop_keeps_its_checker : IO Unit := do
   let source := fun (loop : String) => s!"
 fn missing(k: ErrorKind) -> Bool \{ {loop} k == ErrorKind::NotFound }
@@ -156,12 +165,23 @@ fn main() -> Int \{ if missing(ErrorKind::NotFound) && !missing(ErrorKind::Other
   native (matched "") #[] (exits 42) "pattern.vast"
   let message ← reject (matched pad) "E_UNSUPPORTED" "both.vast"
   expect! message.contains "this `match` has no pattern for a kind of an IO error", message
+  -- The name of a kind alone is that kind for the checker of macros and IO.
+  -- The ordinary checker refuses it, and another name binds the kind in both.
+  let named := fun (loop pattern value : String) => s!"
+fn missing(k: Option<ErrorKind>) -> Bool \{ {loop} match k \{ Some({pattern}) => {value}, _ => false } }
+fn main() -> Int \{
+    if missing(Some(ErrorKind::NotFound)) && !missing(Some(ErrorKind::Other)) && !missing(None) \{ 42 } else \{ 0 }
+}"
+  native (named "" "NotFound" "true") #[] (exits 42) "name.vast"
+  let message ← reject (named pad "NotFound" "true") "E_MATCH" "bound.vast"
+  expect! message.contains "`NotFound` would bind every kind of an IO error here", message
+  native (named "" "kind" "kind == ErrorKind::NotFound") #[] (exits 42) "binding.vast"
+  native (named pad "kind" "kind == ErrorKind::NotFound") #[] (exits 42) "bindings.vast"
   let whole := fun (loop : String) => s!"
 fn kind(e: IOError) -> ErrorKind \{ {loop} ErrorKind::Other }
 fn main() -> Int \{ if kind(IOError::UnexpectedEOF) == ErrorKind::Other \{ 42 } else \{ 0 } }"
   native (whole "") #[] (exits 42) "whole.vast"
-  let message ← reject (whole pad) "E_UNSUPPORTED" "sum.vast"
-  expect! message.contains "a function with macros or IO has no `while`", message
+  native (whole pad) #[] (exits 42) "sum.vast"
   -- A file with one of the types declares each function once.
   let message ← reject "fn f(x: ErrorKind) -> Int { 1 }\nfn f(x: Int) -> Int { 2 }\nfn main() -> Int { 0 }" "E_DUPLICATE"
     "methods.vast"
@@ -398,8 +418,10 @@ fn main() -> Int \{ 0 }"
         fun (raw : Place) => (function raw)["body"]["statements"][2]["annotation"].set (named "UTF8Error")),
       ("an order of kinds", "E_OPERATOR",
         fun (raw : Place) => (function raw)["body"]["result"]["op"].set (json% "<")),
+      ("an IO error for a kind", "E_TYPE",
+        fun (raw : Place) => (function raw)["params"][0]["ty"].set (named "IOError")),
       ("an unknown error type", "E_PROTOCOL",
-        fun (raw : Place) => (function raw)["params"][0]["ty"].set (named "IOError"))] do
+        fun (raw : Place) => (function raw)["params"][0]["ty"].set (named "IOFault"))] do
     let raw ← Place.of request
     edit raw
     let response ← kernel (← raw.get) "check"

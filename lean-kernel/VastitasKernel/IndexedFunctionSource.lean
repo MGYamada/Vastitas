@@ -79,6 +79,10 @@ inductive Pattern where
   | success (payload : Pattern) (span : Span)
   /-- `Err(p)` -/
   | failure (payload : Pattern) (span : Span)
+  /-- `IOError::Name`: a constructor of `IOError` without a part, by its name. -/
+  | plainFault (name : String) (span : Span)
+  /-- `IOError::Name(p)`: a constructor of `IOError` with its part. -/
+  | fault (name : String) (payload : Pattern) (span : Span)
   deriving Repr, Inhabited
 
 /-- A form of a vector that the grammar has beside a call. -/
@@ -94,19 +98,20 @@ inductive VectorForm where
   deriving Repr, Inhabited, DecidableEq
 
 def Pattern.span : Pattern → Span
-  | .bind _ span | .boolean _ span | .absent span | .present _ span | .success _ span | .failure _ span => span
+  | .bind _ span | .boolean _ span | .absent span | .present _ span | .success _ span | .failure _ span
+  | .plainFault _ span | .fault _ _ span => span
 
 /-- The names that a pattern binds, with their places. `_` binds nothing. -/
 def Pattern.bindings : Pattern → List (String × Span)
   | .bind name span => if name == "_" then [] else [(name, span)]
-  | .present payload _ | .success payload _ | .failure payload _ => payload.bindings
-  | .boolean .. | .absent _ => []
+  | .present payload _ | .success payload _ | .failure payload _ | .fault _ payload _ => payload.bindings
+  | .boolean .. | .absent _ | .plainFault .. => []
 
 def Pattern.names (pattern : Pattern) : List String := pattern.bindings.map (·.1)
 
 def Pattern.nodes : Pattern → Nat
-  | .present payload _ | .success payload _ | .failure payload _ => 1 + payload.nodes
-  | .bind .. | .boolean .. | .absent _ => 1
+  | .present payload _ | .success payload _ | .failure payload _ | .fault _ payload _ => 1 + payload.nodes
+  | .bind .. | .boolean .. | .absent _ | .plainFault .. => 1
 
 mutual
   inductive Expr where

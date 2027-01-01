@@ -280,6 +280,20 @@ private partial def pattern : Parser Pattern := nested do
     if t.value == "ErrorKind" && (← lookahead).value == "::" then
       throw ⟨"E_UNSUPPORTED", "this `match` has no pattern for a kind of an IO error; " ++
         "compare the value with `==`, as in `kind == ErrorKind::NotFound`", t.span⟩
+    -- `IOError::Name` and `IOError::Name(p)`: a constructor of an IO error.
+    -- The kernel reads the name of the constructor.
+    if t.value == "IOError" && (← lookahead).value == "::" then
+      discard advance
+      discard advance
+      let name ← identifier
+      if ← consume "(" then
+        let payload ← pattern
+        return .fault name.value (some payload) (t.span.through (← expect ")"))
+      return .fault name.value none (t.span.through name.span)
+    -- A name before `(` is no constructor of this grammar.
+    if (← lookahead).value == "(" then
+      throw ⟨"E_PARSE", s!"`{t.value}(…)` is no pattern; a pattern with parentheses is `Some(…)`, `Ok(…)`, " ++
+        "`Err(…)` or `IOError::Name(…)`", t.span⟩
     return .bind (← bindingName).value t.span
 
 private def spelling (file : Source) (span : Span) : String :=
@@ -623,9 +637,9 @@ private partial def reference (t : Token) : Parser Expr := do
         discard advance
         name := name ++ "::" ++ (← identifier).value
     let package := (← get).package
-    -- `ErrorKind::Name` is the kind of an IO error, also in a program
-    -- without a manifest.
-    if package || name == "std" || name == "ErrorKind" then
+    -- `ErrorKind::Name` is the kind of an IO error and `IOError::Name` a
+    -- constructor of one, also in a program without a manifest.
+    if package || name == "std" || name == "ErrorKind" || name == "IOError" then
       while ← atToken "::" do
         let calleeSpan ← through t.span
         discard advance

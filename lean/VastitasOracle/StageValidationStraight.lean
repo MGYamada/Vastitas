@@ -557,6 +557,7 @@ theorem walk_sound (env : Environment) (call : Evaluation.Resolver) (m : Core.Mo
       change MidIR.lookupValue env site xs = Evaluation.lookupValue env site xs
       rw [MidIR.lookupValue, Evaluation.lookupValue, MidIR.checked_lookupKey]
   | .unary (.scalar ..) .., _, _, _, _, h, _ | .real .., _, _, _, _, h, _ | .region .., _, _, _, _, h, _
+  | .unary (.literal ..) .., _, _, _, _, h, _ | .unary (.widen _) .., _, _, _, _, h, _
   | .unit, _, _, _, _, h, _ | .primitive .., _, _, _, _, h, _ | .call _ _ (_ :: _) _, _, _, _, _, h, _
   | .branch .., _, _, _, _, h, _ | .pack .., _, _, _, _, h, _ | .unpack .., _, _, _, _, h, _ => by
       simp [StraightLine.walk] at h

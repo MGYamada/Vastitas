@@ -67,6 +67,11 @@ def Ty.valid (env : Environment) : Ty → Bool
   | .object type (some reference) => decide (WitnessFits env type reference)
   | .package application => application.indices.all fun index => decide (index.Valid env)
 
+/-- The type of the values of an integer type of a fixed width: the integer
+with a sign or without one. MidIR keeps the representation and not the range,
+which Core checks. -/
+def Ty.ofFixed (kind : FixedInt) : Ty := if kind.signed then .int else .nat
+
 /-- The type of a value that names no object. -/
 def Ty.ofPure : Core.PureType → Ty
   | .unit => .unit
@@ -78,11 +83,13 @@ def Ty.ofPure : Core.PureType → Ty
   | .complex f => .complex f
   | .option payload => .option (Ty.ofPure payload)
   | .vec element => .vec element
+  | .fixed kind => Ty.ofFixed kind
 
 /-- Every pure type is a type of any module. -/
 theorem Ty.ofPure_valid (env : Environment) (type : Core.PureType) : (Ty.ofPure type).valid env = true := by
   induction type with
   | option payload valid => exact valid
+  | fixed kind => cases kind <;> rfl
   | _ => rfl
 
 /-- The type of a pure value: the operand of `Some`. A checked operand has no
@@ -114,6 +121,7 @@ def Ty.ofCore : Core.DataType → Option Ty
   | .pure (.complex f) => some (.complex f)
   | .pure (.option payload) => some (.option (Ty.ofPure payload))
   | .pure (.vec element) => some (.vec element)
+  | .pure (.fixed kind) => some (Ty.ofFixed kind)
   | .finite c => some (.finite c)
   | .indexed application => some (.indexed application)
   | .object type => some (.object type none)

@@ -29,6 +29,7 @@ import tests.finite_monads
 import tests.finite_natural_transformations
 import tests.finite_opposite
 import tests.finite_tables
+import tests.fixed
 import tests.finite_values
 import tests.flat_frontend
 import tests.frame_dimension_declarations

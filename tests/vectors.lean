@@ -167,8 +167,8 @@ fn main() -> Int \{ f([]) }" #[] (exits 42) "bound.vast"
   expect! message.contains "a data value is not callable", message
 
 /-- A function without a form of the ordinary grammar alone stays with the
-checker of macros and IO, which reads a `Vec<I64>`. That checker has no
-`while`, and the ordinary checker has no `Vec<I64>`. -/
+checker of macros and IO, which reads a `Vec<I64>`. A function with a `while`
+goes to the ordinary checker, which has the type `I64` and no `Vec<I64>`. -/
 @[test] def a_function_without_a_loop_keeps_its_checker : IO Unit := do
   let source := fun (type loop : String) => s!"
 fn size(xs: {type}) -> Nat \{ {loop} xs.len() }
@@ -177,7 +177,7 @@ fn main() -> Int \{ int(size([1, 2])) + 40 }"
   native (source "Vec<Int>" "") #[] (exits 42) "plain.vast"
   native (source "Vec<Int>" pad) #[] (exits 42) "moved.vast"
   let message ← reject (source "Vec<I64>" pad) "E_UNSUPPORTED" "both.vast"
-  expect! message.contains "a function with macros or IO has no `while`", message
+  expect! message.contains "the items of a vector are `Int`", message
 
 /-- A vector, an option and an option of a vector pass between a function of
 the checker of macros and IO and a function of the ordinary checker. -/

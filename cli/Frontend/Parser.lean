@@ -16,6 +16,9 @@ def keywords : List String :=
 def exactOperators : List String := ["add", "sub", "neg", "mul", "div"]
 
 def scalar (name : String) : Bool := ["Nat", "Int", "Bool", "Unit"].contains name
+/-- The integer types of a fixed width. Each is a name and not a reserved
+word: it is a type where a type stands alone. -/
+def fixedWidth (name : String) : Bool := ["I64", "I32", "U8", "USize", "U64"].contains name
 def setting (name : String) : Bool := name == "Scheme" || name == "CInfScheme"
 def ring (name : String) : Bool := name == "CInfReal"
 def abstractSelector (name : String) : Bool := name == "Any" || name == "Number"
@@ -301,11 +304,11 @@ partial def ty : Parser Ty := nested do
     -- The kernel names a payload type without an object, such as `Bool`.
     -- Its request has no place for a payload that is no pure type.
     let value := match payload with
-      | .named name => ["Nat", "Int", "Bool", "Unit"].contains name
+      | .named name => scalar name || fixedWidth name
       | .pair _ | .option _ | .vec _ | .real _ | .complex _ => true
       | _ => false
     unless value do
-      throw ⟨"E_UNSUPPORTED", "the payload of an option is `Nat`, `Int`, a pair, a vector or an option", first.span⟩
+      throw ⟨"E_UNSUPPORTED", "the payload of an option is `Nat`, `Int`, an integer of a fixed width, a pair, a vector or an option", first.span⟩
     discard closeType
     return .option payload
   -- `Vec` is a name. Before `<` and a scalar type it is the type of a vector.
@@ -322,6 +325,7 @@ partial def ty : Parser Ty := nested do
         (!concreteType name && !abstractSelector name && (← atToken "<")) then
       return ← indexedType t
   if scalar name || setting name then return .named name
+  if fixedWidth name then return .named name
   match name with
   | "Pair" =>
     discard (expect "<")

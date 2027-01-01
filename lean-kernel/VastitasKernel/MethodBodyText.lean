@@ -169,6 +169,7 @@ private def pureType : Core.PureType → Parser Unit
     pureType payload
     takeText ">"
   | .vec element => spell ["Vec", "<", element.label, ">"]
+  | .fixed kind => takeText kind.label
 
 private def dataType : Source.DataType → Parser Unit
   | .pure type => pureType type

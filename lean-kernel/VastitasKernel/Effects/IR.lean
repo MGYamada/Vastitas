@@ -49,9 +49,11 @@ inductive Passing where
   | complex (format : BinaryFloat.Format)
   deriving Inhabited, BEq
 
-/-- The types whose values are one object of the exact runtime for both emitters. -/
+/-- The types whose values are one object of the exact runtime for both
+emitters. An integer of a fixed width is the object of an `Int` where the type
+has a sign and of a `Nat` where it has none. -/
 def Ty.exactObject : Ty → Bool
-  | .int | .nat | .pair _ | .vec .int => true
+  | .int | .nat | .pair _ | .vec .int | .i64 | .i32 | .u8 | .usize | .u64 => true
   | .option element => element.exactObject
   | _ => false
 

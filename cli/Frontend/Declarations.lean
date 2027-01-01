@@ -6,10 +6,15 @@ namespace Vastitas.Frontend
 
 def resultError := "method results require Nat, Int, Bool, Unit, Pair<Nat>, or Pair<Int>"
 
-def checkSignature (params : Array Param) (result : Ty) (span : Span) : Except Diagnostic Unit := do
+/-- The signature of a method or of a contract. `fixed` tells whether a name
+is an integer type of a fixed width in the module: such a type is no
+selector. The parser does not know the declarations of the module, so it
+passes the default and `group` asks again. -/
+def checkSignature (params : Array Param) (result : Ty) (span : Span)
+    (fixed : String → Bool := fun _ => false) : Except Diagnostic Unit := do
   for p in params do
     if let .named name := p.ty then
-      unless setting name do continue
+      unless setting name || fixed name do continue
     throw ⟨"E_TYPE", "dispatch parameters require scalar or abstract selectors", p.span⟩
   match result with
   | .pair .. => return

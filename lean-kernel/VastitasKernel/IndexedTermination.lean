@@ -305,6 +305,8 @@ def term (s : State) : Term → State × Item
   | .integer n => (s, ⟨⟨n, []⟩, some false⟩)
   | .unary .neg value _ => let (s, value) := term s value; (s, ⟨value.form.scale (-1), value.natural⟩)
   | .natToInt value => let (s, value) := term s value; (s, ⟨value.form, some false⟩)
+  -- The conversion of an integer of a fixed width gives the same number as an `Int`.
+  | .unary (.widen _) value _ => let (s, value) := term s value; (s, ⟨value.form, some false⟩)
   | .ascribe _ value | .scope value => term s value
   | .binary op left right _ =>
       let (s, l) := term s left

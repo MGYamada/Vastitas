@@ -71,7 +71,8 @@ structure Items where
 private def Items.close (items : Items) : Except Diagnostic Module := do
   let m := items.module
   let imported := Std.HashSet.ofArray ((m.imports.filter external).map (·.name))
-  let grouped ← group items.families imported
+  let bound := Std.HashSet.ofArray (m.imports.map (·.name) ++ m.abstracts.map (·.name))
+  let grouped ← group items.families imported bound
   return { m with
     functions := grouped.functions
     generics := grouped.generics

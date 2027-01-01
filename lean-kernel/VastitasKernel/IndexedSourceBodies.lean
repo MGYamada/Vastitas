@@ -107,6 +107,19 @@ def bindName (input : Input) (scope : Namespace.Scope) (ctx : TypeContext)
   let _ ← Namespace.binder input.index scope name span
   if (ctx.lookup name).isSome then fail span "E_DUPLICATE" s!"binding '{name}' is already in scope"
 
+/-- The kind of an integer of a fixed width in the type, also as the payload
+of an option. -/
+private def fixedIn : Core.PureType → Option FixedInt
+  | .fixed kind => some kind
+  | .option payload => fixedIn payload
+  | _ => none
+
+/-- A declaration, an import or a dependency of the module has the name. -/
+def taken (index : Namespace.Indexed) (scope : Namespace.Scope) (name : String) : Bool :=
+  index.byOwner.contains ⟨scope, name⟩ ||
+    (Namespace.moduleLookupAt index scope).any (·.imports.contains name) ||
+    index.byPackage[scope.package.source]?.any (·.dependencies.contains name)
+
 /-- Reuse the actual type elaborator with the once-built namespace index. The
 contexts here are built by parameter/let/unpack elaboration, not wire metadata. -/
 def type (input : Input) (scope : Namespace.Scope) (ctx : TypeContext)
@@ -119,6 +132,14 @@ def type (input : Input) (scope : Namespace.Scope) (ctx : TypeContext)
   -- An indexed type `F<…>` has the place of the path of its family. The
   -- request has no place for `Object<D, K>` or a type of the core syntax.
   let place := match raw with | .application path _ => path.span | _ => span
+  -- The five names are not reserved. A module whose declaration, import or
+  -- dependency has one of them has no integer type of that name, so a source
+  -- has one reading whatever the request says.
+  if let .pure pure := type then
+    if let some kind := fixedIn pure then
+      if taken input.index scope kind.label then
+        fail place "E_TYPE" (s!"`{kind.label}` is a declaration, an import or a dependency of this module, " ++
+          s!"which has no integer type `{kind.label}`")
   unless type.Valid input.declarations do
     let code := match raw with | .legacy (.point ..) | .legacy (.morphism ..) => "E_BASE" | _ => "E_TYPE"
     fail place code s!"invalid indexed annotation {← typeLabel input type}"
@@ -129,6 +150,11 @@ def type (input : Input) (scope : Namespace.Scope) (ctx : TypeContext)
     unless actual == reference.target do fail reference.path.span "E_PROTOCOL" "indexed annotation resolution differs"
   modify fun state => { state with references := references ++ state.references }
   return type
+
+/-- `Nat`, `Int` and the integer types of a fixed width. -/
+def wholeType : Core.DataType → Bool
+  | .pure .nat | .pure .int | .pure (.fixed _) => true
+  | _ => false
 
 def expect (input : Input) (expected : Option Core.DataType) (value : Core.Term) (span : Span)
     (notes : Unit → List DiagnosticNote := fun _ => []) : M Core.Term := do
@@ -146,6 +172,8 @@ def expect (input : Input) (expected : Option Core.DataType) (value : Core.Term)
             [{ span, message := "help: convert explicitly with int(...); Nat values are never converted implicitly" }]
           else if expected.represented && (value matches .integer _ | .natural _) then
             [{ span, message := "help: a floating-point literal has a point or an exponent, as in 1.0; an integer is never converted implicitly" }]
+          else if (expected.fixed || value.result.type.fixed) && wholeType expected && wholeType value.result.type then
+            [{ span, message := "help: `int(...)` converts a value of an integer type of a fixed width to `Int`; such a value is never converted implicitly" }]
           else [])
   return value
 
@@ -153,13 +181,31 @@ def integerType : Core.DataType → Bool
   | .pure .nat | .pure .int => true
   | _ => false
 
-/-- The integer literal case of `expression`, before its `expect`. The public
-body elaborator calls it as well. -/
-def integerLiteral (value : String) (span : Span) (expected : Option Core.DataType) : M Core.Term := do
+/-- The integer type of a fixed width that a context expects. -/
+def fixedType? : Option Core.DataType → Option FixedInt
+  | some (.pure (.fixed kind)) => some kind
+  | _ => none
+
+/-- The digits of a literal as a natural number. -/
+def literalDigits (value : String) (span : Span) : M Nat := do
   unless !value.isEmpty && value.toList.all (fun c => c >= '0' && c <= '9') do
     fail span "E_LITERAL" "integer literal must contain only decimal digits"
   let some value := decimalNat? value | fail span "E_LITERAL" "invalid decimal integer"
-  pure (if expected == some (.pure .nat) then .natural value else .integer (Int.ofNat value))
+  pure value
+
+/-- A literal of an integer type of a fixed width: an integer of the range of
+the type. -/
+def fixedLiteral (kind : FixedInt) (value : Int) (span : Span) : M Core.Term := do
+  unless kind.contains value do fail span "E_TYPE" s!"{kind.label} literal out of range"
+  pure (.unary (.literal kind value) .unit ⟨.pure (.fixed kind), none⟩)
+
+/-- The integer literal case of `expression`, before its `expect`. The public
+body elaborator calls it as well. -/
+def integerLiteral (value : String) (span : Span) (expected : Option Core.DataType) : M Core.Term := do
+  let value ← literalDigits value span
+  match fixedType? expected with
+  | some kind => fixedLiteral kind (Int.ofNat value) span
+  | none => pure (if expected == some (.pure .nat) then .natural value else .integer (Int.ofNat value))
 
 def primitiveResult : ValueType → Core.Result
   | .natural => ⟨.pure .nat, none⟩

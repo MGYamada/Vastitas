@@ -1,0 +1,27 @@
+// Every step on an integer of a fixed width: a literal, a comparison and the
+// conversion to `Int`, for a type with a sign and for a type without one.
+fn steps(limit: I64) -> Nat {
+    let bound = int(limit);
+    let mut at = 0;
+    let mut count: Nat = 0;
+    while at < bound {
+        at = at + 300;
+        count = count + 1;
+    }
+    count
+}
+fn smaller(x: U8, bound: U8) -> Int {
+    let mut k = 0;
+    while k < 1 { k = k + 1; }
+    if x < bound { int(x) } else { int(bound) }
+}
+fn main() -> Int {
+    let mut total = 0;
+    let mut n = 0;
+    while n < 2 {
+        let least: I64 = -9223372036854775808;
+        total = total + int(steps(1000)) + smaller(200, 7) + int(steps(least));
+        n = n + 1;
+    }
+    total
+}

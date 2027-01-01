@@ -362,7 +362,7 @@ def parse (limits : Limits) (sources : Array Source) : Except (Array Diagnostic)
     declarations ← (Parser.parseFile limits file declarations).mapError fun e => #[e]
   let m ← (do
     uniqueMain declarations.functions
-    let m ← group declarations.functions
+    let m ← group declarations.functions {} (Std.HashSet.ofArray (declarations.abstracts.map (·.name)))
     return { m with abstracts := declarations.abstracts, subtypes := declarations.subtypes }
     : Except Diagnostic Module).mapError fun e => #[e]
   let errors := Resolve.diagnostics m

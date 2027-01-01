@@ -2,8 +2,8 @@
   "schema_version": 3,
   "scope": "constructor coverage only; no compiler admission",
   "snapshot": {
-    "base_commit": "e74bf9659b72511467607cc903e915a13d53523f",
-    "schema_sha256": "80c31fbbda2f677eec07150b4c7bd89060b9595c5aa58de077466958f5862f62"
+    "base_commit": "85d812df97056ffa9382ae3961b652559d862932",
+    "schema_sha256": "8a0124855193df06099d8303a55084e65016d8b89aed0c1f4b1f099e494efbc2"
   },
   "schema": {
     "sources": [
@@ -249,6 +249,34 @@
         "kind": "structure",
         "header": "structure DiagnosticNote",
         "fields": "message : String span : Span : = { }"
+      },
+      {
+        "id": "VastitasKernel.FixedInt",
+        "source": "lean-kernel/VastitasKernel/Core.lean",
+        "kind": "inductive",
+        "header": "inductive FixedInt",
+        "constructors": [
+          {
+            "id": "VastitasKernel.FixedInt.i64",
+            "signature": "i64"
+          },
+          {
+            "id": "VastitasKernel.FixedInt.i32",
+            "signature": "i32"
+          },
+          {
+            "id": "VastitasKernel.FixedInt.u8",
+            "signature": "u8"
+          },
+          {
+            "id": "VastitasKernel.FixedInt.usize",
+            "signature": "usize"
+          },
+          {
+            "id": "VastitasKernel.FixedInt.u64",
+            "signature": "u64"
+          }
+        ]
       },
       {
         "id": "VastitasKernel.Indexed.AffineRealizationProfile.Site",
@@ -512,6 +540,10 @@
           {
             "id": "VastitasKernel.Indexed.Core.PureType.vec",
             "signature": "vec ( element : VecElem )"
+          },
+          {
+            "id": "VastitasKernel.Indexed.Core.PureType.fixed",
+            "signature": "fixed ( kind : FixedInt )"
           }
         ]
       },
@@ -5176,6 +5208,14 @@
           {
             "id": "VastitasKernel.UnaryOp.length",
             "signature": "length"
+          },
+          {
+            "id": "VastitasKernel.UnaryOp.literal",
+            "signature": "literal ( kind : FixedInt ) ( value : Int )"
+          },
+          {
+            "id": "VastitasKernel.UnaryOp.widen",
+            "signature": "widen ( kind : FixedInt )"
           }
         ]
       },
@@ -5586,7 +5626,7 @@
         },
         {
           "source": "lean-kernel/lakefile.toml",
-          "sha256": "a21fa3ba4f6de3a8909961d5e8e088665d76ef5eee57b3f6ec606d31226fb0ae"
+          "sha256": "cb6fcd997e71746d1d1fc6940cb5659e783598dc758d372a49b7c924c46f7cd5"
         },
         {
           "source": "lean-kernel/native/diagonal.h",
@@ -6019,6 +6059,66 @@
       "reason": "Neither a checked public request nor a MidIR module of either phase can hold a value of its declaration: the checker uses it and discards it (diagnostics, binding kinds, realization metadata, profiles, a text layout) or it belongs to the retired Stage-0 Core."
     },
     {
+      "origin": "VastitasKernel.FixedInt.i32",
+      "disposition": "carried",
+      "owner": "#751",
+      "opcode": null,
+      "evidence": [
+        "VastitasOracle.MidIRRegistry.fixed_kind_carried"
+      ],
+      "carrier": "VastitasKernel.Indexed.Core.PureType.fixed",
+      "fixtures": [],
+      "reason": "The kind of an integer type of a fixed width. The type lowering gives Int where the type has a sign and Nat where it has none."
+    },
+    {
+      "origin": "VastitasKernel.FixedInt.i64",
+      "disposition": "carried",
+      "owner": "#751",
+      "opcode": null,
+      "evidence": [
+        "VastitasOracle.MidIRRegistry.fixed_kind_carried"
+      ],
+      "carrier": "VastitasKernel.Indexed.Core.PureType.fixed",
+      "fixtures": [],
+      "reason": "The kind of an integer type of a fixed width. The type lowering gives Int where the type has a sign and Nat where it has none."
+    },
+    {
+      "origin": "VastitasKernel.FixedInt.u64",
+      "disposition": "carried",
+      "owner": "#751",
+      "opcode": null,
+      "evidence": [
+        "VastitasOracle.MidIRRegistry.fixed_kind_carried"
+      ],
+      "carrier": "VastitasKernel.Indexed.Core.PureType.fixed",
+      "fixtures": [],
+      "reason": "The kind of an integer type of a fixed width. The type lowering gives Int where the type has a sign and Nat where it has none."
+    },
+    {
+      "origin": "VastitasKernel.FixedInt.u8",
+      "disposition": "carried",
+      "owner": "#751",
+      "opcode": null,
+      "evidence": [
+        "VastitasOracle.MidIRRegistry.fixed_kind_carried"
+      ],
+      "carrier": "VastitasKernel.Indexed.Core.PureType.fixed",
+      "fixtures": [],
+      "reason": "The kind of an integer type of a fixed width. The type lowering gives Int where the type has a sign and Nat where it has none."
+    },
+    {
+      "origin": "VastitasKernel.FixedInt.usize",
+      "disposition": "carried",
+      "owner": "#751",
+      "opcode": null,
+      "evidence": [
+        "VastitasOracle.MidIRRegistry.fixed_kind_carried"
+      ],
+      "carrier": "VastitasKernel.Indexed.Core.PureType.fixed",
+      "fixtures": [],
+      "reason": "The kind of an integer type of a fixed width. The type lowering gives Int where the type has a sign and Nat where it has none."
+    },
+    {
       "origin": "VastitasKernel.Indexed.CalibrationMethod.typeA",
       "disposition": "held",
       "owner": "#751",
@@ -6315,6 +6415,18 @@
       "carrier": "VastitasKernel.Indexed.Core.DataType.pure",
       "fixtures": [],
       "reason": "A pure type with two components of one width. The target and width survive ascription."
+    },
+    {
+      "origin": "VastitasKernel.Indexed.Core.PureType.fixed",
+      "disposition": "carried",
+      "owner": "#751",
+      "opcode": null,
+      "evidence": [
+        "VastitasOracle.MidIRRegistry.pure_type_carried"
+      ],
+      "carrier": "VastitasKernel.Indexed.Core.DataType.pure",
+      "fixtures": [],
+      "reason": "A pure type with the kind of an integer of a fixed width. The type lowering gives Int or Nat, and the range stays with the checked Core."
     },
     {
       "origin": "VastitasKernel.Indexed.Core.PureType.int",
@@ -6738,7 +6850,9 @@
         "midir.option_is_some.v1",
         "midir.option_get.v1",
         "midir.vec_new.v1",
-        "midir.vec_len.v1"
+        "midir.vec_len.v1",
+        "midir.nat.const.v1",
+        "midir.nat_to_int.v1"
       ],
       "evidence": [
         "VastitasOracle.MidIR.unary_constructor_coverage"
@@ -6746,12 +6860,13 @@
       "carrier": null,
       "fixtures": [
         "llvm/fixtures/AssembledNegation.vast",
+        "llvm/fixtures/FixedSteps.vast",
         "llvm/fixtures/OptionSteps.vast",
         "llvm/fixtures/StructuredLookup.vast",
         "llvm/fixtures/VecSteps.vast",
         "package.float"
       ],
-      "reason": "Evaluate one operand. Exact signed literals fold. Other negations preserve type. Conversions and component projections preserve the typed signature and Core denotation. A step on an option keeps the payload type."
+      "reason": "Evaluate one operand. Exact signed literals fold. Other negations preserve type. Conversions and component projections preserve the typed signature and Core denotation. A step on an option keeps the payload type. A literal of an integer type of a fixed width is a constant after its operand, and the conversion of a value without a sign is the conversion of a Nat."
     },
     {
       "origin": "VastitasKernel.Indexed.Core.Term.unit",
@@ -14894,6 +15009,18 @@
       "reason": "A step on a vector. The typed operand selects vec_new.v1 or vec_len.v1 with the type of the items."
     },
     {
+      "origin": "VastitasKernel.UnaryOp.literal",
+      "disposition": "carried",
+      "owner": "#751",
+      "opcode": null,
+      "evidence": [
+        "VastitasOracle.MidIR.unary_constructor_coverage"
+      ],
+      "carrier": "VastitasKernel.Indexed.Core.Term.unary",
+      "fixtures": [],
+      "reason": "A step on an integer of a fixed width. A literal is the constant int.const.v1 or nat.const.v1 after its operand. The conversion to Int is nat_to_int.v1 for a type without a sign and appends no instruction for a type with a sign."
+    },
+    {
       "origin": "VastitasKernel.UnaryOp.neg",
       "disposition": "carried",
       "owner": "#751",
@@ -14952,6 +15079,18 @@
       "carrier": "VastitasKernel.Indexed.Core.Term.unary",
       "fixtures": [],
       "reason": "The typed operand selects a conversion, magnitude or component. The signature specifies the input and output independently."
+    },
+    {
+      "origin": "VastitasKernel.UnaryOp.widen",
+      "disposition": "carried",
+      "owner": "#751",
+      "opcode": null,
+      "evidence": [
+        "VastitasOracle.MidIR.unary_constructor_coverage"
+      ],
+      "carrier": "VastitasKernel.Indexed.Core.Term.unary",
+      "fixtures": [],
+      "reason": "A step on an integer of a fixed width. A literal is the constant int.const.v1 or nat.const.v1 after its operand. The conversion to Int is nat_to_int.v1 for a type without a sign and appends no instruction for a type with a sign."
     },
     {
       "origin": "VastitasKernel.VecElem.int",

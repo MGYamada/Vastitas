@@ -26,10 +26,10 @@ private def Decl.finite : Decl → Bool
   | .body f _ => !f.binders.isEmpty
   | _ => false
 
-private def Decl.dispatch : Decl → Bool
+private def Decl.dispatch (fixed : String → Bool) : Decl → Bool
   | .body f _ => !f.requires.isEmpty || f.params.any fun p =>
     match p.ty with
-    | .named name => !concreteType name
+    | .named name => !concreteType name && !fixed name
     | _ => false
   | _ => true
 
@@ -48,8 +48,14 @@ def uniqueMain (all : Array Decl) : Except Diagnostic Unit := do
 
 /-- `imported` holds the names that `use` binds to something outside. A method
 of such a name, or of a qualified one, edits a family that is declared
-elsewhere and has no header here. -/
-def group (all : Array Decl) (imported : Std.HashSet String := {}) : Except Diagnostic Module := do
+elsewhere and has no header here.
+
+`bound` holds the names of the abstract types and of the imports of the
+module. The names of the integer types of a fixed width are not reserved: a
+module whose declaration or import has one of them has no integer type of
+that name, and the name is a selector there. -/
+def group (all : Array Decl) (imported : Std.HashSet String := {}) (bound : Std.HashSet String := {}) :
+    Except Diagnostic Module := do
   let mut counts : Std.HashMap String (Nat × Bool) := {}
   let mut headers : Std.HashMap String Bool := {}
   for item in all do
@@ -60,13 +66,14 @@ def group (all : Array Decl) (imported : Std.HashSet String := {}) : Except Diag
       if headers.contains name then
         throw ⟨"E_DUPLICATE", "a function family may have only one explicit domain header", h.span⟩
       headers := headers.insert name h.isPublic
+  let fixed := fun name => fixedWidth name && !bound.contains name && !counts.contains name
   let mut inferred : Std.HashMap String Bool := {}
   let mut m : Module := {}
   for item in all do
     let name := item.name
     let external := name.contains "::" || imported.contains name
     let (n, finite) := counts[name]!
-    let dispatch := external || (n > 1 && !finite) || item.dispatch
+    let dispatch := external || (n > 1 && !finite) || item.dispatch fixed
     if dispatch && item.finite then
       throw ⟨"E_TYPE", "finite-indexed methods must belong to a local family of finite-indexed functions", item.span⟩
     if dispatch && !headers.contains name && !external then
@@ -84,12 +91,14 @@ def group (all : Array Decl) (imported : Std.HashSet String := {}) : Except Diag
       throw ⟨"E_OWNER", "a public method cannot widen its private family header", item.span⟩
     match item with
     | .header h => m := { m with generics := m.generics.push h }
-    | .contract c => m := { m with contracts := m.contracts.push c }
+    | .contract c =>
+      checkSignature c.params c.result c.span fixed
+      m := { m with contracts := m.contracts.push c }
     | .body f resultSpan =>
       if dispatch then
         if f.entry != .direct then
           throw ⟨if f.name == "main" then "E_MAIN" else "E_TYPE", "a StdIO declaration cannot be a method", f.span⟩
-        checkSignature f.params f.result resultSpan
+        checkSignature f.params f.result resultSpan fixed
         unless f.observations.isEmpty do
           throw ⟨"E_MAIN", "an overloaded entrypoint cannot observe results", f.span⟩
         m := { m with methods := m.methods.push f }

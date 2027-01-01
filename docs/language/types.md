@@ -10,8 +10,8 @@ the types of storage.
 > **Syntax**
 >
 > ```text
-> Type -> ScalarType | RepresentedType | PairType | OptionType | VectorType | FunctionType
->     | GeometricType | IndexedType
+> Type -> ScalarType | FixedWidthType | RepresentedType | PairType | OptionType | VectorType
+>     | FunctionType | GeometricType | IndexedType
 > ```
 
 Rules:
@@ -35,8 +35,10 @@ restrict the [identifier grammar](lexical-structure.md#identifiers).
 
 The following names are the sole canonical vocabulary for bounded machine
 integer types. Their implementation is separate from this naming contract;
-they are not alternatives in `ScalarType` and do not make a bounded integer
-type usable in a program.
+they are not alternatives in `ScalarType`, and a name of the table alone
+does not make a bounded integer type usable in a program.
+[Integer types of a fixed width](#integer-types-of-a-fixed-width) lists the
+names that are types.
 
 | Signed name | Unsigned name | Width |
 | --- | --- | --- |
@@ -67,6 +69,9 @@ Rules of the naming contract:
 
 [Scalar types](#scalar-types) lists the executable pure scalar types.
 [Literal expressions](expressions.md#literal-expressions) specifies their defaults.
+[Integer types of a fixed width](#integer-types-of-a-fixed-width) gives the
+contract of the five names that are types: their literals, their
+comparisons and the conversion to `Int`.
 
 ## Scalar types
 
@@ -87,6 +92,79 @@ Rules of the naming contract:
 converts its `Nat` operand implicitly. `int(n)` converts a `Nat` to an `Int`, and no function converts
 back. [Operator expressions](expressions.md#operator-expressions) give the
 operations on scalars. A pure program has no string or character types.
+
+## Integer types of a fixed width
+
+> **Syntax**
+>
+> ```text
+> FixedWidthType -> `I64` | `I32` | `U8` | `USize` | `U64`
+> ```
+
+A value of an **integer type of a fixed width** is an integer of the range
+of the type.
+
+| Type | Values |
+| --- | --- |
+| `I64` | The integers from -9223372036854775808 to 9223372036854775807 |
+| `I32` | The integers from -2147483648 to 2147483647 |
+| `U8` | The integers from 0 to 255 |
+| `U64` | The integers from 0 to 18446744073709551615 |
+| `USize` | The integers of `U64`: each supported target has 64-bit addresses |
+
+An [integer literal](expressions.md#literal-expressions) has one of these
+types where the expected type is that type. The
+[comparisons](expressions.md#operator-expressions) take two values of one of
+these types, and [`int`](expressions.md#built-in-functions) gives the value
+as an `Int`.
+
+Rules:
+
+- Each of the five types is distinct from the others, from `Nat` and from
+  `Int`. There is no implicit conversion (`E_TYPE`). No function converts a
+  `Nat` or an `Int` to one of these types.
+- These types have no arithmetic. `+`, `-`, `*` and `/` between two values
+  of one of them are errors (`E_OPERATOR`), and so is unary minus of a value
+  that is no literal (`E_TYPE`). `int(a) + int(b)` adds the two values as
+  integers.
+- A type of this section may be the type of a parameter, a result, a
+  binding, a variable that a loop changes, the branches of an `if`, the arms
+  of a `match` or the payload of an option.
+- The [rank of a loop](statements.md#loops-that-end) is a number of type
+  `Nat` or `Int`. `int(limit)` in the condition of a loop bounds the loop as
+  a variable of type `Int` does. A comparison of two values of these types
+  bounds no loop (`E_TERMINATION`).
+- A type of this section is no element of a pair (`E_TYPE`) and no item of
+  a vector (`E_UNSUPPORTED`). It is no parameter and no result of a
+  [function type](#function-types), and a function that takes or returns a
+  function has no parameter and no result of such a type (`E_TYPE`).
+- The five names are not reserved. A module whose declaration, import or
+  dependency alias has one of these names has that declaration under the
+  name and no integer type of that name (`E_TYPE`). A parameter `x: U8` of
+  a module that declares the abstract type `U8` selects the
+  [methods](../stage1a.md#method-declarations) of that abstract type. In
+  every other module the name is the type of this section where a type
+  stands.
+- A binding of an ordinary function may have one of the five names. A
+  [function with macros or IO](macros-and-io.md#calls-of-ordinary-functions)
+  has no declaration and no binding of such a name (`E_RESERVED`).
+- A file with one of these types is a file with macros or IO.
+  [Calls of ordinary functions](macros-and-io.md#calls-of-ordinary-functions)
+  says which of its functions have the types of this section. Such a file
+  defines each function once (`E_DUPLICATE`), so a function with more than
+  one [method](../stage1a.md#method-declarations) has no parameter of one of
+  these types.
+
+[`examples/book/types/fixed-width.vast`](https://github.com/MGYamada/Vastitas/blob/main/examples/book/types/fixed-width.vast)
+counts with a limit of type `I64` and compares two values of type `U8`.
+The program uses `--dep monad=./monad`:
+
+```vast
+{{#include ../../examples/book/types/fixed-width.vast:widths}}
+```
+
+For the limits 1000, 9223372036854775807 and -5 and for the bytes 200 and 7
+the program writes `10 63 -1 7`.
 
 ## Represented scalar types
 
@@ -182,7 +260,7 @@ offset(40) = 42
 > **Syntax**
 >
 > ```text
-> OptionType -> `Option` `<` ( `Nat` | `Int` | PairType | OptionType | VectorType ) `>`
+> OptionType -> `Option` `<` ( `Nat` | `Int` | FixedWidthType | PairType | OptionType | VectorType ) `>`
 > ```
 
 A value of type `Option<T>` holds one value of type `T`, or no value.
@@ -191,9 +269,10 @@ A value of type `Option<T>` holds one value of type `T`, or no value.
 
 Rules:
 
-- The payload type must be `Nat`, `Int`, a pair type, a
-  [vector type](#vector-types) or an option type. Another payload type is an
-  error (`E_UNSUPPORTED`).
+- The payload type must be `Nat`, `Int`, an
+  [integer type of a fixed width](#integer-types-of-a-fixed-width), a pair
+  type, a [vector type](#vector-types) or an option type. Another payload
+  type is an error (`E_UNSUPPORTED`).
 - An option type has at most 63 options around its innermost payload. A
   deeper type is an error (`E_LIMIT`), in the text of a type and as the type
   of `Some(e)`. [Limits](../appendix/limits.md) lists `typeNesting`.

@@ -187,8 +187,9 @@ these:
   `loop`. Both checkers have these four names.
 
 Both checkers have `match`, the option type, the type `Vec<Int>` and the
-brackets of a vector and of an index too. None of them makes a function
-leave the table: the driver leaves a function with one of them and without a
+brackets of a vector and of an index too, and the five integer types of a
+fixed width `I64`, `I32`, `U8`, `USize` and `U64`. None of them makes a
+function leave the table: the driver leaves a function with one of them and without a
 form above out of its proposal, and the kernel reads a proposed function with
 the ordinary checker. Each checker accepts such a function by its own rules.
 
@@ -1542,15 +1543,20 @@ encoded as `[]`. Requirement names use their containing method's span.
 
 Types use a `kind` tag:
 
-- `named`: `name` is `Nat`, `Int`, `Bool`, `Unit`, `Scheme`, or `CInfScheme`.
+- `named`: `name` is `Nat`, `Int`, `Bool`, `Unit`, `Scheme`, or `CInfScheme`,
+  or one of the integer types of a fixed width `I64`, `I32`, `U8`, `USize`
+  and `U64`. Lean refuses such an integer type in a module whose
+  declaration, import or dependency alias has its name (`E_TYPE`): there
+  the name is a selector alone.
 - `pair`: `element` is the string `Nat` or `Int`, for example
   `{"kind":"pair","element":"Nat"}`. Lean independently rejects other elements.
   This is a closed homogeneous value family, not general parametric data.
 - `option`: `payload: Type`, for example
   `{"kind":"option","payload":{"kind":"named","name":"Int"}}`. The payload
-  is a scalar, a pair, a represented scalar, a vector or an option
-  (`E_PROTOCOL` otherwise). Of these Lean admits `Nat`, `Int`, a pair, a
-  vector and an option (`E_UNSUPPORTED` for the others). Type nesting is
+  is a scalar, an integer type of a fixed width, a pair, a represented
+  scalar, a vector or an option (`E_PROTOCOL` otherwise). Of these Lean
+  admits `Nat`, `Int`, an integer type of a fixed width, a pair, a vector
+  and an option (`E_UNSUPPORTED` for the others). Type nesting is
   bounded to 64 levels.
 - `vec`: `element: Type`, for example
   `{"kind":"vec","element":{"kind":"named","name":"Int"}}`. The element is
@@ -1593,6 +1599,10 @@ values can occur in ordinary function contracts and data expressions, but not
 in dispatch keys/selectors or recursive Fn contracts.
 
 - `integer`: decimal unsigned `value` string (unary minus is separate).
+  Where the expected type is an integer type of a fixed width, the value
+  is in the range of the type, with a unary minus in front of it where the
+  type has a sign (`E_TYPE` otherwise). A type without a sign has no value
+  with a unary minus (`E_TYPE`).
 - `boolean`: boolean `value`.
 - `unit`: no payload.
 - `variable`: `name`.

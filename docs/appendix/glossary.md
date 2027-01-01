@@ -1011,6 +1011,13 @@ A type that applies a family of an `indexed` declaration to its arguments, such
 as `geo::Point<X, geo::Base>`, or the type `Object<D, M>` of an object. See
 [Indexed types](../language/types.md#indexed-types).
 
+## Integer type of a fixed width
+
+One of the types `I64`, `I32`, `U8`, `USize` and `U64`. A value of such a
+type is an integer of the range of the type. The types have literals,
+comparisons and the conversion `int`, and no arithmetic. See
+[Integer types of a fixed width](../language/types.md#integer-types-of-a-fixed-width).
+
 ## Involution
 
 The scalar involution of a linear implementation: the identity for real

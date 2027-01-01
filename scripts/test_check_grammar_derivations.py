@@ -323,7 +323,8 @@ class RuleTests(unittest.TestCase):
         def function(*body, binders=(), result=("Int",)):
             return Node("Item", [Node("VisibleItem", [Node("Function", [Node("OrdinaryFunction", [
                 "fn", "f", *binders, "(", ")", "->", Node("Type", list(result)), block(*body)])])])])
-        shared = "match, an option type or a vector that the checker of macros and IO reads"
+        shared = ("match, an option type, a vector or an integer type of a fixed width that the checker of macros "
+                  "and IO reads")
         plain = match(expression("b"), ["true"], ["false"])
         loop = Node("Statement", [Node("WhileStatement", ["while", expression("a"), block()])])
         option = Node("OptionType", ["Option", "<", "Nat", ">"])
@@ -362,7 +363,8 @@ class RuleTests(unittest.TestCase):
         def function(*body, result=("Int",)):
             return Node("Item", [Node("VisibleItem", [Node("Function", [Node("OrdinaryFunction", [
                 "fn", "f", "(", ")", "->", Node("Type", list(result)), block(*body)])])])])
-        shared = "match, an option type or a vector that the checker of macros and IO reads"
+        shared = ("match, an option type, a vector or an integer type of a fixed width that the checker of macros "
+                  "and IO reads")
         loop = Node("Statement", [Node("WhileStatement", ["while", expression("a"), block()])])
         vector = Node("VectorType", ["Vec", "<", "Int", ">"])
         forms = [Node("Expression", [Node("VectorExpression", ["[", expression("a"), ",", expression("b"), "]"])]),
@@ -383,6 +385,27 @@ class RuleTests(unittest.TestCase):
         option = Node("OptionType", ["Option", "<", vector, ">"])
         self.assertEqual(self.names(function(loop, expression("a"), result=(option,))), [])
         self.assertEqual(self.names(function(expression("a"), result=(option,))), [shared])
+
+    def test_a_fixed_width_type_belongs_to_the_checker_that_reads_its_function(self):
+        def block(*children):
+            return Node("BlockExpression", ["{", *children, "}"])
+
+        def function(*body, result=("Int",)):
+            return Node("Item", [Node("VisibleItem", [Node("Function", [Node("OrdinaryFunction", [
+                "fn", "f", "(", ")", "->", Node("Type", list(result)), block(*body)])])])])
+        shared = ("match, an option type, a vector or an integer type of a fixed width that the checker of macros "
+                  "and IO reads")
+        loop = Node("Statement", [Node("WhileStatement", ["while", expression("a"), block()])])
+        for name in ("I64", "I32", "U8", "USize", "U64"):
+            with self.subTest(name=name):
+                fixed = Node("FixedWidthType", [name])
+                # Without a loop the function is one of the other grammar, which has its own types of this name.
+                self.assertEqual(self.names(function(expression("a"), result=(fixed,))), [shared])
+                self.assertEqual(self.names(function(loop, expression("a"), result=(fixed,))), [])
+                self.assertEqual(self.names(Node("Type", [fixed])), [shared])
+                option = Node("OptionType", ["Option", "<", fixed, ">"])
+                self.assertEqual(self.names(function(loop, expression("a"), result=(option,))), [])
+                self.assertEqual(self.names(function(expression("a"), result=(option,))), [shared])
 
     def test_one_expression_in_brackets_after_a_conditional_reads_an_item(self):
         def block(*children):

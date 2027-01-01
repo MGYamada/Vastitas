@@ -57,6 +57,7 @@ def UnaryTyping (op : UnaryOp) (arg result : Ty) : Prop :=
   | .neg => arg = .int ∧ result = .int
   | .not => arg = .bool ∧ result = .bool
   | .scalar .. | .absent _ | .present | .isPresent | .payload _ | .emptyVec _ | .length | .literal .. | .widen _
+  | .encode _ | .decode _
   | .success _ | .failure _ | .isSuccess | .successValue .. | .failureValue .. =>
     False
 

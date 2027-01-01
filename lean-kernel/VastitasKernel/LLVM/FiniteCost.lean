@@ -97,7 +97,8 @@ private def localWork (exact : Bool) (s : Sizes) : Indexed.Core.Term → Work
   | .unary .neg (.integer _) _ => atom 2
   | .unary .neg arg _ | .unary (.scalar ..) arg _ | .unary (.absent _) arg _ | .unary .present arg _
   | .unary .isPresent arg _ | .unary (.payload _) arg _ | .unary (.emptyVec _) arg _ | .unary .length arg _
-  | .unary (.literal ..) arg _ | .unary (.widen _) arg _ | .unary (.success _) arg _ | .unary (.failure _) arg _
+  | .unary (.literal ..) arg _ | .unary (.widen _) arg _ | .unary (.encode _) arg _ | .unary (.decode _) arg _
+  | .unary (.success _) arg _ | .unary (.failure _) arg _
   | .unary .isSuccess arg _ | .unary (.successValue ..) arg _ | .unary (.failureValue ..) arg _ =>
     if exact then atom 1 + localWork exact s arg else atom outside
   | .unary .not arg _ => atom 1 + localWork exact s arg

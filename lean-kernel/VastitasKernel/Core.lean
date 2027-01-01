@@ -140,6 +140,46 @@ def contains (kind : FixedInt) (value : Int) : Bool := kind.least ≤ value && v
 
 end FixedInt
 
+/-- An error type whose value is one natural number: the kind of an IO error
+by its tag, and a UTF-8 error by the offset of its byte. A value has the
+representation of a `Nat`, and the type has no literal, no arithmetic and no
+order. -/
+inductive ErrorCode where
+  | errorKind | utf8Error
+  deriving Repr, DecidableEq, BEq, ReflBEq, LawfulBEq, Inhabited
+
+namespace ErrorCode
+
+def all : List ErrorCode := [.errorKind, .utf8Error]
+
+def label : ErrorCode → String
+  | .errorKind => "ErrorKind" | .utf8Error => "UTF8Error"
+
+/-- The type by its name in the source. -/
+def ofLabel? (name : String) : Option ErrorCode := all.find? (·.label == name)
+
+/-- The names of the kinds of an IO error, in the order of their tags. Both
+checkers and the runtime read this order. A kind without a name has a tag
+after the last of them. -/
+def kindNames : List String :=
+  ["NotFound", "PermissionDenied", "ConnectionRefused", "ConnectionReset",
+   "HostUnreachable", "NetworkUnreachable", "ConnectionAborted", "NotConnected",
+   "AddrInUse", "AddrNotAvailable", "NetworkDown", "BrokenPipe",
+   "AlreadyExists", "WouldBlock", "NotADirectory", "IsADirectory",
+   "DirectoryNotEmpty", "ReadOnlyFilesystem", "StaleNetworkFileHandle", "InvalidInput",
+   "InvalidData", "TimedOut", "WriteZero", "StorageFull",
+   "NotSeekable", "QuotaExceeded", "FileTooLarge", "ResourceBusy",
+   "ExecutableFileBusy", "Deadlock", "CrossesDevices", "TooManyLinks",
+   "InvalidFilename", "ArgumentListTooLong", "Interrupted", "Unsupported",
+   "UnexpectedEof", "OutOfMemory", "Other"]
+
+/-- The tag of a kind by its name. -/
+def kindTag? (name : String) : Option Nat :=
+  let index := kindNames.idxOf name
+  if index < kindNames.length then some index else none
+
+end ErrorCode
+
 inductive Ty where
   | nat | int | bool | unit
   | pair (element : PairElem)
@@ -332,6 +372,8 @@ inductive PureType where
   | vec (element : VecElem)
   /-- An integer type of a fixed width, such as `I64`. -/
   | fixed (kind : FixedInt)
+  /-- An error type of one number: `ErrorKind` or `UTF8Error`. -/
+  | code (kind : ErrorCode)
   /-- `Result<T, E>`: a value of the type `value`, or an error of the type
   `error`. -/
   | result (value error : PureType)
@@ -346,7 +388,7 @@ objects of the exact runtime in a compiled program: an integer, a pair, an
 option or a vector. The value that stands for a missing part has no type
 below this level, so a result is none of them. -/
 def PureType.boxed : PureType → Bool
-  | .nat | .int | .pair _ | .option _ | .vec _ | .fixed _ => true
+  | .nat | .int | .pair _ | .option _ | .vec _ | .fixed _ | .code _ => true
   | _ => false
 
 /-- The pure types that a program can use. -/
@@ -373,6 +415,7 @@ def PureType.label : PureType → String
   | .option payload => "Option<" ++ payload.label ++ ">"
   | .vec element => "Vec<" ++ element.label ++ ">"
   | .fixed kind => kind.label
+  | .code kind => kind.label
   | .result value error => "Result<" ++ value.label ++ ", " ++ error.label ++ ">"
 
 end Indexed.Core
@@ -398,6 +441,11 @@ inductive UnaryOp where
   | literal (kind : FixedInt) (value : Int)
   /-- `int(x)` of a value of an integer type of a fixed width. -/
   | widen (kind : FixedInt)
+  /-- A natural number as the value of an error type of one number. The
+  source writes it for the name of a kind alone. -/
+  | encode (kind : ErrorCode)
+  /-- The number of a value of an error type of one number. -/
+  | decode (kind : ErrorCode)
   /-- `Ok(x)` of a result with this error type. -/
   | success (error : Indexed.Core.PureType)
   /-- `Err(e)` of a result with this value type. -/

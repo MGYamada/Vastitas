@@ -276,7 +276,11 @@ private partial def pattern : Parser Pattern := nested do
     let payload ← pattern
     let span := t.span.through (← expect ")")
     return if t.value == "Ok" then .success payload span else .failure payload span
-  | _ => return .bind (← bindingName).value t.span
+  | _ =>
+    if t.value == "ErrorKind" && (← lookahead).value == "::" then
+      throw ⟨"E_UNSUPPORTED", "this `match` has no pattern for a kind of an IO error; " ++
+        "compare the value with `==`, as in `kind == ErrorKind::NotFound`", t.span⟩
+    return .bind (← bindingName).value t.span
 
 private def spelling (file : Source) (span : Span) : String :=
   String.Pos.Raw.extract file.text ⟨span.start - file.offset⟩ ⟨span.stop - file.offset⟩
@@ -619,7 +623,9 @@ private partial def reference (t : Token) : Parser Expr := do
         discard advance
         name := name ++ "::" ++ (← identifier).value
     let package := (← get).package
-    if package || name == "std" then
+    -- `ErrorKind::Name` is the kind of an IO error, also in a program
+    -- without a manifest.
+    if package || name == "std" || name == "ErrorKind" then
       while ← atToken "::" do
         let calleeSpan ← through t.span
         discard advance

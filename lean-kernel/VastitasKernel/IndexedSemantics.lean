@@ -113,6 +113,7 @@ def PayloadHasType : Value → PureType → Prop
   | .vector _, .vec .int => True
   | .integer value, .fixed kind => kind.signed = true ∧ kind.contains value = true
   | .natural value, .fixed kind => kind.signed = false ∧ kind.contains value = true
+  | .natural _, .code _ => True
   | .success value, .result type _ => PayloadHasType value type
   | .failure error, .result _ type => PayloadHasType error type
   | _, _ => False
@@ -130,6 +131,7 @@ def ValueHasType (env : Declarations) (world : World) : Value → DataType → P
   | .vector _, .pure (.vec .int) => True
   | .integer value, .pure (.fixed kind) => kind.signed = true ∧ kind.contains value = true
   | .natural value, .pure (.fixed kind) => kind.signed = false ∧ kind.contains value = true
+  | .natural _, .pure (.code _) => True
   | .success value, .pure (.result type _) => PayloadHasType value type
   | .failure error, .pure (.result _ type) => PayloadHasType error type
   | .object object, .object type => ObjectHasType env.indexed object type
@@ -274,6 +276,7 @@ def Value.default : PureType → Value
   | .option _ => .absent
   | .vec _ => .vector []
   | .fixed kind => kind.value 0
+  | .code _ => .natural 0
   | .result value _ => .success (Value.default value)
 
 def evalUnary : UnaryOp → Value → Option Value
@@ -292,6 +295,8 @@ def evalUnary : UnaryOp → Value → Option Value
   | .literal kind value, .unit => some (kind.value value)
   | .widen _, .integer value => some (.integer value)
   | .widen _, .natural value => some (.integer (Int.ofNat value))
+  | .encode _, .natural value => some (.natural value)
+  | .decode _, .natural value => some (.natural value)
   | .success _, v => if v.plain then some (.success v) else none
   | .failure _, v => if v.plain then some (.failure v) else none
   | .isSuccess, .success _ => some (.boolean true)

@@ -176,7 +176,7 @@ def scalarResult (f : BinaryFloat.Format) : ScalarMap → DataType
 
 /-- The types of the values that an option or a result holds, as a message names them. -/
 def heldTypes : String :=
-  "`Nat`, `Int`, an integer of a fixed width, a pair, a vector or an option"
+  "`Nat`, `Int`, an integer of a fixed width, `ErrorKind`, `UTF8Error`, a pair, a vector or an option"
 
 /-- The message for an option or a result with a part that has no object of
 the exact runtime. The innermost such type chooses the sentence. -/

@@ -577,7 +577,7 @@ class RepositoryTests(unittest.TestCase):
     def test_carriers_resolve_payload_names_in_their_own_namespace(self):
         ledger = json.loads((guard.ROOT / guard.LEDGER).read_text())
         carried = [row for row in ledger["coverage"] if row["disposition"] == "carried"]
-        self.assertEqual(len(carried), 51)
+        self.assertEqual(len(carried), 56)
         self.assertEqual({r["origin"].split(".")[-1] for r in carried
                           if r["carrier"] == "VastitasKernel.UnaryOp.scalar"},
                          {"abs", "component", "floor", "ofInt"})
@@ -600,6 +600,14 @@ class RepositoryTests(unittest.TestCase):
         self.assertEqual({by_origin[f"VastitasKernel.FixedInt.{kind}"] for kind in ("i64", "i32", "u8", "usize", "u64")},
                          {"VastitasKernel.Indexed.Core.PureType.fixed"})
         self.assertEqual(by_origin["VastitasKernel.Indexed.Core.PureType.fixed"],
+                         "VastitasKernel.Indexed.Core.DataType.pure")
+        # A unary term carries the two steps of an error type of one number;
+        # the type carries its kind.
+        self.assertEqual({by_origin[f"VastitasKernel.UnaryOp.{name}"] for name in ("encode", "decode")},
+                         {"VastitasKernel.Indexed.Core.Term.unary"})
+        self.assertEqual({by_origin[f"VastitasKernel.ErrorCode.{kind}"] for kind in ("errorKind", "utf8Error")},
+                         {"VastitasKernel.Indexed.Core.PureType.code"})
+        self.assertEqual(by_origin["VastitasKernel.Indexed.Core.PureType.code"],
                          "VastitasKernel.Indexed.Core.DataType.pure")
         guard.validate(ledger, ledger["schema"])
         # `Term` in the payload of an indexed Core constructor is the indexed

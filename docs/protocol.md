@@ -188,8 +188,9 @@ these:
 
 Both checkers have `match`, the option type, the result type, the type
 `Vec<Int>` and the
-brackets of a vector and of an index too, and the five integer types of a
-fixed width `I64`, `I32`, `U8`, `USize` and `U64`. None of them makes a
+brackets of a vector and of an index too, the five integer types of a
+fixed width `I64`, `I32`, `U8`, `USize` and `U64`, and the error types
+`ErrorKind` and `UTF8Error` with the constants `ErrorKind::Name`. None of them makes a
 function leave the table: the driver leaves a function with one of them and without a
 form above out of its proposal, and the kernel reads a proposed function with
 the ordinary checker. Each checker accepts such a function by its own rules.
@@ -1545,20 +1546,24 @@ encoded as `[]`. Requirement names use their containing method's span.
 Types use a `kind` tag:
 
 - `named`: `name` is `Nat`, `Int`, `Bool`, `Unit`, `Scheme`, or `CInfScheme`,
-  or one of the integer types of a fixed width `I64`, `I32`, `U8`, `USize`
-  and `U64`. Lean refuses such an integer type in a module whose
+  one of the integer types of a fixed width `I64`, `I32`, `U8`, `USize`
+  and `U64`, or one of the error types `ErrorKind` and `UTF8Error`. Lean
+  refuses such an integer type or error type in a module whose
   declaration, import or dependency alias has its name (`E_TYPE`): there
-  the name is a selector alone.
+  the name is a selector alone. The declarations and imports that count
+  are those of the ordinary checker. In a module with a row, a macro, a
+  function that the token replay reads and an import of one take no name,
+  and the token replay reads the two error types by their text.
 - `pair`: `element` is the string `Nat` or `Int`, for example
   `{"kind":"pair","element":"Nat"}`. Lean independently rejects other elements.
   This is a closed homogeneous value family, not general parametric data.
 - `option`: `payload: Type`, for example
   `{"kind":"option","payload":{"kind":"named","name":"Int"}}`. The payload
-  is a scalar, an integer type of a fixed width, a pair, a represented
-  scalar, a vector or an option (`E_PROTOCOL` otherwise). Of these Lean
-  admits `Nat`, `Int`, an integer type of a fixed width, a pair, a vector
-  and an option (`E_UNSUPPORTED` for the others). Type nesting is
-  bounded to 64 levels.
+  is a scalar, an integer type of a fixed width, an error type, a pair, a
+  represented scalar, a vector or an option (`E_PROTOCOL` otherwise). Of
+  these Lean admits `Nat`, `Int`, an integer type of a fixed width, an
+  error type, a pair, a vector and an option (`E_UNSUPPORTED` for the
+  others). Type nesting is bounded to 64 levels.
 - `vec`: `element: Type`, for example
   `{"kind":"vec","element":{"kind":"named","name":"Int"}}`. The element is
   `Int` (`E_PROTOCOL` otherwise).
@@ -1566,8 +1571,9 @@ Types use a `kind` tag:
   `{"kind":"result","value":{"kind":"named","name":"Int"},"error":{"kind":"named","name":"Nat"}}`.
   Each of the two is a type that the payload of an `option` admits
   (`E_PROTOCOL` otherwise), or a `result`. Of these Lean admits `Nat`,
-  `Int`, an integer type of a fixed width, a pair, a vector and an option
-  (`E_UNSUPPORTED` for the others). Type nesting is bounded to 64 levels.
+  `Int`, an integer type of a fixed width, an error type, a pair, a vector
+  and an option (`E_UNSUPPORTED` for the others). Type nesting is bounded
+  to 64 levels.
 - `point`: `target: Index`, `source: Index`.
 - `morphism`: `source: Index`, `target: Index`.
 - `pointed`: `setting` is `Scheme` or `CInfScheme`; `base` holds a coefficient
@@ -1612,7 +1618,13 @@ in dispatch keys/selectors or recursive Fn contracts.
   with a unary minus (`E_TYPE`).
 - `boolean`: boolean `value`.
 - `unit`: no payload.
-- `variable`: `name`.
+- `variable`: `name`. The name `ErrorKind::Name` is the constant of a kind
+  of an IO error where no binding in scope has the name `ErrorKind`, no
+  declaration, import or dependency alias of the module has it and the path
+  names no declaration. The declarations and imports are those of the
+  ordinary checker, as for a `named` type. `Name` is one of the 39 names of
+  a kind (`E_NAME` otherwise). The request has no other form for the
+  constant, so Lean decides the reading from the names of the module alone.
 - `call`: `callee` string, `args: [Expr...]`.
 - `invoke`: `callee: Expr`, `args: [Expr...]`.
 - `lambda`: `params: [Parameter...]`, `return_type: Type`, `body: Block`.

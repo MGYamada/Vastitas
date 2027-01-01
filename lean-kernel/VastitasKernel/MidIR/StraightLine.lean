@@ -160,7 +160,8 @@ follow fails the build of the program. -/
 
 /-- The unary operators that `walk` matches. The conversion of an integer of
 a fixed width has a total instruction and no case of `walk`, so a function
-with it is not straight. -/
+with it is not straight. A step of an error type of one number has no
+instruction and no case of `walk` either. -/
 def walked : UnaryOp → Bool
   | .not | .neg => true
   | _ => false

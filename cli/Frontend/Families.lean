@@ -53,9 +53,15 @@ elsewhere and has no header here.
 `bound` holds the names of the abstract types and of the imports of the
 module. The names of the integer types of a fixed width are not reserved: a
 module whose declaration or import has one of them has no integer type of
-that name, and the name is a selector there. -/
-def group (all : Array Decl) (imported : Std.HashSet String := {}) (bound : Std.HashSet String := {}) :
-    Except Diagnostic Module := do
+that name, and the name is a selector there.
+
+`proposal` tells that the functions are the proposal of a file with macros
+or IO. Such a file has no method, so the name of an error type of one number
+is the type there also where a function of the proposal has the name, and
+the kernel refuses that type (`E_TYPE`). Without it the function would be a
+method, the file would have no proposal and the error would name a loop. -/
+def group (all : Array Decl) (imported : Std.HashSet String := {}) (bound : Std.HashSet String := {})
+    (proposal := false) : Except Diagnostic Module := do
   let mut counts : Std.HashMap String (Nat × Bool) := {}
   let mut headers : Std.HashMap String Bool := {}
   for item in all do
@@ -66,7 +72,8 @@ def group (all : Array Decl) (imported : Std.HashSet String := {}) (bound : Std.
       if headers.contains name then
         throw ⟨"E_DUPLICATE", "a function family may have only one explicit domain header", h.span⟩
       headers := headers.insert name h.isPublic
-  let fixed := fun name => fixedWidth name && !bound.contains name && !counts.contains name
+  let fixed := fun name => namedType name &&
+    ((proposal && errorCode name) || (!bound.contains name && !counts.contains name))
   let mut inferred : Std.HashMap String Bool := {}
   let mut m : Module := {}
   for item in all do

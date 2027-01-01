@@ -87,6 +87,7 @@ def Ty.ofPure : Core.PureType → Ty
   | .option payload => .option (Ty.ofPure payload)
   | .vec element => .vec element
   | .fixed kind => Ty.ofFixed kind
+  | .code _ => .nat
   | .result value error => .result (Ty.ofPure value) (Ty.ofPure error)
 
 /-- Every pure type is a type of any module. -/
@@ -140,6 +141,7 @@ def Ty.ofCore : Core.DataType → Option Ty
   | .pure (.option payload) => some (.option (Ty.ofPure payload))
   | .pure (.vec element) => some (.vec element)
   | .pure (.fixed kind) => some (Ty.ofFixed kind)
+  | .pure (.code _) => some .nat
   | .pure (.result value error) => some (.result (Ty.ofPure value) (Ty.ofPure error))
   | .finite c => some (.finite c)
   | .indexed application => some (.indexed application)

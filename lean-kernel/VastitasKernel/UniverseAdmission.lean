@@ -26,6 +26,7 @@ def ScalarEl : PureType → Type
   | .option payload => Option (ScalarEl payload)
   | .vec .int => List Int
   | .fixed kind => { value : Int // kind.contains value = true }
+  | .code _ => Nat
   | .result value error => ScalarEl value ⊕ ScalarEl error
 
 /-- The owned-map interpretation describes finite *bit-pattern coordinates*.
@@ -52,6 +53,7 @@ def scalarValue : (type : PureType) → ScalarEl type → Semantics.Value
   | .option payload, some value => .present (scalarValue payload value)
   | .vec .int, value => .vector value
   | .fixed kind, value => kind.value value.val
+  | .code _, value => .natural value
   | .result type _, .inl value => .success (scalarValue type value)
   | .result _ type, .inr error => .failure (scalarValue type error)
 

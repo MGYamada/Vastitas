@@ -53,7 +53,7 @@ theorem default_typed (env : Declarations) (world : World) (type : PureType) :
   induction type with
   | pair element => cases element <;> trivial
   | vec element => cases element; trivial
-  | nat | int | bool | unit | option _ => trivial
+  | nat | int | bool | unit | option _ | code _ => trivial
   | fixed kind => exact fixed_typed env world kind 0 (by cases kind <;> rfl)
   | real format => exact ⟨rfl, Nat.two_pow_pos _⟩
   | complex format => exact ⟨rfl, Nat.two_pow_pos _, Nat.two_pow_pos _⟩
@@ -98,6 +98,14 @@ theorem unary_total {env : Declarations} {world : World} {operator : UnaryOp}
   case widen kind =>
     obtain ⟨rfl, rfl⟩ := rule
     rcases fixed_value typed with ⟨n, rfl, _⟩ | ⟨n, rfl, _⟩ <;> exact ⟨_, rfl, trivial⟩
+  case encode kind =>
+    obtain ⟨rfl, rfl⟩ := rule
+    cases value <;> simp only [ValueHasType] at typed
+    exact ⟨_, rfl, trivial⟩
+  case decode kind =>
+    obtain ⟨rfl, rfl⟩ := rule
+    cases value <;> simp only [ValueHasType] at typed
+    exact ⟨_, rfl, trivial⟩
   case absent payload =>
     obtain ⟨rfl, rfl⟩ := rule
     cases value <;> simp only [ValueHasType] at typed
@@ -454,6 +462,8 @@ theorem unary_not_object {operator : UnaryOp} {argument result : DataType}
   · cases rule.2
   · cases rule.2
   · cases rule.2.1
+  · cases rule.2
+  · cases rule.2
   · cases rule.2
   · cases argument <;> simp [DataType.success?] at rule
   · cases argument <;> simp [DataType.failure?] at rule

@@ -10,8 +10,8 @@ the types of storage.
 > **Syntax**
 >
 > ```text
-> Type -> ScalarType | FixedWidthType | RepresentedType | PairType | OptionType | VectorType
->     | ResultType | FunctionType | GeometricType | IndexedType
+> Type -> ScalarType | FixedWidthType | ErrorType | RepresentedType | PairType | OptionType
+>     | VectorType | ResultType | FunctionType | GeometricType | IndexedType
 > ```
 
 Rules:
@@ -167,6 +167,89 @@ The program uses `--dep monad=./monad`:
 For the limits 1000, 9223372036854775807 and -5 and for the bytes 200 and 7
 the program writes `10 63 -1 7`.
 
+## Error types
+
+> **Syntax**
+>
+> ```text
+> ErrorType -> `ErrorKind` | `UTF8Error`
+> ```
+
+A value of an **error type** says what failed. A value of type `ErrorKind`
+is a kind of an IO error, and a value of type `UTF8Error` is the error of
+bytes that are no UTF-8 text.
+[Macros, IO and UTF-8](macros-and-io.md) describes the operations that give
+such values.
+
+`ErrorKind::Name` is the kind with the name `Name`. The 39 names are
+`NotFound`, `PermissionDenied`, `ConnectionRefused`, `ConnectionReset`,
+`HostUnreachable`, `NetworkUnreachable`, `ConnectionAborted`, `NotConnected`,
+`AddrInUse`, `AddrNotAvailable`, `NetworkDown`, `BrokenPipe`, `AlreadyExists`,
+`WouldBlock`, `NotADirectory`, `IsADirectory`, `DirectoryNotEmpty`,
+`ReadOnlyFilesystem`, `StaleNetworkFileHandle`, `InvalidInput`, `InvalidData`,
+`TimedOut`, `WriteZero`, `StorageFull`, `NotSeekable`, `QuotaExceeded`,
+`FileTooLarge`, `ResourceBusy`, `ExecutableFileBusy`, `Deadlock`,
+`CrossesDevices`, `TooManyLinks`, `InvalidFilename`, `ArgumentListTooLong`,
+`Interrupted`, `Unsupported`, `UnexpectedEof`, `OutOfMemory` and `Other`.
+
+Rules:
+
+- The two types are distinct from each other, from `Nat` and from `Int`.
+  There is no literal of an error type and no conversion (`E_TYPE`): an
+  integer literal has no error type, and
+  [`int`](expressions.md#built-in-functions) takes no value of one.
+- `==` and `!=` take two values of type `ErrorKind` and compare the kinds.
+  A kind has no order and no arithmetic (`E_OPERATOR`). A value of type
+  `UTF8Error` has no operator (`E_OPERATOR`).
+- A name after `ErrorKind::` that the list does not have is an error
+  (`E_NAME`). The constant is valid in flat mode and in manifest mode.
+- An error of the system can have a kind without a name of the list. Such a
+  kind is equal to no constant.
+- An error type may be the type of a parameter, a result, a binding, a
+  variable that a loop changes, the branches of an `if`, the arms of a
+  `match`, the payload of an option or a part of a
+  [result type](#result-types).
+- A comparison of two kinds bounds no loop (`E_TERMINATION`).
+- An error type is no element of a pair (`E_TYPE`) and no item of a
+  [vector](#vector-types). It is no parameter and no result of a
+  [function type](#function-types), and a function that takes or returns a
+  function has no parameter and no result of such a type (`E_TYPE`).
+- No stream shows a value of an error type. `show_or_exit` and
+  `write_line_or_exit` of [Standard IO](programs.md#standard-io) refuse one
+  (`E_TYPE`).
+- In an ordinary function the two names are not reserved. A module whose
+  declaration, import or dependency alias has one of these names has that
+  declaration under the name and no error type of that name (`E_TYPE`), and
+  a path from the name is a path of that declaration. The imports
+  `use monad::io::ErrorKind;` and `use std::utf8::UTF8Error;` name the types
+  of this section. In every other module the name is the type of this
+  section where a type stands.
+- A binding of an ordinary function may have one of the two names.
+  `ErrorKind::Name` in the scope of such a binding is an error (`E_NAME`).
+- A [function with macros or IO](macros-and-io.md#calls-of-ordinary-functions)
+  reads `ErrorKind`, `UTF8Error` and `ErrorKind::Name` as the forms of its
+  chapter, whatever the module declares. A macro and a function with macros
+  or IO take neither name from an ordinary function. A function with macros
+  or IO has no declaration and no binding of the name `UTF8Error`
+  (`E_RESERVED`).
+- A file with one of these types is a file with macros or IO.
+  [Calls of ordinary functions](macros-and-io.md#calls-of-ordinary-functions)
+  says which of its functions have the types of this section. Such a file
+  defines each function once (`E_DUPLICATE`), so a function with more than
+  one [method](../stage1a.md#method-declarations) has no parameter of one of
+  these types.
+
+[`examples/book/types/error-kinds.vast`](https://github.com/MGYamada/Vastitas/blob/main/examples/book/types/error-kinds.vast)
+adds the waits before the attempts that follow an error, and it gives the
+kind of the error of a step. The program uses `--dep monad=./monad`:
+
+```vast
+{{#include ../../examples/book/types/error-kinds.vast:kinds}}
+```
+
+For the steps 3, 4 and 5 and for three attempts after an error of kind
+`TimedOut` the program writes `0 31 0 7`.
+
 ## Represented scalar types
 
 > **Syntax**
@@ -261,7 +344,8 @@ offset(40) = 42
 > **Syntax**
 >
 > ```text
-> OptionType -> `Option` `<` ( `Nat` | `Int` | FixedWidthType | PairType | OptionType | VectorType ) `>`
+> OptionType ->
+>     `Option` `<` ( `Nat` | `Int` | FixedWidthType | ErrorType | PairType | OptionType | VectorType ) `>`
 > ```
 
 A value of type `Option<T>` holds one value of type `T`, or no value.
@@ -271,9 +355,9 @@ A value of type `Option<T>` holds one value of type `T`, or no value.
 Rules:
 
 - The payload type must be `Nat`, `Int`, an
-  [integer type of a fixed width](#integer-types-of-a-fixed-width), a pair
-  type, a [vector type](#vector-types) or an option type. Another payload
-  type is an error (`E_UNSUPPORTED`).
+  [integer type of a fixed width](#integer-types-of-a-fixed-width), an
+  [error type](#error-types), a pair type, a [vector type](#vector-types)
+  or an option type. Another payload type is an error (`E_UNSUPPORTED`).
 - An option type has at most 63 options around its innermost payload. A
   deeper type is an error (`E_LIMIT`), in the text of a type and as the type
   of `Some(e)`. [Limits](../appendix/limits.md) lists `typeNesting`.
@@ -337,7 +421,7 @@ Rules:
 >
 > ```text
 > ResultType -> `Result` `<` ResultPart `,` ResultPart `>`
-> ResultPart -> `Nat` | `Int` | FixedWidthType | PairType | OptionType | VectorType
+> ResultPart -> `Nat` | `Int` | FixedWidthType | ErrorType | PairType | OptionType | VectorType
 > ```
 
 A value of type `Result<T, E>` holds one value of type `T` or one error of
@@ -348,8 +432,9 @@ reads it.
 Rules:
 
 - Each of the two types must be `Nat`, `Int`, an
-  [integer type of a fixed width](#integer-types-of-a-fixed-width), a pair
-  type, an [option type](#option-types) or a [vector type](#vector-types).
+  [integer type of a fixed width](#integer-types-of-a-fixed-width), an
+  [error type](#error-types), a pair type, an [option type](#option-types)
+  or a [vector type](#vector-types).
   Another type is an error (`E_UNSUPPORTED`), as in `Result<Bool, Int>` and
   `Result<Unit, Int>`.
 - A result type is no part of another result type and no payload of an

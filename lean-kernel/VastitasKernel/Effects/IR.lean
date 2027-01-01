@@ -51,10 +51,11 @@ inductive Passing where
 
 /-- The types whose values are one object of the exact runtime for both
 emitters. An integer of a fixed width is the object of an `Int` where the type
-has a sign and of a `Nat` where it has none. A result is the object of its
-constructor with the object of its part. -/
+has a sign and of a `Nat` where it has none. The kind of an IO error is the
+`Nat` of its tag, and a UTF-8 error the `Nat` of its offset. A result is the
+object of its constructor with the object of its part. -/
 def Ty.exactObject : Ty → Bool
-  | .int | .nat | .pair _ | .vec .int | .i64 | .i32 | .u8 | .usize | .u64 => true
+  | .int | .nat | .pair _ | .vec .int | .i64 | .i32 | .u8 | .usize | .u64 | .errorKind | .utf8Error => true
   | .option element => element.exactObject
   | .result value error => value.exactObject && error.exactObject
   | _ => false
@@ -189,19 +190,10 @@ def Ty.formatTag : Ty → Option Nat
   | .real .binary64 => some 8
   | _ => none
 
-/-- Stable ErrorKind alternatives in runtime tag order. The last, unnamed
-case forces a catch-all arm even when every public name is listed. -/
-private def errorKinds : List String :=
-  ["NotFound", "PermissionDenied", "ConnectionRefused", "ConnectionReset",
-   "HostUnreachable", "NetworkUnreachable", "ConnectionAborted", "NotConnected",
-   "AddrInUse", "AddrNotAvailable", "NetworkDown", "BrokenPipe",
-   "AlreadyExists", "WouldBlock", "NotADirectory", "IsADirectory",
-   "DirectoryNotEmpty", "ReadOnlyFilesystem", "StaleNetworkFileHandle", "InvalidInput",
-   "InvalidData", "TimedOut", "WriteZero", "StorageFull",
-   "NotSeekable", "QuotaExceeded", "FileTooLarge", "ResourceBusy",
-   "ExecutableFileBusy", "Deadlock", "CrossesDevices", "TooManyLinks",
-   "InvalidFilename", "ArgumentListTooLong", "Interrupted", "Unsupported",
-   "UnexpectedEof", "OutOfMemory", "Other", ""]
+/-- Stable ErrorKind alternatives in runtime tag order, which the ordinary
+checker reads too. The last, unnamed case forces a catch-all arm even when
+every public name is listed. -/
+private def errorKinds : List String := ErrorCode.kindNames ++ [""]
 
 /-- The tags agree with cli.Runtime. A nullary alternative is immediate. -/
 def Ty.constructors : Ty → List (String × Option Ty)

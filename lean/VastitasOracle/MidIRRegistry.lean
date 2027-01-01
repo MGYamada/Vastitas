@@ -188,6 +188,10 @@ the type has a sign and the `Nat` where it has none. -/
 theorem fixed_kind_carried (kind : VastitasKernel.FixedInt) :
     Ty.ofCore (.pure (.fixed kind)) = some (Ty.ofFixed kind) := rfl
 
+/-- The type lowering gives an error type of one number the `Nat`. -/
+theorem code_kind_carried (kind : VastitasKernel.ErrorCode) :
+    Ty.ofCore (.pure (.code kind)) = some .nat := rfl
+
 /-- The type lowering keeps every finite sort as the same MidIR finite type. -/
 theorem finite_type_carried (sort : VastitasKernel.Indexed.FiniteSort) :
     Ty.ofCore (.finite sort) = some (.finite sort) := rfl
@@ -219,11 +223,13 @@ def carried : List (Name × Name × Name) :=
      ``VastitasKernel.Indexed.Core.PureType.pair, ``VastitasKernel.Indexed.Core.PureType.real,
      ``VastitasKernel.Indexed.Core.PureType.complex, ``VastitasKernel.Indexed.Core.PureType.option,
      ``VastitasKernel.Indexed.Core.PureType.vec, ``VastitasKernel.Indexed.Core.PureType.fixed,
-     ``VastitasKernel.Indexed.Core.PureType.result] ++
+     ``VastitasKernel.Indexed.Core.PureType.result, ``VastitasKernel.Indexed.Core.PureType.code] ++
   carriedBy ``VastitasKernel.Indexed.Core.PureType.vec ``vec_element_carried [``VastitasKernel.VecElem.int] ++
   carriedBy ``VastitasKernel.Indexed.Core.PureType.fixed ``fixed_kind_carried
     [``VastitasKernel.FixedInt.i64, ``VastitasKernel.FixedInt.i32, ``VastitasKernel.FixedInt.u8,
      ``VastitasKernel.FixedInt.usize, ``VastitasKernel.FixedInt.u64] ++
+  carriedBy ``VastitasKernel.Indexed.Core.PureType.code ``code_kind_carried
+    [``VastitasKernel.ErrorCode.errorKind, ``VastitasKernel.ErrorCode.utf8Error] ++
   [(``VastitasKernel.Indexed.Core.DataType.pure, ``VastitasKernel.Indexed.Core.Term.ascribe, ``pure_type_carried),
    (``VastitasKernel.Indexed.Core.DataType.finite, ``VastitasKernel.Indexed.Core.Term.ascribe, ``finite_type_carried),
    (``VastitasKernel.Indexed.Core.DataType.indexed, ``VastitasKernel.Indexed.Core.Term.ascribe, ``indexed_type_carried),
@@ -240,6 +246,7 @@ def carried : List (Name × Name × Name) :=
      ``VastitasKernel.UnaryOp.absent, ``VastitasKernel.UnaryOp.present, ``VastitasKernel.UnaryOp.isPresent,
      ``VastitasKernel.UnaryOp.payload, ``VastitasKernel.UnaryOp.emptyVec, ``VastitasKernel.UnaryOp.length,
      ``VastitasKernel.UnaryOp.literal, ``VastitasKernel.UnaryOp.widen,
+     ``VastitasKernel.UnaryOp.encode, ``VastitasKernel.UnaryOp.decode,
      ``VastitasKernel.UnaryOp.success, ``VastitasKernel.UnaryOp.failure, ``VastitasKernel.UnaryOp.isSuccess,
      ``VastitasKernel.UnaryOp.successValue, ``VastitasKernel.UnaryOp.failureValue] ++
   carriedBy ``VastitasKernel.UnaryOp.scalar ``VastitasOracle.MidIR.unary_constructor_coverage

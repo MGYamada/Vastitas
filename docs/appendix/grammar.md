@@ -393,8 +393,8 @@ PackFields -> Expression ( `,` Expression )* `,`?
 Chapter: [Types](../language/types.md).
 
 ```text
-Type -> ScalarType | FixedWidthType | RepresentedType | PairType | OptionType | VectorType
-    | ResultType | FunctionType | GeometricType | IndexedType
+Type -> ScalarType | FixedWidthType | ErrorType | RepresentedType | PairType | OptionType
+    | VectorType | ResultType | FunctionType | GeometricType | IndexedType
 ```
 
 [Scalar types](../language/types.md#scalar-types):
@@ -407,6 +407,12 @@ ScalarType -> `Nat` | `Int` | `Bool` | `Unit`
 
 ```text
 FixedWidthType -> `I64` | `I32` | `U8` | `USize` | `U64`
+```
+
+[Error types](../language/types.md#error-types):
+
+```text
+ErrorType -> `ErrorKind` | `UTF8Error`
 ```
 
 [Represented scalar types](../language/types.md#represented-scalar-types):
@@ -424,7 +430,8 @@ PairType -> `Pair` `<` ( `Nat` | `Int` ) `>`
 [Option types](../language/types.md#option-types):
 
 ```text
-OptionType -> `Option` `<` ( `Nat` | `Int` | FixedWidthType | PairType | OptionType | VectorType ) `>`
+OptionType ->
+    `Option` `<` ( `Nat` | `Int` | FixedWidthType | ErrorType | PairType | OptionType | VectorType ) `>`
 ```
 
 [Vector types](../language/types.md#vector-types):
@@ -437,7 +444,7 @@ VectorType -> `Vec` `<` `Int` `>`
 
 ```text
 ResultType -> `Result` `<` ResultPart `,` ResultPart `>`
-ResultPart -> `Nat` | `Int` | FixedWidthType | PairType | OptionType | VectorType
+ResultPart -> `Nat` | `Int` | FixedWidthType | ErrorType | PairType | OptionType | VectorType
 ```
 
 [Function types](../language/types.md#function-types):

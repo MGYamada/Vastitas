@@ -19,9 +19,10 @@ def pureType (j : Json) : Except String Core.PureType := do
     | "Int" => return .int
     | "Bool" => return .bool
     | "Unit" => return .unit
-    | name => match FixedInt.ofLabel? name with
-      | some kind => return .fixed kind
-      | none => throw "expected a concrete scalar type"
+    | name => match FixedInt.ofLabel? name, ErrorCode.ofLabel? name with
+      | some kind, _ => return .fixed kind
+      | none, some kind => return .code kind
+      | none, none => throw "expected a concrete scalar type"
   | "pair" =>
     fields j ["kind", "element"]
     match ← str j "element" with

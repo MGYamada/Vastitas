@@ -119,6 +119,11 @@ Rules:
   (`E_NAME`).
 - A path with `::` is valid only in manifest mode. In flat mode it is an error
   (`E_PARSE`).
+- `ErrorKind::Name` is the constant of a
+  [kind of an IO error](types.md#error-types) in both modes. In an ordinary
+  function it is that constant where no binding in scope and no
+  declaration, import or dependency alias of the module has the name
+  `ErrorKind`, as [Error types](types.md#error-types) says.
 - `generic` alone is not a path expression. Where an expression begins, it is
   an error (`E_PARSE`) in both modes, as
   [Keywords](lexical-structure.md#keywords) says of a strict keyword.
@@ -423,6 +428,10 @@ Rules:
   `false`, `None`, `Some`, `Ok` and `Err` are always these patterns. `Some`,
   `Ok` and `Err` take one pattern in parentheses, and `None` takes none.
   Each other form is an error (`E_PARSE`).
+- No pattern names a [kind of an IO error](types.md#error-types).
+  `ErrorKind::Name` in a pattern of an ordinary function is an error
+  (`E_UNSUPPORTED`). Compare the value with `==`, as in
+  `kind == ErrorKind::NotFound`.
 - A name that a pattern binds follows the rules of
   [`let`](statements.md#let-statements): a name of a binding in scope is an
   error (`E_DUPLICATE`).
@@ -611,7 +620,7 @@ Each operator accepts the operand types in this table:
 | Binary `-` | Two `Int` | `Int` |
 | `/` | Two `Nat` | `Nat` |
 | `/` | Two `Int`, or a `Nat` and an `Int` in either order | `Int` |
-| `==` `!=` | Two `Nat`, two `Int`, two `Bool`, two `Unit` or two values of one [integer type of a fixed width](types.md#integer-types-of-a-fixed-width) | `Bool` |
+| `==` `!=` | Two `Nat`, two `Int`, two `Bool`, two `Unit`, two values of one [integer type of a fixed width](types.md#integer-types-of-a-fixed-width) or two values of type [`ErrorKind`](types.md#error-types) | `Bool` |
 | `<` `<=` `>` `>=` | Two `Nat`, two `Int` or two values of one integer type of a fixed width | `Bool` |
 | `&&` `\|\|` | Two `Bool` | `Bool` |
 

@@ -103,7 +103,8 @@ EXACT_MAPPINGS = {
                            *(f"midir.{width}_{op}.v1" for width in ("f32", "f64")
                              for op in ("of_int", "floor_int", "abs", "real_part", "imag_part")),
                            *(f"midir.option_{step}.v1" for step in ("none", "some", "is_some", "get")),
-                           "midir.vec_new.v1", "midir.vec_len.v1"],
+                           "midir.vec_new.v1", "midir.vec_len.v1",
+                           "midir.nat.const.v1", "midir.nat_to_int.v1"],
         "VastitasOracle.MidIR.unary_constructor_coverage"),
     "VastitasKernel.Indexed.Core.Term.real": (
         "represented literal", ["midir.f32.const.v1", "midir.f64.const.v1"],

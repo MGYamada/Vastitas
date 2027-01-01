@@ -19,6 +19,11 @@ private def floatText? : Expr → Option String
   | .float value _ => some value
   | _ => none
 
+/-- The digits of an integer literal. A function of its own, as `floatText?`. -/
+private def integerText? : Expr → Option String
+  | .integer value _ => some value
+  | _ => none
+
 /-- A tree of floating-point literals takes its width from its context. -/
 private def floatLike : Expr → Bool
   | .float .. => true
@@ -574,6 +579,89 @@ private def exactOperator (input : Input) (lookup : OperatorLookup) (op : String
       s!"`std::operator::{op}` is an operator of `Nat` and `Int`; on `F32<RR>` and `F64<RR>` write the operator itself inside `float NativeFast \{ … }`")
   checkedBinary operator l r span
 
+/-- A minus sign where the context expects an integer type of a fixed width.
+In front of a literal it gives the literal with a sign, which the range of
+the type admits or not. A type without a sign has no such literal, not even
+`-0`: the minus sign is the negation of an `Int` there, as in the checker of
+macros and IO. In front of anything else it is the negation of an `Int`,
+which the context refuses. -/
+private def fixedNegation (input : Input) (lookup : OperatorLookup) (kind : FixedInt) (operand : Expr) (span : Span)
+    (expected : Option Core.DataType) (visit : Expr → Option Core.DataType → M Value) : M Value :=
+  match integerText? operand with
+  | some digits => do
+      unless kind.signed do error span "E_TYPE" s!"expected Int, found {kind.label}"
+      let term ← body (do
+        Source.Bodies.fixedLiteral kind (-Int.ofNat (← Source.Bodies.literalDigits digits operand.span)) span)
+      pure ⟨term, none, none⟩
+  | none => exactOperator input lookup "neg" [operand] span expected visit true
+
+/-- The path, the arguments and the place of a call. -/
+private def callParts? : Expr → Option (Source.Path × List Expr × Span)
+  | .call path arguments span => some (path, arguments, span)
+  | _ => none
+
+/-- A variable that holds a value of an integer type of a fixed width. -/
+private def fixedVariable (ctx : Context) : Expr → Bool
+  | .variable name _ => (ctx.find? (·.source.name == name)).any fun binding =>
+      binding.target.isNone && binding.family.isNone && binding.source.parameter.result.type.fixed
+  | _ => false
+
+/-- A variable that holds an option of such a value. -/
+private def fixedOption (ctx : Context) : Expr → Bool
+  | .variable name _ => (ctx.find? (·.source.name == name)).any fun binding =>
+      binding.target.isNone && binding.family.isNone &&
+        (match binding.source.parameter.result.type with
+          | .pure (.option (.fixed _)) => true
+          | _ => false)
+  | _ => false
+
+/-- The name that the pattern `Some(name)` binds. -/
+private def presentName? : Pattern → Option String
+  | .present (.bind name _) _ => some name
+  | _ => none
+
+private def variableName? : Expr → Option String
+  | .variable name _ => some name
+  | _ => none
+
+/-- An expression with a value of an integer type of a fixed width as one of
+its results: a variable that holds one, a block that ends with it, a
+conditional or a `match` with it in a branch, or a `match` on an option of
+such a value whose arm gives the payload. The expression has its type without
+the context, so `int` reads it without the type that it gives a literal.
+`depth` bounds the nesting that the function follows. -/
+private def fixedResult (ctx : Context) : Nat → Expr → Bool
+  | 0, _ => false
+  | depth + 1, expr => match expr with
+    | .variable .. => fixedVariable ctx expr
+    | .block (.mk _ result _) _ => fixedResult ctx depth result
+    | .branch _ (.mk _ yes _) (.mk _ no _) _ => fixedResult ctx depth yes || fixedResult ctx depth no
+    | .matchE scrutinee patterns values _ =>
+        values.any (fixedResult ctx depth) ||
+          (fixedOption ctx scrutinee && (patterns.zip values).any fun (pattern, value) =>
+            (presentName? pattern).isSome && presentName? pattern == variableName? value)
+    | _ => false
+
+/-- An expression whose results are variables and calls alone, through blocks,
+conditionals and `match`. No literal is among its results, so the type that
+a context gives a literal changes nothing in it: the expression has its type
+without one. A call of an exact operator by name, such as `add(2, 3)`, has
+literals as operands and is left out. `depth` bounds the nesting that the
+function follows. -/
+private def ownType : Nat → Expr → Bool
+  | 0, _ => false
+  | depth + 1, expr => match expr with
+    | .variable .. => true
+    | .call path .. => !(path.path.getLast?.any (["add", "sub", "mul", "neg", "div"].contains ·))
+    | .block (.mk _ result _) _ => ownType depth result
+    | .branch _ (.mk _ yes _) (.mk _ no _) _ => ownType depth yes && ownType depth no
+    | .matchE _ _ values _ => values.all (ownType depth)
+    | _ => false
+
+/-- A value of an integer type of a fixed width. -/
+private def Value.fixedData (value : Value) : Bool :=
+  value.target.isNone && value.family.isNone && value.term.result.type.fixed
+
 /-- Where control goes from a sequence of statements inside a loop or an `if`. -/
 private structure Exits where
   /-- After the last statement, whose place is the end of the sequence. -/
@@ -806,7 +894,9 @@ mutual
           pure (wrap [(symbol, callee.term)] value)
       | .unary "-" operand _ => match floatText? operand with
           | some value => pure ⟨← realLiteral value true span expected, none, none⟩
-          | none => exactOperator input (literalOperator input scope ctx) "neg" [operand] span expected (expression fuel input scope ctx) true
+          | none => match Source.Bodies.fixedType? expected with
+            | some kind => fixedNegation input (literalOperator input scope ctx) kind operand span expected (expression fuel input scope ctx)
+            | none => exactOperator input (literalOperator input scope ctx) "neg" [operand] span expected (expression fuel input scope ctx) true
       | .unary "!" operand _ => do
           let value ← data (← expression fuel input scope ctx operand (some (.pure .bool))) span
           pure ⟨.unary .not value ⟨.pure .bool, none⟩, none, none⟩
@@ -948,7 +1038,27 @@ mutual
           return ← scalarCall input name arguments span expected (expression fuel input scope ctx)
       if path.path == ["int"] then
         let [argument] := arguments | error span "E_ARITY" s!"int expects 1 argument, found {arguments.length}"
-        return ⟨.natToInt (← data (← expression fuel input scope ctx argument (some (.pure .nat))) span), none, none⟩
+        -- A `Nat` is the type that the context gives a literal. A call has
+        -- its own type, and so has an expression with a variable of an
+        -- integer type of a fixed width as a result, and an expression
+        -- without a literal among its results. A value of such a type
+        -- converts as well. A call takes the steps of `expression`.
+        let hint : Option Core.DataType := some (.pure .nat)
+        let operand ← match callParts? argument with
+          | some (inner, innerArguments, place) => do
+              let value ← call fuel input.operand scope ctx inner innerArguments place hint
+              if value.fixedData then pure value
+              else expect input.operand hint value place fun _ => annotationNote ctx argument hint value.term
+          | none =>
+              if fixedResult ctx 8 argument || ownType 8 argument then do
+                let value ← expression fuel input scope ctx argument none
+                if value.fixedData then pure value
+                else expect input.operand hint value argument.span fun _ => annotationNote ctx argument hint value.term
+              else expression fuel input scope ctx argument hint
+        let value ← data operand span
+        if let .pure (.fixed kind) := value.result.type then
+          return ⟨.unary (.widen kind) value ⟨.pure .int, none⟩, none, none⟩
+        return ⟨.natToInt value, none, none⟩
       if path.path == ["pair"] then
         let [first, second] := arguments | error span "E_ARITY" "pair expects two arguments"
         let first ← data (← expression fuel input scope ctx first none) span
@@ -973,7 +1083,7 @@ mutual
         let [argument] := arguments | error span "E_ARITY" s!"Some expects 1 argument, found {arguments.length}"
         let value ← data (← expression fuel input scope ctx argument (expected.bind Core.DataType.payload?)) span
         let .pure payload := value.result.type
-          | error span "E_UNSUPPORTED" "the payload of an option is `Nat`, `Int`, a pair, a vector or an option"
+          | error span "E_UNSUPPORTED" "the payload of an option is `Nat`, `Int`, an integer of a fixed width, a pair, a vector or an option"
         unless (Core.PureType.option payload).admitted do
           error span "E_UNSUPPORTED" (Core.unsupportedOption (.option payload))
         -- A type of the source has this limit in its text. `Some` builds a

@@ -1,0 +1,42 @@
+use monad::io::println;
+use monad::error::exit_status;
+
+// ANCHOR: widths
+// The number of halvings that take `limit` to zero, or no number for a limit
+// below 1.
+fn halvings(limit: I64) -> Option<Nat> {
+    let mut rest = int(limit);
+    let mut count: Nat = 0;
+    while rest > 0 {
+        rest = rest / 2;
+        count = count + 1;
+    }
+    if limit < 1 { None } else { Some(count) }
+}
+
+// The smaller of two bytes, as an `Int`.
+fn smaller(x: U8, bound: U8) -> Int {
+    let mut k = 0;
+    while k < 1 {
+        k = k + 1;
+    }
+    if x < bound { int(x) } else { int(bound) }
+}
+// ANCHOR_END: widths
+
+fn shown(limit: I64) -> Int {
+    match halvings(limit) {
+        Some(count) => int(count),
+        None => -1,
+    }
+}
+
+fn program(out: &mut StdOut) -> Result<Int, IOError> !{io.stdout(out)} {
+    let most: I64 = 9223372036854775807;
+    println!("{} {} {} {}", shown(1000), shown(most), shown(-5), smaller(200, 7));
+    Ok(0)
+}
+
+fn main() -> StdIO<Int> {
+    bind(StdIO::from_fn(program), exit_status)
+}

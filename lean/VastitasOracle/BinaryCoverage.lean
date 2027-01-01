@@ -7,7 +7,7 @@ set_option autoImplicit false
 namespace VastitasOracle.MidIR
 open VastitasKernel VastitasKernel.Indexed VastitasKernel.MidIR
 open VastitasKernel.Indexed.Core.Semantics
-open VastitasOracle.IndexedValueSafety (represented_format real_value)
+open VastitasOracle.IndexedValueSafety (represented_format real_value fixed_kind)
 
 /-- Every ordered Nat/Int combination selected by the actual lowering has
 the operand and result signature of the checked operation. Its denotation
@@ -23,7 +23,7 @@ theorem selected_binary_numbers (env : Environment) (op : BinaryOp)
   cases a <;> cases b <;> cases op <;>
     simp [binaryCode, ExactOp.binary, Arithmetic.ofCore, VastitasKernel.MidIR.ExactFold.Scalar.type,
       Ty.ofCore, guard, failure, pure, bind] at selected <;> subst code <;>
-    simp [Core.Typing.BinaryTyping, Core.DataType.represented, Core.DataType.element?,
+    simp [Core.Typing.BinaryTyping, Core.DataType.represented, Core.DataType.fixed, Core.DataType.element?,
       VastitasKernel.MidIR.ExactFold.Scalar.type] at typed <;>
     first | contradiction | subst out; exact ⟨rfl,rfl,rfl⟩
 
@@ -35,7 +35,7 @@ private theorem selected_bool (env : Environment) (op : BinaryOp) (p : Phase) (c
     (typed : Core.Typing.BinaryTyping op (.pure .bool) (.pure .bool) out) (r : Resolver) :
     code.operands = [.bool,.bool] ∧ Ty.ofCore out = some code.result ∧
     denote env code [.boolean a,.boolean b] r = evalBinary op (.boolean a) (.boolean b) := by
-  cases op <;> simp [Core.Typing.BinaryTyping, Core.DataType.represented, Core.DataType.element?] at typed <;> subst out <;>
+  cases op <;> simp [Core.Typing.BinaryTyping, Core.DataType.represented, Core.DataType.fixed, Core.DataType.element?] at typed <;> subst out <;>
     simp [binaryCode, Ty.ofCore] at selected <;> subst code <;>
     cases a <;> cases b <;> exact ⟨rfl,rfl,rfl⟩
 
@@ -44,7 +44,7 @@ private theorem selected_unit (env : Environment) (op : BinaryOp) (p : Phase) (c
     (typed : Core.Typing.BinaryTyping op (.pure .unit) (.pure .unit) out) (r : Resolver) :
     code.operands = [.unit,.unit] ∧ Ty.ofCore out = some code.result ∧
     denote env code [.unit,.unit] r = evalBinary op .unit .unit := by
-  cases op <;> simp [Core.Typing.BinaryTyping, Core.DataType.represented, Core.DataType.element?] at typed <;> subst out <;>
+  cases op <;> simp [Core.Typing.BinaryTyping, Core.DataType.represented, Core.DataType.fixed, Core.DataType.element?] at typed <;> subst out <;>
     simp [binaryCode, Ty.ofCore] at selected <;> subst code <;> exact ⟨rfl,rfl,rfl⟩
 
 private theorem selected_finite (env : Environment) (op : BinaryOp) (p : Phase) (code : Opcode p)
@@ -53,7 +53,7 @@ private theorem selected_finite (env : Environment) (op : BinaryOp) (p : Phase) 
     (typed : Core.Typing.BinaryTyping op (.finite s) (.finite s) out) (r : Resolver) :
     code.operands = [.finite s,.finite s] ∧ Ty.ofCore out = some code.result ∧
     denote env code [.finiteTag s a,.finiteTag s b] r = evalBinary op (.finiteTag s a) (.finiteTag s b) := by
-  cases op <;> simp [Core.Typing.BinaryTyping, Core.DataType.represented, Core.DataType.element?] at typed <;> subst out <;>
+  cases op <;> simp [Core.Typing.BinaryTyping, Core.DataType.represented, Core.DataType.fixed, Core.DataType.element?] at typed <;> subst out <;>
     simp [binaryCode, Ty.ofCore] at selected <;> subst code <;> refine ⟨rfl,rfl,?_⟩
   all_goals simp [denote, Evaluation.compareValues, Comparison.equality, evalBinary, guard] <;> exact (Bool.not_not _).symm
 
@@ -72,17 +72,37 @@ private theorem selected_real (env : Environment) (op : BinaryOp) (p : Phase) (c
     cases Option.some.inj selected
     refine ⟨rfl,rfl,?_⟩
     simp [denote, Evaluation.realResult, evalBinary, evalRealBinary, guard]
-  all_goals simp [Core.Typing.BinaryTyping, Core.DataType.represented, Core.DataType.element?] at typed <;> subst out <;>
+  all_goals simp [Core.Typing.BinaryTyping, Core.DataType.represented, Core.DataType.fixed, Core.DataType.element?] at typed <;> subst out <;>
     simp [binaryCode, Ty.ofCore, Arithmetic.ofCore, guard] at selected <;> subst code <;> refine ⟨rfl,rfl,?_⟩
   all_goals simp [denote, Evaluation.realResult, Evaluation.compareValues, Comparison.reals, evalBinary,
     evalRealBinary, guard]
+
+/-- Two values of one integer type of a fixed width compare as the `Int` or
+the `Nat` that they are. -/
+private theorem selected_fixed (env : Core.Declarations) (world : World) (op : BinaryOp) (p : Phase)
+    (code : Opcode p) (kind : FixedInt) (lhs rhs : Value) (out : Core.DataType)
+    (left : ValueHasType env world lhs (.pure (.fixed kind)))
+    (right : ValueHasType env world rhs (.pure (.fixed kind)))
+    (selected : binaryCode op (.pure (.fixed kind)) (.pure (.fixed kind)) = some code)
+    (typed : Core.Typing.BinaryTyping op (.pure (.fixed kind)) (.pure (.fixed kind)) out) (r : Resolver) :
+    code.operands = [Ty.ofFixed kind, Ty.ofFixed kind] ∧ Ty.ofCore out = some code.result ∧
+    denote env.indexed code [lhs, rhs] r = evalBinary op lhs rhs := by
+  cases op <;> simp [Core.Typing.BinaryTyping, Core.DataType.represented, Core.DataType.fixed,
+      Core.DataType.element?] at typed <;> subst out <;>
+    rcases fixed_value left with ⟨a, rfl, signed, _⟩ | ⟨a, rfl, signed, _⟩ <;>
+    rcases fixed_value right with ⟨b, rfl, other, _⟩ | ⟨b, rfl, other, _⟩ <;>
+    cases kind <;> first
+      | (cases Option.some.inj selected; exact ⟨rfl, rfl, rfl⟩)
+      | cases signed
+      | cases other
 
 private theorem input_shapes {op : BinaryOp} {l r out : Core.DataType}
     (typed : Core.Typing.BinaryTyping op l r out) :
     ((l = .pure .nat ∨ l = .pure .int) ∧ (r = .pure .nat ∨ r = .pure .int)) ∨
     (l = .pure .bool ∧ r = .pure .bool) ∨
     (l = .pure .unit ∧ r = .pure .unit) ∨ (∃ s, l = .finite s ∧ r = .finite s) ∨
-    (∃ f, l = .pure (.real f) ∧ r = .pure (.real f)) ∨ (l = .pure (.vec .int) ∧ r = .pure .int) := by
+    (∃ f, l = .pure (.real f) ∧ r = .pure (.real f)) ∨ (l = .pure (.vec .int) ∧ r = .pure .int) ∨
+    (∃ kind, l = .pure (.fixed kind) ∧ r = .pure (.fixed kind)) := by
   cases op <;> simp only [Core.Typing.BinaryTyping] at typed
   case complex f =>
     obtain ⟨rfl, rfl, _⟩ := typed
@@ -95,7 +115,7 @@ private theorem input_shapes {op : BinaryOp} {l r out : Core.DataType}
       | vec element =>
         cases element
         cases items
-        exact .inr (.inr (.inr (.inr (.inr ⟨rfl, rfl⟩))))
+        exact .inr (.inr (.inr (.inr (.inr (.inl ⟨rfl, rfl⟩)))))
       | _ => cases items
     | _ => cases items
   case item =>
@@ -105,7 +125,7 @@ private theorem input_shapes {op : BinaryOp} {l r out : Core.DataType}
       cases type with
       | vec element =>
         cases element
-        exact .inr (.inr (.inr (.inr (.inr ⟨rfl, rfl⟩))))
+        exact .inr (.inr (.inr (.inr (.inr (.inl ⟨rfl, rfl⟩)))))
       | _ => cases holds
     | _ => cases holds
   case div =>
@@ -114,12 +134,19 @@ private theorem input_shapes {op : BinaryOp} {l r out : Core.DataType}
     all_goals simp
   all_goals obtain ⟨rfl, h, _⟩ := typed
   case eq | ne =>
-    rcases h with h | h | h | h | finite | h
-    case inr.inr.inr.inr.inr => obtain ⟨f, rfl⟩ := represented_format h; simp
+    rcases h with h | h | h | h | finite | h | h
+    case inr.inr.inr.inr.inr.inl => obtain ⟨f, rfl⟩ := represented_format h; simp
+    case inr.inr.inr.inr.inr.inr => obtain ⟨kind, rfl⟩ := fixed_kind h; simp
     all_goals first
       | subst l; simp
       | cases l <;> simp_all
   case and | or => exact Or.inr (Or.inl ⟨h,h⟩)
+  case lt | le | gt | ge =>
+    rcases h with h | h | h | h
+    · exact .inl ⟨.inl h, .inl h⟩
+    · exact .inl ⟨.inr h, .inr h⟩
+    · obtain ⟨f, rfl⟩ := represented_format h; simp
+    · obtain ⟨kind, rfl⟩ := fixed_kind h; simp
   all_goals
     rcases h with h | h | h
     · exact .inl ⟨.inl h, .inl h⟩
@@ -145,7 +172,8 @@ theorem selected_binary {op : BinaryOp} {l r out : Core.DataType}
     (resolver : Resolver) :
     [l,r].mapM Ty.ofCore = some code.operands ∧ Ty.ofCore out = some code.result ∧
       denote env.indexed code [lhs,rhs] resolver = evalBinary op lhs rhs := by
-  rcases input_shapes typed with ⟨lt,rt⟩ | ⟨rfl,rfl⟩ | ⟨rfl,rfl⟩ | ⟨s,rfl,rfl⟩ | ⟨f,rfl,rfl⟩ | ⟨rfl,rfl⟩
+  rcases input_shapes typed with
+    ⟨lt,rt⟩ | ⟨rfl,rfl⟩ | ⟨rfl,rfl⟩ | ⟨s,rfl,rfl⟩ | ⟨f,rfl,rfl⟩ | ⟨rfl,rfl⟩ | ⟨kind,rfl,rfl⟩
   · obtain ⟨a,rfl,rfl⟩ := numeric_value env world lt left
     obtain ⟨b,rfl,rfl⟩ := numeric_value env world rt right
     exact selected_binary_numbers _ _ _ _ _ _ selected valid out typed _
@@ -169,9 +197,11 @@ theorem selected_binary {op : BinaryOp} {l r out : Core.DataType}
     exact ⟨by rw [args]; rfl,res,obs⟩
   · cases lhs <;> simp [ValueHasType] at left
     cases rhs <;> simp [ValueHasType] at right
-    cases op <;> simp [Core.Typing.BinaryTyping, Core.DataType.represented, Core.DataType.element?,
+    cases op <;> simp [Core.Typing.BinaryTyping, Core.DataType.represented, Core.DataType.fixed, Core.DataType.element?,
         Core.DataType.option?, VecElem.type] at typed <;>
       subst out <;> cases Option.some.inj selected <;> exact ⟨rfl,rfl,rfl⟩
+  · obtain ⟨args, res, obs⟩ := selected_fixed env world _ _ _ kind lhs rhs _ left right selected typed resolver
+    exact ⟨by rw [args]; rfl,res,obs⟩
 
 
 /-- The opcode metadata and the constructor theorem use these exact alternatives.
@@ -252,7 +282,7 @@ private theorem numeric_selection (env : Environment) (op : BinaryOp) (a b : Vas
       binaryCode op a.type b.type = some c ∧ binaryCode op a.type b.type = some d ∧
       c.execute env = some d ∧ c.valid env = true ∧ d.valid env = true ∧ c.tag ∈ binaryOperatorTags op := by
   cases a <;> cases b <;> cases op <;>
-    simp [Core.Typing.BinaryTyping, Core.DataType.represented, Core.DataType.element?,
+    simp [Core.Typing.BinaryTyping, Core.DataType.represented, Core.DataType.fixed, Core.DataType.element?,
       VastitasKernel.MidIR.ExactFold.Scalar.type] at rule <;>
     exact ⟨_,_,rfl,rfl,rfl,rfl,rfl,by decide⟩
 
@@ -266,29 +296,32 @@ theorem binary_signature_selected {op : BinaryOp} {l r out : Core.DataType}
     ∃ (c : Opcode .optimization) (d : Opcode .execution),
       binaryCode op l r = some c ∧ binaryCode op l r = some d ∧ c.execute env.indexed = some d ∧
       c.valid env.indexed = true ∧ d.valid env.indexed = true ∧ c.tag ∈ binaryOperatorTags op := by
-  rcases input_shapes rule with ⟨a,b⟩ | ⟨rfl,rfl⟩ | ⟨rfl,rfl⟩ | ⟨s,rfl,rfl⟩ | ⟨f,rfl,rfl⟩ | ⟨rfl,rfl⟩
+  rcases input_shapes rule with
+    ⟨a,b⟩ | ⟨rfl,rfl⟩ | ⟨rfl,rfl⟩ | ⟨s,rfl,rfl⟩ | ⟨f,rfl,rfl⟩ | ⟨rfl,rfl⟩ | ⟨kind,rfl,rfl⟩
   · obtain ⟨lhsNum,rfl,_⟩ := numeric_value env world a lt
     obtain ⟨rhsNum,rfl,_⟩ := numeric_value env world b rt
     exact numeric_selection env.indexed op lhsNum rhsNum out rule
-  · cases op <;> simp [Core.Typing.BinaryTyping, Core.DataType.represented, Core.DataType.element?] at rule <;>
+  · cases op <;> simp [Core.Typing.BinaryTyping, Core.DataType.represented, Core.DataType.fixed, Core.DataType.element?] at rule <;>
       exact ⟨_,_,rfl,rfl,rfl,rfl,rfl,by decide⟩
-  · cases op <;> simp [Core.Typing.BinaryTyping, Core.DataType.represented, Core.DataType.element?] at rule <;>
+  · cases op <;> simp [Core.Typing.BinaryTyping, Core.DataType.represented, Core.DataType.fixed, Core.DataType.element?] at rule <;>
       exact ⟨_,_,rfl,rfl,rfl,rfl,rfl,by decide⟩
   · have known : (FiniteSort.tags env.indexed s).isSome = true := by
       cases lhs <;> simp [ValueHasType] at lt
       obtain ⟨rfl, tag⟩ := lt
       cases found : FiniteSort.tags env.indexed _ <;> simp_all
-    cases op <;> simp [Core.Typing.BinaryTyping, Core.DataType.represented, Core.DataType.element?] at rule <;>
+    cases op <;> simp [Core.Typing.BinaryTyping, Core.DataType.represented, Core.DataType.fixed, Core.DataType.element?] at rule <;>
       exact ⟨_,_,rfl,rfl,rfl,known,known,by simp only [Opcode.tag, Comparison.tag]; decide⟩
   · cases op
     case complex g =>
       obtain ⟨same,_,_⟩ := rule
       cases same
       exact ⟨_,_,rfl,rfl,rfl,rfl,rfl,List.Mem.head _⟩
-    all_goals cases f <;> simp [Core.Typing.BinaryTyping, Core.DataType.represented, Core.DataType.element?] at rule <;>
+    all_goals cases f <;> simp [Core.Typing.BinaryTyping, Core.DataType.represented, Core.DataType.fixed, Core.DataType.element?] at rule <;>
       exact ⟨_,_,rfl,rfl,rfl,rfl,rfl,by decide⟩
-  · cases op <;> simp [Core.Typing.BinaryTyping, Core.DataType.represented, Core.DataType.element?] at rule <;>
+  · cases op <;> simp [Core.Typing.BinaryTyping, Core.DataType.represented, Core.DataType.fixed, Core.DataType.element?] at rule <;>
       exact ⟨_,_,rfl,rfl,rfl,rfl,rfl,by decide⟩
+  · cases op <;> simp [Core.Typing.BinaryTyping, Core.DataType.represented, Core.DataType.fixed, Core.DataType.element?] at rule <;>
+      cases kind <;> exact ⟨_,_,rfl,rfl,rfl,rfl,rfl,by decide⟩
 
 
 /-- The actual binary builder covers the exact literal optimization as well

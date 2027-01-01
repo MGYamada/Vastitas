@@ -96,7 +96,8 @@ private def localWork (exact : Bool) (s : Sizes) : Indexed.Core.Term → Work
   | .finiteLookup site args => atom (1 + args.length) (lookupWork s site)
   | .unary .neg (.integer _) _ => atom 2
   | .unary .neg arg _ | .unary (.scalar ..) arg _ | .unary (.absent _) arg _ | .unary .present arg _
-  | .unary .isPresent arg _ | .unary (.payload _) arg _ | .unary (.emptyVec _) arg _ | .unary .length arg _ =>
+  | .unary .isPresent arg _ | .unary (.payload _) arg _ | .unary (.emptyVec _) arg _ | .unary .length arg _
+  | .unary (.literal ..) arg _ | .unary (.widen _) arg _ =>
     if exact then atom 1 + localWork exact s arg else atom outside
   | .unary .not arg _ => atom 1 + localWork exact s arg
   | .binary op a b _ =>

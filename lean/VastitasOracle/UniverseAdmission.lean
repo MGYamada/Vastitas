@@ -16,6 +16,7 @@ theorem scalar_has_existing_type (type : PureType) (value : ScalarEl type)
   | pair element => cases element <;> trivial
   | vec element => cases element; trivial
   | nat | int | bool | unit => trivial
+  | fixed kind => exact Semantics.fixed_typed declarations world kind value.val value.property
   | real _ => exact ⟨rfl, value.bits.isLt⟩
   | complex _ => exact ⟨rfl, value.1.bits.isLt, value.2.bits.isLt⟩
   | option payload ih =>

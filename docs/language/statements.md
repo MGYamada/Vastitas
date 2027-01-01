@@ -379,7 +379,10 @@ The compiler knows this of the numbers on a path:
 - the comparisons of integers in its conditions, also under `!`, `&&` and `||`.
   A `Nat` is not negative, so `i != 0` counts as `i > 0` for a `Nat`;
 - the values of `+`, `-`, `int` and of a product with a constant. The
-  difference of two `Nat` values is zero when the second one is larger;
+  difference of two `Nat` values is zero when the second one is larger.
+  `int` of a value of an
+  [integer type of a fixed width](types.md#integer-types-of-a-fixed-width)
+  is the number of that value;
 - the bounds of a quotient by a positive constant. For `x` and `y` that are not
   negative, `x / y` is at most `x`, and at most the half of `x` when `y` is at
   least 2;

@@ -158,6 +158,13 @@ every condition, and for each straight function it demands that the validator
 accepts the optimization function. So a lowering that the validator does not
 follow fails the build of the program. -/
 
+/-- The unary operators that `walk` matches. The conversion of an integer of
+a fixed width has a total instruction and no case of `walk`, so a function
+with it is not straight. -/
+def walked : UnaryOp → Bool
+  | .not | .neg => true
+  | _ => false
+
 mutual
 /-- The terms that `walk` matches and whose instructions are total. -/
 def simple : Core.Term → Bool
@@ -165,7 +172,7 @@ def simple : Core.Term → Bool
   | .scope body | .ascribe _ body | .natToInt body | .project _ _ body => simple body
   | .letE _ rhs body | .pair _ rhs body => simple rhs && simple body
   | .unary op arg ann => (op == .neg && (IntLiteral.inspect (.unary .neg arg ann)).isSome) ||
-      total (unaryCode .optimization op arg.result.type) && simple arg
+      walked op && total (unaryCode .optimization op arg.result.type) && simple arg
   | .binary op l r _ => (ExactFold.literalComparison op l r).isSome ||
       (binaryCode op l.result.type r.result.type).any total && simple l && simple r
   | .call _ arguments [] _ => simpleArgs arguments

@@ -95,6 +95,11 @@ def PackageHasType (env : Declarations) (witness : Object) (fields : List Indexe
     FieldsHaveTypes env.indexed (witnessWorld witness) fields
       (shape.instantiate shape.representative)
 
+/-- The value of an integer type of a fixed width: an `Int` where the type
+has a sign and a `Nat` where it has none. -/
+def _root_.VastitasKernel.FixedInt.value (kind : FixedInt) (value : Int) : Value :=
+  if kind.signed then .integer value else .natural value.toNat
+
 /-- The values of a pure type, as `ValueHasType` gives them. The payload of
 an option reads this predicate, so `ValueHasType` itself has no recursion. -/
 def PayloadHasType : Value → PureType → Prop
@@ -106,6 +111,8 @@ def PayloadHasType : Value → PureType → Prop
   | .absent, .option _ => True
   | .present value, .option payload => PayloadHasType value payload
   | .vector _, .vec .int => True
+  | .integer value, .fixed kind => kind.signed = true ∧ kind.contains value = true
+  | .natural value, .fixed kind => kind.signed = false ∧ kind.contains value = true
   | _, _ => False
 
 def ValueHasType (env : Declarations) (world : World) : Value → DataType → Prop
@@ -119,6 +126,8 @@ def ValueHasType (env : Declarations) (world : World) : Value → DataType → P
   | .absent, .pure (.option _) => True
   | .present value, .pure (.option payload) => PayloadHasType value payload
   | .vector _, .pure (.vec .int) => True
+  | .integer value, .pure (.fixed kind) => kind.signed = true ∧ kind.contains value = true
+  | .natural value, .pure (.fixed kind) => kind.signed = false ∧ kind.contains value = true
   | .object object, .object type => ObjectHasType env.indexed object type
   | .indexed value, .indexed application => IndexedHasType env.indexed world value application
   | .package witness fields, .package application => PackageHasType env witness fields application
@@ -130,6 +139,36 @@ theorem payload_typed {env : Declarations} {world : World} {value : Value} {type
   cases value <;> cases type <;> first
     | exact Iff.rfl
     | (rename_i element; cases element <;> exact Iff.rfl)
+
+/-- A type without a sign has no negative value. -/
+theorem fixed_nonnegative {kind : FixedInt} {value : Int} (unsigned : kind.signed = false)
+    (inside : kind.contains value = true) : 0 ≤ value := by
+  have least : kind.least = 0 := by cases kind <;> first | rfl | cases unsigned
+  simp only [FixedInt.contains, Bool.and_eq_true, decide_eq_true_eq, least] at inside
+  exact inside.1
+
+/-- An integer in the range of a type of a fixed width is a value of the type. -/
+theorem fixed_typed (env : Declarations) (world : World) (kind : FixedInt) (value : Int)
+    (inside : kind.contains value = true) : ValueHasType env world (kind.value value) (.pure (.fixed kind)) := by
+  unfold FixedInt.value
+  cases signed : kind.signed
+  · simp only [Bool.false_eq_true, ↓reduceIte]
+    refine ⟨signed, ?_⟩
+    rw [show ((value.toNat : Nat) : Int) = value from Int.toNat_of_nonneg (fixed_nonnegative signed inside)]
+    exact inside
+  · simp only [↓reduceIte]
+    exact ⟨signed, inside⟩
+
+/-- A value of an integer type of a fixed width is an `Int` in its range
+where the type has a sign, and a `Nat` in its range where it has none. -/
+theorem fixed_value {env : Declarations} {world : World} {value : Value} {kind : FixedInt}
+    (typed : ValueHasType env world value (.pure (.fixed kind))) :
+    (∃ n, value = .integer n ∧ kind.signed = true ∧ kind.contains n = true) ∨
+    (∃ n : Nat, value = .natural n ∧ kind.signed = false ∧ kind.contains n = true) := by
+  cases value <;> first
+    | exact .inl ⟨_, rfl, typed⟩
+    | exact .inr ⟨_, rfl, typed⟩
+    | cases typed
 
 def ValueHasRef (env : Indexed.Environment) (world : World) (value : Value) : Option ObjectRef → Prop
   | none => True
@@ -228,6 +267,7 @@ def Value.default : PureType → Value
   | .complex format => .complex format 0 0
   | .option _ => .absent
   | .vec _ => .vector []
+  | .fixed kind => kind.value 0
 
 def evalUnary : UnaryOp → Value → Option Value
   | .neg, .integer value => some (.integer (-value))
@@ -242,6 +282,9 @@ def evalUnary : UnaryOp → Value → Option Value
   | .payload _, .present value => some value
   | .emptyVec _, .unit => some (.vector [])
   | .length, .vector items => some (.natural items.length)
+  | .literal kind value, .unit => some (kind.value value)
+  | .widen _, .integer value => some (.integer value)
+  | .widen _, .natural value => some (.integer (Int.ofNat value))
   | _, _ => none
 
 def evalNatBinary (operator : BinaryOp) (left right : Nat) : Option Value :=

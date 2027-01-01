@@ -25,6 +25,7 @@ def ScalarEl : PureType → Type
   | .complex format => BinaryFloat.Scalar format × BinaryFloat.Scalar format
   | .option payload => Option (ScalarEl payload)
   | .vec .int => List Int
+  | .fixed kind => { value : Int // kind.contains value = true }
 
 /-- The owned-map interpretation describes finite *bit-pattern coordinates*.
 It is neither RR/CC nor a claim about the contents of a native allocation.
@@ -49,6 +50,7 @@ def scalarValue : (type : PureType) → ScalarEl type → Semantics.Value
   | .option _, none => .absent
   | .option payload, some value => .present (scalarValue payload value)
   | .vec .int, value => .vector value
+  | .fixed kind, value => kind.value value.val
 
 /-- Only this small computational profile has pure arrows in the first model.
 There is intentionally no constructor taking an arbitrary Lean function.

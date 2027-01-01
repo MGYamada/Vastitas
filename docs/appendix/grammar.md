@@ -392,14 +392,20 @@ PackFields -> Expression ( `,` Expression )* `,`?
 Chapter: [Types](../language/types.md).
 
 ```text
-Type -> ScalarType | RepresentedType | PairType | OptionType | VectorType | FunctionType
-    | GeometricType | IndexedType
+Type -> ScalarType | FixedWidthType | RepresentedType | PairType | OptionType | VectorType
+    | FunctionType | GeometricType | IndexedType
 ```
 
 [Scalar types](../language/types.md#scalar-types):
 
 ```text
 ScalarType -> `Nat` | `Int` | `Bool` | `Unit`
+```
+
+[Integer types of a fixed width](../language/types.md#integer-types-of-a-fixed-width):
+
+```text
+FixedWidthType -> `I64` | `I32` | `U8` | `USize` | `U64`
 ```
 
 [Represented scalar types](../language/types.md#represented-scalar-types):
@@ -417,7 +423,7 @@ PairType -> `Pair` `<` ( `Nat` | `Int` ) `>`
 [Option types](../language/types.md#option-types):
 
 ```text
-OptionType -> `Option` `<` ( `Nat` | `Int` | PairType | OptionType | VectorType ) `>`
+OptionType -> `Option` `<` ( `Nat` | `Int` | FixedWidthType | PairType | OptionType | VectorType ) `>`
 ```
 
 [Vector types](../language/types.md#vector-types):

@@ -57,6 +57,7 @@ def typeLabel (env : Core.Declarations) (geometry : Option (GeometryProfile Decl
   | .pure (.complex format) => format.label ++ "<CC>"
   | .pure (.option payload) => (Core.PureType.option payload).label
   | .pure (.vec element) => (Core.PureType.vec element).label
+  | .pure (.fixed kind) => kind.label
   | .object type => objectTypeLabel env geometry type
   | .indexed app | .package app =>
     let name := match geometry with

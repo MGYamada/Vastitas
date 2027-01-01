@@ -62,6 +62,14 @@ Rules:
 - These rules assign types. They do not evaluate the expression. A binding
   keeps its type, and unary minus requires `Int`, so
   `let n: Nat = -1;` is an error (`E_TYPE`).
+- An integer literal has an
+  [integer type of a fixed width](types.md#integer-types-of-a-fixed-width)
+  where the expected type is that type. Under `I64` and `I32` the literal
+  may have one minus sign in front of it. Its value must be in the range of
+  the type: `let b: U8 = 256;` and `let c: I32 = -2147483649;` are errors
+  (`E_TYPE`). Under a type without a sign a minus sign is the negation of
+  an `Int`, so `let b: U8 = -0;` is an error (`E_TYPE`).
+  A sum, a difference or a product of literals has no such type (`E_TYPE`).
 - The arguments of [`pair`](#built-in-functions) take no expected type from
   the call.
 - A floating-point literal has type `F32<RR>` where the expected type is
@@ -566,8 +574,8 @@ Each operator accepts the operand types in this table:
 | Binary `-` | Two `Int` | `Int` |
 | `/` | Two `Nat` | `Nat` |
 | `/` | Two `Int`, or a `Nat` and an `Int` in either order | `Int` |
-| `==` `!=` | Two `Nat`, two `Int`, two `Bool` or two `Unit` | `Bool` |
-| `<` `<=` `>` `>=` | Two `Nat`, or two `Int` | `Bool` |
+| `==` `!=` | Two `Nat`, two `Int`, two `Bool`, two `Unit` or two values of one [integer type of a fixed width](types.md#integer-types-of-a-fixed-width) | `Bool` |
+| `<` `<=` `>` `>=` | Two `Nat`, two `Int` or two values of one integer type of a fixed width | `Bool` |
 | `&&` `\|\|` | Two `Bool` | `Bool` |
 
 Inside a [`float` block](#floating-point-blocks-with-float) the arithmetic
@@ -650,7 +658,7 @@ These functions are always in scope, and their names are reserved:
 
 | Call | Arguments | Result |
 | --- | --- | --- |
-| `int(n)` | `n: Nat` | `n` as an `Int` |
+| `int(n)` | `n: Nat`, or `n` of an [integer type of a fixed width](types.md#integer-types-of-a-fixed-width) | `n` as an `Int` |
 | `pair(x, y)` | Two `Nat`, or two `Int` | The [pair](types.md#pair-types) of `x` and `y` |
 | `pair_first(p)` | `p: Pair<T>` | The first component, of type `T` |
 | `pair_second(p)` | `p: Pair<T>` | The second component, of type `T` |
@@ -660,9 +668,25 @@ geometry.
 
 Rules:
 
-- The argument of `int` must have type `Nat`. Another type is an error
-  (`E_TYPE`). No function converts an `Int` to a `Nat`. A difference of natural
-  numbers below zero is `int(a) - int(b)`.
+- The argument of `int` must have type `Nat` or an integer type of a fixed
+  width. Another type is an error (`E_TYPE`). No function converts an `Int`
+  to a `Nat`. A difference of natural numbers below zero is
+  `int(a) - int(b)`.
+- A literal in the argument of `int` has type `Nat`. An argument of an
+  integer type of a fixed width is one of these:
+  - a variable or a call;
+  - a block, an `if` or a `match` whose results are variables and calls
+    alone, as in `int(if c { f() } else { g() })` and
+    `int({ let x: I64 = 1; x })`. A call of an operator by name, such as
+    `add(a, b)`, does not count;
+  - a block, an `if` or a `match` that has a variable of such a type as a
+    result, also beside a literal, as in `int(if c { a } else { 7 })`. A
+    `match` on a variable that holds an option of such a type can give the
+    payload.
+
+  Another argument of such a type is an error (`E_TYPE`), as in
+  `int(match f(x) { Some(v) => v, None => 0 })`: bind its value with `let`
+  and convert the variable.
 - The two arguments of `pair` must have the same type, `Nat` or `Int`, which
   each argument determines alone. Other arguments are an error (`E_TYPE`).
   `pair(0, 1)` is a `Pair<Int>`, so `let p: Pair<Nat> = pair(0, 1);` is an

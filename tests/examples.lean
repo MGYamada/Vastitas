@@ -51,6 +51,7 @@ def BOOK_PROGRAMS : Array (String × (Array String) × (Array String)) :=
      #["n - 5 = 0", "int(n) - 5 = -2", "2 + 3 * -below = 8", "-7 / n = -3"]),
     ("examples/book/expressions/option-match.vast", #[], #[]),
     ("examples/book/expressions/vector-items.vast", #[], #[]),
+    ("examples/book/types/fixed-width.vast", #[], #[]),
     ("examples/book/expressions/sign.vast", #[], #["sign(-5) = -1", "sign(0) = 0", "sign(7) = 1"]),
     ("examples/book/lexical-structure/comment.vast", #[], #["twice(21) = 42"]),
     ("examples/book/expressions/saturating-subtraction.vast", #[], #["n - 5 = 0"]),
@@ -311,7 +312,7 @@ def withLibs (path : String) (libs : Array String) : Array String := Id.run do
   let mut inputs := #[path]
   if ["examples/book/programs/hello.vast", "examples/book/programs/loops-beside-io.vast",
       "examples/book/expressions/option-match.vast",
-      "examples/book/expressions/vector-items.vast"].contains path then
+      "examples/book/expressions/vector-items.vast", "examples/book/types/fixed-width.vast"].contains path then
     inputs := inputs ++ #["--dep", "monad=./monad"]
   if path == "examples/book/programs/tokens.vast" then
     inputs := inputs ++ #["--dep", "monad=./monad", "--dep", "std=./stdlib"]
@@ -333,6 +334,7 @@ def withLibs (path : String) (libs : Array String) : Array String := Id.run do
         ("examples/book/programs/loops-beside-io.vast", "5 1000\n"),
         ("examples/book/expressions/option-match.vast", "10 25\n"),
         ("examples/book/expressions/vector-items.vast", "9 -1\n"),
+        ("examples/book/types/fixed-width.vast", "10 63 -1 7\n"),
         ("examples/book/statements/leaving-loops.vast", "7\n10\n"),
         ("examples/book/statements/loops-that-end.vast", "21\n1414\n"),
         ("examples/book/statements/loops.vast", "385\n5\n"),

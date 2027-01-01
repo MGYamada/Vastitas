@@ -176,7 +176,7 @@ def scalarResult (f : BinaryFloat.Format) : ScalarMap → DataType
 
 /-- The message for an option whose payload has no object of the exact runtime. -/
 def unsupportedOption (type : PureType) : String :=
-  s!"type `{type.label}` is not supported: the payload of an option is `Nat`, `Int`, a pair, a vector or an option"
+  s!"type `{type.label}` is not supported: the payload of an option is `Nat`, `Int`, an integer of a fixed width, a pair, a vector or an option"
 
 /-- The option of a pure type. No other type has one. -/
 def DataType.option? : DataType → Option DataType
@@ -192,6 +192,11 @@ def DataType.payload? : DataType → Option DataType
 def DataType.element? : DataType → Option DataType
   | .pure (.vec element) => some (.pure element.type)
   | _ => none
+
+/-- Whether the type is an integer type of a fixed width. -/
+def DataType.fixed : DataType → Bool
+  | .pure (.fixed _) => true
+  | _ => false
 
 /-- The message for a vector whose items are no `Int`. -/
 def unsupportedVec : String :=

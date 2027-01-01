@@ -102,6 +102,44 @@ inductive VecElem where
 def VecElem.label : VecElem → String
   | .int => "Int"
 
+/-- An integer type of a fixed width. Its values are the integers of a
+range, and a value has the representation of an `Int` where the type has a
+sign and of a `Nat` where it has none. -/
+inductive FixedInt where
+  | i64 | i32 | u8 | usize | u64
+  deriving Repr, DecidableEq, BEq, ReflBEq, LawfulBEq, Inhabited
+
+namespace FixedInt
+
+def all : List FixedInt := [.i64, .i32, .u8, .usize, .u64]
+
+def label : FixedInt → String
+  | .i64 => "I64" | .i32 => "I32" | .u8 => "U8" | .usize => "USize" | .u64 => "U64"
+
+/-- The type by its name in the source. -/
+def ofLabel? (name : String) : Option FixedInt := all.find? (·.label == name)
+
+def signed : FixedInt → Bool
+  | .i64 | .i32 => true
+  | .u8 | .usize | .u64 => false
+
+/-- The least value. -/
+def least : FixedInt → Int
+  | .i64 => -9223372036854775808
+  | .i32 => -2147483648
+  | .u8 | .usize | .u64 => 0
+
+/-- The greatest value. `USize` has the 64 bits of each supported target. -/
+def greatest : FixedInt → Int
+  | .i64 => 9223372036854775807
+  | .i32 => 2147483647
+  | .u8 => 255
+  | .usize | .u64 => 18446744073709551615
+
+def contains (kind : FixedInt) (value : Int) : Bool := kind.least ≤ value && value ≤ kind.greatest
+
+end FixedInt
+
 inductive Ty where
   | nat | int | bool | unit
   | pair (element : PairElem)
@@ -292,6 +330,8 @@ inductive PureType where
   | option (payload : PureType)
   /-- `Vec<T>`: a finite sequence of items of one type. -/
   | vec (element : VecElem)
+  /-- An integer type of a fixed width, such as `I64`. -/
+  | fixed (kind : FixedInt)
   deriving Repr, Inhabited, DecidableEq, BEq, ReflBEq, LawfulBEq
 
 /-- The type of an item of a vector. -/
@@ -301,7 +341,7 @@ def _root_.VastitasKernel.VecElem.type : VecElem → PureType
 /-- The payload of an option is an object of the exact runtime in a compiled
 program: an integer, a pair, an option or a vector. -/
 def PureType.boxed : PureType → Bool
-  | .nat | .int | .pair _ | .option _ | .vec _ => true
+  | .nat | .int | .pair _ | .option _ | .vec _ | .fixed _ => true
   | _ => false
 
 /-- The pure types that a program can use. -/
@@ -317,6 +357,7 @@ def PureType.label : PureType → String
   | .complex format => format.label ++ "<CC>"
   | .option payload => "Option<" ++ payload.label ++ ">"
   | .vec element => "Vec<" ++ element.label ++ ">"
+  | .fixed kind => kind.label
 
 end Indexed.Core
 
@@ -336,6 +377,11 @@ inductive UnaryOp where
   | emptyVec (element : VecElem)
   /-- The number of the items of a vector. -/
   | length
+  /-- The integer `value` as a value of an integer type of a fixed width: a
+  literal of the type. The operand is the unit value. -/
+  | literal (kind : FixedInt) (value : Int)
+  /-- `int(x)` of a value of an integer type of a fixed width. -/
+  | widen (kind : FixedInt)
   deriving Repr, DecidableEq, BEq, Inhabited
 
 inductive BinaryOp where

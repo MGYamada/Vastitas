@@ -1,0 +1,40 @@
+use monad::io::println;
+use monad::error::exit_status;
+
+// The root of a square n, or the distance of n above the last square.
+fn root(n: Nat) -> Result<Nat, Nat> {
+    let mut r: Nat = 0;
+    let mut k: Nat = 0;
+    while k < n {
+        k = k + 1;
+        if k * k <= n {
+            r = k;
+        }
+    }
+    if r * r == n { Ok(r) } else { Err(n - r * r) }
+}
+
+// The sum of the distances of the numbers below `limit` above the last square.
+// ANCHOR: match
+fn gaps_below(limit: Nat) -> Nat {
+    let mut sum: Nat = 0;
+    let mut n: Nat = 0;
+    while n < limit {
+        sum = sum + match root(n) {
+            Ok(_) => 0,
+            Err(distance) => distance,
+        };
+        n = n + 1;
+    }
+    sum
+}
+// ANCHOR_END: match
+
+fn program(out: &mut StdOut) -> Result<Int, IOError> !{io.stdout(out)} {
+    println!("{} {}", gaps_below(10), gaps_below(100));
+    Ok(0)
+}
+
+fn main() -> StdIO<Int> {
+    bind(StdIO::from_fn(program), exit_status)
+}

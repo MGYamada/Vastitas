@@ -74,7 +74,8 @@ inductive Signature where
   | words
   /-- The nominal operands of the receipt that the storage checker certified. -/
   | receipt
-  /-- The operands and result of a step on an option, as its payload type gives them. -/
+  /-- The operands and result of a step on an option or a result, as the types
+  of its parts give them. -/
   | payload
   deriving DecidableEq, Repr
 
@@ -142,6 +143,11 @@ def optionOps : List OptionOp := [.none, .some, .isSome, .get]
 
 theorem optionOps_complete (op : OptionOp) : op ∈ optionOps := by cases op <;> decide
 
+/-- Every step on a result, in registry order. -/
+def resultOps : List ResultOp := [.ok, .err, .isOk, .getOk, .getErr]
+
+theorem resultOps_complete (op : ResultOp) : op ∈ resultOps := by cases op <;> decide
+
 /-- Every step on a vector, for each item type in order. -/
 def vecOps : List (VecElem × VecOp) :=
   [VecElem.int].flatMap fun element => [VecOp.new, .push, .len, .get].map (element, ·)
@@ -188,7 +194,8 @@ def opcodes : List Entry :=
    both "f64.const.v1" .pure (.fixed [] (.real .binary64))] ++
   realOps.map (fun (f, op) => both (op.name f ++ ".v1") .pure (.fixed (op.operands f) (op.result f))) ++
   optionOps.map (fun op => both (op.name ++ ".v1") .pure .payload) ++
-  vecOps.map (fun (e, op) => both (op.name e ++ ".v1") .pure (.fixed (op.operands e) (op.result e)))
+  vecOps.map (fun (e, op) => both (op.name e ++ ".v1") .pure (.fixed (op.operands e) (op.result e))) ++
+  resultOps.map (fun op => both (op.name ++ ".v1") .pure .payload)
 
 /-- The entry of each opcode. Its tag is the opcode's tag. -/
 def _root_.VastitasKernel.MidIR.Opcode.entry {p : Phase} : Opcode p → Entry
@@ -202,6 +209,7 @@ def _root_.VastitasKernel.MidIR.Opcode.entry {p : Phase} : Opcode p → Entry
   | .realOp f op => both (op.name f ++ ".v1") .pure (.fixed (op.operands f) (op.result f))
   | .optionOp _ op => both (op.name ++ ".v1") .pure .payload
   | .vecOp e op => both (op.name e ++ ".v1") .pure (.fixed (op.operands e) (op.result e))
+  | .resultOp _ _ op => both (op.name ++ ".v1") .pure .payload
   | .finiteTag .. => ⟨"finite.tag.v1", .pure, [.optimization], .value, .carrier, .resolve "finite.ordinal.v1"⟩
   | .finiteOrdinal .. => ⟨"finite.ordinal.v1", .pure, [.execution], .value, .carrier, .image⟩
   | .lookupTag _ => ⟨"finite.lookup.tag.v1", .pure, [.optimization], .value, .lookup, .resolve "finite.lookup.ordinal.v1"⟩
@@ -257,6 +265,8 @@ def Signature.admits {p : Phase} : Signature → Opcode p → Bool
     | _ => false
   | .payload, op => match op with
     | .optionOp type step => op.operands == step.operands type && op.result == step.result type
+    | .resultOp value error step =>
+      op.operands == step.operands value error && op.result == step.result value error
     | _ => false
   | .edges, _ | .words, _ | .receipt, _ => false
 
@@ -272,18 +282,22 @@ theorem entry_registered (op : Opcode p) : op.entry ∈ opcodes := by
   cases op with
   | exactOp op =>
     exact List.mem_append_left _ (List.mem_append_left _ (List.mem_append_left _ (List.mem_append_left _
-      (List.mem_append_left _ (List.mem_append_left _ (List.mem_append_left _
-        (List.mem_append_right _ (List.mem_map_of_mem (exactOps_complete op)))))))))
+      (List.mem_append_left _ (List.mem_append_left _ (List.mem_append_left _ (List.mem_append_left _
+        (List.mem_append_right _ (List.mem_map_of_mem (exactOps_complete op))))))))))
   | compare k t =>
     exact List.mem_append_left _ (List.mem_append_left _ (List.mem_append_left _ (List.mem_append_left _
-      (List.mem_append_left _ (List.mem_append_right _ (List.mem_map_of_mem (comparisons_complete k)))))))
+      (List.mem_append_left _ (List.mem_append_left _
+        (List.mem_append_right _ (List.mem_map_of_mem (comparisons_complete k))))))))
   | real f _ => cases f <;> simp [Opcode.entry, opcodes, both]
   | realOp f op =>
-    exact List.mem_append_left _ (List.mem_append_left _
-      (List.mem_append_right _ (List.mem_map_of_mem (realOps_complete f op))))
+    exact List.mem_append_left _ (List.mem_append_left _ (List.mem_append_left _
+      (List.mem_append_right _ (List.mem_map_of_mem (realOps_complete f op)))))
   | optionOp payload op =>
-    exact List.mem_append_left _ (List.mem_append_right _ (List.mem_map_of_mem (optionOps_complete op)))
-  | vecOp e op => exact List.mem_append_right _ (List.mem_map_of_mem (vecOps_complete e op))
+    exact List.mem_append_left _ (List.mem_append_left _
+      (List.mem_append_right _ (List.mem_map_of_mem (optionOps_complete op))))
+  | vecOp e op =>
+    exact List.mem_append_left _ (List.mem_append_right _ (List.mem_map_of_mem (vecOps_complete e op)))
+  | resultOp value error op => exact List.mem_append_right _ (List.mem_map_of_mem (resultOps_complete op))
   | _ => simp [Opcode.entry, opcodes, both]
 
 theorem entry_phase (op : Opcode p) : p ∈ op.entry.phases := by
@@ -435,6 +449,7 @@ def runtimeSymbol : Opcode .execution → Option String
   | .realOp f (.scalar .floor) => some ("vastitas_floor_f" ++ toString f.width ++ "_v1")
   | .optionOp _ op => some ("vastitas_" ++ op.name ++ "_v1")
   | .vecOp e op => some ("vastitas_" ++ op.name e ++ "_v1")
+  | .resultOp _ _ op => some ("vastitas_" ++ op.name ++ "_v1")
   | .compare k .nat => some ("vastitas_nat_" ++ Comparison.short k ++ "_v1")
   | .compare k .int => some ("vastitas_int_" ++ Comparison.short k ++ "_v1")
   | .primitive _ _ result => (primitiveResult result).map primitiveSymbol
@@ -450,7 +465,8 @@ def runtimeSymbols : List String :=
   comparisons.map (fun k => "vastitas_int_" ++ Comparison.short k ++ "_v1") ++
   ["bool", "nat", "pair", "indexed"].map primitiveSymbol ++
   optionOps.map (fun op => "vastitas_" ++ op.name ++ "_v1") ++
-  vecOps.map (fun (e, op) => "vastitas_" ++ op.name e ++ "_v1")
+  vecOps.map (fun (e, op) => "vastitas_" ++ op.name e ++ "_v1") ++
+  resultOps.map (fun op => "vastitas_" ++ op.name ++ "_v1")
 
 theorem runtimeSymbol_registered (op : Opcode .execution) (s : String) (h : runtimeSymbol op = some s) :
     s ∈ runtimeSymbols := by
@@ -462,23 +478,28 @@ theorem runtimeSymbol_registered (op : Opcode .execution) (s : String) (h : runt
     | _ => cases h
   | optionOp payload op =>
     cases h
-    exact List.mem_append_left _ (List.mem_append_right _ (List.mem_map_of_mem (optionOps_complete op)))
+    exact List.mem_append_left _ (List.mem_append_left _
+      (List.mem_append_right _ (List.mem_map_of_mem (optionOps_complete op))))
   | vecOp e op =>
     cases h
-    exact List.mem_append_right _ (List.mem_map_of_mem (vecOps_complete e op))
+    exact List.mem_append_left _ (List.mem_append_right _ (List.mem_map_of_mem (vecOps_complete e op)))
+  | resultOp value error op =>
+    cases h
+    exact List.mem_append_right _ (List.mem_map_of_mem (resultOps_complete op))
   | exactOp op =>
     cases h
     simp only [runtimeSymbols, List.mem_append, List.mem_map]
-    exact Or.inl (Or.inl (Or.inl (Or.inl (Or.inl (Or.inr ⟨op, exactOps_complete op, rfl⟩)))))
+    exact Or.inl (Or.inl (Or.inl (Or.inl (Or.inl (Or.inl (Or.inr ⟨op, exactOps_complete op, rfl⟩))))))
   | compare k t =>
     cases t <;> simp only [runtimeSymbol, reduceCtorEq, Option.some.injEq] at h <;> subst s <;>
       simp only [runtimeSymbols, List.mem_append, List.mem_map]
+    · exact Or.inl (Or.inl (Or.inl (Or.inl (Or.inl (Or.inr ⟨k, comparisons_complete k, rfl⟩)))))
     · exact Or.inl (Or.inl (Or.inl (Or.inl (Or.inr ⟨k, comparisons_complete k, rfl⟩))))
-    · exact Or.inl (Or.inl (Or.inl (Or.inr ⟨k, comparisons_complete k, rfl⟩)))
   | primitive d operands result =>
     simp only [runtimeSymbol, Option.map_eq_some_iff] at h
     obtain ⟨kind, selected, rfl⟩ := h
-    refine List.mem_append_left _ (List.mem_append_left _ (List.mem_append_right _ (List.mem_map_of_mem ?_)))
+    refine List.mem_append_left _ (List.mem_append_left _ (List.mem_append_left _
+      (List.mem_append_right _ (List.mem_map_of_mem ?_))))
     unfold primitiveResult at selected
     split at selected <;> cases selected <;> decide
   | pack | packageWitness | packageField => cases h; decide

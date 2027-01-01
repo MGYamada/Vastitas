@@ -54,6 +54,9 @@ def valueType : Nat → Json → Except String Core.PureType
       fields j ["kind", "element"]
       unless (← pureType (← field j "element")) == .int do throw "expected the item type Int"
       return .vec .int
+    | "result" =>
+      fields j ["kind", "value", "error"]
+      return .result (← valueType fuel (← field j "value")) (← valueType fuel (← field j "error"))
     | _ => pureType j
 
 def typeArgument (j : Json) : Except String Source.TypeArgument := do
@@ -76,7 +79,7 @@ def dataType (j : Json) : Except String Source.DataType := do
     if name == "Scheme" || name == "CInfScheme" then return .legacy (.named name)
     return .pure (← pureType j)
   | "pair" | "representation" => return .pure (← pureType j)
-  | "option" | "vec" => return .pure (← valueType Limits.typeNesting j)
+  | "option" | "vec" | "result" => return .pure (← valueType Limits.typeNesting j)
   | "point" =>
     fields j ["kind", "target", "source"]
     return .legacy (.point (← legacyIndex (← field j "target")) (← legacyIndex (← field j "source")))
@@ -113,7 +116,7 @@ def callableType : Nat → Json → Except String FunctionSource.SignatureSyntax
       let name ← str j "name"
       if let .ok t := pureType j then return .data (.pure t)
       return .data (.legacy (.named name))
-    | "finite_hom" | "pair" | "representation" | "option" | "vec" | "point" | "morphism" | "pointed" =>
+    | "finite_hom" | "pair" | "representation" | "option" | "vec" | "result" | "point" | "morphism" | "pointed" =>
       return .data (← dataType j)
     | _ => throw "Fn signatures support scalars, finite Hom and recursive Fn types"
 
@@ -168,6 +171,8 @@ def pattern : Nat → Json → Except String FunctionSource.Pattern
     | "boolean" => fields j ["kind", "span", "value"]; return .boolean (← j.getObjValAs? Bool "value") span
     | "none" => fields j ["kind", "span"]; return .absent span
     | "some" => fields j ["kind", "span", "payload"]; return .present (← pattern fuel (← field j "payload")) span
+    | "ok" => fields j ["kind", "span", "payload"]; return .success (← pattern fuel (← field j "payload")) span
+    | "err" => fields j ["kind", "span", "payload"]; return .failure (← pattern fuel (← field j "payload")) span
     | _ => throw "unknown match pattern"
 
 mutual

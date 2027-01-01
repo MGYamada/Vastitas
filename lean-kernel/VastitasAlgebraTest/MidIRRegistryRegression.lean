@@ -70,6 +70,19 @@ theorem primitive_symbols (declaration : DeclId) (operands : List MidIR.Ty) (res
       | some kind => cases kind <;> rfl
     rw [absent]
     rfl
+  | result value error =>
+    -- No primitive returns a result, whatever its two parts are.
+    have absent : (LLVM.ExactFlow.flowKind (.result value error)).bind
+        (fun kind => LLVM.ExactFlow.primitiveResults.lookup kind) = none := by
+      simp only [LLVM.ExactFlow.flowKind]
+      cases LLVM.ExactFlow.flowKind value with
+      | none => rfl
+      | some first =>
+        cases LLVM.ExactFlow.flowKind error with
+        | none => cases first <;> rfl
+        | some second => cases first <;> cases second <;> rfl
+    rw [absent]
+    rfl
   | _ => rfl
 
 /-- An operation on a package names the registered symbol of its result. -/

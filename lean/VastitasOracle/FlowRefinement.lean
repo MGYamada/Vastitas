@@ -398,6 +398,17 @@ private theorem boxed_payload {payload : VastitasKernel.MidIR.Ty} {kind : ExactL
     obtain ⟨_, _, last⟩ := Option.bind_eq_some_iff.mp rest
     cases Option.some.inj last
     exact ⟨fun _ _ => Iff.rfl, rfl⟩
+  | result value error =>
+    -- A result is no payload: its kind has no default value.
+    have opened : (LLVM.ExactFlow.flowKind value).bind (fun k =>
+        Option.bind (guard (k.boxed = true)) fun _ => (LLVM.ExactFlow.flowKind error).bind fun k =>
+          Option.bind (guard (k.boxed = true)) fun _ => some ExactLibrary.Kind.outcome) = some kind := found
+    obtain ⟨_, _, rest⟩ := Option.bind_eq_some_iff.mp opened
+    obtain ⟨_, _, rest⟩ := Option.bind_eq_some_iff.mp rest
+    obtain ⟨_, _, rest⟩ := Option.bind_eq_some_iff.mp rest
+    obtain ⟨_, _, last⟩ := Option.bind_eq_some_iff.mp rest
+    cases Option.some.inj last
+    cases boxed
   | nat | int | vec _ => cases found; exact ⟨fun _ _ => Iff.rfl, rfl⟩
   | pair e => cases e <;> (cases found; exact ⟨fun _ _ => Iff.rfl, rfl⟩)
   | _ => first | (cases found; cases boxed) | cases found
@@ -614,6 +625,46 @@ theorem op_agrees (cells : Cells) {m : VastitasKernel.MidIR.Module .execution} {
     | get =>
       obtain _ | ⟨ha, _ | ⟨hb, ⟨⟩⟩⟩ := h
       exact scalar_agrees (t := .option .int) (fun _ => Or.inl rfl) (scalars_same _ (first .get) (second .get) ha hb)
+  · -- A step on a result. The value and the error are scalars of the exact
+    -- runtime, so both sides hold the same part and read the same default values.
+    rename_i valueType errorType step a
+    obtain ⟨valueKind, foundValue, rest⟩ := Option.bind_eq_some_iff.mp lowered
+    obtain ⟨errorKind, foundError, rest⟩ := Option.bind_eq_some_iff.mp rest
+    obtain ⟨_, guarded, last⟩ := Option.bind_eq_some_iff.mp rest
+    cases Option.some.inj last
+    have boxed : valueKind.boxed = true ∧ errorKind.boxed = true := by
+      cases heldValue : valueKind.boxed <;> cases heldError : errorKind.boxed <;>
+        first | exact ⟨rfl, rfl⟩ | (rw [heldValue, heldError] at guarded; cases guarded)
+    obtain ⟨genericValue, fallbackValue⟩ := boxed_payload (env := m.env) foundValue boxed.1
+    obtain ⟨genericError, fallbackError⟩ := boxed_payload (env := m.env) foundError boxed.2
+    obtain ⟨x, rfl, atA⟩ := read_one read
+    have right : evalOp invoke vs (.outcome valueKind errorKind step a) c.primitives c.tables cells =
+        VastitasKernel.MidIR.Evaluation.resultValue valueKind.default errorKind.default step [x] := by
+      simp only [evalOp, liftM, monadLift, atA, Option.bind_eq_bind, Option.bind_some]
+    rw [right, ← fallbackValue, ← fallbackError]
+    have hidden : ∀ v, Opaque v → VastitasKernel.MidIR.Evaluation.resultValue
+        (VastitasKernel.MidIR.Evaluation.defaultValue valueType)
+        (VastitasKernel.MidIR.Evaluation.defaultValue errorType) step [v] = none := by
+      intro v o
+      rcases opaque_cases o with ⟨x, rfl⟩ | ⟨x, rfl⟩ | ⟨x, y, rfl⟩ <;> cases step <;> rfl
+    cases step with
+    | ok =>
+      obtain _ | ⟨ha, ⟨⟩⟩ := h
+      exact scalar_agrees (t := .result valueType errorType) (fun _ => Or.inl rfl)
+        (scalar_same _ hidden ((genericValue _ _).mp ha))
+    | err =>
+      obtain _ | ⟨ha, ⟨⟩⟩ := h
+      exact scalar_agrees (t := .result valueType errorType) (fun _ => Or.inl rfl)
+        (scalar_same _ hidden ((genericError _ _).mp ha))
+    | isOk =>
+      obtain _ | ⟨ha, ⟨⟩⟩ := h
+      exact scalar_agrees (t := .bool) (fun _ => Or.inl rfl) (scalar_same _ hidden ha)
+    | getOk =>
+      obtain _ | ⟨ha, ⟨⟩⟩ := h
+      exact scalar_agrees (t := valueType) (fun v => (genericValue v v).mpr (Or.inl rfl)) (scalar_same _ hidden ha)
+    | getErr =>
+      obtain _ | ⟨ha, ⟨⟩⟩ := h
+      exact scalar_agrees (t := errorType) (fun v => (genericError v v).mpr (Or.inl rfl)) (scalar_same _ hidden ha)
   · -- A read has the exact bits in the selected cell log.
     rename_i s slot
     cases Option.some.inj lowered

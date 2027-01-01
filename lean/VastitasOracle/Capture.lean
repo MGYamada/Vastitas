@@ -300,6 +300,8 @@ private def flowOp : ExactFlow.Op → Json
   | .view a => Json.arr #[toJson "view",toJson a]
   | .option payload step a => Json.arr #[toJson "option",toJson payload.name,toJson step.name,toJson a]
   | .vec element step args => Json.arr #[toJson "vec",toJson element.label,toJson (step.name element),toJson args]
+  | .outcome value error step a =>
+    Json.arr #[toJson "result",toJson value.name,toJson error.name,toJson step.name,toJson a]
 
 /-- A word of a storage call: a constant, or the slot of an extent of the run. -/
 private def argument : MidIR.StorageEffects.Argument Nat → Json

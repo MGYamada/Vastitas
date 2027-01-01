@@ -113,6 +113,8 @@ def PayloadHasType : Value → PureType → Prop
   | .vector _, .vec .int => True
   | .integer value, .fixed kind => kind.signed = true ∧ kind.contains value = true
   | .natural value, .fixed kind => kind.signed = false ∧ kind.contains value = true
+  | .success value, .result type _ => PayloadHasType value type
+  | .failure error, .result _ type => PayloadHasType error type
   | _, _ => False
 
 def ValueHasType (env : Declarations) (world : World) : Value → DataType → Prop
@@ -128,6 +130,8 @@ def ValueHasType (env : Declarations) (world : World) : Value → DataType → P
   | .vector _, .pure (.vec .int) => True
   | .integer value, .pure (.fixed kind) => kind.signed = true ∧ kind.contains value = true
   | .natural value, .pure (.fixed kind) => kind.signed = false ∧ kind.contains value = true
+  | .success value, .pure (.result type _) => PayloadHasType value type
+  | .failure error, .pure (.result _ type) => PayloadHasType error type
   | .object object, .object type => ObjectHasType env.indexed object type
   | .indexed value, .indexed application => IndexedHasType env.indexed world value application
   | .package witness fields, .package application => PackageHasType env witness fields application
@@ -253,9 +257,11 @@ def evalScalar (f : BinaryFloat.Format) : ScalarMap → Value → Option Value
     if f == g then some (.real f (if imag then im else re)) else none
   | _, _ => none
 
-/-- A value of each pure type: zero, `false`, `()` and the option without a
-value. The payload of an option without a value reads as this value. A
-`match` reads a payload only in an arm for `Some`, so no program observes it. -/
+/-- A value of each pure type: zero, `false`, `()`, the option without a
+value and the result with the value of its value type. The payload of an
+option without a value reads as this value, and so does the part of a result
+that the result does not hold. A `match` reads a payload only in the arm for
+its constructor, so no program observes it. -/
 def Value.default : PureType → Value
   | .nat => .natural 0
   | .int => .integer 0
@@ -268,6 +274,7 @@ def Value.default : PureType → Value
   | .option _ => .absent
   | .vec _ => .vector []
   | .fixed kind => kind.value 0
+  | .result value _ => .success (Value.default value)
 
 def evalUnary : UnaryOp → Value → Option Value
   | .neg, .integer value => some (.integer (-value))
@@ -285,6 +292,14 @@ def evalUnary : UnaryOp → Value → Option Value
   | .literal kind value, .unit => some (kind.value value)
   | .widen _, .integer value => some (.integer value)
   | .widen _, .natural value => some (.integer (Int.ofNat value))
+  | .success _, v => if v.plain then some (.success v) else none
+  | .failure _, v => if v.plain then some (.failure v) else none
+  | .isSuccess, .success _ => some (.boolean true)
+  | .isSuccess, .failure _ => some (.boolean false)
+  | .successValue _ _, .success value => some value
+  | .successValue type _, .failure _ => some (Value.default type)
+  | .failureValue _ _, .failure error => some error
+  | .failureValue _ type, .success _ => some (Value.default type)
   | _, _ => none
 
 def evalNatBinary (operator : BinaryOp) (left right : Nat) : Option Value :=

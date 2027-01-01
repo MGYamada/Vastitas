@@ -201,10 +201,11 @@ private def scan (file : Source) (names : Names) (here : Thunk Bindings) (start 
         ["Option", "Result", "StdIO", "Vec", "BufReader", "BufWriter", "IntoInnerError"].contains before
       let typePosition := [":", "->", "&"].contains previous || typeArgument ||
         (before == "&" && previous == "mut")
-      -- The ordinary grammar has `match`, `Option<T>`, `Vec<Int>` and the
-      -- integer types of a fixed width too. `options` is false for a
-      -- function that this grammar alone can read.
-      let selects := options || !["match", "Option", "Vec", "I64", "I32", "U8", "USize", "U64"].contains t.value
+      -- The ordinary grammar has `match`, `Option<T>`, `Vec<Int>`,
+      -- `Result<T, E>` and the integer types of a fixed width too. `options`
+      -- is false for a function that this grammar alone can read.
+      let selects := options ||
+        !["match", "Option", "Vec", "Result", "I64", "I32", "U8", "USize", "U64"].contains t.value
       if selects && (item || input || (value && t.value == "match") || (typePosition && types.contains t.value)) then
         -- A path such as match::g or Option::generic::q can name an
         -- indexed family. Its first segment alone selects no IO syntax.
@@ -227,9 +228,9 @@ def needed (file : Source) (names : Names := {}) : Bool := choose file names != 
 
 /-- The choice of each item of a file: `choose`, for the tokens from the
 token `first` up to the byte `stop`, with the declarations and the imports of
-the whole file. With `options` false, `match`, `Option<T>`, `Vec<Int>`, the
-brackets of a vector and the integer types of a fixed width choose nothing:
-the ordinary grammar has them. -/
+the whole file. With `options` false, `match`, `Option<T>`, `Vec<Int>`,
+`Result<T, E>`, the brackets of a vector and the integer types of a fixed
+width choose nothing: the ordinary grammar has them. -/
 def chooser (file : Source) (names : Names := {}) : Token → Nat → Bool → Choice :=
   let here := Thunk.mk fun _ => bindings file
   fun first stop options =>

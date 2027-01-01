@@ -353,6 +353,15 @@ private def rejectsEdits (term : Json → Gen String) (model : String) (edits : 
 #guard [("vec_new", ".new"), ("vec_push", ".push"), ("vec_len", ".len"), ("vec_get", ".get")].all
   fun (name,step) => spells flowOp s!"[\"vec\", \"Int\", \"{name}\", [3, 4]]" s!".vec .int {step} [3, 4]"
 #guard spells flowOp r#"["option", "Vec", "option_get", 2]"# ".option .vec .get 2"
+#guard [("result_ok", ".ok"), ("result_err", ".err"), ("result_is_ok", ".isOk"), ("result_get_ok", ".getOk"),
+    ("result_get_err", ".getErr")].all fun (name,step) =>
+  spells flowOp s!"[\"result\", \"Int\", \"Vec\", \"{name}\", 3]" s!".outcome .int .vec {step} 3"
+#guard rejects flowOp [r#"["result", "Bool", "Int", "result_ok", 0]"#, r#"["result", "Int", "Result", "result_ok", 0]"#,
+  r#"["result", "Int", "Int", "result_take", 0]"#, r#"["result", "Int", "Int", "result_get_ok", [0]]"#,
+  r#"["result", "Int", "result_get_ok", 0]"#]
+#guard spells flowBlock
+  r#"{"params": ["Result"], "ops": [["result", "Int", "Option", "result_get_err", 0]], "exit": ["ret", 1]}"#
+  "⟨[.outcome], [.outcome .int .option .getErr 0], .ret 1⟩"
 #guard rejects flowOp [r#"["vec", "Nat", "vec_len", [0]]"#, r#"["vec", "Int", "vec_pop", [0]]"#,
   r#"["vec", "Int", "vec_len", 0]"#, r#"["vec", "Int", "vec_len"]"#]
 #guard spells flowBlock r#"{"params": ["Vec", "Int"], "ops": [["vec", "Int", "vec_get", [0, 1]]], "exit": ["ret", 2]}"#

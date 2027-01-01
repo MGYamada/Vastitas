@@ -393,6 +393,186 @@ theorem option_steps (narrow : Bool) (fs : Array Signature) (tables : Array Fini
   simp [optionLine,Line.text,String.append_assoc]
   exact String.append_assoc (s₁ := " ; ") (s₂ := "step.")
 
+/-- The kinds of the value and of the error of a result. -/
+private theorem boxed_kinds {kind : Kind} (boxed : kind.boxed = true) :
+    kind = .nat ∨ kind = .int ∨ kind = .pair .nat ∨ kind = .pair .int ∨ kind = .option ∨ kind = .vec := by
+  cases kind with
+  | pair e => cases e <;> simp
+  | nat | int | option | vec => simp
+  | _ => cases boxed
+
+/-- The tag of a step on a result holds no separator of a line, is no tag of
+a scalar step or of a step on a vector, and names its step and the kinds of
+its two parts. The colons of the tag keep it apart from every tag without one. -/
+private theorem result_name (value error : Kind) (step : ResultOp)
+    (boxedValue : value.boxed = true) (boxedError : error.boxed = true) :
+    ("step." ++ resultTag value error step == "status") = false ∧
+    ' ' ∉ ("step." ++ resultTag value error step).toList ∧
+    ';' ∉ ("step." ++ resultTag value error step).toList ∧ '=' ∉ ("step." ++ resultTag value error step).toList ∧
+    (Registry.realOps.find? fun (g,k) => "scalar." ++ k.name g == "step." ++ resultTag value error step) = none ∧
+    ':' ∉ ("step." ++ step.name).toList ∧ ':' ∉ value.name.toList ∧ ':' ∉ error.name.toList ∧
+    readKind value.name = some value ∧ readKind error.name = some error ∧
+    Registry.resultOps.find? ("step." ++ ·.name == "step." ++ step.name) = some step ∧
+    (Registry.vecOps.find? fun (e,op) => "step." ++ op.name e == "step." ++ resultTag value error step) = none := by
+  have named : (∀ ch ∈ [':', ' ', ';', '='], ch ∉ ("step." ++ step.name).toList) ∧
+      Registry.resultOps.find? ("step." ++ ·.name == "step." ++ step.name) = some step := by
+    cases step <;> decide +kernel
+  have kinds : ∀ kind : Kind, kind.boxed = true →
+      (∀ ch ∈ [':', ' ', ';', '='], ch ∉ kind.name.toList) ∧ readKind kind.name = some kind := by
+    intro kind boxed
+    rcases boxed_kinds boxed with rfl | rfl | rfl | rfl | rfl | rfl <;> decide +kernel
+  obtain ⟨stepClear, found⟩ := named
+  obtain ⟨valueClear, kindValue⟩ := kinds value boxedValue
+  obtain ⟨errorClear, kindError⟩ := kinds error boxedError
+  have colon : ":".toList = [':'] := by decide
+  have whole : ("step." ++ resultTag value error step).toList =
+      ("step." ++ step.name).toList ++ (":".toList ++ (value.name.toList ++ (":".toList ++ error.name.toList))) := by
+    simp only [resultTag, String.toList_append, List.append_assoc]
+  have inside : ':' ∈ ("step." ++ resultTag value error step).toList := by
+    rw [whole, colon]
+    exact List.mem_append_right _ (List.mem_cons_self ..)
+  have clear : ∀ ch ∈ [' ', ';', '='], ch ∉ ("step." ++ resultTag value error step).toList := by
+    intro ch member
+    have listed : ch ∈ [':', ' ', ';', '='] := List.mem_cons_of_mem _ member
+    have other : ch ≠ ':' := by
+      simp only [List.mem_cons, List.not_mem_nil, or_false] at member
+      rcases member with rfl | rfl | rfl <;> decide
+    rw [whole, colon]
+    simp only [List.mem_append, List.mem_cons, List.not_mem_nil, or_false, not_or]
+    exact ⟨stepClear ch listed, other, valueClear ch listed, other, errorClear ch listed⟩
+  have apart : ∀ other : String, ':' ∉ other.toList → (other == "step." ++ resultTag value error step) = false := by
+    intro other outside
+    rw [beq_eq_false_iff_ne]
+    rintro rfl
+    exact outside inside
+  have reals : ∀ x ∈ Registry.realOps, ':' ∉ ("scalar." ++ x.2.name x.1).toList := by decide +kernel
+  have vecs : ∀ x ∈ Registry.vecOps, ':' ∉ ("step." ++ x.2.name x.1).toList := by decide +kernel
+  refine ⟨?_, clear _ (by simp), clear _ (by simp), clear _ (by simp), ?_, stepClear _ (by simp),
+    valueClear _ (by simp), errorClear _ (by simp), kindValue, kindError, found, ?_⟩
+  · rw [beq_eq_false_iff_ne]
+    intro same
+    rw [same] at inside
+    exact absurd inside (by decide)
+  · refine List.find?_eq_none.mpr ?_
+    rintro ⟨g, k⟩ member matched
+    exact Bool.false_ne_true ((apart _ (reals _ member)).symm.trans matched)
+  · refine List.find?_eq_none.mpr ?_
+    rintro ⟨e, op⟩ member matched
+    exact Bool.false_ne_true ((apart _ (vecs _ member)).symm.trans matched)
+
+/-- The kind of a part of a result is a pointer in the text. -/
+private theorem boxed_abi {kind : Kind} (boxed : kind.boxed = true) : kind.abi = "ptr" := by
+  cases kind <;> first | rfl | cases boxed
+
+/-- The second argument of a read is one of three texts. -/
+private theorem default_text (kind : Kind) :
+    optionDefault kind .get = ", i32 0" ∨ optionDefault kind .get = ", i32 1" ∨
+      optionDefault kind .get = ", i32 2" := by
+  cases kind <;> simp [optionDefault]
+
+/-- The default value of a read holds no separator of a line. -/
+private theorem default_clear (kind : Kind) (ch : Char) (hc : ch = '=' ∨ ch = ';') :
+    ch ∉ (optionDefault kind .get).toList := by
+  rcases default_text kind with h | h | h <;> rw [h] <;> rcases hc with rfl | rfl <;> decide
+
+/-- The call of a step on a result holds no separator of a line and begins as
+a call of the exact runtime. -/
+private theorem result_rhs (i : Nat) (value error : Kind) (step : ResultOp) (a : Nat)
+    (boxedValue : value.boxed = true) (boxedError : error.boxed = true) :
+    (∀ ch ∈ ['=',';'], ch ∉ (resultRhs i value error step a).text.toList) ∧
+    ∃ p ∈ ["call ptr", "call i32 @va"], (resultRhs i value error step a).text.startsWith p := by
+  have abiValue := boxed_abi boxedValue
+  have abiError := boxed_abi boxedError
+  have abiResult : Kind.outcome.abi = "ptr" := rfl
+  have abiBool : Kind.bool.abi = "i32" := rfl
+  constructor
+  · intro ch hc
+    have num := FlowData.decimal_safe (c := ch) (by simp at hc; rcases hc with rfl|rfl <;> decide)
+    simp at hc num
+    have lastValue := default_clear value ch hc
+    have lastError := default_clear error ch hc
+    rcases hc with rfl|rfl <;> cases step <;>
+      simp [resultRhs,resultOutput,resultInput,resultDefault,ResultOp.name,abiValue,abiError,abiResult,abiBool,
+        Line.text,reg,num,lastValue,lastError]
+  · cases step
+    case isOk =>
+      exact ⟨"call i32 @va",by simp,by
+        apply String.startsWith_string_iff.mpr
+        simp [resultRhs,resultOutput,resultInput,resultDefault,ResultOp.name,abiResult,abiBool,Line.text]⟩
+    all_goals
+      exact ⟨"call ptr",by simp,by
+        apply String.startsWith_string_iff.mpr
+        simp [resultRhs,resultOutput,resultInput,resultDefault,ResultOp.name,abiValue,abiError,abiResult,Line.text]⟩
+
+/-- The line of a step on a result reads as that step. -/
+theorem simple_result (i : Nat) (value error : Kind) (step : ResultOp) (a : Nat) (ha : a < 100000)
+    (boxedValue : value.boxed = true) (boxedError : error.boxed = true) :
+    Simple i (.outcome value error step a)
+      ((resultRhs i value error step a).text ++ " ; " ++
+        ("step." ++ resultTag value error step ++ " " ++ toString a)) := by
+  obtain ⟨hname,space,semi,eq,notReal,colonStep,colonValue,colonError,kindValue,kindError,found,notVec⟩ :=
+    result_name value error step boxedValue boxedError
+  obtain ⟨safe,p,hp,start⟩ := result_rhs i value error step a boxedValue boxedError
+  simp at semi eq
+  let tag := "step." ++ resultTag value error step ++ " " ++ toString a
+  let text := (resultRhs i value error step a).text ++ " ; " ++ tag
+  have blank := FlowData.decimal_safe (c := ' ') rfl a
+  have digitSemi := FlowData.decimal_safe (c := ';') rfl a
+  have digitEq := FlowData.decimal_safe (c := '=') rfl a
+  simp at digitSemi digitEq
+  have hit : text.startsWith p := by
+    apply String.startsWith_string_iff.mpr
+    simp only [text,String.toList_append]
+    exact (String.startsWith_string_iff.mp start).trans ((List.prefix_append ..).trans (List.prefix_append ..))
+  have ordinary' : ordinary text := by
+    apply ordinary_of hit
+    simp at hp
+    rcases hp with rfl|rfl <;> decide
+  have notUnit := neqUnit hit (by
+    simp at hp
+    rcases hp with rfl|rfl <;> decide)
+  have first : text.splitOn " ; " = [(resultRhs i value error step a).text,tag] :=
+    FlowData.split_second _ _ _ ' ' ';' [' '] rfl (by decide) (safe _ (by simp))
+      (by simp [tag,semi,digitSemi])
+  have second : tag.splitOn " " = ["step." ++ resultTag value error step,toString a] :=
+    FlowSplit.splitOn_simple _ _ _ ' ' [] rfl space blank
+  have third : ("step." ++ resultTag value error step).splitOn ":" =
+      ["step." ++ step.name,value.name,error.name] := by
+    have same : "step." ++ resultTag value error step =
+        String.intercalate ":" ["step." ++ step.name,value.name,error.name] := by
+      show _ = "step." ++ step.name ++ ":" ++ value.name ++ ":" ++ error.name
+      simp [resultTag, String.append_assoc]
+    rw [same]
+    refine FlowSplit.splitOn_intercalate_fresh ":" _ (by simp) ':' [] rfl ?_
+    intro x hx
+    simp only [List.mem_cons, List.not_mem_nil, or_false] at hx
+    rcases hx with rfl | rfl | rfl
+    · exact colonStep
+    · exact colonValue
+    · exact colonError
+  have slot := FlowData.indexOf "" a ha
+  rw [String.empty_append] at slot
+  have ok : Simple i (.outcome value error step a) text := by
+    refine ⟨by simp [text,tag,safe '=' (by simp),eq,digitEq], ordinary',?_⟩
+    intros
+    simp only [readOp,notUnit,Bool.false_eq_true,↓reduceIte,first,readAnnotation,second,hname,notReal,notVec,third,
+      kindValue,kindError,found,slot,bind,Option.bind_some,pure]
+  exact ok
+
+include hd bound in
+/-- A step on a result is one line. -/
+theorem result_steps (narrow : Bool) (fs : Array Signature) (tables : Array FiniteTable)
+    (slots : Array Kind) (value error : Kind) (step : ResultOp) (a : Nat)
+    (boxedValue : value.boxed = true) (boxedError : error.boxed = true)
+    (typed : OpTyped fs slots (.outcome value error step a,dst)) :
+    Steps (row c fn i params)
+      ((opLines narrow fs tables slots fn i dst (.outcome value error step a)).map Line.text)
+      (running w ops) (running w (ops.push (.outcome value error step a))) := by
+  have ha := one_arg typed (a := a) (ps := [resultInput value error step]) rfl bound
+  refine .cons (one _ _ _ _ _ _ _ hd bound (simple_result i value error step a ha boxedValue boxedError) _ ?_) .nil
+  simp [resultLine,Line.text,String.append_assoc]
+  exact String.append_assoc (s₁ := " ; ") (s₂ := "step.")
+
 include hd bound in
 private theorem scalar_steps (f : BinaryFloat.Format) (k : ScalarMap) (a : Nat) (ha : a < 100000) :
     Steps (row c fn i params) ((realLines f (assign i dst) i dst (reg i) (.scalar k) [a]).map Line.text)

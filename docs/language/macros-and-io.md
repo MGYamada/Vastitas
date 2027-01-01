@@ -432,13 +432,15 @@ last condition, a function that names a function with macros or IO is one
 too, and so is each function that names that one.
 
 `match`, `Option<T>`, `Some` and `None` are forms of this chapter and of the
-indexed language. So are `Vec<Int>`, a vector in brackets, an index in
+indexed language. So are `Result<T, E>`, `Ok` and `Err`, and so are
+`Vec<Int>`, a vector in brackets, an index in
 brackets, `len` and `get`, and so are the types `I64`, `I32`, `U8`, `USize`
 and `U64` with their literals, their comparisons and `int`. A function with
 a `while`, a `loop`, a finite binder or an `Fn` type is a function that this
 chapter cannot read. In such a function they are the forms of the indexed
 language:
 [option types](types.md#option-types), [option values](expressions.md#option-values),
+[result types](types.md#result-types), [result values](expressions.md#result-values),
 [`match` expressions](expressions.md#match-expressions),
 [vector types](types.md#vector-types),
 [vector expressions](expressions.md#vector-expressions) and
@@ -448,6 +450,11 @@ of the file they are the forms of this chapter.
 
 The two sets of forms differ. The indexed language has `Vec<Int>` alone, and
 a function with a `while` and a `Vec<I64>` has no checker (`E_UNSUPPORTED`).
+A result of the indexed language has a value and an error of the types that
+[Result types](types.md#result-types) lists, so a function with a `while`
+and a `Result<Bool, Int>` or a `Result<Int, IOError>` has none either. In
+the indexed language `Ok(e)` and `Err(e)` take both types from the expected
+type, and `?` is no form of it.
 Both read the brackets after a conditional or a floating-point block
 [in the same way](statements.md#if-statements).
 
@@ -491,8 +498,9 @@ static parameters. Its parameters and its result must have one of these
 types: `Int`, `Nat`, `Bool`, `Unit`, `Pair<Int>`, `Pair<Nat>`, `F32<RR>`,
 `F64<RR>`, `F32<CC>`, `F64<CC>`, `Vec<Int>`, `I64`, `I32`, `U8`, `USize`,
 `U64` and each
-[option type](types.md#option-types) of the indexed language. A vector, an
-option and a value of an integer type of a fixed width pass in both
+[option type](types.md#option-types) and each
+[result type](types.md#result-types) of the indexed language. A vector, an
+option, a result and a value of an integer type of a fixed width pass in both
 directions: an ordinary function takes one as an argument and returns one. Naming another
 declaration that the checker of the indexed language reads is an error
 (`E_NAME`) that shows the declaration. A private function stays in its module. A `pub use` can

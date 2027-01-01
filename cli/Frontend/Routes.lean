@@ -237,9 +237,10 @@ def shared (limits : Limits) (file : File) (names : Names) (package : Bool) (sin
         functions := functions + 1
         let (inside, path) := moduleNames inner
         -- The kernel keeps such a function with the constructors of an option
-        -- and the reads of a vector.
+        -- and of a result and the reads of a vector.
         let inside := if only.isSome then
-            inside.filter (!["Some", "None", "Option", "Vec", "len", "get"].contains ·) else inside
+            inside.filter (!["Some", "None", "Option", "Ok", "Err", "Result", "Vec", "len", "get"].contains ·)
+          else inside
         proposed := proposed.insert item.name (inside, path)
   if foreign then return plain
   -- A function is not sure when a name in it can mean a declaration of the

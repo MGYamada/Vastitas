@@ -1930,9 +1930,14 @@ A program that declares a [resource function](#resource-function). See
 
 ## Result
 
-The expression at the end of a block, without a semicolon. The value of the
-block is the value of its result. See
-[Block expressions](../language/expressions.md#block-expressions).
+The word has two meanings:
+
+1. The expression at the end of a block, without a semicolon. The value of
+   the block is the value of its result. See
+   [Block expressions](../language/expressions.md#block-expressions).
+2. A value of type `Result<T, E>`: one value of type `T`, or one error of
+   type `E`. `Ok` and `Err` build one, and a `match` expression reads it.
+   See [Result types](../language/types.md#result-types).
 
 ## Retained composition
 

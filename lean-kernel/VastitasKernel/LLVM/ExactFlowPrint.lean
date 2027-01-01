@@ -37,7 +37,7 @@ def cmpReg (block slot : Nat) : Line := ["%cmp", toString block, "_", toString s
 def kindTag : Kind → Nat
   | .int => 0 | .nat => 1 | .bool => 2 | .unit => 3 | .pair .int => 4 | .pair .nat => 5 | .indexed => 6
   -- Real output has its own typed ABI. No variadic call takes these kinds.
-  | .real _ => 7 | .finite => 8 | .status => 9 | .complex _ => 10 | .option => 11 | .vec => 12
+  | .real _ => 7 | .finite => 8 | .status => 9 | .complex _ => 10 | .option => 11 | .vec => 12 | .outcome => 13
 
 def primitiveSymbol (result : Kind) : Line :=
   ["@vastitas_primitive_", (primitiveResults.lookup result).getD "", "_v1"]
@@ -130,6 +130,30 @@ the operand slot. The reader takes the operation from the tag, then reprints
 and compares the line. -/
 def optionLine (assign : Line) (b : Nat) (payload : Kind) (step : OptionOp) (a : Nat) : Line :=
   assign ++ optionRhs b payload step a ++ [" ; step.", optionTag payload step, " ", toString a]
+
+/-- The name of a step on a result in its tag: the step and the kinds of the
+value and of the error. -/
+def resultTag (value error : Kind) (step : ResultOp) : String :=
+  step.name ++ ":" ++ value.name ++ ":" ++ error.name
+
+/-- The second argument of the read of a part of a result: the default value
+of the kind of the part, as for the read of the payload of an option. The
+runtime returns it for a result that holds the other part. -/
+def resultDefault (value error : Kind) : ResultOp → String
+  | .getOk => optionDefault value .get
+  | .getErr => optionDefault error .get
+  | _ => ""
+
+/-- The call of a step on a result. The exact runtime borrows the operand. -/
+def resultRhs (b : Nat) (value error : Kind) (step : ResultOp) (a : Nat) : Line :=
+  ["call ", (resultOutput value error step).abi, " @vastitas_", step.name, "_v1(",
+    (resultInput value error step).abi, " "] ++ reg b a ++ [resultDefault value error step, ")"]
+
+/-- A step on a result. The tag names the step, the kinds of the two parts
+and the operand slot. The reader takes the operation from the tag, then
+reprints and compares the line. -/
+def resultLine (assign : Line) (b : Nat) (value error : Kind) (step : ResultOp) (a : Nat) : Line :=
+  assign ++ resultRhs b value error step a ++ [" ; step.", resultTag value error step, " ", toString a]
 
 /-- The operands of a call, each with the type of its kind. -/
 def typedOperands (b : Nat) (kinds : List Kind) (args : List Nat) : Line :=
@@ -250,6 +274,7 @@ def opLines (narrow : Bool) (fs : Array Signature) (tables : Array FiniteTable) 
   | .real f bits => [assign ++ ["bitcast i", toString f.width, " ", toString bits, " to ", realType f]]
   | .option payload step a => [optionLine assign b payload step a]
   | .vec element step args => [vecLine assign b element step args]
+  | .outcome value error step a => [resultLine assign b value error step a]
   | .realOp f op args => realLines f assign b dst (reg b) op args
   | .realCompare f k a c =>
     ["  " :: cmpReg b dst ++ [" = fcmp ", realPredicate k, " ", realType f, " "] ++ reg b a ++ ", " :: reg b c,
@@ -567,6 +592,14 @@ def vecLines : List Line :=
   [["declare ptr @vastitas_vec_new_v1(i32)"], ["declare ptr @vastitas_vec_push_v1(ptr, ptr)"],
    ["declare ptr @vastitas_vec_len_v1(ptr)"], ["declare ptr @vastitas_vec_get_v1(ptr, ptr)"]]
 
+def Code.usesResults (c : Code) : Bool :=
+  c.functions.toList.any fun f => f.blocks.toList.any fun b => b.ops.any (· matches .outcome ..)
+
+def resultLines : List Line :=
+  [["declare ptr @vastitas_result_ok_v1(ptr)"], ["declare ptr @vastitas_result_err_v1(ptr)"],
+   ["declare i32 @vastitas_result_is_ok_v1(ptr)"], ["declare ptr @vastitas_result_get_ok_v1(ptr, i32)"],
+   ["declare ptr @vastitas_result_get_err_v1(ptr, i32)"]]
+
 /-- The lines before the tables and the functions. -/
 def Code.preludeLines (c : Code) : List Line :=
   let ops := c.functions.toList.flatMap fun f => f.blocks.toList.flatMap fun b =>
@@ -582,7 +615,7 @@ def Code.preludeLines (c : Code) : List Line :=
   let single := if c.outputsReal .binary32 then [["declare void @vastitas_print_f32_v1(ptr, i64, float)"]] else []
   let double := if c.outputsReal .binary64 then [["declare void @vastitas_print_f64_v1(ptr, i64, double)"]] else []
   let conversions := (if c.converts then conversionLines else []) ++ (if c.usesOptions then optionLines else []) ++
-    (if c.usesVecs then vecLines else [])
+    (if c.usesVecs then vecLines else []) ++ (if c.usesResults then resultLines else [])
   outputs ++ start ++ status ++ counts ++ single ++ double ++ conversions ++
     (ops.eraseDupsBy sameDeclaration).map declaration ++ (if c.usesComplex then complexLines else []) ++
     primitiveLines c ++

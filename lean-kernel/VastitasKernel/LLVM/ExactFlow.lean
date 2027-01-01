@@ -67,6 +67,8 @@ inductive Op where
   | option (payload : Kind) (step : OptionOp) (operand : Nat)
   /-- A step on a vector whose items have this type. -/
   | vec (element : VecElem) (step : VecOp) (operands : List Nat)
+  /-- A step on a result whose value and error have these kinds. Each step reads one slot. -/
+  | outcome (value error : Kind) (step : ResultOp) (operand : Nat)
   deriving DecidableEq
 
 structure Edge where
@@ -185,6 +187,19 @@ def optionInput (payload : Kind) : OptionOp → Kind
   | .some => payload
   | .isSome | .get => .option
 
+/-- The kind of the operand of a step on a result. -/
+def resultInput (value error : Kind) : ResultOp → Kind
+  | .ok => value
+  | .err => error
+  | .isOk | .getOk | .getErr => .outcome
+
+/-- The kind of the result of a step on a result. -/
+def resultOutput (value error : Kind) : ResultOp → Kind
+  | .ok | .err => .outcome
+  | .isOk => .bool
+  | .getOk => value
+  | .getErr => error
+
 /-- The kinds of the operands of a step on a vector. The vector without an
 item reads `()`. An index is an `Int`. -/
 def vecInputs (element : VecElem) : VecOp → List Kind
@@ -215,6 +230,7 @@ def Op.result (fs : Array Signature) : Op → Option Kind
   | .option _ .none _ | .option _ .some _ => some .option
   | .option payload .get _ => some payload
   | .vec _ step _ => some (vecResult step)
+  | .outcome value error step _ => some (resultOutput value error step)
   | _ => some .bool
 
 def realInputs (f : BinaryFloat.Format) : RealOp → List Kind
@@ -246,6 +262,7 @@ def Op.inputs (fs : Array Signature) (o : Op) : Option (List Nat × List Kind) :
   | .view a => return ([a],[.indexed])
   | .option payload step a => return ([a], [optionInput payload step])
   | .vec element step args => return (args, vecInputs element step)
+  | .outcome value error step a => return ([a], [resultInput value error step])
 
 /-- The result kinds of a primitive, with the name of the runtime function. -/
 def primitiveResults : List (Kind × String) :=
@@ -262,6 +279,7 @@ def Op.validPrimitive (count : Nat) (tables : Array FiniteTable) : Op → Bool
   | .primitive index inputs result _ =>
     index < count && inputs.all (· ∈ [.nat, .int, .indexed]) && (primitiveResults.lookup result).isSome
   | .option payload _ _ => payload.boxed
+  | .outcome value error _ _ => value.boxed && error.boxed
   | _ => true
 
 def Block.slotKinds (b : Block) (fs : Array Signature) : Option (Array Kind) := do
@@ -389,7 +407,7 @@ def Code.validEntry (c : Code) (entry : Nat) : Bool := Id.run do
     bytes := bytes + (label.getD "").utf8ByteSize
     unless prior < i && !b.params.isEmpty &&
         !(b.params.head? matches some .indexed | some .finite | some .status | some (.complex _) | some .option |
-          some .vec) &&
+          some .vec | some .outcome) &&
         bytes ≤ maxLabelBytes do
       return false
     prior := i
@@ -505,6 +523,11 @@ def flowKind : MidIR.Ty → Option Kind
     guard (← flowKind payload).boxed
     return .option
   | .vec _ => some .vec
+  | .result value error => do
+    -- The value and the error are objects of the exact runtime.
+    guard (← flowKind value).boxed
+    guard (← flowKind error).boxed
+    return .outcome
   | t => Kind.ofTy t
 
 /-- The runtime call that builds or opens a package. -/
@@ -550,6 +573,11 @@ def translateOp (code : Opcode .execution) (refs : List Nat) (table : Table := {
   | .vecOp element step, args => do
     guard (args.length == (vecInputs element step).length)
     return .vec element step args
+  | .resultOp value error step, [a] => do
+    let value ← flowKind value
+    let error ← flowKind error
+    guard (value.boxed && error.boxed)
+    return .outcome value error step a
   | .transfer s slot true, [] => return .transfer s slot none
   | .transfer s slot false, [src] => return .transfer s slot (some src)
   | .compare op (.real f), [a,b] => return .realCompare f op a b
@@ -589,6 +617,7 @@ def readKind : String → Option Kind
   | "Status" => some .status
   | "Option" => some .option
   | "Vec" => some .vec
+  | "Result" => some .outcome
   | "F32<CC>" => some (.complex .binary32) | "F64<CC>" => some (.complex .binary64)
   | "F32<RR>" => some (.real .binary32) | "F64<RR>" => some (.real .binary64)
   | t => Kind.read t

@@ -170,6 +170,12 @@ private def pureType : Core.PureType → Parser Unit
     takeText ">"
   | .vec element => spell ["Vec", "<", element.label, ">"]
   | .fixed kind => takeText kind.label
+  | .result value error => do
+    spell ["Result", "<"]
+    pureType value
+    takeText ","
+    pureType error
+    takeText ">"
 
 private def dataType : Source.DataType → Parser Unit
   | .pure type => pureType type
@@ -264,18 +270,26 @@ directly, so another word or a number begins the subject of a `match`. -/
 private def operandWord (word : String) : Bool :=
   word != "as" && word.toList.head?.any fun ch => ch.isAlphanum || ch == '_'
 
-/-- The text of a pattern. `None` and `Some` are constructors here, so a
-binding has neither name. -/
+/-- The text of a pattern. `None`, `Some`, `Ok` and `Err` are constructors
+here, so a binding has none of these names. -/
 private def pattern (p : Pattern) : Parser Unit := do
   let start ← here
   match p with
   | .bind name _ =>
-    if name == "None" || name == "Some" then throw "a pattern cannot bind the name of a constructor"
+    if ["None", "Some", "Ok", "Err"].contains name then throw "a pattern cannot bind the name of a constructor"
     identifier name
   | .boolean value _ => takeText (if value then "true" else "false")
   | .absent _ => takeText "None"
   | .present payload _ =>
     spell ["Some", "("]
+    pattern payload
+    takeText ")"
+  | .success payload _ =>
+    spell ["Ok", "("]
+    pattern payload
+    takeText ")"
+  | .failure payload _ =>
+    spell ["Err", "("]
     pattern payload
     takeText ")"
   sameSpan start p.span

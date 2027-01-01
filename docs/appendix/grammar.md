@@ -339,7 +339,8 @@ IfExpression ->
 ```text
 MatchExpression -> `match` Expression `{` MatchCase ( `,` MatchCase )* `,`? `}`
 MatchCase -> Pattern `=>` Expression
-Pattern -> `true` | `false` | `None` | `Some` `(` Pattern `)` | IDENTIFIER
+Pattern -> `true` | `false` | `None` | `Some` `(` Pattern `)`
+    | `Ok` `(` Pattern `)` | `Err` `(` Pattern `)` | IDENTIFIER
 ```
 
 [Vector expressions](../language/expressions.md#vector-expressions):
@@ -393,7 +394,7 @@ Chapter: [Types](../language/types.md).
 
 ```text
 Type -> ScalarType | FixedWidthType | RepresentedType | PairType | OptionType | VectorType
-    | FunctionType | GeometricType | IndexedType
+    | ResultType | FunctionType | GeometricType | IndexedType
 ```
 
 [Scalar types](../language/types.md#scalar-types):
@@ -430,6 +431,13 @@ OptionType -> `Option` `<` ( `Nat` | `Int` | FixedWidthType | PairType | OptionT
 
 ```text
 VectorType -> `Vec` `<` `Int` `>`
+```
+
+[Result types](../language/types.md#result-types):
+
+```text
+ResultType -> `Result` `<` ResultPart `,` ResultPart `>`
+ResultPart -> `Nat` | `Int` | FixedWidthType | PairType | OptionType | VectorType
 ```
 
 [Function types](../language/types.md#function-types):

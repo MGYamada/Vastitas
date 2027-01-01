@@ -31,7 +31,9 @@ from book_grammar import Choice, Except, Range, Repeat, Sequence, Symbol, Termin
 
 PARSE_CODES = frozenset({"E_PARSE", "E_LEX", "E_UNSUPPORTED"})
 DEPTH = 9
-COUNT = 500
+# The texts that reach a goal come first, and the free texts after them take
+# every context in turn: the count leaves room for both.
+COUNT = 550
 SEED = 746
 
 # Names for IDENTIFIER: no strict keyword, no reserved name and no word that a
@@ -761,7 +763,7 @@ def item_after_conditional(tree, mode, grammar):
 
 
 SHARED_FORMS = frozenset({"MatchExpression", "OptionType", "VectorType", "VectorExpression", "ItemExpression",
-                          "LengthExpression", "FixedWidthType"})
+                          "LengthExpression", "FixedWidthType", "ResultType"})
 
 
 def ordinary_alone(tokens, before=""):
@@ -778,8 +780,8 @@ def ordinary_alone(tokens, before=""):
 
 
 def shared_form(tree, mode, grammar):
-    """A `match` expression, an option type, a form of a vector or an integer type of a fixed width that the
-    checker of macros and IO reads: one outside
+    """A `match` expression, an option type, a result type, a form of a vector or an integer type of a fixed
+    width that the checker of macros and IO reads: one outside
     an ordinary function with a form of the ordinary grammar alone, and each one of flat mode
     beside `pub` or a path. The other checker has its own grammar for the whole function."""
     tokens = [leaf for leaf in tree.leaves()]
@@ -799,6 +801,36 @@ def shared_form(tree, mode, grammar):
             return
 
 
+# The types of the libraries with macros or IO that qualify a constructor or a function.
+LIBRARY_QUALIFIERS = frozenset({"Path", "PathBuf", "OsStr", "OsString", "ErrorKind", "IOError", "File",
+                                "OpenOptions", "BufReader", "BufWriter", "SeekFrom", "Vec"})
+
+
+def library_qualifier(tree, mode, grammar):
+    """A name of a type of a library with macros or IO before `::`, as the first segment of a path
+    or as a later one, which selects the grammar of that chapter for the file. The other checker
+    has its own grammar for every item."""
+    tokens = list(tree.leaves())
+    for index, token in enumerate(tokens[:-1]):
+        if token in LIBRARY_QUALIFIERS and tokens[index + 1] == "::":
+            yield tree, PARSE_CODES
+            return
+
+
+# The modules of the libraries with macros or IO.
+LIBRARY_MODULES = frozenset({"io", "utf8", "error", "fs"})
+
+
+def library_module(tree, mode, grammar):
+    """A name of a module of a library with macros or IO after `::`, which selects the grammar of
+    that chapter for the file as a type of such a library does."""
+    tokens = list(tree.leaves())
+    for index, token in enumerate(tokens[1:], start=1):
+        if token in LIBRARY_MODULES and tokens[index - 1] == "::":
+            yield tree, PARSE_CODES
+            return
+
+
 def match_subject(tree, mode, grammar):
     """A `match` whose subject begins with neither a name nor a number."""
     for node in tree.nodes():
@@ -808,10 +840,10 @@ def match_subject(tree, mode, grammar):
                 yield node
 
 
-def bare_some(tree, mode, grammar):
-    """`Some` as a pattern without a pattern in parentheses."""
+def bare_constructor(tree, mode, grammar):
+    """`Some`, `Ok` or `Err` as a pattern without a pattern in parentheses."""
     for node in tree.nodes():
-        if node.name == "Pattern" and node.children[:1] == ["Some"] and len(node.children) == 1:
+        if node.name == "Pattern" and node.children[:1] in (["Some"], ["Ok"], ["Err"]) and len(node.children) == 1:
             yield node
 
 
@@ -913,20 +945,26 @@ RULES = (
          "resource function and a function with finite binders contain no mutable variable, loop or "
          "assignment",
          "E_UNSUPPORTED", resource_loop, optional=True),
-    Rule("match, an option type, a vector or an integer type of a fixed width that the checker of macros and IO "
-         "reads", "Macros, IO and UTF-8, "
-         "Calls of ordinary functions: match, Option<T>, Vec<Int>, the forms of a vector and the integer types "
-         "of a fixed width are the forms of "
+    Rule("match, an option type, a result type, a vector or an integer type of a fixed width that the checker of "
+         "macros and IO reads", "Macros, IO and UTF-8, "
+         "Calls of ordinary functions: match, Option<T>, Result<T, E>, Vec<Int>, the forms of a vector and the "
+         "integer types of a fixed width are the forms of "
          "the indexed language in a function with a while, a loop, a finite binder or an Fn type, and the "
          "forms of that chapter in every other function", "E_PARSE", shared_form, optional=True, replaces=True),
+    Rule("type of a library with macros or IO before ::", "Macros, IO and UTF-8, Checking boundary: the names "
+         "of the library modules and types select that grammar when they can come from a library",
+         "E_PARSE", library_qualifier, optional=True, replaces=True),
+    Rule("module of a library with macros or IO after ::", "Macros, IO and UTF-8, Checking boundary: the names "
+         "of the library modules and types select that grammar when they can come from a library",
+         "E_PARSE", library_module, optional=True, replaces=True),
     Rule("one expression in brackets after a conditional", "Statements, if statements and floating-point "
          "statements: after an if with else or a floating-point block at the beginning of a statement, one "
          "expression in brackets without a comma reads an item of its value, so its branches or its block "
          "must have a value", "E_UNSUPPORTED", item_after_conditional, optional=True),
     Rule("match subject that begins with another token", "Expressions, match expressions: the subject must "
          "begin with a name or a number", "E_PARSE", match_subject, optional=True),
-    Rule("Some without a pattern", "Expressions, match expressions: Some takes one pattern in parentheses",
-         "E_PARSE", bare_some, optional=True),
+    Rule("Some, Ok or Err without a pattern", "Expressions, match expressions: Some, Ok and Err take one "
+         "pattern in parentheses", "E_PARSE", bare_constructor, optional=True),
     Rule("payload of Some", "Expressions, Option values: the type of the argument must be a payload type "
          "of an option", "E_UNSUPPORTED", some_payload, optional=True),
 )

@@ -23,6 +23,10 @@ theorem scalar_has_existing_type (type : PureType) (value : ScalarEl type)
     match value with
     | none => trivial
     | some inner => exact Semantics.payload_typed.mp (ih inner)
+  | result valueType errorType valueIh errorIh =>
+    match value with
+    | .inl inner => exact Semantics.payload_typed.mp (valueIh inner)
+    | .inr inner => exact Semantics.payload_typed.mp (errorIh inner)
 
 /-- Every accepted specialization returns exactly the module passed to the
 existing independent audit, not another semantically similar Core. -/

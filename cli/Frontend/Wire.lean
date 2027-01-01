@@ -173,6 +173,7 @@ private partial def ty (t : Ty) : Write := do
   | .pair element => tag "pair"; field "element" (string element)
   | .option payload => tag "option"; field "payload" (ty payload)
   | .vec element => tag "vec"; field "element" (ty element)
+  | .result value error => tag "result"; field "value" (ty value); field "error" (ty error)
   | .real format =>
     tag "representation"
     field "format" (string format)
@@ -223,6 +224,8 @@ private partial def pattern (p : Pattern) : Write := do
   | .boolean value span => tag "boolean"; field "value" (raw (toString value)); location span
   | .absent span => tag "none"; location span
   | .present payload span => tag "some"; field "payload" (pattern payload); location span
+  | .success payload span => tag "ok"; field "payload" (pattern payload); location span
+  | .failure payload span => tag "err"; field "payload" (pattern payload); location span
   raw "}"
 
 mutual

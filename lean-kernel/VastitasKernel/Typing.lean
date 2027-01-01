@@ -56,7 +56,8 @@ def UnaryTyping (op : UnaryOp) (arg result : Ty) : Prop :=
   match op with
   | .neg => arg = .int ∧ result = .int
   | .not => arg = .bool ∧ result = .bool
-  | .scalar .. | .absent _ | .present | .isPresent | .payload _ | .emptyVec _ | .length | .literal .. | .widen _ =>
+  | .scalar .. | .absent _ | .present | .isPresent | .payload _ | .emptyVec _ | .length | .literal .. | .widen _
+  | .success _ | .failure _ | .isSuccess | .successValue .. | .failureValue .. =>
     False
 
 instance (op : UnaryOp) (arg result : Ty) : Decidable (UnaryTyping op arg result) := by

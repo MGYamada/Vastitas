@@ -109,7 +109,7 @@ checker's own tests.
 built compiler, and the CI job of the native compiler runs it. It derives
 texts from the productions with a depth bound and a fixed seed: one text for
 each nonterminal and each option of a choice or a repetition that no earlier
-text covers, then free texts up to 500. It places each text in a small
+text covers, then free texts up to 550. It places each text in a small
 program as an item, a statement, an expression, a type or a resource
 statement, in flat mode and in manifest mode, and runs `vastitas check` on
 it. A derived text gives no `E_PARSE`, `E_LEX` or `E_UNSUPPORTED`, unless a

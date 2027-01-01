@@ -151,7 +151,7 @@ Rules:
   number begins a [`match` expression](expressions.md#match-expressions).
 - A function with macros or IO has no declaration and no binding with the
   name of a type or of a constructor of its grammar, such as `Option`,
-  `Vec`, `String`, `Some`, `None` and the five
+  `Vec`, `Result`, `String`, `Some`, `None`, `Ok`, `Err` and the five
   [integer types of a fixed width](types.md#integer-types-of-a-fixed-width)
   (`E_RESERVED`). In an ordinary function each of these names is an
   identifier.

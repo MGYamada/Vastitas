@@ -176,6 +176,7 @@ private def tyName : Ty → String
   | .pair .nat => "Pair<Nat>" | .pair .int => "Pair<Int>" | .real f => f.label ++ "<RR>" | .finite _ => "finite" | .indexed _ => "indexed"
   | .complex f => f.label ++ "<CC>"
   | .option payload => "Option<" ++ tyName payload ++ ">"
+  | .result value error => "Result<" ++ tyName value ++ ", " ++ tyName error ++ ">"
   | .vec element => "Vec<" ++ element.label ++ ">"
   | .object .. => "object" | .package _ => "package"
 

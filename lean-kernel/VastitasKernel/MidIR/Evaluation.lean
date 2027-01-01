@@ -67,6 +67,7 @@ def defaultValue : Ty → Value
   | .complex format => .complex format 0 0
   | .option _ => .absent
   | .vec _ => .vector []
+  | .result value _ => .success (defaultValue value)
   | _ => .unit
 
 /-- The values of the steps on a vector, as the operators of Core give them. -/
@@ -89,6 +90,19 @@ def optionValue (fallback : Value) : OptionOp → List Value → Option Value
   | .isSome, [.present _] => some (.boolean true)
   | .get, [.absent] => some fallback
   | .get, [.present value] => some value
+  | _, _ => none
+
+/-- The values of the steps on a result, as the operators of Core give them.
+`value` and `error` are the default values of the two types. -/
+def resultValue (value error : Value) : ResultOp → List Value → Option Value
+  | .ok, [part] => if part.plain then some (.success part) else none
+  | .err, [part] => if part.plain then some (.failure part) else none
+  | .isOk, [.success _] => some (.boolean true)
+  | .isOk, [.failure _] => some (.boolean false)
+  | .getOk, [.success part] => some part
+  | .getOk, [.failure _] => some value
+  | .getErr, [.failure part] => some part
+  | .getErr, [.success _] => some error
   | _, _ => none
 
 /-- The reference operation of an instruction sequence. Division is totalized. -/
@@ -152,6 +166,7 @@ def denote {p : Phase} (env : Environment) (op : Opcode p) (args : List Value)
   | .realOp f op => realResult f op args
   | .optionOp payload op => optionValue (defaultValue payload) op args
   | .vecOp _ op => vecValue op args
+  | .resultOp value error op => resultValue (defaultValue value) (defaultValue error) op args
   | .finiteTag c t => if args.isEmpty then some (.finiteTag c t) else none
   | .finiteOrdinal c n => do
     guard args.isEmpty

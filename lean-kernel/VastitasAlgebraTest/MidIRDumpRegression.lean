@@ -135,6 +135,16 @@ private def calls : List (StorageEffects.Site Storage.Symbol) :=
       ["{\"vec\":{}}", "{\"vec\":\"int\"}", "{\"vec\":{\"element\":\"nat\"}}",
         "{\"vec\":{\"element\":\"int\"},\"pair\":{\"element\":\"nat\"}}", "\"vec\""].all
         fun text => !(ty text).isOk)
+  check "a result type reads back with its two parts, to the limit of types"
+    ([MidIR.Ty.result .int .nat, .result (.option (.vec .int)) (.pair .int),
+        .result (option (Limits.typeNesting - 2)) .int, .result .nat (option (Limits.typeNesting - 2))].all reads &&
+      !reads (.result (option (Limits.typeNesting - 1)) .int) &&
+      !reads (.result .nat (option (Limits.typeNesting - 1))) &&
+      (ty "{\"result\":{\"value\":\"int\",\"error\":\"nat\"}}").toOption == some (MidIR.Ty.result .int .nat) &&
+      ["{\"result\":{}}", "{\"result\":{\"value\":\"int\"}}", "{\"result\":{\"error\":\"nat\"}}",
+        "{\"result\":\"int\"}", "{\"result\":{\"value\":\"int\",\"error\":\"word\"}}",
+        "{\"result\":{\"value\":\"int\",\"error\":\"nat\"},\"pair\":{\"element\":\"nat\"}}", "\"result\""].all
+        fun text => !(ty text).isOk)
   check "a type has one tag and each field of its constructor"
     ((ty "{\"option\":{\"payload\":\"nat\"}}").toOption == some (MidIR.Ty.option .nat) &&
       ["{\"option\":{\"payload\":\"nat\"},\"pair\":{\"element\":\"nat\"}}", "{\"option\":{}}",

@@ -226,7 +226,7 @@ theorem binary_sound (env : Environment) {op : BinaryOp} {lt rt : Core.DataType}
   case complex f =>
     cases hc
     simp only [Evaluation.denote, Evaluation.realResult] at h
-    cases a <;> cases b <;> simp only [reduceCtorEq, guard] at h
+    cases a <;> (try simp only [reduceCtorEq] at h) <;> cases b <;> simp only [reduceCtorEq, guard] at h
     split at h
     next equal =>
       simp only [Bool.and_eq_true, beq_iff_eq] at equal
@@ -236,11 +236,11 @@ theorem binary_sound (env : Environment) {op : BinaryOp} {lt rt : Core.DataType}
     next => cases h
   case push =>
     cases hc
-    cases a <;> cases b <;> simp [Evaluation.denote, Evaluation.vecValue] at h
+    cases a <;> (try simp [Evaluation.denote, Evaluation.vecValue] at h) <;> cases b <;> simp at h
     simp [evalBinary, ← h]
   case item =>
     cases hc
-    cases a <;> cases b <;> simp [Evaluation.denote, Evaluation.vecValue] at h
+    cases a <;> (try simp [Evaluation.denote, Evaluation.vecValue] at h) <;> cases b <;> simp at h
     rename_i items index
     subst h
     simp only [evalBinary]
@@ -249,9 +249,13 @@ theorem binary_sound (env : Environment) {op : BinaryOp} {lt rt : Core.DataType}
     · simp only [negative, ↓reduceIte]
       cases items[index.toNat]? <;> rfl
   case and =>
-    cases hc; cases a <;> cases b <;> simp [Evaluation.denote] at h; simp [evalBinary, ← h]
+    cases hc
+    cases a <;> (try simp [Evaluation.denote] at h) <;> cases b <;> simp at h
+    simp [evalBinary, ← h]
   case or =>
-    cases hc; cases a <;> cases b <;> simp [Evaluation.denote] at h; simp [evalBinary, ← h]
+    cases hc
+    cases a <;> (try simp [Evaluation.denote] at h) <;> cases b <;> simp at h
+    simp [evalBinary, ← h]
   all_goals
     first
     | (obtain ⟨t, _, rfl⟩ := hc
@@ -261,7 +265,7 @@ theorem binary_sound (env : Environment) {op : BinaryOp} {lt rt : Core.DataType}
          by_cases same : f = g <;> simp [guard, failure, same, Arithmetic.ofCore] at hc
          subst same hc
          simp only [Evaluation.denote, Evaluation.realResult] at h
-         cases a <;> cases b <;> simp only [reduceCtorEq, guard] at h
+         cases a <;> (try simp only [reduceCtorEq] at h) <;> cases b <;> simp only [reduceCtorEq, guard] at h
          split at h
          next equal =>
            simp only [Bool.and_eq_true, beq_iff_eq] at equal
@@ -273,7 +277,7 @@ theorem binary_sound (env : Environment) {op : BinaryOp} {lt rt : Core.DataType}
        obtain ⟨x, hx, rfl⟩ := hc
        simp only [ExactOp.binary, Arithmetic.ofCore, Option.bind_eq_bind, Option.bind_some] at hx
        split at hx <;> simp [guard, failure] at hx <;> subst hx <;>
-         cases a <;> cases b <;> simp [Evaluation.denote, Evaluation.exactValue] at h <;>
+         cases a <;> (try simp [Evaluation.denote, Evaluation.exactValue] at h) <;> cases b <;> simp at h <;>
          simp [evalBinary, evalNatBinary, evalIntBinary, ← h] <;> rfl)
 
 /-! ## Soundness of the walk -/

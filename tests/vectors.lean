@@ -219,6 +219,18 @@ fn main() -> Int {
   -- 9 + 1 + 5 + 4 + (0 - 2 + 8).
   native source #[] (exits 25) "crossing.vast"
 
+/-- A lambda builds a vector and reads its length and its items, and a binding
+around it with the name `len` is a capture. -/
+@[test] def a_lambda_reads_a_vector : IO Unit := do
+  native s!"fn call(f: Fn<Int, Int>, x: Int) -> Int \{ f(x) }
+fn main() -> Int \{
+    {pad}
+    call(fn(x: Int) -> Int \{ let xs = [x, x + 1, x + 2]; int(len(xs)) + match get(xs, 2) \{ Some(v) => v, None => 0 } }, 5)
+}" #[] (exits 10) "lambda.vast"
+  let message ← reject s!"fn call(f: Fn<Int, Int>, x: Int) -> Int \{ f(x) }
+fn main() -> Int \{ {pad} let len = 3; call(fn(x: Int) -> Int \{ len + x }, 5) }" "E_CAPTURE" "captured.vast"
+  expect! message.contains "independent lambda cannot capture `len`", message
+
 /-- A stream shows no vector. In a single file, a vector beside a stream
 statement selects the checker of macros and IO for that statement, which has
 no such statement. A request can hold both, and the check refuses the

@@ -54,6 +54,16 @@ private def kindTerm : String → Option String
   | "F64<CC>" => some "(.complex .binary64)"
   | "Option" => some ".option"
   | "Vec" => some ".vec"
+  | "Result" => some ".outcome"
+  | _ => none
+
+/-- A step on a result. -/
+private def resultStep : String → Option String
+  | "result_ok" => some ".ok"
+  | "result_err" => some ".err"
+  | "result_is_ok" => some ".isOk"
+  | "result_get_ok" => some ".getOk"
+  | "result_get_err" => some ".getErr"
   | _ => none
 
 /-- A step on a vector. -/
@@ -72,7 +82,8 @@ private def optionStep : String → Option String
   | "option_get" => some ".get"
   | _ => none
 
-/-- The kind of the payload of an option: an object of the exact runtime. -/
+/-- The kind of the payload of an option, and of the value and the error of
+a result: an object of the exact runtime. -/
 private def payloadKind : String → Option String
   | "Nat" => some ".nat"
   | "Int" => some ".int"
@@ -211,6 +222,11 @@ def flowOp (step : Json) : Gen String := do
   | .arr #[.str "vec", .str "Int", step, refs] => do
     let some step := step.str?.bind vecStep | throw "unknown vector step"
     return s!".vec .int {step} [{← naturals refs}]"
+  | .arr #[.str "result", value, error, step, a] => do
+    let some value := value.str?.bind payloadKind | throw "unsupported result value"
+    let some error := error.str?.bind payloadKind | throw "unsupported result error"
+    let some step := step.str?.bind resultStep | throw "unknown result step"
+    return s!".outcome {value} {error} {step} {← natural a}"
   | _ => throw "unsupported instruction"
 
 private def below (bound : Nat) (j : Json) (message : String) : Gen Nat := do

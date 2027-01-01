@@ -361,6 +361,29 @@ Rules:
   type `None` is an error (`E_TYPE`), as in `let o = None;`. An annotation
   gives the type: `let o: Option<Int> = None;`.
 
+## Result values
+
+`Ok(e)` is the result that holds the value of `e` as its value, and `Err(e)`
+is the result that holds the value of `e` as its error. Both have a
+[result type](types.md#result-types).
+
+Rules:
+
+- `Ok` and `Err` are no reserved names. Where a binding in scope or a
+  declaration of the program has the name, the name means that binding or
+  declaration.
+- `Ok` and `Err` take one argument. Another number of arguments is an error
+  (`E_ARITY`).
+- `Ok(e)` and `Err(e)` take their type from their expected type
+  `Result<T, E>`. The expected type of `e` is `T` in `Ok(e)` and `E` in
+  `Err(e)`, and `e` must have that type (`E_TYPE`).
+- Without an expected result type `Ok(e)` and `Err(e)` are errors
+  (`E_TYPE`), as in `let r = Ok(1);`: the argument gives one of the two
+  types only. An annotation gives both:
+  `let r: Result<Int, Int> = Ok(1);`. The result type of a function is the
+  expected type of its body, and the type of a parameter is the expected
+  type of an argument.
+
 ## `match` expressions
 
 > **Syntax**
@@ -368,7 +391,8 @@ Rules:
 > ```text
 > MatchExpression -> `match` Expression `{` MatchCase ( `,` MatchCase )* `,`? `}`
 > MatchCase -> Pattern `=>` Expression
-> Pattern -> `true` | `false` | `None` | `Some` `(` Pattern `)` | IDENTIFIER
+> Pattern -> `true` | `false` | `None` | `Some` `(` Pattern `)`
+>     | `Ok` `(` Pattern `)` | `Err` `(` Pattern `)` | IDENTIFIER
 > ```
 
 `match e { p => a, q => b }` evaluates the **subject** `e` once. It then
@@ -380,6 +404,8 @@ and no other arm.
 | `true`, `false` | That value of type `Bool` |
 | `None` | The option without a value |
 | `Some(p)` | An option that holds a value that `p` reads |
+| `Ok(p)` | A result that holds a value that `p` reads |
+| `Err(p)` | A result that holds an error that `p` reads |
 | A name | Every value. The name is a binding of the arm with that value. |
 | `_` | Every value. It binds nothing. |
 
@@ -389,13 +415,14 @@ Rules:
   expression where a number or a name other than `as` follows it. So the
   subject must begin with a name or a number, and `match (b) { … }` and
   `match !b { … }` are errors (`E_PARSE`). Bind such a subject with `let`.
-- The subject must have type `Bool` or an option type. Another type is an
-  error (`E_TYPE`).
+- The subject must have type `Bool`, an option type or a result type.
+  Another type is an error (`E_TYPE`).
 - A pattern must read values of the type of its position: `true` and `false`
-  a `Bool`, and `None` and `Some(p)` an option. Another pattern is an error
-  (`E_TYPE`). In a pattern, `true`, `false`, `None` and `Some` are always
-  these patterns. `Some` takes one pattern in parentheses, and `None` takes
-  none. Each other form is an error (`E_PARSE`).
+  a `Bool`, `None` and `Some(p)` an option, and `Ok(p)` and `Err(p)` a
+  result. Another pattern is an error (`E_TYPE`). In a pattern, `true`,
+  `false`, `None`, `Some`, `Ok` and `Err` are always these patterns. `Some`,
+  `Ok` and `Err` take one pattern in parentheses, and `None` takes none.
+  Each other form is an error (`E_PARSE`).
 - A name that a pattern binds follows the rules of
   [`let`](statements.md#let-statements): a name of a binding in scope is an
   error (`E_DUPLICATE`).
@@ -427,6 +454,16 @@ uses `--dep monad=./monad`. Its function `divisor` returns an option, and
 ```
 
 The program writes `10 25` on standard output.
+
+[`examples/book/expressions/result-match.vast`](https://github.com/MGYamada/Vastitas/blob/main/examples/book/expressions/result-match.vast)
+uses `--dep monad=./monad`. Its function `root` returns a result, and
+`gaps_below` reads it:
+
+```vast
+{{#include ../../examples/book/expressions/result-match.vast:match}}
+```
+
+The program writes `13 615` on standard output.
 
 ## Vector expressions
 
@@ -682,7 +719,8 @@ Rules:
   - a block, an `if` or a `match` that has a variable of such a type as a
     result, also beside a literal, as in `int(if c { a } else { 7 })`. A
     `match` on a variable that holds an option of such a type can give the
-    payload.
+    payload, and a `match` on a variable that holds a result with a part
+    of such a type can give that part.
 
   Another argument of such a type is an error (`E_TYPE`), as in
   `int(match f(x) { Some(v) => v, None => 0 })`: bind its value with `let`

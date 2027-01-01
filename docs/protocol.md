@@ -182,11 +182,12 @@ these:
 - a macro,
 - a function that the token replay reads,
 - an operation that the token replay alone has, such as `Ok` or `bind`,
-- `Some`, `None`, `len` or `get`, unless the function has a form that the
-  token replay cannot read: a finite binder, a type `Fn<…>`, a `while` or a
-  `loop`. Both checkers have these four names.
+- `Some`, `None`, `Ok`, `Err`, `len` or `get`, unless the function has a
+  form that the token replay cannot read: a finite binder, a type `Fn<…>`, a
+  `while` or a `loop`. Both checkers have these six names.
 
-Both checkers have `match`, the option type, the type `Vec<Int>` and the
+Both checkers have `match`, the option type, the result type, the type
+`Vec<Int>` and the
 brackets of a vector and of an index too, and the five integer types of a
 fixed width `I64`, `I32`, `U8`, `USize` and `U64`. None of them makes a
 function leave the table: the driver leaves a function with one of them and without a
@@ -1561,6 +1562,12 @@ Types use a `kind` tag:
 - `vec`: `element: Type`, for example
   `{"kind":"vec","element":{"kind":"named","name":"Int"}}`. The element is
   `Int` (`E_PROTOCOL` otherwise).
+- `result`: `value: Type`, `error: Type`, for example
+  `{"kind":"result","value":{"kind":"named","name":"Int"},"error":{"kind":"named","name":"Nat"}}`.
+  Each of the two is a type that the payload of an `option` admits
+  (`E_PROTOCOL` otherwise), or a `result`. Of these Lean admits `Nat`,
+  `Int`, an integer type of a fixed width, a pair, a vector and an option
+  (`E_UNSUPPORTED` for the others). Type nesting is bounded to 64 levels.
 - `point`: `target: Index`, `source: Index`.
 - `morphism`: `source: Index`, `target: Index`.
 - `pointed`: `setting` is `Scheme` or `CInfScheme`; `base` holds a coefficient
@@ -1625,11 +1632,13 @@ in dispatch keys/selectors or recursive Fn contracts.
 - `pack`: `scheme: Expr`, `point: Expr`.
 
 Pattern: a `kind` tag and `span`. `bind` has `name`, where `_` binds nothing;
-`boolean` has a boolean `value`; `none` has no payload; `some` has
-`payload: Pattern`. Unknown pattern tags are rejected. `Some(e)` is a `call`
-with the callee `Some`, and `None` is a `variable`. Lean reads them as the
-constructors of an option only where no binding and no declaration has the
-name. The checker reads each pattern, arm and subject again from the bytes
+`boolean` has a boolean `value`; `none` has no payload; `some`, `ok` and
+`err` have `payload: Pattern`. Unknown pattern tags are rejected. `Some(e)`
+is a `call` with the callee `Some`, and `None` is a `variable`. Lean reads
+them as the constructors of an option only where no binding and no
+declaration has the name. `Ok(e)` and `Err(e)` are `call`s with the callee
+`Ok` or `Err`, which Lean reads as the constructors of a result under the
+same condition. The checker reads each pattern, arm and subject again from the bytes
 of its file, so a changed one that the checker would accept by itself yields
 `E_FUNCTION_SOURCE`.
 [`match` expressions](language/expressions.md#match-expressions) gives the

@@ -145,6 +145,9 @@ private def readTy : Nat → Json → Except String Ty
     | some "complex" => do return .complex (← fromJson? (← fields "complex" #[`format])[0]!)
     | some "option" => do return .option (← readTy fuel (← fields "option" #[`payload])[0]!)
     | some "vec" => do return .vec (← fromJson? (← fields "vec" #[`element])[0]!)
+    | some "result" => do
+      let jsons ← fields "result" #[`value, `error]
+      return .result (← readTy fuel jsons[0]!) (← readTy fuel jsons[1]!)
     | some "finite" => do return .finite (← fromJson? (← fields "finite" #[`carrier])[0]!)
     | some "indexed" => do return .indexed (← fromJson? (← fields "indexed" #[`application])[0]!)
     | some "object" => do
@@ -161,6 +164,7 @@ deriving instance ToJson, FromJson for VastitasKernel.ScalarMap
 deriving instance ToJson, FromJson for VastitasKernel.MidIR.RealOp
 deriving instance ToJson, FromJson for VastitasKernel.MidIR.OptionOp
 deriving instance ToJson, FromJson for VastitasKernel.MidIR.VecOp
+deriving instance ToJson, FromJson for VastitasKernel.MidIR.ResultOp
 deriving instance ToJson, FromJson for VastitasKernel.Storage.Loan
 deriving instance ToJson, FromJson for VastitasKernel.Storage.Numerical.VectorOrigin
 deriving instance ToJson, FromJson for VastitasKernel.Storage.Numerical.Precision
@@ -216,6 +220,7 @@ inductive OpcodeData where
   | realOp (format : BinaryFloat.Format) (op : RealOp)
   | optionOp (payload : Ty) (op : OptionOp)
   | vecOp (element : VecElem) (op : VecOp)
+  | resultOp (value error : Ty) (op : ResultOp)
   | view (source : ObjectType) (before : Option Indexed.ObjectRef) (type : ObjectType) (after : Option Indexed.ObjectRef)
   | callWith (target : CallTarget) (substitution : List (Indexed.ObjectRef × Indexed.ObjectRef))
   | pack (application : Application) (type : ObjectType) (witness : Indexed.ObjectRef) (fields : List Application)
@@ -247,6 +252,7 @@ def data {p : Phase} : Opcode p → OpcodeData
   | .realOp f op => .realOp f op
   | .optionOp t op => .optionOp t op
   | .vecOp e op => .vecOp e op
+  | .resultOp v e op => .resultOp v e op
   | .view s b t a => .view s b t a
   | .callWith t s => .callWith t s
   | .pack a t w f => .pack a t w f
@@ -278,6 +284,7 @@ def opcode : (p : Phase) → OpcodeData → Option (Opcode p)
   | _, .realOp f op => some (.realOp f op)
   | _, .optionOp t op => some (.optionOp t op)
   | _, .vecOp e op => some (.vecOp e op)
+  | _, .resultOp v e op => some (.resultOp v e op)
   | _, .view s b t a => some (.view s b t a)
   | _, .callWith t s => some (.callWith t s)
   | _, .pack a t w f => some (.pack a t w f)

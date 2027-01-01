@@ -118,6 +118,11 @@ def unaryCode (phase : Phase) (op : UnaryOp) (operand : Core.DataType) : Opcode 
   | .length, type => .vecOp (Ty.elementOf type) .len
   | .literal kind value, _ => fixedConstant kind value
   | .widen _, _ => .exactOp .natToInt
+  | .success error, type => .resultOp (Ty.pureOf type) (Ty.ofPure error) .ok
+  | .failure value, type => .resultOp (Ty.ofPure value) (Ty.pureOf type) .err
+  | .isSuccess, type => .resultOp (Ty.valueOf type) (Ty.errorOf type) .isOk
+  | .successValue value error, _ => .resultOp (Ty.ofPure value) (Ty.ofPure error) .getOk
+  | .failureValue value error, _ => .resultOp (Ty.ofPure value) (Ty.ofPure error) .getErr
   | .neg, .pure (.real f) => .realOp f .neg
   | .neg, _ => .exactOp .neg
 
@@ -241,6 +246,16 @@ private def lowerTerm (resolve : Links) (ctx : List (Nat × Ref)) : Core.Term �
   | .unary (.widen kind) arg _ => do
     if kind.signed then lowerTerm resolve ctx arg
     else emit (.exactOp .natToInt) [← lowerTerm resolve ctx arg]
+  | .unary (.success error) arg _ => do
+    emit (.resultOp (Ty.pureOf arg.result.type) (Ty.ofPure error) .ok) [← lowerTerm resolve ctx arg]
+  | .unary (.failure value) arg _ => do
+    emit (.resultOp (Ty.ofPure value) (Ty.pureOf arg.result.type) .err) [← lowerTerm resolve ctx arg]
+  | .unary .isSuccess arg _ => do
+    emit (.resultOp (Ty.valueOf arg.result.type) (Ty.errorOf arg.result.type) .isOk) [← lowerTerm resolve ctx arg]
+  | .unary (.successValue value error) arg _ => do
+    emit (.resultOp (Ty.ofPure value) (Ty.ofPure error) .getOk) [← lowerTerm resolve ctx arg]
+  | .unary (.failureValue value error) arg _ => do
+    emit (.resultOp (Ty.ofPure value) (Ty.ofPure error) .getErr) [← lowerTerm resolve ctx arg]
   | .natural n => emit (.natural n) []
   | .integer n => emit (.integer n) []
   | .unary .neg arg ann => do
@@ -539,7 +554,8 @@ theorem lowers_binary (op : BinaryOp) (left right : Core.Term) (result : Core.Re
 
 /-- The exact operand types. A represented scalar has the same operator, and
 `unaryCode` selects its operation from the operand type. A step on an option
-has one type for each payload, and these definitions take the integer. -/
+or on a result has one type for each type of its parts, and these definitions
+take the integer. -/
 def unaryType : UnaryOp → VastitasKernel.MidIR.Ty
   | .not => .bool
   | .neg => .int
@@ -553,6 +569,8 @@ def unaryType : UnaryOp → VastitasKernel.MidIR.Ty
   | .length => .vec .int
   | .literal .. => .unit
   | .widen kind => Ty.ofFixed kind
+  | .success _ | .failure _ => .int
+  | .isSuccess | .successValue .. | .failureValue .. => .result .int .int
 
 def unaryParameter (op : UnaryOp) : Core.Result :=
   ⟨match op with
@@ -564,7 +582,9 @@ def unaryParameter (op : UnaryOp) : Core.Result :=
     | .emptyVec _ => .pure .unit
     | .length => .pure (.vec .int)
     | .literal .. => .pure .unit
-    | .widen kind => .pure (.fixed kind), none⟩
+    | .widen kind => .pure (.fixed kind)
+    | .success _ | .failure _ => .pure .int
+    | .isSuccess | .successValue .. | .failureValue .. => .pure (.result .int .int), none⟩
 
 def unaryOutput : UnaryOp → Ty
   | .scalar f k => RealOp.result f (.scalar k)
@@ -576,6 +596,11 @@ def unaryOutput : UnaryOp → Ty
   | .length => .nat
   | .literal kind _ => Ty.ofFixed kind
   | .widen _ => .int
+  | .success error => .result .int (Ty.ofPure error)
+  | .failure value => .result (Ty.ofPure value) .int
+  | .isSuccess => .bool
+  | .successValue value _ => Ty.ofPure value
+  | .failureValue _ error => Ty.ofPure error
   | op => unaryType op
 
 def unaryResult : UnaryOp → Core.Result
@@ -588,9 +613,15 @@ def unaryResult : UnaryOp → Core.Result
   | .length => ⟨.pure .nat, none⟩
   | .literal kind _ => ⟨.pure (.fixed kind), none⟩
   | .widen _ => ⟨.pure .int, none⟩
+  | .success error => ⟨.pure (.result .int error), none⟩
+  | .failure value => ⟨.pure (.result value .int), none⟩
+  | .isSuccess => ⟨.pure .bool, none⟩
+  | .successValue value _ => ⟨.pure value, none⟩
+  | .failureValue _ error => ⟨.pure error, none⟩
   | op => unaryParameter op
 
-/-- `None` and the read of a payload name the payload type. The statements
+/-- `None` and the read of a payload name the payload type, and the steps on
+a result name the types of its parts. The statements
 about a function with one parameter take the integer, as for the other steps
 on an option. They are about a step that is one instruction on its operand,
 which a literal of an integer type of a fixed width and `int(x)` of a value of
@@ -599,6 +630,8 @@ def unaryCanonical : UnaryOp → Bool
   | .absent payload | .payload payload => payload == .int
   | .literal .. => false
   | .widen kind => !kind.signed
+  | .success type | .failure type => type == .int
+  | .successValue value error | .failureValue value error => value == .int && error == .int
   | _ => true
 
 /-- A unary step that is one instruction on its operand. A literal of an
@@ -614,7 +647,8 @@ additional path for an exact signed literal with the required Core result. -/
 def LowersUnary (op : UnaryOp) (arg : Core.Term) (result : Core.Result) : Prop :=
   match op with
   | .scalar f k => AppendsOperand (.unary op arg result) arg (.realOp f (.scalar k))
-  | .absent _ | .present | .isPresent | .payload _ | .emptyVec _ | .length =>
+  | .absent _ | .present | .isPresent | .payload _ | .emptyVec _ | .length
+  | .success _ | .failure _ | .isSuccess | .successValue .. | .failureValue .. =>
     AppendsOperand (.unary op arg result) arg (unaryCode _ op arg.result.type)
   | .literal kind value => AppendsConstant (.unary op arg result) arg (fixedConstant kind value)
   | .widen kind =>
@@ -636,6 +670,11 @@ theorem lowers_unary (op : UnaryOp) (arg : Core.Term) (result : Core.Result) : L
   | payload type => exact appends_operand (fun _ _ => rfl)
   | emptyVec element => exact appends_operand (fun _ _ => rfl)
   | length => exact appends_operand (fun _ _ => rfl)
+  | success error => exact appends_operand (fun _ _ => rfl)
+  | failure value => exact appends_operand (fun _ _ => rfl)
+  | isSuccess => exact appends_operand (fun _ _ => rfl)
+  | successValue value error => exact appends_operand (fun _ _ => rfl)
+  | failureValue value error => exact appends_operand (fun _ _ => rfl)
   | literal kind value => exact appends_constant (fun _ _ => rfl)
   | widen kind =>
     simp only [LowersUnary]
@@ -1505,6 +1544,13 @@ theorem lower_unary_parameter (env : Environment) (key : FunctionSource.Compiler
   have fixed : ∀ payload, op = .absent payload ∨ op = .payload payload → payload = .int := by
     intro payload named
     rcases named with named | named <;> subst named <;> simpa [unaryCanonical] using canonical
+  have one : ∀ type, op = .success type ∨ op = .failure type → type = .int := by
+    intro type named
+    rcases named with named | named <;> subst named <;> simpa [unaryCanonical] using canonical
+  have two : ∀ value error, op = .successValue value error ∨ op = .failureValue value error →
+      value = .int ∧ error = .int := by
+    intro value error named
+    rcases named with named | named <;> subst named <;> simpa [unaryCanonical] using canonical
   let ann := unaryParameter op
   let ctx : List (Nat × Ref) := [(symbol, ⟨0,0⟩)]
   let start : Array Draft := #[{params := #[unaryType op]}]
@@ -1530,12 +1576,25 @@ theorem lower_unary_parameter (env : Environment) (key : FunctionSource.Compiler
       have lowered := lowers_unary (.widen kind) (.variable symbol ann) (unaryResult (.widen kind))
       simp only [LowersUnary, unsigned, Bool.false_eq_true, ↓reduceIte] at lowered
       exact lowered
+    | success error => exact lowers_unary (.success error) (.variable symbol ann) (unaryResult (.success error))
+    | failure value => exact lowers_unary (.failure value) (.variable symbol ann) (unaryResult (.failure value))
+    | isSuccess => exact lowers_unary .isSuccess (.variable symbol ann) (unaryResult .isSuccess)
+    | successValue value error =>
+      exact lowers_unary (.successValue value error) (.variable symbol ann) (unaryResult (.successValue value error))
+    | failureValue value error =>
+      exact lowers_unary (.failureValue value error) (.variable symbol ann) (unaryResult (.failureValue value error))
   have step := (append resolve ctx start).2 ⟨0,0⟩ #[] #[unaryType op] none #[] arg
   have type : Ty.ofCore (unaryResult op).type = some (unaryOutput op) := by
     cases op <;> try rfl
     case scalar f k => cases k <;> rfl
     case payload payload =>
       cases fixed payload (.inr rfl)
+      rfl
+    case successValue value error =>
+      obtain ⟨rfl, rfl⟩ := two value error (.inl rfl)
+      rfl
+    case failureValue value error =>
+      obtain ⟨rfl, rfl⟩ := two value error (.inr rfl)
       rfl
   have named : Ty.ofResult (unaryParameter op) = some (unaryType op) := by
     cases op <;> try rfl
@@ -1553,6 +1612,18 @@ theorem lower_unary_parameter (env : Environment) (key : FunctionSource.Compiler
       with_unfolding_all rfl
     case literal kind value => cases canonical
     case widen kind => cases kind <;> first | with_unfolding_all rfl | cases canonical
+    case success error =>
+      cases one error (.inl rfl)
+      with_unfolding_all rfl
+    case failure value =>
+      cases one value (.inr rfl)
+      with_unfolding_all rfl
+    case successValue value error =>
+      obtain ⟨rfl, rfl⟩ := two value error (.inl rfl)
+      with_unfolding_all rfl
+    case failureValue value error =>
+      obtain ⟨rfl, rfl⟩ := two value error (.inr rfl)
+      with_unfolding_all rfl
 
 /-- The incoming integer on each edge is a different entry slot, even though
 the two parameters have identical types. Both jump to one typed join. -/

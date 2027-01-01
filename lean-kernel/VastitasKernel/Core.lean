@@ -332,14 +332,19 @@ inductive PureType where
   | vec (element : VecElem)
   /-- An integer type of a fixed width, such as `I64`. -/
   | fixed (kind : FixedInt)
+  /-- `Result<T, E>`: a value of the type `value`, or an error of the type
+  `error`. -/
+  | result (value error : PureType)
   deriving Repr, Inhabited, DecidableEq, BEq, ReflBEq, LawfulBEq
 
 /-- The type of an item of a vector. -/
 def _root_.VastitasKernel.VecElem.type : VecElem → PureType
   | .int => .int
 
-/-- The payload of an option is an object of the exact runtime in a compiled
-program: an integer, a pair, an option or a vector. -/
+/-- The payload of an option, and the value and the error of a result, are
+objects of the exact runtime in a compiled program: an integer, a pair, an
+option or a vector. The value that stands for a missing part has no type
+below this level, so a result is none of them. -/
 def PureType.boxed : PureType → Bool
   | .nat | .int | .pair _ | .option _ | .vec _ | .fixed _ => true
   | _ => false
@@ -347,7 +352,17 @@ def PureType.boxed : PureType → Bool
 /-- The pure types that a program can use. -/
 def PureType.admitted : PureType → Bool
   | .option payload => payload.boxed && payload.admitted
+  | .result value error => value.boxed && value.admitted && error.boxed && error.admitted
   | _ => true
+
+/-- The innermost part of a type that a program cannot use: an option or a
+result with a part that is no object of the exact runtime. -/
+def PureType.refused : PureType → Option PureType
+  | .option payload => if payload.boxed then payload.refused else some (.option payload)
+  | .result value error =>
+      if value.boxed && error.boxed then (value.refused).orElse fun _ => error.refused
+      else some (.result value error)
+  | _ => none
 
 /-- The type as the source spells it. -/
 def PureType.label : PureType → String
@@ -358,6 +373,7 @@ def PureType.label : PureType → String
   | .option payload => "Option<" ++ payload.label ++ ">"
   | .vec element => "Vec<" ++ element.label ++ ">"
   | .fixed kind => kind.label
+  | .result value error => "Result<" ++ value.label ++ ", " ++ error.label ++ ">"
 
 end Indexed.Core
 
@@ -382,6 +398,18 @@ inductive UnaryOp where
   | literal (kind : FixedInt) (value : Int)
   /-- `int(x)` of a value of an integer type of a fixed width. -/
   | widen (kind : FixedInt)
+  /-- `Ok(x)` of a result with this error type. -/
+  | success (error : Indexed.Core.PureType)
+  /-- `Err(e)` of a result with this value type. -/
+  | failure (value : Indexed.Core.PureType)
+  /-- Whether a result holds a value. -/
+  | isSuccess
+  /-- The value of a result of these two types. A result with an error reads
+  as the default value of the type `value`, so the operator is total. -/
+  | successValue (value error : Indexed.Core.PureType)
+  /-- The error of a result of these two types. A result with a value reads
+  as the default value of the type `error`. -/
+  | failureValue (value error : Indexed.Core.PureType)
   deriving Repr, DecidableEq, BEq, Inhabited
 
 inductive BinaryOp where

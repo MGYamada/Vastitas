@@ -125,6 +125,24 @@ private theorem optionLabel (assign : Line) (b : Nat) (payload : ExactLibrary.Ki
   unfold optionLine optionRhs reg
   safeParts
 
+private theorem resultLabel (assign : Line) (b : Nat) (value error : ExactLibrary.Kind) (step : MidIR.ResultOp)
+    (a : Nat) (h : L assign) : L (resultLine assign b value error step a) := by
+  have name : OK step.name := by cases step <;> decide +kernel
+  have tag : OK (resultTag value error step) := by unfold resultTag; safeParts
+  have part : ∀ kind : ExactLibrary.Kind, OK (optionDefault kind .get) := by
+    intro kind
+    have texts : optionDefault kind .get = ", i32 0" ∨ optionDefault kind .get = ", i32 1" ∨
+        optionDefault kind .get = ", i32 2" := by
+      cases kind <;> simp [optionDefault]
+    rcases texts with same | same | same <;> rw [same] <;> decide +kernel
+  have last : OK (resultDefault value error step) := by
+    cases step
+    case getOk => exact part value
+    case getErr => exact part error
+    all_goals exact (by decide +kernel : OK "")
+  unfold resultLine resultRhs reg
+  safeParts
+
 private theorem vecLabel (assign : Line) (b : Nat) (element : VecElem) (step : MidIR.VecOp)
     (args : List Nat) (h : L assign) : L (vecLine assign b element step args) := by
   have name : OK (step.name element) := by cases element <;> cases step <;> decide +kernel
@@ -137,6 +155,8 @@ theorem ops (narrow : Bool) (fs : Array Signature) (tables : Array FiniteTable)
   cases op <;> simp only [opLines,cmpReg,fnName,primitiveSymbol,runtime]
   case option payload step a => exact LS.cons (optionLabel _ _ _ _ _ (by simp only [reg]; safeParts)) LS.nil
   case vec element step args => exact LS.cons (vecLabel _ _ _ _ _ (by simp only [reg]; safeParts)) LS.nil
+  case outcome value error step a =>
+    exact LS.cons (resultLabel _ _ _ _ _ _ (by simp only [reg]; safeParts)) LS.nil
   case transfer s slot src => cases src <;> cases s <;> simp only [reg] <;> safeParts
   all_goals try with_reducible apply real <;> first | intro a; unfold reg; safeParts | unfold reg; safeParts
   all_goals try with_reducible apply lookupLines_ok <;> first | intro a; unfold reg; safeParts | unfold reg; safeParts

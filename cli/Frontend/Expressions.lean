@@ -252,8 +252,9 @@ private def beginsSubject : Parser Bool := do
   let t ← peek
   return t.kind == .number || (t.kind == .name && t.value != "as")
 
-/-- The pattern of an arm. `true`, `false`, `None` and `Some` are the
-constructors here; another name binds the value, and `_` binds nothing. -/
+/-- The pattern of an arm. `true`, `false`, `None`, `Some`, `Ok` and `Err`
+are the constructors here; another name binds the value, and `_` binds
+nothing. -/
 private partial def pattern : Parser Pattern := nested do
   let t ← peek
   unless t.kind == .name do throw ⟨"E_PARSE", s!"expected a pattern, found {t.description}", t.span⟩
@@ -269,6 +270,12 @@ private partial def pattern : Parser Pattern := nested do
     discard (expect "(")
     let payload ← pattern
     return .present payload (t.span.through (← expect ")"))
+  | "Ok" | "Err" =>
+    discard advance
+    discard (expect "(")
+    let payload ← pattern
+    let span := t.span.through (← expect ")")
+    return if t.value == "Ok" then .success payload span else .failure payload span
   | _ => return .bind (← bindingName).value t.span
 
 private def spelling (file : Source) (span : Span) : String :=

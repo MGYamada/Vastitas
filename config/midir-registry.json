@@ -1728,6 +1728,106 @@
       "tag": "vec_get.v1"
     },
     {
+      "effect": "value",
+      "evidence": [
+        "VastitasOracle.MidIR.result_from_core",
+        "VastitasOracle.MidIR.default_from_core",
+        "VastitasOracle.MidIR.unary_constructor_coverage"
+      ],
+      "family": "pure",
+      "lowering": {
+        "rule": "same"
+      },
+      "phases": [
+        "optimization",
+        "execution"
+      ],
+      "signature": {
+        "rule": "payload"
+      },
+      "tag": "result_ok.v1"
+    },
+    {
+      "effect": "value",
+      "evidence": [
+        "VastitasOracle.MidIR.result_from_core",
+        "VastitasOracle.MidIR.default_from_core",
+        "VastitasOracle.MidIR.unary_constructor_coverage"
+      ],
+      "family": "pure",
+      "lowering": {
+        "rule": "same"
+      },
+      "phases": [
+        "optimization",
+        "execution"
+      ],
+      "signature": {
+        "rule": "payload"
+      },
+      "tag": "result_err.v1"
+    },
+    {
+      "effect": "value",
+      "evidence": [
+        "VastitasOracle.MidIR.result_from_core",
+        "VastitasOracle.MidIR.default_from_core",
+        "VastitasOracle.MidIR.unary_constructor_coverage"
+      ],
+      "family": "pure",
+      "lowering": {
+        "rule": "same"
+      },
+      "phases": [
+        "optimization",
+        "execution"
+      ],
+      "signature": {
+        "rule": "payload"
+      },
+      "tag": "result_is_ok.v1"
+    },
+    {
+      "effect": "value",
+      "evidence": [
+        "VastitasOracle.MidIR.result_from_core",
+        "VastitasOracle.MidIR.default_from_core",
+        "VastitasOracle.MidIR.unary_constructor_coverage"
+      ],
+      "family": "pure",
+      "lowering": {
+        "rule": "same"
+      },
+      "phases": [
+        "optimization",
+        "execution"
+      ],
+      "signature": {
+        "rule": "payload"
+      },
+      "tag": "result_get_ok.v1"
+    },
+    {
+      "effect": "value",
+      "evidence": [
+        "VastitasOracle.MidIR.result_from_core",
+        "VastitasOracle.MidIR.default_from_core",
+        "VastitasOracle.MidIR.unary_constructor_coverage"
+      ],
+      "family": "pure",
+      "lowering": {
+        "rule": "same"
+      },
+      "phases": [
+        "optimization",
+        "execution"
+      ],
+      "signature": {
+        "rule": "payload"
+      },
+      "tag": "result_get_err.v1"
+    },
+    {
       "effect": "transfer",
       "evidence": [
         "VastitasOracle.MidIR.execute_run_with",
@@ -2265,6 +2365,10 @@
       "theorem": "VastitasKernel.MidIR.Registry.vecOps_complete"
     },
     {
+      "declaration": "VastitasKernel.MidIR.ResultOp",
+      "theorem": "VastitasKernel.MidIR.Registry.resultOps_complete"
+    },
+    {
       "declaration": "VastitasKernel.MidIR.IntLiteral",
       "theorem": "VastitasKernel.MidIR.Registry.intLiteral_registered"
     },
@@ -2341,7 +2445,12 @@
     "vastitas_vec_new_v1",
     "vastitas_vec_push_v1",
     "vastitas_vec_len_v1",
-    "vastitas_vec_get_v1"
+    "vastitas_vec_get_v1",
+    "vastitas_result_ok_v1",
+    "vastitas_result_err_v1",
+    "vastitas_result_is_ok_v1",
+    "vastitas_result_get_ok_v1",
+    "vastitas_result_get_err_v1"
   ],
   "storage_symbols": [
     "vq_storage_allocate",

@@ -50,13 +50,14 @@ theorem real_value {env : Declarations} {world : World} {value : Value} {format 
 /-- The default value of a pure type has that type. -/
 theorem default_typed (env : Declarations) (world : World) (type : PureType) :
     ValueHasType env world (Value.default type) (.pure type) := by
-  cases type with
+  induction type with
   | pair element => cases element <;> trivial
   | vec element => cases element; trivial
   | nat | int | bool | unit | option _ => trivial
   | fixed kind => exact fixed_typed env world kind 0 (by cases kind <;> rfl)
   | real format => exact ⟨rfl, Nat.two_pow_pos _⟩
   | complex format => exact ⟨rfl, Nat.two_pow_pos _, Nat.two_pow_pos _⟩
+  | result valueType errorType typed _ => exact payload_typed.mp typed
 
 theorem unary_total {env : Declarations} {world : World} {operator : UnaryOp}
     {argument result : DataType} {value : Value}
@@ -137,6 +138,35 @@ theorem unary_total {env : Declarations} {world : World} {operator : UnaryOp}
         exact ⟨_, rfl, trivial⟩
       | _ => cases holds
     | _ => cases holds
+  case success error =>
+    cases argument <;> cases rule
+    have plain : value.plain = true := by cases value <;> first | rfl | cases typed
+    exact ⟨.success value, by simp [evalUnary, plain], payload_typed.mp typed⟩
+  case failure type =>
+    cases argument <;> cases rule
+    have plain : value.plain = true := by cases value <;> first | rfl | cases typed
+    exact ⟨.failure value, by simp [evalUnary, plain], payload_typed.mp typed⟩
+  case isSuccess =>
+    obtain ⟨holds, rfl⟩ := rule
+    cases argument with
+    | pure type =>
+      cases type with
+      | result valueType errorType =>
+        cases value <;> simp only [ValueHasType] at typed
+        · exact ⟨_, rfl, trivial⟩
+        · exact ⟨_, rfl, trivial⟩
+      | _ => cases holds
+    | _ => cases holds
+  case successValue valueType errorType =>
+    obtain ⟨rfl, rfl⟩ := rule
+    cases value <;> simp only [ValueHasType] at typed
+    · exact ⟨_, rfl, payload_typed.mpr typed⟩
+    · exact ⟨_, rfl, default_typed env world valueType⟩
+  case failureValue valueType errorType =>
+    obtain ⟨rfl, rfl⟩ := rule
+    cases value <;> simp only [ValueHasType] at typed
+    · exact ⟨_, rfl, default_typed env world errorType⟩
+    · exact ⟨_, rfl, payload_typed.mpr typed⟩
 
 /-- Every operator of a represented scalar has a value: IEEE arithmetic is total,
 and its comparisons decide. -/
@@ -162,8 +192,8 @@ theorem real_binary_total (env : Declarations) (world : World) {operator : Binar
     exact ⟨_, rfl, rfl, (VastitasKernel.BinaryFloat.fromBits format left).bits.isLt,
       (VastitasKernel.BinaryFloat.fromBits format right).bits.isLt⟩
 
--- Each pair of value shapes is one case, and the two shapes of an option add to them.
-set_option maxHeartbeats 400000 in
+-- Each pair of value shapes is one case. The type of the left operand leaves
+-- few shapes of its value, and the right operand is read under each of them.
 theorem binary_total {env : Declarations} {world : World} {operator : BinaryOp}
     {left right result : DataType} {lhs rhs : Value}
     (rule : BinaryTyping operator left right result)
@@ -191,7 +221,7 @@ theorem binary_total {env : Declarations} {world : World} {operator : BinaryOp}
     rcases rule with ⟨rfl,rfl,rfl⟩ | ⟨rfl,rfl,rfl⟩ | ⟨rfl,rfl,rfl⟩ | ⟨rfl,rfl,rfl⟩ | ⟨h,_⟩ <;>
       first | exact absurd h represented | skip
     all_goals
-      cases lhs <;> cases rhs <;> simp_all [ValueHasType, evalBinary, evalNatBinary, evalIntBinary]
+      cases lhs <;> (try simp only [ValueHasType] at leftTyped) <;> cases rhs <;> simp_all [ValueHasType, evalBinary, evalNatBinary, evalIntBinary]
   case push =>
     obtain ⟨items, rfl⟩ := rule
     cases result with
@@ -232,7 +262,7 @@ theorem binary_total {env : Declarations} {world : World} {operator : BinaryOp}
         rcases fixed_value rightTyped with ⟨b, rfl, other, _⟩ | ⟨b, rfl, other, _⟩ <;>
         first | exact ⟨_, rfl, trivial⟩ | (rw [signed] at other; cases other)
     all_goals try (cases left <;> first | contradiction | skip)
-    all_goals cases lhs <;> cases rhs <;>
+    all_goals cases lhs <;> (try simp only [ValueHasType] at leftTyped) <;> cases rhs <;>
       simp_all [ValueHasType, evalBinary, evalNatBinary, evalIntBinary]
   case lt | le | gt | ge =>
     rcases choice with rfl | rfl | h | fixed
@@ -242,12 +272,12 @@ theorem binary_total {env : Declarations} {world : World} {operator : BinaryOp}
       rcases fixed_value leftTyped with ⟨a, rfl, signed, _⟩ | ⟨a, rfl, signed, _⟩ <;>
         rcases fixed_value rightTyped with ⟨b, rfl, other, _⟩ | ⟨b, rfl, other, _⟩ <;>
         first | exact ⟨_, rfl, trivial⟩ | (rw [signed] at other; cases other)
-    all_goals cases lhs <;> cases rhs <;>
+    all_goals cases lhs <;> (try simp only [ValueHasType] at leftTyped) <;> cases rhs <;>
       simp_all [ValueHasType, evalBinary, evalNatBinary, evalIntBinary]
   all_goals first
     | (obtain rfl | rfl | h := choice <;> first | exact absurd h represented | skip)
     | subst left
-  all_goals cases lhs <;> cases rhs <;>
+  all_goals cases lhs <;> (try simp only [ValueHasType] at leftTyped) <;> cases rhs <;>
     simp_all [ValueHasType, evalBinary, evalNatBinary, evalIntBinary]
 
 theorem lookup_value {env : Declarations} {world : World} {values : Values} {ctx : Context}
@@ -424,6 +454,11 @@ theorem unary_not_object {operator : UnaryOp} {argument result : DataType}
   · cases rule.2
   · cases rule.2
   · cases rule.2.1
+  · cases rule.2
+  · cases argument <;> simp [DataType.success?] at rule
+  · cases argument <;> simp [DataType.failure?] at rule
+  · cases rule.2
+  · cases rule.2
   · cases rule.2
 
 theorem binary_not_object {operator : BinaryOp} {left right result : DataType}

@@ -114,7 +114,7 @@ fn main() -> Int \{ {pad} steps(40) * 10 + guarded(None) + guarded(Some(50)) }"
       ("o: Option<Int>", "match o { true => 1, false => 0 }", "E_TYPE", "the pattern `true` reads a `Bool`"),
       ("o: Option<Int>", "match o { Some(x) => x, None => true }", "E_TYPE", "expected Int, found Bool"),
       ("o: Option<Int>", "match o { Some(pad) => pad, None => 0 }", "E_DUPLICATE", "binding 'pad' is already in scope"),
-      ("n: Int", "match n { x => x }", "E_TYPE", "`match` reads a `Bool` or an `Option`; the value has the type `Int`")] do
+      ("n: Int", "match n { x => x }", "E_TYPE", "`match` reads a `Bool`, an `Option` or a `Result`; the value has the type `Int`")] do
     let message ← reject (unit parameter "Int" body) code "match.vast"
     expect! message.contains text, message
 

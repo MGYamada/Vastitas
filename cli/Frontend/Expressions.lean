@@ -436,6 +436,23 @@ mutual
     let body ← loopBody outputs
     node (.loop body) (← through start) body.depth
 
+  /-- The brackets after a conditional with every arm or a floating-point
+  block at the start of a statement. One expression in the brackets reads an
+  item of the value. No expression, or a comma after the first one, makes a
+  vector: the result of the block after the statement. -/
+  private partial def brackets (value : Parser Expr) (control : Parser Statement) : Parser Form := do
+    let start := (← advance).span
+    if ← atToken "]" then
+      return .before (← control) (← operators (← vector start #[]) 0)
+    let first ← expression 0
+    if ← atToken "]" then
+      let value ← value
+      discard advance
+      let item ← node (.index value first) (← through value.span) (max value.depth first.depth)
+      return .result (← operators item 0)
+    discard (expect ",")
+    return .before (← control) (← operators (← vector start #[first]) 0)
+
   /-- An `if`, `float` or `loop` at the start of a statement. It is the result of the
   block when the block ends after it, or when an operator takes its value. -/
   private partial def blockForm (outputs : Outputs) : Parser Form := nested do
@@ -451,7 +468,9 @@ mutual
         return .result (← operators value 0)
       -- A one-arm scope on the wire. The checker replays the header and
       -- removes the synthetic condition before it checks control flow.
-      return .statement (← closed t (.choose ⟨.boolean true, header, 1⟩ body none))
+      let control ← closed t (.choose ⟨.boolean true, header, 1⟩ body none)
+      if next == "[" then return ← brackets (pure value) (pure control)
+      return .statement control
     if t.value == "loop" then
       let body ← loopBody outputs
       if ← atToken "}" then return .result (← node (.loop body) (← through t.span) body.depth)
@@ -463,21 +482,7 @@ mutual
       if next == "}" || (taken && ((next != "-" && next != "(") || conditional.valued)) ||
           next == ";" || next == "as" || (← vectorMethod) then
         return .result (← operators (← conditional.expression) 0)
-      if next == "[" then
-        -- One expression in the brackets reads an item of the value of the
-        -- conditional. No expression, or a comma after the first one, makes a
-        -- vector: the result of the block after the conditional.
-        let start := (← advance).span
-        if ← atToken "]" then
-          return .before (← conditional.statement) (← operators (← vector start #[]) 0)
-        let first ← expression 0
-        if ← atToken "]" then
-          let value ← conditional.expression
-          discard advance
-          let item ← node (.index value first) (← through value.span) (max value.depth first.depth)
-          return .result (← operators item 0)
-        discard (expect ",")
-        return .before (← conditional.statement) (← operators (← vector start #[first]) 0)
+      if next == "[" then return ← brackets conditional.expression conditional.statement
     if next == ";" then
       throw ⟨"E_PARSE", "the `if` statement ends at its `}`; remove this `;`", (← peek).span⟩
     return .statement (← conditional.statement)

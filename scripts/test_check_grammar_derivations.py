@@ -416,6 +416,11 @@ class RuleTests(unittest.TestCase):
         self.assertEqual(names(block(loop, conditional(), one)), [])
         half = conditional("else", Node("IfStatement", ["if", expression("b"), block()]))
         self.assertEqual(names(block(loop, half, one)), [])
+        # A floating-point block at the beginning of a statement follows the rule of the `if` with `else`.
+        floating = Node("Statement", [Node("FloatExpression", ["float", "NativeFast", block()])])
+        self.assertEqual(names(block(loop, floating, one)), [item])
+        self.assertEqual(names(block(loop, floating, vector(expression("k"), ","))), [])
+        self.assertEqual(names(block(loop, floating, vector())), [])
         rule = next(rule for rule in derivations.RULES if rule.name == item)
         self.assertTrue(rule.optional and not rule.replaces)
         found = derivations.applicable(block(loop, whole, one), "manifest", GRAMMAR)

@@ -348,13 +348,67 @@ fn main() -> Int \{
   s.writePackage "app" s!"use monad::float;
 fn length(xs: Vec<Int>) -> Nat \{ {pad} float NativeFast \{ xs } .len() }
 fn first(xs: Vec<Int>) -> Option<Int> \{ {pad} float NativeFast \{ xs } .get(0) }
-fn after(xs: Vec<Int>) -> Vec<Int> \{ {pad} float NativeFast \{ let q = 1.0 + 2.0; } [pad] }
 fn main() -> Int \{
     {pad}
-    int(length([4, 5])) * 10 + int(after([]).len()) + match first([7]) \{ Some(x) => x, None => 0 }
+    int(length([4, 5])) * 10 + match first([7]) \{ Some(x) => x, None => 0 }
 }" r#"monad = { path = "../monad" }"#
-  -- 20 + 1 + 7.
-  expect! (← s.buildAndRun "app/Vastitas.toml") == exits 28
+  -- 20 + 7.
+  expect! (← s.buildAndRun "app/Vastitas.toml") == exits 27
+
+/-- The brackets after a floating-point block at the start of a statement
+follow the rule of a conditional, and the kernel reads them again from the
+source text. -/
+@[test] def the_brackets_after_a_float_block_follow_the_conditional : IO Unit := do
+  let s ← Scratch.empty "vector after float"
+  s.copySources ((← root) / "monad") "monad" #[]
+  s.copyStdlib #["src/category"] #[]
+  let package := fun (functions : String) =>
+    s.writePackage "app" s!"use monad::float;\n{functions}" r#"monad = { path = "../monad" }"#
+  package s!"
+fn item(xs: Vec<Int>) -> Option<Int> \{ {pad} float NativeFast \{ xs } [1] }
+fn bound(xs: Vec<Int>) -> Option<Int> \{ {pad} let r = float NativeFast \{ xs } [0]; r }
+fn one(k: Int) -> Vec<Int> \{ {pad} float NativeFast \{ let q = 1.0 + 2.0; } [k,] }
+fn two(k: Int) -> Vec<Int> \{ {pad} float NativeFast \{ let q = 1.0 + 2.0; } [k, k] }
+fn none(k: Int) -> Vec<Int> \{ {pad} float NativeFast \{ let q = 1.0 + 2.0; } [] }
+fn or(o: Option<Int>) -> Int \{ {pad} match o \{ Some(x) => x, None => 0 } }
+fn main() -> Int \{
+    {pad}
+    or(item([0, 3])) * 10 + or(bound([4])) + int(one(5).len()) + int(two(5).len()) + int(none(5).len())
+}"
+  -- 30 + 4 + 1 + 2 + 0.
+  expect! (← s.buildAndRun "app/Vastitas.toml") == exits 37
+  for (function, code, text) in #[
+      -- One expression reads an item of the value of the block, which has none here.
+      ("fn f(k: Int) -> Vec<Int> { float NativeFast { let q = 1.0 + 2.0; } [k] }", "E_TYPE",
+        "an index reads a vector; the value has the type `Unit`"),
+      -- A comma makes a vector after the statement, and a statement has no value.
+      ("fn f(xs: Vec<Int>) -> Vec<Int> { float NativeFast { xs } [0,] }", "E_TYPE",
+        "a loop body and an `if` statement have no value")] do
+    package s!"{function.replace "{ float" s!"\{ {pad} float"}\nfn main() -> Int \{ 0 }"
+    let output ← (← s.command "check" "app/Vastitas.toml").output
+    let message ← expectCode output code
+    expect! message.contains text, message
+  let statement := fun (brackets : String) =>
+    s!"fn f(k: Int) -> Vec<Int> \{ {pad} float NativeFast \{ let q = 1.0 + 2.0; } {brackets} }\nfn main() -> Int \{ 0 }"
+  let value := fun (brackets : String) =>
+    s!"fn f(xs: Vec<Int>) -> Option<Int> \{ {pad} float NativeFast \{ xs } {brackets} }\nfn main() -> Int \{ 0 }"
+  let captured := fun (functions : String) => do
+    package functions
+    let raw ← s.captured "app/Vastitas.toml" currentProtocol
+    let app ← ((← raw["packages"].items).findIdx? (fun (p : Json) => p["name"] == "app")).must
+    return (raw, s!"/packages/{app}/modules/0/functions/0/body")
+  -- Each pair has the same spans: a space stands where the comma stood. The
+  -- tree of the first text is no reading of the second.
+  for (accepted, other) in #[(statement "[k,]", statement "[k ]"), (value "[0 ]", value "[0,]")] do
+    let (original, body) ← captured accepted
+    expect! (← kernel original "check")["ok"] == true
+    let tree ← original.pointer body
+    let (changed, _) ← captured other
+    let changed ← Place.of changed
+    (← changed.pointer body).set tree
+    let response ← kernel (← changed.get) "check"
+    expect! response["ok"] == false, response.compress
+    expect! response["diagnostics"][0]["code"] == "E_FUNCTION_SOURCE", response.compress
 
 /-- The kernel reads the brackets after a conditional again from the source
 text: one expression reads an item, and a comma makes a vector. -/

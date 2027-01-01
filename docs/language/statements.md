@@ -170,10 +170,12 @@ This program assigns to a binding without `mut`:
 A [`float NativeFast` block](expressions.md#floating-point-blocks-with-float)
 of type `Unit` can stand before another statement or a block result.
 At the start of a statement, a block without a value ends before a following
-`(`. The parentheses start a separate expression. A block at the start of a
-statement also ends before a following `[`, which begins a
-[vector expression](expressions.md#vector-expressions). `.len()` and
-`.get(…)` after the block read its value. Changes to
+`(`. The parentheses start a separate expression. The brackets after a block
+at the start of a statement follow the rule of an
+[`if` with `else`](#if-statements): one expression without a comma reads an
+[item](expressions.md#vector-expressions) of the value of the block, and
+`[]` or a comma after the first expression begins a vector expression after
+the statement. `.len()` and `.get(…)` after the block read its value. Changes to
 outer mutable variables survive the block. The floating-point profile and local
 bindings end at its closing brace. Inside a loop, `break` and `continue` still
 refer to the enclosing loop.

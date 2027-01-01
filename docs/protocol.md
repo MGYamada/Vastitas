@@ -1629,11 +1629,12 @@ rules of types, coverage and reachability, which Lean checks.
 reads them as the length and the read of an item only where no binding and
 no declaration has the name. A `vector` has at most 512 items (`E_LIMIT`).
 The checker reads each vector, index and method again from the bytes of its
-file. After an `if` statement with `else`, it reads the brackets as the
+file. After an `if` statement with `else` and after a floating-point
+statement, it reads the brackets as the
 [rule of the source](language/statements.md#if-statements) says: a `vector`
 there is empty or has a comma after its first item, and one expression
-without a comma is an `index` of the value of the `if`. A tree with the
-other reading yields `E_FUNCTION_SOURCE`.
+without a comma is an `index` of the value of the `if` or of the block. A
+tree with the other reading yields `E_FUNCTION_SOURCE`.
 [Vector expressions](language/expressions.md#vector-expressions) gives the
 rules of types, which Lean checks.
 

@@ -445,9 +445,8 @@ are the forms of this chapter.
 
 The two sets of forms differ. The indexed language has `Vec<Int>` alone, and
 a function with a `while` and a `Vec<I64>` has no checker (`E_UNSUPPORTED`).
-This chapter reads `[i]` after a floating-point block as an index, and the
-indexed language reads it as a
-[vector](statements.md#floating-point-statements).
+Both read the brackets after a conditional or a floating-point block
+[in the same way](statements.md#if-statements).
 
 An ordinary function can use every form that the indexed language has for
 a function, such as `while`, `loop` and `Fn` parameters. The checker of the

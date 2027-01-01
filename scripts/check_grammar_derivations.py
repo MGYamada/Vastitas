@@ -743,11 +743,15 @@ def complete(node):
 
 def item_after_conditional(tree, mode, grammar):
     """A vector of one expression without a comma as the result of a block, after an `if` statement
-    with `else`. The compiler reads an item of the value of the `if`, which is an expression then."""
+    with `else` or a floating-point statement. The compiler reads an item of the value of the `if` or
+    of the block, which is an expression then."""
     for node in tree.nodes():
         for before, after in zip(node.children, node.children[1:]):
             if not (isinstance(before, Node) and before.name == "Statement" and isinstance(after, Node)
-                    and before.children[0].name == "IfStatement" and complete(before.children[0])):
+                    and isinstance(before.children[0], Node)):
+                continue
+            control = before.children[0]
+            if not (control.name == "FloatExpression" or control.name == "IfStatement" and complete(control)):
                 continue
             first = after
             while first.name != "VectorExpression" and first.children and isinstance(first.children[0], Node):
@@ -912,10 +916,10 @@ RULES = (
          "Calls of ordinary functions: match, Option<T>, Vec<Int> and the forms of a vector are the forms of "
          "the indexed language in a function with a while, a loop, a finite binder or an Fn type, and the "
          "forms of that chapter in every other function", "E_PARSE", shared_form, optional=True, replaces=True),
-    Rule("one expression in brackets after a conditional", "Statements, if statements: after an if with "
-         "else at the beginning of a statement, one expression in brackets without a comma reads an item "
-         "of the value of the if, whose branches must have a value", "E_UNSUPPORTED", item_after_conditional,
-         optional=True),
+    Rule("one expression in brackets after a conditional", "Statements, if statements and floating-point "
+         "statements: after an if with else or a floating-point block at the beginning of a statement, one "
+         "expression in brackets without a comma reads an item of its value, so its branches or its block "
+         "must have a value", "E_UNSUPPORTED", item_after_conditional, optional=True),
     Rule("match subject that begins with another token", "Expressions, match expressions: the subject must "
          "begin with a name or a number", "E_PARSE", match_subject, optional=True),
     Rule("Some without a pattern", "Expressions, match expressions: Some takes one pattern in parentheses",

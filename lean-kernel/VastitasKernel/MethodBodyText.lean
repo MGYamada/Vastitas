@@ -23,7 +23,8 @@ private structure Stream where
   belongs only to the outer block of a function returning StdIO. -/
   entry : FunctionSource.Entry := .direct
   plan : Option ActionPlan := none
-  /-- The `[` that follows a conditional statement with every arm. -/
+  /-- The `[` that follows a conditional statement with every arm or a
+  floating-point statement. -/
   afterControl : Option Span := none
 
 private abbrev Parser := ReaderT File (EStateM String Stream)
@@ -546,16 +547,17 @@ mutual
         discard <| optional ","
         takeText "}"
       | .vector .literal items _ =>
-        -- After a conditional with every arm, one expression in brackets
-        -- reads an item of its value. A vector there is empty or has a comma
-        -- after its first item.
+        -- After a conditional with every arm or a floating-point block, one
+        -- expression in brackets reads an item of its value. A vector there
+        -- is empty or has a comma after its first item.
         let follows := (← get).afterControl == some (← here)
         takeText "["
         match items with
         | first :: rest =>
           if follows then
             expr fuel 0 first
-            unless (← peek) == "," do throw "one expression in brackets after a conditional reads an item of its value"
+            unless (← peek) == "," do
+              throw "one expression in brackets after a conditional or a floating-point block reads an item of its value"
             takeText ","
             separated rest (expr fuel 0) "]"
           else separated items (expr fuel 0) "]"
@@ -595,11 +597,14 @@ mutual
           let next ← peek
           if (next == "-" || next == "(") && valuedArm s then
             throw "an operator after a conditional takes its value"
-          -- A vector after a conditional begins the result of the block: no
-          -- statement begins with `[`.
-          if next == "[" then
-            let bracket ← here
-            modify fun stream => { stream with afterControl := some bracket }
+        -- A vector after a conditional or a floating-point block begins the
+        -- result of the block: no statement begins with `[`.
+        let floating := match s with
+          | .ifE condition yes no _ => floatStatement condition yes no
+          | _ => false
+        if (complete s || floating) && (← peek) == "[" then
+          let bracket ← here
+          modify fun stream => { stream with afterControl := some bracket }
       -- An output in the result has the number of the statements.
       unless pending.isEmpty || pending == [statements.length] do throw "observation outside the source block"
       if let some p := plan then

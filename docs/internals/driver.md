@@ -351,12 +351,12 @@ expressions, its options and its vectors. The names `Some`, `None`,
 and IO language either. A function without these forms that has a `match`,
 an option type, a vector type or a bracket stays out of the proposal.
 
-After an `if` with `else` at the start of a statement, `blockForm` of
-`Frontend/Expressions.lean` reads the brackets by their text: one expression
-and `]` make an index of the value of the `if`, and `]` at once or a comma
-make a vector after the statement. The kernel reads the same text again
-(`afterControl` of `MethodBodyText.lean`) and refuses a tree with the other
-reading.
+After an `if` with `else` or a floating-point block at the start of a
+statement, `blockForm` of `Frontend/Expressions.lean` reads the brackets by
+their text (`brackets`): one expression and `]` make an index of the value
+of the `if` or of the block, and `]` at once or a comma make a vector after
+the statement. The kernel reads the same text again (`afterControl` of
+`MethodBodyText.lean`) and refuses a tree with the other reading.
 
 The names that a captured file gives to `lead` leave out the functions
 that stay ordinary for sure (`Shared.sure`): no name in such a function can

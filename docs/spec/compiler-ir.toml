@@ -2445,6 +2445,7 @@ evidence = [
   "tests/vectors.lean::the_text_names_each_step_on_a_vector",
   "tests/vectors.lean::a_changed_vector_in_the_request_does_not_match_its_source",
   "tests/vectors.lean::the_kernel_reads_the_brackets_after_a_conditional_again",
+  "tests/vectors.lean::the_brackets_after_a_float_block_follow_the_conditional",
 ]
 note = "Programs of the indexed language with vectors of integers return their known values as native executables: a vector expression, the length and the read of an item, which gives no value for an index that is negative or not below the length. A vector and an option pass between a function of the indexed language and a function with macros or IO as one object. The module holds one runtime call for each step on a vector, and its line names the step and the slots of its operands. The Lean regression compares the Core value, both MidIR phases, the LLVM model and the module read again; the checks refuse a step on a value of another type, and the reader refuses a line with another call or step and a module without a declaration. The public commands refuse an item that is no Int, a vector expression with more than 512 items and a request whose vector, index or method differs from its source text, also where the brackets follow a conditional. A vector expression with n items copies its items at each step, and a read allocates an option: the cost is unmeasured against C (#1336)."
 

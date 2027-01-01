@@ -511,6 +511,336 @@
     {
       "effect": "value",
       "evidence": [
+        "VastitasOracle.MidIR.fault_from_core",
+        "VastitasOracle.MidIR.default_from_core",
+        "VastitasOracle.MidIR.unary_constructor_coverage"
+      ],
+      "family": "pure",
+      "lowering": {
+        "rule": "same"
+      },
+      "phases": [
+        "optimization",
+        "execution"
+      ],
+      "signature": {
+        "operands": [],
+        "result": "IOError",
+        "rule": "fixed"
+      },
+      "tag": "fault_unexpected_eof.v1"
+    },
+    {
+      "effect": "value",
+      "evidence": [
+        "VastitasOracle.MidIR.fault_from_core",
+        "VastitasOracle.MidIR.default_from_core",
+        "VastitasOracle.MidIR.unary_constructor_coverage"
+      ],
+      "family": "pure",
+      "lowering": {
+        "rule": "same"
+      },
+      "phases": [
+        "optimization",
+        "execution"
+      ],
+      "signature": {
+        "operands": [
+          "Nat"
+        ],
+        "result": "IOError",
+        "rule": "fixed"
+      },
+      "tag": "fault_invalid_utf8.v1"
+    },
+    {
+      "effect": "value",
+      "evidence": [
+        "VastitasOracle.MidIR.fault_from_core",
+        "VastitasOracle.MidIR.default_from_core",
+        "VastitasOracle.MidIR.unary_constructor_coverage"
+      ],
+      "family": "pure",
+      "lowering": {
+        "rule": "same"
+      },
+      "phases": [
+        "optimization",
+        "execution"
+      ],
+      "signature": {
+        "operands": [],
+        "result": "IOError",
+        "rule": "fixed"
+      },
+      "tag": "fault_invalid_integer.v1"
+    },
+    {
+      "effect": "value",
+      "evidence": [
+        "VastitasOracle.MidIR.fault_from_core",
+        "VastitasOracle.MidIR.default_from_core",
+        "VastitasOracle.MidIR.unary_constructor_coverage"
+      ],
+      "family": "pure",
+      "lowering": {
+        "rule": "same"
+      },
+      "phases": [
+        "optimization",
+        "execution"
+      ],
+      "signature": {
+        "operands": [],
+        "result": "IOError",
+        "rule": "fixed"
+      },
+      "tag": "fault_out_of_range.v1"
+    },
+    {
+      "effect": "value",
+      "evidence": [
+        "VastitasOracle.MidIR.fault_from_core",
+        "VastitasOracle.MidIR.default_from_core",
+        "VastitasOracle.MidIR.unary_constructor_coverage"
+      ],
+      "family": "pure",
+      "lowering": {
+        "rule": "same"
+      },
+      "phases": [
+        "optimization",
+        "execution"
+      ],
+      "signature": {
+        "operands": [
+          "Nat"
+        ],
+        "result": "IOError",
+        "rule": "fixed"
+      },
+      "tag": "fault_read_fault.v1"
+    },
+    {
+      "effect": "value",
+      "evidence": [
+        "VastitasOracle.MidIR.fault_from_core",
+        "VastitasOracle.MidIR.default_from_core",
+        "VastitasOracle.MidIR.unary_constructor_coverage"
+      ],
+      "family": "pure",
+      "lowering": {
+        "rule": "same"
+      },
+      "phases": [
+        "optimization",
+        "execution"
+      ],
+      "signature": {
+        "operands": [
+          "Nat"
+        ],
+        "result": "IOError",
+        "rule": "fixed"
+      },
+      "tag": "fault_write_fault.v1"
+    },
+    {
+      "effect": "value",
+      "evidence": [
+        "VastitasOracle.MidIR.fault_from_core",
+        "VastitasOracle.MidIR.default_from_core",
+        "VastitasOracle.MidIR.unary_constructor_coverage"
+      ],
+      "family": "pure",
+      "lowering": {
+        "rule": "same"
+      },
+      "phases": [
+        "optimization",
+        "execution"
+      ],
+      "signature": {
+        "operands": [
+          "Int"
+        ],
+        "result": "IOError",
+        "rule": "fixed"
+      },
+      "tag": "fault_os.v1"
+    },
+    {
+      "effect": "value",
+      "evidence": [
+        "VastitasOracle.MidIR.fault_from_core",
+        "VastitasOracle.MidIR.default_from_core",
+        "VastitasOracle.MidIR.unary_constructor_coverage"
+      ],
+      "family": "pure",
+      "lowering": {
+        "rule": "same"
+      },
+      "phases": [
+        "optimization",
+        "execution"
+      ],
+      "signature": {
+        "operands": [
+          "Nat"
+        ],
+        "result": "IOError",
+        "rule": "fixed"
+      },
+      "tag": "fault_kind.v1"
+    },
+    {
+      "effect": "value",
+      "evidence": [
+        "VastitasOracle.MidIR.fault_from_core",
+        "VastitasOracle.MidIR.default_from_core",
+        "VastitasOracle.MidIR.unary_constructor_coverage"
+      ],
+      "family": "pure",
+      "lowering": {
+        "rule": "same"
+      },
+      "phases": [
+        "optimization",
+        "execution"
+      ],
+      "signature": {
+        "operands": [
+          "IOError"
+        ],
+        "result": "Nat",
+        "rule": "fixed"
+      },
+      "tag": "fault_tag.v1"
+    },
+    {
+      "effect": "value",
+      "evidence": [
+        "VastitasOracle.MidIR.fault_from_core",
+        "VastitasOracle.MidIR.default_from_core",
+        "VastitasOracle.MidIR.unary_constructor_coverage"
+      ],
+      "family": "pure",
+      "lowering": {
+        "rule": "same"
+      },
+      "phases": [
+        "optimization",
+        "execution"
+      ],
+      "signature": {
+        "operands": [
+          "IOError"
+        ],
+        "result": "Nat",
+        "rule": "fixed"
+      },
+      "tag": "fault_get_invalid_utf8.v1"
+    },
+    {
+      "effect": "value",
+      "evidence": [
+        "VastitasOracle.MidIR.fault_from_core",
+        "VastitasOracle.MidIR.default_from_core",
+        "VastitasOracle.MidIR.unary_constructor_coverage"
+      ],
+      "family": "pure",
+      "lowering": {
+        "rule": "same"
+      },
+      "phases": [
+        "optimization",
+        "execution"
+      ],
+      "signature": {
+        "operands": [
+          "IOError"
+        ],
+        "result": "Nat",
+        "rule": "fixed"
+      },
+      "tag": "fault_get_read_fault.v1"
+    },
+    {
+      "effect": "value",
+      "evidence": [
+        "VastitasOracle.MidIR.fault_from_core",
+        "VastitasOracle.MidIR.default_from_core",
+        "VastitasOracle.MidIR.unary_constructor_coverage"
+      ],
+      "family": "pure",
+      "lowering": {
+        "rule": "same"
+      },
+      "phases": [
+        "optimization",
+        "execution"
+      ],
+      "signature": {
+        "operands": [
+          "IOError"
+        ],
+        "result": "Nat",
+        "rule": "fixed"
+      },
+      "tag": "fault_get_write_fault.v1"
+    },
+    {
+      "effect": "value",
+      "evidence": [
+        "VastitasOracle.MidIR.fault_from_core",
+        "VastitasOracle.MidIR.default_from_core",
+        "VastitasOracle.MidIR.unary_constructor_coverage"
+      ],
+      "family": "pure",
+      "lowering": {
+        "rule": "same"
+      },
+      "phases": [
+        "optimization",
+        "execution"
+      ],
+      "signature": {
+        "operands": [
+          "IOError"
+        ],
+        "result": "Int",
+        "rule": "fixed"
+      },
+      "tag": "fault_get_os.v1"
+    },
+    {
+      "effect": "value",
+      "evidence": [
+        "VastitasOracle.MidIR.fault_from_core",
+        "VastitasOracle.MidIR.default_from_core",
+        "VastitasOracle.MidIR.unary_constructor_coverage"
+      ],
+      "family": "pure",
+      "lowering": {
+        "rule": "same"
+      },
+      "phases": [
+        "optimization",
+        "execution"
+      ],
+      "signature": {
+        "operands": [
+          "IOError"
+        ],
+        "result": "Nat",
+        "rule": "fixed"
+      },
+      "tag": "fault_get_kind.v1"
+    },
+    {
+      "effect": "value",
+      "evidence": [
         "VastitasOracle.MidIR.finite_tag_constructor_coverage",
         "VastitasOracle.MidIR.finite_tag_missing_rejected",
         "VastitasOracle.MidIR.execute_denote_with"
@@ -2422,6 +2752,20 @@
     "vastitas_nat_pair_second_v1",
     "vastitas_int_pair_first_v1",
     "vastitas_int_pair_second_v1",
+    "vastitas_fault_unexpected_eof_v1",
+    "vastitas_fault_invalid_utf8_v1",
+    "vastitas_fault_invalid_integer_v1",
+    "vastitas_fault_out_of_range_v1",
+    "vastitas_fault_read_fault_v1",
+    "vastitas_fault_write_fault_v1",
+    "vastitas_fault_os_v1",
+    "vastitas_fault_kind_v1",
+    "vastitas_fault_tag_v1",
+    "vastitas_fault_get_invalid_utf8_v1",
+    "vastitas_fault_get_read_fault_v1",
+    "vastitas_fault_get_write_fault_v1",
+    "vastitas_fault_get_os_v1",
+    "vastitas_fault_get_kind_v1",
     "vastitas_nat_eq_v1",
     "vastitas_nat_ne_v1",
     "vastitas_nat_lt_v1",

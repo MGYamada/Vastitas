@@ -145,6 +145,14 @@ private def calls : List (StorageEffects.Site Storage.Symbol) :=
         "{\"result\":\"int\"}", "{\"result\":{\"value\":\"int\",\"error\":\"word\"}}",
         "{\"result\":{\"value\":\"int\",\"error\":\"nat\"},\"pair\":{\"element\":\"nat\"}}", "\"result\""].all
         fun text => !(ty text).isOk)
+  check "the type of an IO error and the steps on one read back"
+    ([MidIR.Ty.ioError, .option .ioError, .result .int .ioError, .result .ioError .ioError].all reads &&
+      (ty "\"ioError\"").toOption == some MidIR.Ty.ioError &&
+      ["\"IOError\"", "\"io_error\"", "\"fault\"", "{\"fault\":{\"tag\":\"os\"}}"].all
+        (fun text => !(ty text).isOk) &&
+      ((IOFault.all.map MidIR.ExactOp.fault ++ [MidIR.ExactOp.faultTag] ++
+          IOPart.all.map MidIR.ExactOp.faultPart).all fun op =>
+        (fromJson? (toJson op) : Except String MidIR.ExactOp).toOption == some op))
   check "a type has one tag and each field of its constructor"
     ((ty "{\"option\":{\"payload\":\"nat\"}}").toOption == some (MidIR.Ty.option .nat) &&
       ["{\"option\":{\"payload\":\"nat\"},\"pair\":{\"element\":\"nat\"}}", "{\"option\":{}}",

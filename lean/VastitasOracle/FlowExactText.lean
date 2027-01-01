@@ -54,6 +54,8 @@ theorem callee_safe (s : Step) : Safe s.callee := by
     | nat a | int a => cases a <;> simp only [Step.callee] <;> decide +kernel
     | pair e => cases e <;> simp only [Step.callee] <;> decide +kernel
     | project e b => cases e <;> cases b <;> simp only [Step.callee] <;> decide +kernel
+    | fault tag => cases tag <;> simp only [Step.callee] <;> decide +kernel
+    | faultPart part => cases part <;> simp only [Step.callee] <;> decide +kernel
     | _ => simp only [Step.callee] <;> decide +kernel
   | _ => simp only [Step.callee] <;> decide +kernel
 

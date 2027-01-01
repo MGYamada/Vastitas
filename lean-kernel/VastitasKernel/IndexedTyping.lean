@@ -153,6 +153,9 @@ def UnaryTyping (op : UnaryOp) (argument result : DataType) : Prop :=
   | .isSuccess => argument.parts?.isSome = true ∧ result = .pure .bool
   | .successValue value error => argument = .pure (.result value error) ∧ result = .pure value
   | .failureValue value error => argument = .pure (.result value error) ∧ result = .pure error
+  | .fault tag => argument = .pure tag.operand ∧ result = .pure .ioError
+  | .faultTag => argument = .pure .ioError ∧ result = .pure .nat
+  | .faultPart part => argument = .pure .ioError ∧ result = .pure part.type
 
 instance (op : UnaryOp) (argument result : DataType) : Decidable (UnaryTyping op argument result) := by
   cases op <;> unfold UnaryTyping <;> infer_instance
@@ -198,6 +201,8 @@ def operandMessage (op : BinaryOp) (left right : DataType) : String :=
     "a value of type ErrorKind has `==` and `!=` with a value of type ErrorKind only"
   | _, .pure (.code .utf8Error), _ | _, _, .pure (.code .utf8Error) =>
     "a value of type UTF8Error has no operator"
+  | _, .pure .ioError, _ | _, _, .pure .ioError =>
+    "a value of type IOError has no operator; read it with `match`"
   | _, _, _ => scalar
 
 def BranchTyping (yes no result : Result) : Prop :=

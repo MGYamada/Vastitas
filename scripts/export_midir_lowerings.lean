@@ -178,6 +178,7 @@ private def tyName : Ty → String
   | .option payload => "Option<" ++ tyName payload ++ ">"
   | .result value error => "Result<" ++ tyName value ++ ", " ++ tyName error ++ ">"
   | .vec element => "Vec<" ++ element.label ++ ">"
+  | .ioError => "IOError"
   | .object .. => "object" | .package _ => "package"
 
 /-- One registry entry with the checked theorems that the oracle names for it. -/

@@ -2,13 +2,14 @@
   "schema_version": 3,
   "scope": "constructor coverage only; no compiler admission",
   "snapshot": {
-    "base_commit": "d8e4776d366571ad72da02f056f7e05445d4360d",
-    "schema_sha256": "b071b48039ef27027925569e5a5e7a4786a081c28d446e2e97485824434a1ba9"
+    "base_commit": "baba32de5ccb16aae0105524d214cbf34831f730",
+    "schema_sha256": "7fbb5d5d4790383bd29d1cd102257056f4df84d94fed6e885c7de2be71ea479d"
   },
   "schema": {
     "sources": [
       "lean-kernel/VastitasKernel/BinaryFloat.lean",
       "lean-kernel/VastitasKernel/Core.lean",
+      "lean-kernel/VastitasKernel/IOFault.lean",
       "lean-kernel/VastitasKernel/Indexed.lean",
       "lean-kernel/VastitasKernel/IndexedCore.lean",
       "lean-kernel/VastitasKernel/FiniteSort.lean",
@@ -295,6 +296,74 @@
         ]
       },
       {
+        "id": "VastitasKernel.IOFault",
+        "source": "lean-kernel/VastitasKernel/IOFault.lean",
+        "kind": "inductive",
+        "header": "inductive IOFault",
+        "constructors": [
+          {
+            "id": "VastitasKernel.IOFault.unexpectedEof",
+            "signature": "unexpectedEof"
+          },
+          {
+            "id": "VastitasKernel.IOFault.invalidUtf8",
+            "signature": "invalidUtf8"
+          },
+          {
+            "id": "VastitasKernel.IOFault.invalidInteger",
+            "signature": "invalidInteger"
+          },
+          {
+            "id": "VastitasKernel.IOFault.outOfRange",
+            "signature": "outOfRange"
+          },
+          {
+            "id": "VastitasKernel.IOFault.readFault",
+            "signature": "readFault"
+          },
+          {
+            "id": "VastitasKernel.IOFault.writeFault",
+            "signature": "writeFault"
+          },
+          {
+            "id": "VastitasKernel.IOFault.os",
+            "signature": "os"
+          },
+          {
+            "id": "VastitasKernel.IOFault.kind",
+            "signature": "kind"
+          }
+        ]
+      },
+      {
+        "id": "VastitasKernel.IOPart",
+        "source": "lean-kernel/VastitasKernel/IOFault.lean",
+        "kind": "inductive",
+        "header": "inductive IOPart",
+        "constructors": [
+          {
+            "id": "VastitasKernel.IOPart.invalidUtf8",
+            "signature": "invalidUtf8"
+          },
+          {
+            "id": "VastitasKernel.IOPart.readFault",
+            "signature": "readFault"
+          },
+          {
+            "id": "VastitasKernel.IOPart.writeFault",
+            "signature": "writeFault"
+          },
+          {
+            "id": "VastitasKernel.IOPart.os",
+            "signature": "os"
+          },
+          {
+            "id": "VastitasKernel.IOPart.kind",
+            "signature": "kind"
+          }
+        ]
+      },
+      {
         "id": "VastitasKernel.Indexed.AffineRealizationProfile.Site",
         "source": "lean-kernel/VastitasKernel/AffineRealizationProfile.lean",
         "kind": "structure",
@@ -568,6 +637,10 @@
           {
             "id": "VastitasKernel.Indexed.Core.PureType.result",
             "signature": "result ( value error : PureType )"
+          },
+          {
+            "id": "VastitasKernel.Indexed.Core.PureType.ioError",
+            "signature": "ioError"
           }
         ]
       },
@@ -1462,6 +1535,18 @@
           {
             "id": "VastitasKernel.MidIR.ExactOp.project",
             "signature": "project ( element : PairElem ) ( first : Bool )"
+          },
+          {
+            "id": "VastitasKernel.MidIR.ExactOp.fault",
+            "signature": "fault ( tag : IOFault )"
+          },
+          {
+            "id": "VastitasKernel.MidIR.ExactOp.faultTag",
+            "signature": "faultTag"
+          },
+          {
+            "id": "VastitasKernel.MidIR.ExactOp.faultPart",
+            "signature": "faultPart ( part : IOPart )"
           }
         ]
       },
@@ -2033,6 +2118,10 @@
           {
             "id": "VastitasKernel.MidIR.Ty.result",
             "signature": "result ( value error : Ty )"
+          },
+          {
+            "id": "VastitasKernel.MidIR.Ty.ioError",
+            "signature": "ioError"
           },
           {
             "id": "VastitasKernel.MidIR.Ty.finite",
@@ -5304,6 +5393,18 @@
           {
             "id": "VastitasKernel.UnaryOp.failureValue",
             "signature": "failureValue ( value error : Indexed . Core . PureType )"
+          },
+          {
+            "id": "VastitasKernel.UnaryOp.fault",
+            "signature": "fault ( tag : IOFault )"
+          },
+          {
+            "id": "VastitasKernel.UnaryOp.faultTag",
+            "signature": "faultTag"
+          },
+          {
+            "id": "VastitasKernel.UnaryOp.faultPart",
+            "signature": "faultPart ( part : IOPart )"
           }
         ]
       },
@@ -5515,7 +5616,7 @@
           "imports": [
             "cli.Runtime.Emit"
           ],
-          "sha256": "f19afabed2cc61f6ead3189fd44a244bcd1fb8c0d1ae5172318ebc195d4af14a"
+          "sha256": "c2a93e273e05c22c446ab73fb7c652d77909cb70d7338ca26c28f7fe912f1add"
         },
         {
           "module": "cli.Runtime.FileHandle",
@@ -5714,7 +5815,7 @@
         },
         {
           "source": "lean-kernel/lakefile.toml",
-          "sha256": "4b7aed64b7eefd5c148f3a09dcfa2020bf4c500f1deeeecd7a2aad804b431092"
+          "sha256": "5b3dad98e95b976a960751732937abca337ccc5754987f5fcaa4cbe10cac00ca"
         },
         {
           "source": "lean-kernel/native/diagonal.h",
@@ -5722,7 +5823,7 @@
         },
         {
           "source": "lean-kernel/native/runtime_abi.h",
-          "sha256": "381cc1be57de29ce2364e1f6087c56db602bbf3a8481d2001de8bd1d3d8919ad"
+          "sha256": "709e47bc1d518578dcd1ff09e022e0ec68855618705741fed3f0d1adc5820b7c"
         },
         {
           "source": "lean-kernel/native/storage.h",
@@ -6231,6 +6332,162 @@
       "reason": "The kind of an integer type of a fixed width. The type lowering gives Int where the type has a sign and Nat where it has none."
     },
     {
+      "origin": "VastitasKernel.IOFault.invalidInteger",
+      "disposition": "carried",
+      "owner": "#751",
+      "opcode": null,
+      "evidence": [
+        "VastitasOracle.MidIR.unary_constructor_coverage"
+      ],
+      "carrier": "VastitasKernel.UnaryOp.fault",
+      "fixtures": [],
+      "reason": "A constructor of an IO error. The step that makes it has the entry fault_invalid_integer.v1."
+    },
+    {
+      "origin": "VastitasKernel.IOFault.invalidUtf8",
+      "disposition": "carried",
+      "owner": "#751",
+      "opcode": null,
+      "evidence": [
+        "VastitasOracle.MidIR.unary_constructor_coverage"
+      ],
+      "carrier": "VastitasKernel.UnaryOp.fault",
+      "fixtures": [],
+      "reason": "A constructor of an IO error. The step that makes it has the entry fault_invalid_utf8.v1."
+    },
+    {
+      "origin": "VastitasKernel.IOFault.kind",
+      "disposition": "carried",
+      "owner": "#751",
+      "opcode": null,
+      "evidence": [
+        "VastitasOracle.MidIR.unary_constructor_coverage"
+      ],
+      "carrier": "VastitasKernel.UnaryOp.fault",
+      "fixtures": [],
+      "reason": "A constructor of an IO error. The step that makes it has the entry fault_kind.v1."
+    },
+    {
+      "origin": "VastitasKernel.IOFault.os",
+      "disposition": "carried",
+      "owner": "#751",
+      "opcode": null,
+      "evidence": [
+        "VastitasOracle.MidIR.unary_constructor_coverage"
+      ],
+      "carrier": "VastitasKernel.UnaryOp.fault",
+      "fixtures": [],
+      "reason": "A constructor of an IO error. The step that makes it has the entry fault_os.v1."
+    },
+    {
+      "origin": "VastitasKernel.IOFault.outOfRange",
+      "disposition": "carried",
+      "owner": "#751",
+      "opcode": null,
+      "evidence": [
+        "VastitasOracle.MidIR.unary_constructor_coverage"
+      ],
+      "carrier": "VastitasKernel.UnaryOp.fault",
+      "fixtures": [],
+      "reason": "A constructor of an IO error. The step that makes it has the entry fault_out_of_range.v1."
+    },
+    {
+      "origin": "VastitasKernel.IOFault.readFault",
+      "disposition": "carried",
+      "owner": "#751",
+      "opcode": null,
+      "evidence": [
+        "VastitasOracle.MidIR.unary_constructor_coverage"
+      ],
+      "carrier": "VastitasKernel.UnaryOp.fault",
+      "fixtures": [],
+      "reason": "A constructor of an IO error. The step that makes it has the entry fault_read_fault.v1."
+    },
+    {
+      "origin": "VastitasKernel.IOFault.unexpectedEof",
+      "disposition": "carried",
+      "owner": "#751",
+      "opcode": null,
+      "evidence": [
+        "VastitasOracle.MidIR.unary_constructor_coverage"
+      ],
+      "carrier": "VastitasKernel.UnaryOp.fault",
+      "fixtures": [],
+      "reason": "A constructor of an IO error. The step that makes it has the entry fault_unexpected_eof.v1."
+    },
+    {
+      "origin": "VastitasKernel.IOFault.writeFault",
+      "disposition": "carried",
+      "owner": "#751",
+      "opcode": null,
+      "evidence": [
+        "VastitasOracle.MidIR.unary_constructor_coverage"
+      ],
+      "carrier": "VastitasKernel.UnaryOp.fault",
+      "fixtures": [],
+      "reason": "A constructor of an IO error. The step that makes it has the entry fault_write_fault.v1."
+    },
+    {
+      "origin": "VastitasKernel.IOPart.invalidUtf8",
+      "disposition": "carried",
+      "owner": "#751",
+      "opcode": null,
+      "evidence": [
+        "VastitasOracle.MidIR.unary_constructor_coverage"
+      ],
+      "carrier": "VastitasKernel.UnaryOp.faultPart",
+      "fixtures": [],
+      "reason": "A part of an IO error. The step that reads it has the entry fault_get_invalid_utf8.v1."
+    },
+    {
+      "origin": "VastitasKernel.IOPart.kind",
+      "disposition": "carried",
+      "owner": "#751",
+      "opcode": null,
+      "evidence": [
+        "VastitasOracle.MidIR.unary_constructor_coverage"
+      ],
+      "carrier": "VastitasKernel.UnaryOp.faultPart",
+      "fixtures": [],
+      "reason": "A part of an IO error. The step that reads it has the entry fault_get_kind.v1."
+    },
+    {
+      "origin": "VastitasKernel.IOPart.os",
+      "disposition": "carried",
+      "owner": "#751",
+      "opcode": null,
+      "evidence": [
+        "VastitasOracle.MidIR.unary_constructor_coverage"
+      ],
+      "carrier": "VastitasKernel.UnaryOp.faultPart",
+      "fixtures": [],
+      "reason": "A part of an IO error. The step that reads it has the entry fault_get_os.v1."
+    },
+    {
+      "origin": "VastitasKernel.IOPart.readFault",
+      "disposition": "carried",
+      "owner": "#751",
+      "opcode": null,
+      "evidence": [
+        "VastitasOracle.MidIR.unary_constructor_coverage"
+      ],
+      "carrier": "VastitasKernel.UnaryOp.faultPart",
+      "fixtures": [],
+      "reason": "A part of an IO error. The step that reads it has the entry fault_get_read_fault.v1."
+    },
+    {
+      "origin": "VastitasKernel.IOPart.writeFault",
+      "disposition": "carried",
+      "owner": "#751",
+      "opcode": null,
+      "evidence": [
+        "VastitasOracle.MidIR.unary_constructor_coverage"
+      ],
+      "carrier": "VastitasKernel.UnaryOp.faultPart",
+      "fixtures": [],
+      "reason": "A part of an IO error. The step that reads it has the entry fault_get_write_fault.v1."
+    },
+    {
       "origin": "VastitasKernel.Indexed.CalibrationMethod.typeA",
       "disposition": "held",
       "owner": "#751",
@@ -6563,6 +6820,18 @@
       "carrier": "VastitasKernel.Indexed.Core.DataType.pure",
       "fixtures": [],
       "reason": "A pure type: the ascription lowers it to the MidIR scalar or pair type of the same name."
+    },
+    {
+      "origin": "VastitasKernel.Indexed.Core.PureType.ioError",
+      "disposition": "carried",
+      "owner": "#751",
+      "opcode": null,
+      "evidence": [
+        "VastitasOracle.MidIRRegistry.pure_type_carried"
+      ],
+      "carrier": "VastitasKernel.Indexed.Core.DataType.pure",
+      "fixtures": [],
+      "reason": "The pure type of an IO error. The type survives ascription."
     },
     {
       "origin": "VastitasKernel.Indexed.Core.PureType.nat",
@@ -6993,7 +7262,21 @@
         "midir.result_err.v1",
         "midir.result_is_ok.v1",
         "midir.result_get_ok.v1",
-        "midir.result_get_err.v1"
+        "midir.result_get_err.v1",
+        "midir.fault_unexpected_eof.v1",
+        "midir.fault_invalid_utf8.v1",
+        "midir.fault_invalid_integer.v1",
+        "midir.fault_out_of_range.v1",
+        "midir.fault_read_fault.v1",
+        "midir.fault_write_fault.v1",
+        "midir.fault_os.v1",
+        "midir.fault_kind.v1",
+        "midir.fault_tag.v1",
+        "midir.fault_get_invalid_utf8.v1",
+        "midir.fault_get_read_fault.v1",
+        "midir.fault_get_write_fault.v1",
+        "midir.fault_get_os.v1",
+        "midir.fault_get_kind.v1"
       ],
       "evidence": [
         "VastitasOracle.MidIR.unary_constructor_coverage"
@@ -7003,13 +7286,14 @@
         "llvm/fixtures/AssembledNegation.vast",
         "llvm/fixtures/ErrorSteps.vast",
         "llvm/fixtures/FixedSteps.vast",
+        "llvm/fixtures/IOErrorSteps.vast",
         "llvm/fixtures/OptionSteps.vast",
         "llvm/fixtures/ResultSteps.vast",
         "llvm/fixtures/StructuredLookup.vast",
         "llvm/fixtures/VecSteps.vast",
         "package.float"
       ],
-      "reason": "Evaluate one operand. Exact signed literals fold. Other negations preserve type. Conversions and component projections preserve the typed signature and Core denotation. A step on an option keeps the payload type. A literal of an integer type of a fixed width is a constant after its operand, and the conversion of a value without a sign is the conversion of a Nat. A step on a result keeps the types of its two parts. A step on an error type of one number appends no instruction."
+      "reason": "Evaluate one operand. Exact signed literals fold. Other negations preserve type. Conversions and component projections preserve the typed signature and Core denotation. A step on an option keeps the payload type. A literal of an integer type of a fixed width is a constant after its operand, and the conversion of a value without a sign is the conversion of a Nat. A step on a result keeps the types of its two parts. A step on an error type of one number appends no instruction. A step on an IO error names its constructor or its part."
     },
     {
       "origin": "VastitasKernel.Indexed.Core.Term.unit",
@@ -8513,6 +8797,42 @@
       "reason": "A constructor of the closed MidIR registry; the cited theorem closes its declaration."
     },
     {
+      "origin": "VastitasKernel.MidIR.ExactOp.fault",
+      "disposition": "registry",
+      "owner": "#751",
+      "opcode": null,
+      "evidence": [
+        "VastitasKernel.MidIR.Registry.exactOps_complete"
+      ],
+      "carrier": null,
+      "fixtures": [],
+      "reason": "A constructor of the closed MidIR registry; the cited theorem closes its declaration."
+    },
+    {
+      "origin": "VastitasKernel.MidIR.ExactOp.faultPart",
+      "disposition": "registry",
+      "owner": "#751",
+      "opcode": null,
+      "evidence": [
+        "VastitasKernel.MidIR.Registry.exactOps_complete"
+      ],
+      "carrier": null,
+      "fixtures": [],
+      "reason": "A constructor of the closed MidIR registry; the cited theorem closes its declaration."
+    },
+    {
+      "origin": "VastitasKernel.MidIR.ExactOp.faultTag",
+      "disposition": "registry",
+      "owner": "#751",
+      "opcode": null,
+      "evidence": [
+        "VastitasKernel.MidIR.Registry.exactOps_complete"
+      ],
+      "carrier": null,
+      "fixtures": [],
+      "reason": "A constructor of the closed MidIR registry; the cited theorem closes its declaration."
+    },
+    {
       "origin": "VastitasKernel.MidIR.ExactOp.int",
       "disposition": "registry",
       "owner": "#751",
@@ -9726,6 +10046,18 @@
     },
     {
       "origin": "VastitasKernel.MidIR.Ty.int",
+      "disposition": "registry",
+      "owner": "#751",
+      "opcode": null,
+      "evidence": [
+        "VastitasKernel.MidIR.Registry.Opcode.entry_signature"
+      ],
+      "carrier": null,
+      "fixtures": [],
+      "reason": "A constructor of the closed MidIR registry; the cited theorem closes its declaration."
+    },
+    {
+      "origin": "VastitasKernel.MidIR.Ty.ioError",
       "disposition": "registry",
       "owner": "#751",
       "opcode": null,
@@ -15258,6 +15590,42 @@
       "carrier": "VastitasKernel.Indexed.Core.Term.unary",
       "fixtures": [],
       "reason": "A step on a result. The typed operand selects result_ok.v1, result_err.v1, result_is_ok.v1, result_get_ok.v1 or result_get_err.v1 with the types of the two parts."
+    },
+    {
+      "origin": "VastitasKernel.UnaryOp.fault",
+      "disposition": "carried",
+      "owner": "#751",
+      "opcode": null,
+      "evidence": [
+        "VastitasOracle.MidIR.unary_constructor_coverage"
+      ],
+      "carrier": "VastitasKernel.Indexed.Core.Term.unary",
+      "fixtures": [],
+      "reason": "A constructor of an IO error. The step has the entry of its constructor; a constructor without a part reads no operand."
+    },
+    {
+      "origin": "VastitasKernel.UnaryOp.faultPart",
+      "disposition": "carried",
+      "owner": "#751",
+      "opcode": null,
+      "evidence": [
+        "VastitasOracle.MidIR.unary_constructor_coverage"
+      ],
+      "carrier": "VastitasKernel.Indexed.Core.Term.unary",
+      "fixtures": [],
+      "reason": "The read of a part of an IO error. The step has the entry of its part."
+    },
+    {
+      "origin": "VastitasKernel.UnaryOp.faultTag",
+      "disposition": "carried",
+      "owner": "#751",
+      "opcode": null,
+      "evidence": [
+        "VastitasOracle.MidIR.unary_constructor_coverage"
+      ],
+      "carrier": "VastitasKernel.Indexed.Core.Term.unary",
+      "fixtures": [],
+      "reason": "The number of the constructor of an IO error, with the entry fault_tag.v1."
     },
     {
       "origin": "VastitasKernel.UnaryOp.isPresent",

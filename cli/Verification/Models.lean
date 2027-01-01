@@ -55,6 +55,7 @@ private def kindTerm : String → Option String
   | "Option" => some ".option"
   | "Vec" => some ".vec"
   | "Result" => some ".outcome"
+  | "IOError" => some ".fault"
   | _ => none
 
 /-- A step on a result. -/
@@ -91,6 +92,7 @@ private def payloadKind : String → Option String
   | "Pair<Int>" => some "(.pair .int)"
   | "Option" => some ".option"
   | "Vec" => some ".vec"
+  | "IOError" => some ".fault"
   | _ => none
 
 /-- The format of a represented scalar and the exponent of two that bounds its bits. -/
@@ -143,6 +145,20 @@ private def operator : String → Option String
   | "int_pair" => some "(.pair .int)"
   | "int_pair_first" => some "(.project .int true)"
   | "int_pair_second" => some "(.project .int false)"
+  | "fault_unexpected_eof" => some "(.fault .unexpectedEof)"
+  | "fault_invalid_utf8" => some "(.fault .invalidUtf8)"
+  | "fault_invalid_integer" => some "(.fault .invalidInteger)"
+  | "fault_out_of_range" => some "(.fault .outOfRange)"
+  | "fault_read_fault" => some "(.fault .readFault)"
+  | "fault_write_fault" => some "(.fault .writeFault)"
+  | "fault_os" => some "(.fault .os)"
+  | "fault_kind" => some "(.fault .kind)"
+  | "fault_tag" => some ".faultTag"
+  | "fault_get_invalid_utf8" => some "(.faultPart .invalidUtf8)"
+  | "fault_get_read_fault" => some "(.faultPart .readFault)"
+  | "fault_get_write_fault" => some "(.faultPart .writeFault)"
+  | "fault_get_os" => some "(.faultPart .os)"
+  | "fault_get_kind" => some "(.faultPart .kind)"
   | _ => none
 
 /-- The kind of a value. -/

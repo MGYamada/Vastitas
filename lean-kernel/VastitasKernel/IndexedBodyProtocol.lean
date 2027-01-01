@@ -19,6 +19,7 @@ def pureType (j : Json) : Except String Core.PureType := do
     | "Int" => return .int
     | "Bool" => return .bool
     | "Unit" => return .unit
+    | "IOError" => return .ioError
     | name => match FixedInt.ofLabel? name, ErrorCode.ofLabel? name with
       | some kind, _ => return .fixed kind
       | none, some kind => return .code kind
@@ -174,6 +175,16 @@ def pattern : Nat → Json → Except String FunctionSource.Pattern
     | "some" => fields j ["kind", "span", "payload"]; return .present (← pattern fuel (← field j "payload")) span
     | "ok" => fields j ["kind", "span", "payload"]; return .success (← pattern fuel (← field j "payload")) span
     | "err" => fields j ["kind", "span", "payload"]; return .failure (← pattern fuel (← field j "payload")) span
+    | "fault" =>
+      -- A constructor of `IOError` by its name, with the pattern of its part
+      -- where the source has one.
+      match j.getObjVal? "payload" with
+      | .ok payload =>
+        fields j ["kind", "span", "name", "payload"]
+        return .fault (← str j "name") (← pattern fuel payload) span
+      | .error _ =>
+        fields j ["kind", "span", "name"]
+        return .plainFault (← str j "name") span
     | _ => throw "unknown match pattern"
 
 mutual

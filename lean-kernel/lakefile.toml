@@ -68,6 +68,7 @@ roots = ["VastitasPublicTest.AuthorityRegression", "VastitasPublicTest.Singleton
   "VastitasPublicTest.OptionRegression", "VastitasPublicTest.StatusRegression",
   "VastitasPublicTest.VectorRegression", "VastitasPublicTest.FixedRegression",
   "VastitasPublicTest.ErrorCodeRegression",
+  "VastitasPublicTest.IOErrorRegression",
   "VastitasPublicTest.ResultRegression",
   "VastitasPublicTest.NatureRegression", "VastitasPublicTest.ObservationRegression"]
 needs = ["recipientFixture", "singletonSourceFixture"]

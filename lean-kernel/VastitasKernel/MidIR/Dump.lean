@@ -148,6 +148,7 @@ private def readTy : Nat → Json → Except String Ty
     | some "result" => do
       let jsons ← fields "result" #[`value, `error]
       return .result (← readTy fuel jsons[0]!) (← readTy fuel jsons[1]!)
+    | some "ioError" => return .ioError
     | some "finite" => do return .finite (← fromJson? (← fields "finite" #[`carrier])[0]!)
     | some "indexed" => do return .indexed (← fromJson? (← fields "indexed" #[`application])[0]!)
     | some "object" => do
@@ -159,6 +160,8 @@ private def readTy : Nat → Json → Except String Ty
 
 instance : FromJson Ty := ⟨readTy Limits.typeNesting⟩
 deriving instance ToJson, FromJson for VastitasKernel.MidIR.Arithmetic
+deriving instance ToJson, FromJson for VastitasKernel.IOFault
+deriving instance ToJson, FromJson for VastitasKernel.IOPart
 deriving instance ToJson, FromJson for VastitasKernel.MidIR.ExactOp
 deriving instance ToJson, FromJson for VastitasKernel.ScalarMap
 deriving instance ToJson, FromJson for VastitasKernel.MidIR.RealOp

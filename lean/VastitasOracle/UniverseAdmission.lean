@@ -27,6 +27,9 @@ theorem scalar_has_existing_type (type : PureType) (value : ScalarEl type)
     match value with
     | .inl inner => exact Semantics.payload_typed.mp (valueIh inner)
     | .inr inner => exact Semantics.payload_typed.mp (errorIh inner)
+  | ioError =>
+    match value with
+    | ⟨tag, part⟩ => exact Semantics.fault_typed declarations world tag part
 
 /-- Every accepted specialization returns exactly the module passed to the
 existing independent audit, not another semantically similar Core. -/

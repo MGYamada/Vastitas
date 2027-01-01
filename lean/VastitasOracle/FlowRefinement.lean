@@ -242,6 +242,18 @@ theorem exact_same (op : ExactOp) {xs ws : List Value} (h : Values env op.operan
     obtain _ | ⟨a, ⟨⟩⟩ := h
     refine one _ (fun v o => ?_) a
     rcases opaque_cases o with ⟨x, rfl⟩ | ⟨x, rfl⟩ | ⟨x, y, rfl⟩ <;> cases e <;> rfl
+  | fault tag =>
+    -- A constructor without a part reads nothing.
+    cases tag
+    case unexpectedEof | invalidInteger | outOfRange => cases h; rfl
+    all_goals
+      obtain _ | ⟨a, ⟨⟩⟩ := h
+      refine one _ (fun v o => ?_) a
+      rcases opaque_cases o with ⟨x, rfl⟩ | ⟨x, rfl⟩ | ⟨x, y, rfl⟩ <;> rfl
+  | faultTag | faultPart _ =>
+    obtain _ | ⟨a, ⟨⟩⟩ := h
+    refine one _ (fun v o => ?_) a
+    rcases opaque_cases o with ⟨x, rfl⟩ | ⟨x, rfl⟩ | ⟨x, y, rfl⟩ <;> rfl
   | pair e =>
     cases e <;>
     · obtain _ | ⟨a, _ | ⟨b, ⟨⟩⟩⟩ := h
@@ -409,7 +421,7 @@ private theorem boxed_payload {payload : VastitasKernel.MidIR.Ty} {kind : ExactL
     obtain ⟨_, _, last⟩ := Option.bind_eq_some_iff.mp rest
     cases Option.some.inj last
     cases boxed
-  | nat | int | vec _ => cases found; exact ⟨fun _ _ => Iff.rfl, rfl⟩
+  | nat | int | vec _ | ioError => cases found; exact ⟨fun _ _ => Iff.rfl, rfl⟩
   | pair e => cases e <;> (cases found; exact ⟨fun _ _ => Iff.rfl, rfl⟩)
   | _ => first | (cases found; cases boxed) | cases found
 
@@ -516,6 +528,7 @@ theorem op_agrees (cells : Cells) {m : VastitasKernel.MidIR.Module .execution} {
     · intro v
       cases op with
       | pair e | project e => cases e <;> exact .inl rfl
+      | faultPart part => cases part <;> exact .inl rfl
       | _ => exact .inl rfl
     · simp only [denote, exact_same op h, evalOp, liftM, monadLift, read,
         Option.bind_eq_bind, Option.bind_some]

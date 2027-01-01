@@ -562,6 +562,14 @@ theorem walk_sound (env : Environment) (call : Evaluation.Resolver) (m : Core.Mo
       rw [MidIR.lookupValue, Evaluation.lookupValue, MidIR.checked_lookupKey]
   | .unary (.scalar ..) .., _, _, _, _, h, _ | .real .., _, _, _, _, h, _ | .region .., _, _, _, _, h, _
   | .unary (.literal ..) .., _, _, _, _, h, _ | .unary (.widen _) .., _, _, _, _, h, _
+  | .unary (.absent _) .., _, _, _, _, h, _ | .unary .present .., _, _, _, _, h, _
+  | .unary .isPresent .., _, _, _, _, h, _ | .unary (.payload _) .., _, _, _, _, h, _
+  | .unary (.emptyVec _) .., _, _, _, _, h, _ | .unary .length .., _, _, _, _, h, _
+  | .unary (.encode _) .., _, _, _, _, h, _ | .unary (.decode _) .., _, _, _, _, h, _
+  | .unary (.success _) .., _, _, _, _, h, _ | .unary (.failure _) .., _, _, _, _, h, _
+  | .unary .isSuccess .., _, _, _, _, h, _ | .unary (.successValue ..) .., _, _, _, _, h, _
+  | .unary (.failureValue ..) .., _, _, _, _, h, _ | .unary (.fault _) .., _, _, _, _, h, _
+  | .unary .faultTag .., _, _, _, _, h, _ | .unary (.faultPart _) .., _, _, _, _, h, _
   | .unit, _, _, _, _, h, _ | .primitive .., _, _, _, _, h, _ | .call _ _ (_ :: _) _, _, _, _, _, h, _
   | .branch .., _, _, _, _, h, _ | .pack .., _, _, _, _, h, _ | .unpack .., _, _, _, _, h, _ => by
       simp [StraightLine.walk] at h
@@ -865,8 +873,8 @@ theorem typed_represented : ∀ {ts : List VastitasKernel.MidIR.Ty} {vs : List V
     ⟨w :: ws, .cons head tail⟩
   | [], _ :: _, h | _ :: _, [], h => h.elim
 
-private theorem exact_progress (op : ExactOp) {xs : List Value} (typed : Typed env op.operands xs) :
-    ∃ v, Evaluation.exactValue op xs = some v ∧ HasTy env op.result v := by
+private theorem exact_progress (op : ExactOp) (total : StraightLine.total (.exactOp op) = true) {xs : List Value}
+    (typed : Typed env op.operands xs) : ∃ v, Evaluation.exactValue op xs = some v ∧ HasTy env op.result v := by
   cases op with
   | nat a | int a =>
     obtain ⟨x, y, rfl, hx, hy⟩ := typed_two typed
@@ -893,13 +901,15 @@ private theorem exact_progress (op : ExactOp) {xs : List Value} (typed : Typed e
   | project e first =>
     obtain ⟨x, rfl, hx⟩ := typed_one typed
     cases e <;> cases x <;> first | exact hx.elim | exact ⟨_, rfl, trivial⟩
+  -- A step on an `IOError` is no total opcode.
+  | fault _ | faultTag | faultPart _ => cases total
 
 /-- A total opcode has a value of its result type on operands of its types. -/
 theorem total_progress {code : Opcode .optimization}
     (total : StraightLine.total code = true) {xs : List Value} (declared : Declared env code) (typed : Typed env code.operands xs) :
     ∃ v, Evaluation.denote env code xs ⟨fun _ _ => none, fun _ _ => none⟩ = some v ∧ HasTy env code.result v := by
   cases code
-  case exactOp op => exact exact_progress op typed
+  case exactOp op => exact exact_progress op total typed
   case view =>
     obtain ⟨x, rfl, hx⟩ := typed_one typed
     cases x <;> first | exact hx.elim | exact ⟨_, rfl, hx⟩

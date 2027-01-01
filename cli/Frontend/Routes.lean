@@ -107,12 +107,17 @@ private def ordinaryForm (inner : Array Token) : Option (String × Token) := Id.
       return some ("an `Fn` type", x)
   return none
 
-/-- Whether `inner` has a path other than `ErrorKind::Name`, the kind of an
-IO error, which both grammars have. -/
+/-- The names whose paths of one more name both grammars have:
+`ErrorKind::Name`, the kind of an IO error, and `IOError::Name`, a
+constructor of one. -/
+private def errorOwners : List String := ["ErrorKind", "IOError"]
+
+/-- Whether `inner` has a path other than `ErrorKind::Name` and
+`IOError::Name`, which both grammars have. -/
 private def foreignPath (inner : Array Token) : Bool :=
   (List.range inner.size).any fun i =>
     inner[i]!.value == "::" &&
-      !(i > 0 && inner[i - 1]!.value == "ErrorKind" && !(i > 1 && inner[i - 2]!.value == "::") &&
+      !(i > 0 && errorOwners.contains inner[i - 1]!.value && !(i > 1 && inner[i - 2]!.value == "::") &&
         inner[i + 1]?.any (·.kind == .name) && !inner[i + 2]?.any (·.value == "::"))
 
 /-- Whether `inner` has a path that begins with one of `heads`. -/
@@ -125,9 +130,10 @@ private def pathFrom (heads : List String) (inner : Array Token) : Bool :=
 declaration of its module, and whether the function has a path that can lead
 elsewhere. `self::name` is the declaration `name` of the module. A name that
 the function binds as a parameter, with `let` or with `for` means that
-binding. With `kinds`, nothing of the module has the name `ErrorKind`, and
-`ErrorKind::Name` is the kind of an IO error: it leads nowhere. -/
-private def moduleNames (inner : Array Token) (kinds := false) : Array String × Bool := Id.run do
+binding. Nothing of the module has a name of `owners`, which are among
+`ErrorKind` and `IOError`: `ErrorKind::Name` is then the kind of an IO error
+and `IOError::Name` a constructor of one, and such a path leads nowhere. -/
+private def moduleNames (inner : Array Token) (owners : List String := []) : Array String × Bool := Id.run do
   let mut bound : Std.HashSet String := {}
   for x in inner, i in [:inner.size] do
     if x.kind != .name || i == 0 then continue
@@ -137,8 +143,9 @@ private def moduleNames (inner : Array Token) (kinds := false) : Array String ×
       bound := bound.insert x.value
   let mut names := #[]
   let mut path := false
-  -- Whether the token `i` is the `::` of `ErrorKind::Name`.
-  let kind := fun (i : Nat) => kinds && i > 0 && inner[i]!.value == "::" && inner[i - 1]!.value == "ErrorKind" &&
+  -- Whether the token `i` is the `::` of `ErrorKind::Name` or of
+  -- `IOError::Name`.
+  let kind := fun (i : Nat) => i > 0 && inner[i]!.value == "::" && owners.contains inner[i - 1]!.value &&
     !(i > 1 && inner[i - 2]!.value == "::") && inner[i + 1]?.any (·.kind == .name) &&
     !inner[i + 2]?.any (·.value == "::")
   for x in inner, i in [:inner.size] do
@@ -148,7 +155,7 @@ private def moduleNames (inner : Array Token) (kinds := false) : Array String ×
       unless own || kind i do path := true
     else if x.kind == .name then
       let member := i > 1 && inner[i - 1]!.value == "::" && inner[i - 2]!.value == "self"
-      -- The name of a kind is no name of the module.
+      -- The name of a kind or of a constructor is no name of the module.
       if i > 0 && kind (i - 1) then continue
       if member || !bound.contains x.value then names := names.push x.value
   return (names, path)
@@ -253,13 +260,13 @@ def shared (limits : Limits) (file : File) (names : Names) (package : Bool) (sin
         -- Nothing of the module has the name: no item of the file and no
         -- dependency.
         let free := fun (name : String) => !counts.contains name && !names.dependencies.contains name
-        let (inside, path) := moduleNames inner (only.isSome && free "ErrorKind")
+        let (inside, path) := moduleNames inner (if only.isSome then errorOwners.filter free else [])
         -- The kernel keeps such a function with the constructors of an option
         -- and of a result and the reads of a vector, and with the error
-        -- types of one number where nothing of the module has their names.
+        -- types where nothing of the module has their names.
         let inside := if only.isSome then
             inside.filter fun x => !["Some", "None", "Option", "Ok", "Err", "Result", "Vec", "len", "get"].contains x &&
-              !(["ErrorKind", "UTF8Error"].contains x && free x)
+              !(["ErrorKind", "UTF8Error", "IOError"].contains x && free x)
           else inside
         proposed := proposed.insert item.name (inside, path)
   if foreign then return plain

@@ -45,6 +45,8 @@ inductive Ty where
   | vec (element : VecElem)
   /-- `Result<T, E>` with the type of its value and the type of its error. -/
   | result (value error : Ty)
+  /-- `IOError`. -/
+  | ioError
   | finite (carrier : FiniteSort)
   /-- A value of an indexed family, such as a smooth map or a covector, with
   its family and nominal object indices. Equal dimensions never make two
@@ -61,7 +63,7 @@ inductive Ty where
 
 /-- The module checks that a package type names a declared case. -/
 def Ty.valid (env : Environment) : Ty → Bool
-  | .unit | .bool | .nat | .int | .pair _ | .real _ | .complex _ | .vec _ => true
+  | .unit | .bool | .nat | .int | .pair _ | .real _ | .complex _ | .vec _ | .ioError => true
   | .option payload => payload.valid env
   | .result value error => value.valid env && error.valid env
   | .finite c => (FiniteSort.tags env c).isSome
@@ -89,6 +91,7 @@ def Ty.ofPure : Core.PureType → Ty
   | .fixed kind => Ty.ofFixed kind
   | .code _ => .nat
   | .result value error => .result (Ty.ofPure value) (Ty.ofPure error)
+  | .ioError => .ioError
 
 /-- Every pure type is a type of any module. -/
 theorem Ty.ofPure_valid (env : Environment) (type : Core.PureType) : (Ty.ofPure type).valid env = true := by
@@ -143,6 +146,7 @@ def Ty.ofCore : Core.DataType → Option Ty
   | .pure (.fixed kind) => some (Ty.ofFixed kind)
   | .pure (.code _) => some .nat
   | .pure (.result value error) => some (.result (Ty.ofPure value) (Ty.ofPure error))
+  | .pure .ioError => some .ioError
   | .finite c => some (.finite c)
   | .indexed application => some (.indexed application)
   | .object type => some (.object type none)
@@ -220,6 +224,14 @@ inductive ExactOp where
   | natIntDiv | intNatDiv | neg | natToInt
   | pair (element : PairElem)
   | project (element : PairElem) (first : Bool)
+  /-- The `IOError` of a constructor. The operand is its part, and a
+  constructor without a part has no operand. -/
+  | fault (tag : IOFault)
+  /-- The tag of the constructor of an `IOError`. -/
+  | faultTag
+  /-- The part of an `IOError` of a constructor, or the default value of the
+  type of the part. -/
+  | faultPart (part : IOPart)
   deriving DecidableEq, Repr
 
 def ExactOp.binary (op : BinaryOp) (left right : Core.DataType) : Option ExactOp := do
@@ -239,12 +251,19 @@ def ExactOp.operands : ExactOp → List Ty
   | .neg => [.int] | .natToInt => [.nat]
   | .pair e => [pairScalar e, pairScalar e]
   | .project e _ => [.pair e]
+  | .fault tag => match tag.part? with
+    | some part => [Ty.ofPure part.type]
+    | none => []
+  | .faultTag | .faultPart _ => [.ioError]
 
 def ExactOp.result : ExactOp → Ty
   | .nat _ => .nat
   | .int _ | .natIntDiv | .intNatDiv | .neg | .natToInt => .int
   | .pair e => .pair e
   | .project e _ => pairScalar e
+  | .fault _ => .ioError
+  | .faultTag => .nat
+  | .faultPart part => Ty.ofPure part.type
 
 def ExactOp.name : ExactOp → String
   | .nat op => "nat_" ++ op.name
@@ -254,6 +273,9 @@ def ExactOp.name : ExactOp → String
   | .pair .nat => "nat_pair" | .pair .int => "int_pair"
   | .project .nat true => "nat_pair_first" | .project .nat false => "nat_pair_second"
   | .project .int true => "int_pair_first" | .project .int false => "int_pair_second"
+  | .fault tag => "fault_" ++ tag.key
+  | .faultTag => "fault_tag"
+  | .faultPart part => "fault_get_" ++ part.fault.key
 
 /-- One step on an option. The payload type of the opcode gives the types. -/
 inductive OptionOp where

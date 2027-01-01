@@ -40,27 +40,31 @@ inductive Kind where
   /-- A result, as an object of the exact runtime. The types of its value and
   of its error stay in the checked MidIR module. -/
   | outcome
+  /-- An `IOError`, as an object of the exact runtime. -/
+  | fault
   deriving DecidableEq, Repr
 
 def Kind.name : Kind → String
   | .nat => "Nat" | .int => "Int" | .bool => "Bool" | .unit => "Unit" | .pair e => s!"Pair<{e.label}>"
   | .complex f => f.label ++ "<CC>"
   | .real f => f.label ++ "<RR>" | .indexed => "Indexed" | .finite => "Finite"
-  | .status => "Status" | .option => "Option" | .vec => "Vec" | .outcome => "Result"
+  | .status => "Status" | .option => "Option" | .vec => "Vec" | .outcome => "Result" | .fault => "IOError"
 def Kind.read : String → Option Kind
   | "Nat" => some .nat | "Int" => some .int | "Bool" => some .bool
   | "Pair<Nat>" => some (.pair .nat) | "Pair<Int>" => some (.pair .int) | _ => none
 def Kind.ofTy : MidIR.Ty → Option Kind
-  | .nat => some .nat | .int => some .int | .bool => some .bool | .pair e => some (.pair e) | _ => none
+  | .nat => some .nat | .int => some .int | .bool => some .bool | .pair e => some (.pair e)
+  | .ioError => some .fault | _ => none
 
 /-- The kinds of the payload of an option, and of the value and the error of
 a result: the objects of the exact runtime with a default value of their kind. -/
 def Kind.boxed : Kind → Bool
-  | .nat | .int | .pair _ | .option | .vec => true
+  | .nat | .int | .pair _ | .option | .vec | .fault => true
   | _ => false
 
 /-- The default value of the payload of an option, by its kind: zero, a
-pair of zeros, the option without a value or the vector without an item. -/
+pair of zeros, the option without a value, the vector without an item or the
+`IOError` of the first constructor. -/
 def Kind.default : Kind → Indexed.Core.Semantics.Value
   | .nat => .natural 0
   | .int => .integer 0
@@ -68,6 +72,7 @@ def Kind.default : Kind → Indexed.Core.Semantics.Value
   | .pair .int => .pairInt 0 0
   | .option => .absent
   | .vec => .vector []
+  | .fault => .fault .unexpectedEof .unit
   | _ => .unit
 
 /-- The kind of an item of a vector. -/
@@ -105,7 +110,8 @@ def Step.argCount : Step → Nat
 private def operations : List ExactOp :=
   let arith : List Arithmetic := [.add,.sub,.mul,.div]
   arith.map .nat ++ arith.map .int ++ [.natIntDiv,.intNatDiv,.neg,.natToInt] ++
-    [PairElem.nat,.int].flatMap fun e => [.pair e,.project e true,.project e false]
+    ([PairElem.nat,.int].flatMap fun e => [.pair e,.project e true,.project e false]) ++
+    IOFault.all.map .fault ++ [.faultTag] ++ IOPart.all.map .faultPart
 
 def strip (s left right : String) : Option String := do
   guard (s.startsWith left && s.endsWith right && s.length ≥ left.length + right.length)

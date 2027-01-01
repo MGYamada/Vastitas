@@ -66,7 +66,8 @@ def comparisons := [PairElem.nat,.int].flatMap fun sort =>
 def operations : List ExactOp :=
   let arith : List Arithmetic := [.add,.sub,.mul,.div]
   arith.map .nat ++ arith.map .int ++ [.natIntDiv,.intNatDiv,.neg,.natToInt] ++
-    [PairElem.nat,.int].flatMap fun e => [.pair e,.project e true,.project e false]
+    ([PairElem.nat,.int].flatMap fun e => [.pair e,.project e true,.project e false]) ++
+    IOFault.all.map .fault ++ [.faultTag] ++ IOPart.all.map .faultPart
 
 def pointer (k : Std.HashMap Nat String) (i : Nat) (scope name args : String) : Option Step := do
   if name == symbol "int_decimal" || name == symbol "nat_decimal" then
@@ -112,6 +113,8 @@ theorem oper_find (op : ExactOp) :
   | nat a | int a => cases a <;> decide +kernel
   | pair e => cases e <;> decide +kernel
   | project e b => cases e <;> cases b <;> decide +kernel
+  | fault tag => cases tag <;> decide +kernel
+  | faultPart part => cases part <;> decide +kernel
   | _ => decide +kernel
 
 theorem cmp (k : Std.HashMap Nat String) (fn i dst : Nat) (sort : PairElem)

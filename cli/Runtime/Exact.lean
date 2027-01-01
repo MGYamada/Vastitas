@@ -123,6 +123,37 @@ private def resultGet (name : String) (tag : Nat) := fn (v name) [obj,.i32] obj 
   keep value
   ret value
 
+/-- The constructors of an `IOError` by the key of the runtime, with the tag
+and whether the constructor has a part. The tags follow `IOFault` of the
+kernel, and the runtime of the macro and IO route has the same ones. -/
+def faults : List (String × Nat × Bool) :=
+  [("unexpected_eof", 0, false), ("invalid_utf8", 1, true), ("invalid_integer", 2, false),
+   ("out_of_range", 3, false), ("read_fault", 4, true), ("write_fault", 5, true), ("os", 6, true),
+   ("kind", 7, true)]
+
+/-- An `IOError` of a constructor. A constructor without a part is the scalar
+of its tag, and one with a part is an object with that tag and the part as
+its one field. The runtime of the macro and IO route boxes the constructors
+in the same way, so an `IOError` passes between the two routes. -/
+private def faultBox (key : String) (tag : Nat) (part : Bool) :=
+  if part then resultBox ("fault_" ++ key) tag
+  else fn (v ("fault_" ++ key)) [] obj do ret (.box (n tag))
+
+/-- The tag of the constructor of an `IOError`, as a `Nat`. The scalar of a
+constructor without a part is that `Nat`. -/
+private def faultTag := fn (v "fault_tag") [obj] obj do
+  reject (scalar (p 0)) (p 0)
+  ret (.box (E.tag (p 0)).word)
+
+/-- The part of an `IOError` with the tag `tag`. For another constructor, the
+scalar 0, which is the default value of the type of every part. -/
+private def faultGet (key : String) (tag : Nat) := fn (v ("fault_get_" ++ key)) [obj] obj do
+  reject (scalar (p 0)) (.box 0)
+  reject ((E.tag (p 0)).ne (n8 tag)) (.box 0)
+  let value ← save (.field (p 0) false)
+  keep value
+  ret value
+
 /-- The number of the items and the capacity of a vector, after its header. -/
 private def vecHeader (x : E) := E.payload .vector x
 
@@ -330,6 +361,8 @@ def functions (storage : Bool) :=
   [optionNone,optionSome,optionIsSome,optionGet,vecNew,vecPush,vecLen,vecIndex,vecGet] ++
   [resultBox "result_ok" 0,resultBox "result_err" 1,resultIsOk,resultGet "result_get_ok" 0,
    resultGet "result_get_err" 1] ++
+  faults.map (fun (key, tag, part) => faultBox key tag part) ++ [faultTag] ++
+  (faults.filter (·.2.2)).map (fun (key, tag, _) => faultGet key tag) ++
   (if storage then [extent] else []) ++
   [Arithmetic.add,.sub,.mul,.div].flatMap (fun op => [nat op,int op]) ++
   ["nat","int"].flatMap fun kind =>

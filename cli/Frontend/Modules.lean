@@ -69,14 +69,14 @@ structure Items where
   families : Array Decl := #[]
 
 /-- `proposal` tells that the items are the proposal of a file with macros or
-IO. Such a file imports the error types of one number from the library of
+IO. Such a file imports the error types from the libraries of
 IO, as in `use monad::io::ErrorKind;`, and the kernel reads that import for
 the checker of macros and IO alone. So the import takes no such name here.
 The kernel refuses the type where the import names something else. -/
 private def Items.close (items : Items) (proposal := false) : Except Diagnostic Module := do
   let m := items.module
   let imported := Std.HashSet.ofArray ((m.imports.filter external).map (·.name))
-  let taking := m.imports.filter fun i => !(proposal && errorCode i.name)
+  let taking := m.imports.filter fun i => !(proposal && errorType i.name)
   let bound := Std.HashSet.ofArray (taking.map (·.name) ++ m.abstracts.map (·.name))
   let grouped ← group items.families imported bound proposal
   return { m with

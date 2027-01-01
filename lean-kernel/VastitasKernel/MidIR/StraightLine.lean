@@ -91,8 +91,10 @@ def walkArgs (resolve : Nat → Option CallTarget) (ctx : List (Nat × Nat)) :
 end
 
 /-- Opcodes with a value for every operand list of their declared types. A
-finite lookup of a checked module has a complete table. -/
+finite lookup of a checked module has a complete table. A step on an
+`IOError` is none of them: the validator has no value of that type. -/
 def total : Opcode .optimization → Bool
+  | .exactOp (.fault _) | .exactOp .faultTag | .exactOp (.faultPart _) => false
   | .natural _ | .integer _ | .boolean _ | .exactOp _ | .boolNot | .boolAnd | .boolOr => true
   | .view _ _ _ none => true
   | .finiteTag .. | .lookupTag _ => true
@@ -161,7 +163,8 @@ follow fails the build of the program. -/
 /-- The unary operators that `walk` matches. The conversion of an integer of
 a fixed width has a total instruction and no case of `walk`, so a function
 with it is not straight. A step of an error type of one number has no
-instruction and no case of `walk` either. -/
+instruction and no case of `walk` either, and a step on an `IOError` has no
+case of `walk`. -/
 def walked : UnaryOp → Bool
   | .not | .neg => true
   | _ => false

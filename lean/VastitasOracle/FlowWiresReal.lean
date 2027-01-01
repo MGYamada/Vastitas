@@ -303,7 +303,7 @@ private theorem option_name (payload : Kind) (step : OptionOp) (boxed : payload.
     Registry.optionOps.find? ("step." ++ ·.name == "step." ++ step.name) = some step ∧
     (Registry.vecOps.find? fun (e,op) => "step." ++ op.name e == "step." ++ optionTag payload step) = none := by
   cases payload with
-  | nat | int | option | vec => cases step <;> decide +kernel
+  | nat | int | option | vec | fault => cases step <;> decide +kernel
   | pair e => cases e <;> cases step <;> decide +kernel
   | _ => cases boxed
 
@@ -317,7 +317,7 @@ private theorem option_rhs (i : Nat) (payload : Kind) (step : OptionOp) (a : Nat
     have num := FlowData.decimal_safe (c := ch) (by simp at hc; rcases hc with rfl|rfl <;> decide)
     simp at hc num
     cases payload with
-    | nat | int | option | vec =>
+    | nat | int | option | vec | fault =>
       rcases hc with rfl|rfl <;> cases step <;>
         simp [optionRhs,optionResult,optionInput,optionDefault,OptionOp.name,Kind.abi,Line.text,reg,num]
     | pair e =>
@@ -325,7 +325,7 @@ private theorem option_rhs (i : Nat) (payload : Kind) (step : OptionOp) (a : Nat
         simp [optionRhs,optionResult,optionInput,optionDefault,OptionOp.name,Kind.abi,Line.text,reg,num]
     | _ => cases boxed
   · cases payload with
-    | nat | int | option | vec | pair e =>
+    | nat | int | option | vec | fault | pair e =>
       cases step
       case isSome =>
         exact ⟨"call i32 @va",by simp,by
@@ -395,10 +395,11 @@ theorem option_steps (narrow : Bool) (fs : Array Signature) (tables : Array Fini
 
 /-- The kinds of the value and of the error of a result. -/
 private theorem boxed_kinds {kind : Kind} (boxed : kind.boxed = true) :
-    kind = .nat ∨ kind = .int ∨ kind = .pair .nat ∨ kind = .pair .int ∨ kind = .option ∨ kind = .vec := by
+    kind = .nat ∨ kind = .int ∨ kind = .pair .nat ∨ kind = .pair .int ∨ kind = .option ∨ kind = .vec ∨
+      kind = .fault := by
   cases kind with
   | pair e => cases e <;> simp
-  | nat | int | option | vec => simp
+  | nat | int | option | vec | fault => simp
   | _ => cases boxed
 
 /-- The tag of a step on a result holds no separator of a line, is no tag of
@@ -420,7 +421,7 @@ private theorem result_name (value error : Kind) (step : ResultOp)
   have kinds : ∀ kind : Kind, kind.boxed = true →
       (∀ ch ∈ [':', ' ', ';', '='], ch ∉ kind.name.toList) ∧ readKind kind.name = some kind := by
     intro kind boxed
-    rcases boxed_kinds boxed with rfl | rfl | rfl | rfl | rfl | rfl <;> decide +kernel
+    rcases boxed_kinds boxed with rfl | rfl | rfl | rfl | rfl | rfl | rfl <;> decide +kernel
   obtain ⟨stepClear, found⟩ := named
   obtain ⟨valueClear, kindValue⟩ := kinds value boxedValue
   obtain ⟨errorClear, kindError⟩ := kinds error boxedError

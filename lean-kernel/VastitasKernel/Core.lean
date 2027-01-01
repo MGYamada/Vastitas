@@ -1,6 +1,7 @@
 import Std
 import VastitasKernel.Limits
 import VastitasKernel.BinaryFloat
+import VastitasKernel.IOFault
 
 namespace VastitasKernel
 
@@ -377,18 +378,35 @@ inductive PureType where
   /-- `Result<T, E>`: a value of the type `value`, or an error of the type
   `error`. -/
   | result (value error : PureType)
+  /-- `IOError`: one of the constructors of `IOFault`, with its part where
+  the constructor holds one. -/
+  | ioError
   deriving Repr, Inhabited, DecidableEq, BEq, ReflBEq, LawfulBEq
 
 /-- The type of an item of a vector. -/
 def _root_.VastitasKernel.VecElem.type : VecElem → PureType
   | .int => .int
 
+/-- The type of the part of a constructor of `IOError`. -/
+def _root_.VastitasKernel.IOPart.type : IOPart → PureType
+  | .invalidUtf8 => .code .utf8Error
+  | .readFault | .writeFault => .nat
+  | .os => .fixed .i32
+  | .kind => .code .errorKind
+
+/-- The type of the operand of a constructor of `IOError`: the type of its
+part, and `Unit` where it holds none. -/
+def _root_.VastitasKernel.IOFault.operand (tag : IOFault) : PureType :=
+  match tag.part? with
+  | some part => part.type
+  | none => .unit
+
 /-- The payload of an option, and the value and the error of a result, are
 objects of the exact runtime in a compiled program: an integer, a pair, an
 option or a vector. The value that stands for a missing part has no type
 below this level, so a result is none of them. -/
 def PureType.boxed : PureType → Bool
-  | .nat | .int | .pair _ | .option _ | .vec _ | .fixed _ | .code _ => true
+  | .nat | .int | .pair _ | .option _ | .vec _ | .fixed _ | .code _ | .ioError => true
   | _ => false
 
 /-- The pure types that a program can use. -/
@@ -417,6 +435,7 @@ def PureType.label : PureType → String
   | .fixed kind => kind.label
   | .code kind => kind.label
   | .result value error => "Result<" ++ value.label ++ ", " ++ error.label ++ ">"
+  | .ioError => "IOError"
 
 end Indexed.Core
 
@@ -458,6 +477,15 @@ inductive UnaryOp where
   /-- The error of a result of these two types. A result with a value reads
   as the default value of the type `error`. -/
   | failureValue (value error : Indexed.Core.PureType)
+  /-- The `IOError` of this constructor with the operand as its part. The
+  operand of a constructor without a part is `()`. -/
+  | fault (tag : IOFault)
+  /-- The tag of the constructor of an `IOError`, as a `Nat`. -/
+  | faultTag
+  /-- The part of an `IOError` of this constructor. An error of another
+  constructor reads as the default value of the type of the part, so the
+  operator is total. -/
+  | faultPart (part : IOPart)
   deriving Repr, DecidableEq, BEq, Inhabited
 
 inductive BinaryOp where

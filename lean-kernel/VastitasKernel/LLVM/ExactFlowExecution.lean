@@ -16,7 +16,7 @@ def bounded : Value → Bool
   | .pairNat a b => a.log2 < maxBits && b.log2 < maxBits
   | .pairInt a b => a.natAbs.log2 < maxBits && b.natAbs.log2 < maxBits
   | .boolean _ | .unit | .real .. | .complex .. | .absent => true
-  | .present value | .success value | .failure value => bounded value
+  | .present value | .success value | .failure value | .fault _ value => bounded value
   | .vector items => items.all fun item => item.natAbs.log2 < maxBits
   -- The work of the call that made the value bounds its size.
   | .object _ | .indexed _ | .package .. => true

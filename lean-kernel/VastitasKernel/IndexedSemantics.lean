@@ -116,6 +116,7 @@ def PayloadHasType : Value → PureType → Prop
   | .natural _, .code _ => True
   | .success value, .result type _ => PayloadHasType value type
   | .failure error, .result _ type => PayloadHasType error type
+  | .fault tag part, .ioError => PayloadHasType part tag.operand
   | _, _ => False
 
 def ValueHasType (env : Declarations) (world : World) : Value → DataType → Prop
@@ -134,6 +135,7 @@ def ValueHasType (env : Declarations) (world : World) : Value → DataType → P
   | .natural _, .pure (.code _) => True
   | .success value, .pure (.result type _) => PayloadHasType value type
   | .failure error, .pure (.result _ type) => PayloadHasType error type
+  | .fault tag part, .pure .ioError => PayloadHasType part tag.operand
   | .object object, .object type => ObjectHasType env.indexed object type
   | .indexed value, .indexed application => IndexedHasType env.indexed world value application
   | .package witness fields, .package application => PackageHasType env witness fields application
@@ -259,11 +261,32 @@ def evalScalar (f : BinaryFloat.Format) : ScalarMap → Value → Option Value
     if f == g then some (.real f (if imag then im else re)) else none
   | _, _ => none
 
+/-- The Lean type of the part of an `IOError` of a constructor: `Unit` for a
+constructor without a part. -/
+def FaultEl : IOFault → Type
+  | .unexpectedEof | .invalidInteger | .outOfRange => Unit
+  | .invalidUtf8 | .readFault | .writeFault | .kind => Nat
+  | .os => { value : Int // FixedInt.i32.contains value = true }
+
+/-- The value of the part of an `IOError` of a constructor. -/
+def faultValue : (tag : IOFault) → FaultEl tag → Value
+  | .unexpectedEof, _ | .invalidInteger, _ | .outOfRange, _ => .unit
+  | .invalidUtf8, x | .readFault, x | .writeFault, x | .kind, x => .natural x
+  | .os, x => FixedInt.i32.value x.val
+
+/-- The `IOError` of a constructor with a value of its part has the type. -/
+theorem fault_typed (env : Declarations) (world : World) (tag : IOFault) (x : FaultEl tag) :
+    ValueHasType env world (.fault tag (faultValue tag x)) (.pure .ioError) := by
+  cases tag
+  case os => exact payload_typed.mp (fixed_typed env world .i32 x.val x.property)
+  all_goals trivial
+
 /-- A value of each pure type: zero, `false`, `()`, the option without a
-value and the result with the value of its value type. The payload of an
-option without a value reads as this value, and so does the part of a result
-that the result does not hold. A `match` reads a payload only in the arm for
-its constructor, so no program observes it. -/
+value, the result with the value of its value type and the `IOError` of the
+first constructor. The payload of an option without a value reads as this
+value, and so does the part of a result or of an `IOError` that the value
+does not hold. A `match` reads a payload only in the arm for its constructor,
+so no program observes it. -/
 def Value.default : PureType → Value
   | .nat => .natural 0
   | .int => .integer 0
@@ -278,6 +301,7 @@ def Value.default : PureType → Value
   | .fixed kind => kind.value 0
   | .code _ => .natural 0
   | .result value _ => .success (Value.default value)
+  | .ioError => .fault .unexpectedEof .unit
 
 def evalUnary : UnaryOp → Value → Option Value
   | .neg, .integer value => some (.integer (-value))
@@ -305,6 +329,9 @@ def evalUnary : UnaryOp → Value → Option Value
   | .successValue type _, .failure _ => some (Value.default type)
   | .failureValue _ _, .failure error => some error
   | .failureValue _ type, .success _ => some (Value.default type)
+  | .fault tag, v => if v.plain then some (.fault tag v) else none
+  | .faultTag, .fault tag _ => some (.natural tag.tag)
+  | .faultPart part, .fault tag value => some (if tag == part.fault then value else Value.default part.type)
   | _, _ => none
 
 def evalNatBinary (operator : BinaryOp) (left right : Nat) : Option Value :=

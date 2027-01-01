@@ -52,10 +52,11 @@ inductive Passing where
 /-- The types whose values are one object of the exact runtime for both
 emitters. An integer of a fixed width is the object of an `Int` where the type
 has a sign and of a `Nat` where it has none. The kind of an IO error is the
-`Nat` of its tag, and a UTF-8 error the `Nat` of its offset. A result is the
-object of its constructor with the object of its part. -/
+`Nat` of its tag, and a UTF-8 error the `Nat` of its offset. A result and an
+`IOError` are the object of their constructor with the object of its part. -/
 def Ty.exactObject : Ty → Bool
-  | .int | .nat | .pair _ | .vec .int | .i64 | .i32 | .u8 | .usize | .u64 | .errorKind | .utf8Error => true
+  | .int | .nat | .pair _ | .vec .int | .i64 | .i32 | .u8 | .usize | .u64 | .errorKind | .utf8Error
+  | .ioError => true
   | .option element => element.exactObject
   | .result value error => value.exactObject && error.exactObject
   | _ => false
@@ -195,14 +196,21 @@ checker reads too. The last, unnamed case forces a catch-all arm even when
 every public name is listed. -/
 private def errorKinds : List String := ErrorCode.kindNames ++ [""]
 
-/-- The tags agree with cli.Runtime. A nullary alternative is immediate. -/
+/-- The type of the part of a constructor of `IOError`. -/
+private def partType : IOPart → Ty
+  | .invalidUtf8 => .utf8Error
+  | .readFault | .writeFault => .nat
+  | .os => .i32
+  | .kind => .errorKind
+
+/-- The tags agree with cli.Runtime. A nullary alternative is immediate. The
+constructors of `IOError` are those of `IOFault`, in the order of their tags,
+which the ordinary checker reads too. -/
 def Ty.constructors : Ty → List (String × Option Ty)
   | .result a b => [("Ok", some a), ("Err", some b)]
   | .option t => [("None", none), ("Some", some t)]
   | .seekFrom => [("Start", some .u64), ("End", some .i64), ("Current", some .i64)]
-  | .ioError => [("UnexpectedEOF", none), ("InvalidUTF8", some .utf8Error),
-    ("InvalidInteger", none), ("OutOfRange", none), ("ReadFault", some .nat), ("WriteFault", some .nat),
-    ("Os", some .i32), ("Kind", some .errorKind)]
+  | .ioError => IOFault.all.map fun tag => (tag.label, tag.part?.map partType)
   | .errorKind => errorKinds.map (·, none)
   | .bool => [("false", none), ("true", none)]
   | _ => []

@@ -58,7 +58,8 @@ def UnaryTyping (op : UnaryOp) (arg result : Ty) : Prop :=
   | .not => arg = .bool ∧ result = .bool
   | .scalar .. | .absent _ | .present | .isPresent | .payload _ | .emptyVec _ | .length | .literal .. | .widen _
   | .encode _ | .decode _
-  | .success _ | .failure _ | .isSuccess | .successValue .. | .failureValue .. =>
+  | .success _ | .failure _ | .isSuccess | .successValue .. | .failureValue ..
+  | .fault _ | .faultTag | .faultPart _ =>
     False
 
 instance (op : UnaryOp) (arg result : Ty) : Decidable (UnaryTyping op arg result) := by

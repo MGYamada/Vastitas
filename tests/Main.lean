@@ -49,6 +49,7 @@ import tests.indexed_declaration_rules
 import tests.indexed_definition_source
 import tests.input_safety
 import tests.internal_lean_audit
+import tests.io_errors
 import tests.kernel_review
 import tests.llvm_migration
 import tests.llvm_package_roots

@@ -123,7 +123,7 @@ fn main() -> Int \{ {pad} steps(40) * 10 + guarded(Err(0)) + guarded(Ok(50)) }"
         "binding 'pad' is already in scope"),
       ("r: Result<Int, Int>", "match r { Ok(0) => 0, Err(e) => e }", "E_PARSE", "expected a pattern"),
       ("n: Int", "match n { x => x }", "E_TYPE",
-        "`match` reads a `Bool`, an `Option` or a `Result`; the value has the type `Int`")] do
+        "`match` reads a `Bool`, an `Option`, a `Result` or an `IOError`; the value has the type `Int`")] do
     let message ← reject (unit parameter "Int" body) code "match.vast"
     expect! message.contains text, message
 
@@ -131,7 +131,7 @@ fn main() -> Int \{ {pad} steps(40) * 10 + guarded(Err(0)) + guarded(Ok(50)) }"
 none, so no option and no result holds a result. `Ok` and `Err` take the type
 of the other part from the context. -/
 @[test] def a_result_has_two_part_types : IO Unit := do
-  let held := "`Nat`, `Int`, an integer of a fixed width, `ErrorKind`, `UTF8Error`, a pair, a vector or an option"
+  let held := "`Nat`, `Int`, an integer of a fixed width, `ErrorKind`, `UTF8Error`, `IOError`, a pair, a vector or an option"
   for (parameter, result, body, code, text) in #[
       ("r: Result<Bool, Int>", "Int", "1", "E_UNSUPPORTED",
         s!"type `Result<Bool, Int>` is not supported: the value and the error of a result are {held}"),

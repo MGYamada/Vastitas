@@ -18,6 +18,7 @@ def pureType (type : Core.PureType) : RawType :=
   | .real format => .named (format.label ++ "<RR>")
   | .complex format => .named (format.label ++ "<CC>")
   | .option payload => .named (Core.PureType.option payload).label
+  | .vec element => .named (Core.PureType.vec element).label
 
 structure Method where
   target : Source.Path

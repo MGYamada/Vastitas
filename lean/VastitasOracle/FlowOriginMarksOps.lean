@@ -125,11 +125,18 @@ private theorem optionLabel (assign : Line) (b : Nat) (payload : ExactLibrary.Ki
   unfold optionLine optionRhs reg
   safeParts
 
+private theorem vecLabel (assign : Line) (b : Nat) (element : VecElem) (step : MidIR.VecOp)
+    (args : List Nat) (h : L assign) : L (vecLine assign b element step args) := by
+  have name : OK (step.name element) := by cases element <;> cases step <;> decide +kernel
+  unfold vecLine vecRhs typedOperands reg
+  safeParts
+
 theorem ops (narrow : Bool) (fs : Array Signature) (tables : Array FiniteTable)
     (kinds : Array ExactLibrary.Kind) (f b dst : Nat) (op : Op) :
     LS (opLines narrow fs tables kinds f b dst op) := by
   cases op <;> simp only [opLines,cmpReg,fnName,primitiveSymbol,runtime]
   case option payload step a => exact LS.cons (optionLabel _ _ _ _ _ (by simp only [reg]; safeParts)) LS.nil
+  case vec element step args => exact LS.cons (vecLabel _ _ _ _ _ (by simp only [reg]; safeParts)) LS.nil
   case transfer s slot src => cases src <;> cases s <;> simp only [reg] <;> safeParts
   all_goals try with_reducible apply real <;> first | intro a; unfold reg; safeParts | unfold reg; safeParts
   all_goals try with_reducible apply lookupLines_ok <;> first | intro a; unfold reg; safeParts | unfold reg; safeParts

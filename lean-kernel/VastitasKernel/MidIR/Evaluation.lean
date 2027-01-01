@@ -66,7 +66,19 @@ def defaultValue : Ty → Value
   | .real format => .real format 0
   | .complex format => .complex format 0 0
   | .option _ => .absent
+  | .vec _ => .vector []
   | _ => .unit
+
+/-- The values of the steps on a vector, as the operators of Core give them. -/
+def vecValue : VecOp → List Value → Option Value
+  | .new, [.unit] => some (.vector [])
+  | .push, [.vector items, .integer item] => some (.vector (items ++ [item]))
+  | .len, [.vector items] => some (.natural items.length)
+  | .get, [.vector items, .integer index] =>
+    some (if index < 0 then .absent else match items[index.toNat]? with
+      | some value => .present (.integer value)
+      | none => .absent)
+  | _, _ => none
 
 /-- The values of the steps on an option, as the operators of Core give them.
 `fallback` is the default value of the payload type. -/
@@ -139,6 +151,7 @@ def denote {p : Phase} (env : Environment) (op : Opcode p) (args : List Value)
   | .real f bits => if args.isEmpty then some (.real f bits) else none
   | .realOp f op => realResult f op args
   | .optionOp payload op => optionValue (defaultValue payload) op args
+  | .vecOp _ op => vecValue op args
   | .finiteTag c t => if args.isEmpty then some (.finiteTag c t) else none
   | .finiteOrdinal c n => do
     guard args.isEmpty

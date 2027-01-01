@@ -109,8 +109,8 @@ private def declares (input : Input) (scope : Namespace.Scope) (path : Source.Pa
       set {before with queries := some after}
       return true
 
-/-- Whether a name stands for a constructor of an option here. A local binding
-is looked up before. -/
+/-- Whether a name stands for a constructor of an option or a read of a
+vector here: no declaration has it. A local binding is looked up before. -/
 private def constructorAt (input : Input) (scope : Namespace.Scope) (name : String) (path : Source.Path) : M Bool := do
   unless path.path == [name] do return false
   return !(← declares input scope path)
@@ -195,6 +195,23 @@ def plan (input : Input) (scope : Namespace.Scope) (ctx : Context) :
     return (some test, values, added)
 
 end Arms
+
+/-- The number of the items of a vector. -/
+private def vectorLength (value : Core.Term) (span : Span) : M Value := do
+  unless value.result.type.element?.isSome do
+    error span "E_TYPE" s!"`len` reads a vector; the value has {Arms.label value.result.type}"
+  return ⟨.unary .length value ⟨.pure .nat, none⟩, none, none⟩
+
+/-- The item of a vector at an index, as an option. The index is an `Int`,
+or a `Nat` that becomes one. -/
+private def vectorItem (value index : Core.Term) (span : Span) : M Value := do
+  let some result := value.result.type.element?.bind Core.DataType.option?
+    | error span "E_TYPE" s!"an index reads a vector; the value has {Arms.label value.result.type}"
+  let index ← match index.result.type with
+    | .pure .int => pure index
+    | .pure .nat => pure (Core.Term.natToInt index)
+    | type => error span "E_TYPE" s!"the index of a vector is a `Nat` or an `Int`; the value has {Arms.label type}"
+  return ⟨.binary .item value index ⟨result, none⟩, none, none⟩
 
 /-- The levels of a pure type: an option has one more than its payload. -/
 private def levels : Core.PureType → Nat
@@ -903,6 +920,24 @@ mutual
             body (Source.Bodies.endpointFailure input.body (witness.result :: fields.map Core.Term.result) span
               "package fields do not match the exact witness and ordered field contract")
           pure ⟨.pack application witness fields, none, none⟩
+      | .vector .literal items _ => do
+          -- The vector without an item, then one step for each item in order.
+          unless items.length ≤ Limits.sourceNesting do
+            error span "E_LIMIT" s!"a vector literal has at most {Limits.sourceNesting} items"
+          let type : Core.Result := ⟨.pure (.vec .int), none⟩
+          let mut term : Core.Term := .unary (.emptyVec .int) .unit type
+          for item in items do
+            let value ← data (← expression fuel input scope ctx item (some (.pure .int))) item.span
+            unless value.result.type == .pure .int do
+              error item.span "E_TYPE" s!"an item of a vector is an `Int`; the value has {Arms.label value.result.type}"
+            term := .binary .push term value type
+          pure ⟨term, none, none⟩
+      | .vector .length [subject] _ => do
+          vectorLength (← data (← expression fuel input scope ctx subject none) subject.span) span
+      | .vector .index [subject, index] _ | .vector .get [subject, index] _ => do
+          let subject ← data (← expression fuel input scope ctx subject none) subject.span
+          vectorItem subject (← data (← expression fuel input scope ctx index none) index.span) span
+      | .vector .. => error span "E_INTERNAL_FUNCTION" "a vector form has one or two operands"
       expect input expected value span fun _ => annotationNote ctx expr expected value.term
 
   def call : Nat → Input → Namespace.Scope → Context → Source.Path → List Expr → Span → Option Core.DataType → M Value
@@ -926,11 +961,19 @@ mutual
         let value ← data (← expression fuel input scope ctx argument none) span
         let .pure (.pair element) := value.result.type | error span "E_TYPE" "pair projection requires a homogeneous Pair"
         return ⟨.project element (path.path == ["pair_first"]) value, none, none⟩
+      -- `len` and `get` read a vector where nothing else has the name.
+      if !(ctx.any (·.source.name == "len")) && (← constructorAt input scope "len" path) then
+        let [argument] := arguments | error span "E_ARITY" s!"len expects 1 argument, found {arguments.length}"
+        return ← vectorLength (← data (← expression fuel input scope ctx argument none) argument.span) span
+      if !(ctx.any (·.source.name == "get")) && (← constructorAt input scope "get" path) then
+        let [subject, index] := arguments | error span "E_ARITY" s!"get expects 2 arguments, found {arguments.length}"
+        let subject ← data (← expression fuel input scope ctx subject none) subject.span
+        return ← vectorItem subject (← data (← expression fuel input scope ctx index none) index.span) span
       if !(ctx.any (·.source.name == "Some")) && (← constructorAt input scope "Some" path) then
         let [argument] := arguments | error span "E_ARITY" s!"Some expects 1 argument, found {arguments.length}"
         let value ← data (← expression fuel input scope ctx argument (expected.bind Core.DataType.payload?)) span
         let .pure payload := value.result.type
-          | error span "E_UNSUPPORTED" "the payload of an option is `Nat`, `Int`, a pair or an option"
+          | error span "E_UNSUPPORTED" "the payload of an option is `Nat`, `Int`, a pair, a vector or an option"
         unless (Core.PureType.option payload).admitted do
           error span "E_UNSUPPORTED" (Core.unsupportedOption (.option payload))
         -- A type of the source has this limit in its text. `Some` builds a

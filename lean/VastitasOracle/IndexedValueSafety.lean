@@ -47,6 +47,7 @@ theorem default_typed (env : Declarations) (world : World) (type : PureType) :
     ValueHasType env world (Value.default type) (.pure type) := by
   cases type with
   | pair element => cases element <;> trivial
+  | vec element => cases element; trivial
   | nat | int | bool | unit | option _ => trivial
   | real format => exact ⟨rfl, Nat.two_pow_pos _⟩
   | complex format => exact ⟨rfl, Nat.two_pow_pos _, Nat.two_pow_pos _⟩
@@ -107,6 +108,22 @@ theorem unary_total {env : Declarations} {world : World} {operator : UnaryOp}
     cases value <;> simp only [ValueHasType] at typed
     · exact ⟨_, rfl, default_typed env world type⟩
     · exact ⟨_, rfl, payload_typed.mpr typed⟩
+  case emptyVec element =>
+    obtain ⟨rfl, rfl⟩ := rule
+    cases element
+    cases value <;> simp only [ValueHasType] at typed
+    exact ⟨.vector [], rfl, trivial⟩
+  case length =>
+    obtain ⟨holds, rfl⟩ := rule
+    cases argument with
+    | pure type =>
+      cases type with
+      | vec element =>
+        cases element
+        cases value <;> simp only [ValueHasType] at typed
+        exact ⟨_, rfl, trivial⟩
+      | _ => cases holds
+    | _ => cases holds
 
 /-- Every operator of a represented scalar has a value: IEEE arithmetic is total,
 and its comparisons decide. -/
@@ -124,6 +141,7 @@ theorem real_binary_total (env : Declarations) (world : World) {operator : Binar
       | exact ⟨_, rfl, realValue_typed env world _⟩
   case eq | ne | lt | le | gt | ge => obtain ⟨_, _, rfl⟩ := rule; exact ⟨_, rfl, trivial⟩
   case and | or => cases rule.2.1
+  case push | item => cases rule.1
   case complex f =>
     obtain ⟨h, _, rfl⟩ := rule
     cases h
@@ -144,6 +162,7 @@ theorem binary_total {env : Declarations} {world : World} {operator : BinaryOp}
       cases operator <;> simp only [BinaryTyping] at rule
       case div => rcases rule with ⟨h, _⟩ | ⟨h, _⟩ | ⟨h, _⟩ | ⟨h, _⟩ | ⟨_, h, _⟩ <;> first | exact h | cases h
       case complex => exact rule.2.1.trans rule.1.symm
+      case push | item => cases rule.1
       all_goals exact rule.1.symm
     subst same
     obtain ⟨a, rfl⟩ := real_value leftTyped
@@ -160,6 +179,35 @@ theorem binary_total {env : Declarations} {world : World} {operator : BinaryOp}
       first | exact absurd h represented | skip
     all_goals
       cases lhs <;> cases rhs <;> simp_all [ValueHasType, evalBinary, evalNatBinary, evalIntBinary]
+  case push =>
+    obtain ⟨items, rfl⟩ := rule
+    cases result with
+    | pure type =>
+      cases type with
+      | vec element =>
+        cases element
+        cases items
+        cases lhs <;> simp only [ValueHasType] at leftTyped
+        cases rhs <;> simp only [ValueHasType, VastitasKernel.VecElem.type] at rightTyped
+        exact ⟨_, rfl, trivial⟩
+      | _ => cases items
+    | _ => cases items
+  case item =>
+    obtain ⟨holds, rfl, found⟩ := rule
+    cases left with
+    | pure type =>
+      cases type with
+      | vec element =>
+        cases element
+        cases found
+        cases lhs <;> simp only [ValueHasType] at leftTyped
+        cases rhs <;> simp only [ValueHasType] at rightTyped
+        refine ⟨_, rfl, ?_⟩
+        split
+        · trivial
+        · split <;> trivial
+      | _ => cases holds
+    | _ => cases holds
   all_goals obtain ⟨same, rule⟩ := rule; subst right
   all_goals rcases rule with ⟨choice, rfl⟩
   case eq | ne =>
@@ -345,6 +393,8 @@ theorem unary_not_object {operator : UnaryOp} {argument result : DataType}
   · cases argument <;> simp [DataType.option?] at rule
   · cases rule.2
   · cases rule.2
+  · cases rule.2
+  · cases rule.2
 
 theorem binary_not_object {operator : BinaryOp} {left right result : DataType}
     (rule : BinaryTyping operator left right result) : ∀ type, result ≠ .object type := by
@@ -352,6 +402,14 @@ theorem binary_not_object {operator : BinaryOp} {left right result : DataType}
   cases operator <;> simp only [BinaryTyping] at rule
   case div => rcases rule with ⟨_, _, h⟩ | ⟨_, _, h⟩ | ⟨_, _, h⟩ | ⟨_, _, h⟩ | ⟨represented, _, rfl⟩ <;> contradiction
   case add | sub | mul => obtain ⟨_, h | h | h, rfl⟩ := rule <;> cases h
+  case push =>
+    obtain ⟨items, rfl⟩ := rule
+    cases items
+  case item =>
+    obtain ⟨_, _, found⟩ := rule
+    cases left with
+    | pure type => cases type <;> cases found
+    | _ => cases found
   all_goals cases rule.2.2
 
 theorem descriptor_serial {result : Result} {type : ObjectType} {brand : Nat}

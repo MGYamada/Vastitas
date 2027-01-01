@@ -80,6 +80,8 @@ private def close (header : Nat) (params : Array Ty) (jumps : List Pending) : Bu
 def binaryCode {phase : Phase} (op : BinaryOp) (left right : Core.DataType) : Option (Opcode phase) :=
   match op with
   | .complex f => some (.realOp f .complex)
+  | .push => some (.vecOp (Ty.elementOf left) .push)
+  | .item => some (.vecOp (Ty.elementOf left) .get)
   | .and => some Opcode.boolAnd
   | .or => some Opcode.boolOr
   | .eq => (Ty.ofCore left).map (.compare .eq ·)
@@ -103,6 +105,8 @@ def unaryCode (phase : Phase) (op : UnaryOp) (operand : Core.DataType) : Opcode 
   | .present, type => .optionOp (Ty.pureOf type) .some
   | .isPresent, type => .optionOp (Ty.payloadOf type) .isSome
   | .payload type, _ => .optionOp (Ty.ofPure type) .get
+  | .emptyVec element, _ => .vecOp element .new
+  | .length, type => .vecOp (Ty.elementOf type) .len
   | .neg, .pure (.real f) => .realOp f .neg
   | .neg, _ => .exactOp .neg
 
@@ -218,6 +222,8 @@ private def lowerTerm (resolve : Links) (ctx : List (Nat × Ref)) : Core.Term �
   | .unary .isPresent arg _ => do
     emit (.optionOp (Ty.payloadOf arg.result.type) .isSome) [← lowerTerm resolve ctx arg]
   | .unary (.payload type) arg _ => do emit (.optionOp (Ty.ofPure type) .get) [← lowerTerm resolve ctx arg]
+  | .unary (.emptyVec element) arg _ => do emit (.vecOp element .new) [← lowerTerm resolve ctx arg]
+  | .unary .length arg _ => do emit (.vecOp (Ty.elementOf arg.result.type) .len) [← lowerTerm resolve ctx arg]
   | .natural n => emit (.natural n) []
   | .integer n => emit (.integer n) []
   | .unary .neg arg ann => do
@@ -502,6 +508,8 @@ def unaryType : UnaryOp → VastitasKernel.MidIR.Ty
   | .absent _ => .unit
   | .present => .int
   | .isPresent | .payload _ => .option .int
+  | .emptyVec _ => .unit
+  | .length => .vec .int
 
 def unaryParameter (op : UnaryOp) : Core.Result :=
   ⟨match op with
@@ -509,7 +517,9 @@ def unaryParameter (op : UnaryOp) : Core.Result :=
     | .scalar f k => Core.scalarOperand f k
     | .absent _ => .pure .unit
     | .present => .pure .int
-    | .isPresent | .payload _ => .pure (.option .int), none⟩
+    | .isPresent | .payload _ => .pure (.option .int)
+    | .emptyVec _ => .pure .unit
+    | .length => .pure (.vec .int), none⟩
 
 def unaryOutput : UnaryOp → Ty
   | .scalar f k => RealOp.result f (.scalar k)
@@ -517,6 +527,8 @@ def unaryOutput : UnaryOp → Ty
   | .present => .option .int
   | .isPresent => .bool
   | .payload type => Ty.ofPure type
+  | .emptyVec element => .vec element
+  | .length => .nat
   | op => unaryType op
 
 def unaryResult : UnaryOp → Core.Result
@@ -525,6 +537,8 @@ def unaryResult : UnaryOp → Core.Result
   | .present => ⟨.pure (.option .int), none⟩
   | .isPresent => ⟨.pure .bool, none⟩
   | .payload type => ⟨.pure type, none⟩
+  | .emptyVec element => ⟨.pure (.vec element), none⟩
+  | .length => ⟨.pure .nat, none⟩
   | op => unaryParameter op
 
 /-- `None` and the read of a payload name the payload type. The statements
@@ -539,7 +553,7 @@ additional path for an exact signed literal with the required Core result. -/
 def LowersUnary (op : UnaryOp) (arg : Core.Term) (result : Core.Result) : Prop :=
   match op with
   | .scalar f k => AppendsOperand (.unary op arg result) arg (.realOp f (.scalar k))
-  | .absent _ | .present | .isPresent | .payload _ =>
+  | .absent _ | .present | .isPresent | .payload _ | .emptyVec _ | .length =>
     AppendsOperand (.unary op arg result) arg (unaryCode _ op arg.result.type)
   | .not => AppendsOperand (.unary .not arg result) arg .boolNot
   | .neg =>
@@ -555,6 +569,8 @@ theorem lowers_unary (op : UnaryOp) (arg : Core.Term) (result : Core.Result) : L
   | present => exact appends_operand (fun _ _ => rfl)
   | isPresent => exact appends_operand (fun _ _ => rfl)
   | payload type => exact appends_operand (fun _ _ => rfl)
+  | emptyVec element => exact appends_operand (fun _ _ => rfl)
+  | length => exact appends_operand (fun _ _ => rfl)
   | neg =>
     unfold LowersUnary
     cases literal : IntLiteral.inspect (.unary .neg arg result) with
@@ -1427,6 +1443,9 @@ theorem lower_unary_parameter (env : Environment) (key : FunctionSource.Compiler
     | present => exact lowers_unary .present (.variable symbol ann) (unaryResult .present)
     | isPresent => exact lowers_unary .isPresent (.variable symbol ann) (unaryResult .isPresent)
     | payload type => exact lowers_unary (.payload type) (.variable symbol ann) (unaryResult (.payload type))
+    | emptyVec element =>
+      exact lowers_unary (.emptyVec element) (.variable symbol ann) (unaryResult (.emptyVec element))
+    | length => exact lowers_unary .length (.variable symbol ann) (unaryResult .length)
   have step := (append resolve ctx start).2 ⟨0,0⟩ #[] #[unaryType op] none #[] arg
   have type : Ty.ofCore (unaryResult op).type = some (unaryOutput op) := by
     cases op <;> try rfl

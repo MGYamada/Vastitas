@@ -58,6 +58,7 @@ mutual
     | bound, .pack type witness fields _ => dataTypeUses bound type ++ freeExpr bound witness ++ fields.flatMap (freeExpr bound)
     | bound, .loopE body _ => freeBlock bound body
     | bound, .matchE scrutinee patterns values _ => freeExpr bound scrutinee ++ freeArms bound patterns values
+    | bound, .vector _ operands _ => operands.flatMap (freeExpr bound)
     | _, .integer .. | _, .float .. | _, .boolean .. | _, .unit _ | _, .lifted .. => []
   termination_by _ expr => (sizeOf expr, 0)
   /-- The value of an arm reads the names of its pattern. -/
@@ -115,6 +116,7 @@ mutual
     | .loopE body _ => blockBindings body
     | .matchE scrutinee patterns values _ =>
       exprBindings scrutinee ++ patterns.flatMap Pattern.bindings ++ values.flatMap exprBindings
+    | .vector _ operands _ => operands.flatMap exprBindings
     | .integer .. | .float .. | .boolean .. | .unit _ | .variable .. | .functionValue .. | .lifted .. => []
   def blockBindings : Block → List (String × Span)
     | .mk statements result _ => statements.flatMap stmtBindings ++ exprBindings result
@@ -149,6 +151,7 @@ mutual
     | outer, .pack _ witness fields _ => lambdaScopes outer witness ++ fields.flatMap (lambdaScopes outer)
     | outer, .loopE body _ => blockScopes outer body
     | outer, .matchE scrutinee patterns values _ => lambdaScopes outer scrutinee ++ armScopes outer patterns values
+    | outer, .vector _ operands _ => operands.flatMap (lambdaScopes outer)
     | _, .integer .. | _, .float .. | _, .boolean .. | _, .unit _ | _, .variable .. | _, .functionValue .. | _, .lifted .. => []
   termination_by _ expr => (sizeOf expr, 0)
   def armScopes (outer : List String) : List Pattern → List Expr → List LambdaScope
@@ -192,6 +195,7 @@ mutual
     | .branch condition yes no _ => exprControl condition ++ blockControl yes ++ blockControl no
     | .pack _ witness fields _ => exprControl witness ++ fields.flatMap exprControl
     | .matchE scrutinee _ values _ => exprControl scrutinee ++ values.flatMap exprControl
+    | .vector _ operands _ => operands.flatMap exprControl
     | .integer .. | .float .. | .boolean .. | .unit _ | .variable .. | .functionValue .. | .lifted .. => []
   def blockControl : Block → List Span
     | .mk statements result _ => statements.flatMap stmtControl ++ exprControl result

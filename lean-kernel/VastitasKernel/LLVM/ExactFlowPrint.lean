@@ -37,7 +37,7 @@ def cmpReg (block slot : Nat) : Line := ["%cmp", toString block, "_", toString s
 def kindTag : Kind → Nat
   | .int => 0 | .nat => 1 | .bool => 2 | .unit => 3 | .pair .int => 4 | .pair .nat => 5 | .indexed => 6
   -- Real output has its own typed ABI. No variadic call takes these kinds.
-  | .real _ => 7 | .finite => 8 | .status => 9 | .complex _ => 10 | .option => 11
+  | .real _ => 7 | .finite => 8 | .status => 9 | .complex _ => 10 | .option => 11 | .vec => 12
 
 def primitiveSymbol (result : Kind) : Line :=
   ["@vastitas_primitive_", (primitiveResults.lookup result).getD "", "_v1"]
@@ -111,10 +111,12 @@ def optionResult (payload : Kind) : OptionOp → Kind
 /-- The name of a step on an option in its tag: the step and the kind of the payload. -/
 def optionTag (payload : Kind) (step : OptionOp) : String := step.name ++ ":" ++ payload.name
 
-/-- The second argument of the read of a payload: whether the default value is
-a pair. The runtime returns the default value for an option without one. -/
+/-- The second argument of the read of a payload: the default value is a pair
+for 1, a vector for 2 and the scalar zero for 0. The runtime returns the
+default value for an option without one. -/
 def optionDefault : Kind → OptionOp → String
   | .pair _, .get => ", i32 1"
+  | .vec, .get => ", i32 2"
   | _, .get => ", i32 0"
   | _, _ => ""
 
@@ -128,6 +130,22 @@ the operand slot. The reader takes the operation from the tag, then reprints
 and compares the line. -/
 def optionLine (assign : Line) (b : Nat) (payload : Kind) (step : OptionOp) (a : Nat) : Line :=
   assign ++ optionRhs b payload step a ++ [" ; step.", optionTag payload step, " ", toString a]
+
+/-- The operands of a call, each with the type of its kind. -/
+def typedOperands (b : Nat) (kinds : List Kind) (args : List Nat) : Line :=
+  separated ", " ((kinds.zip args).map fun (kind, a) => [kind.abi, " "] ++ reg b a)
+
+/-- The call of a step on a vector. The exact runtime borrows the operands. -/
+def vecRhs (b : Nat) (element : VecElem) (step : VecOp) (args : List Nat) : Line :=
+  ["call ", (vecResult step).abi, " @vastitas_", step.name element, "_v1("] ++
+    typedOperands b (vecInputs element step) args ++ [")"]
+
+/-- A step on a vector. The tag names the step, which names the type of the
+items, and the operand slots. The reader takes the operation from the tag,
+then reprints and compares the line. -/
+def vecLine (assign : Line) (b : Nat) (element : VecElem) (step : VecOp) (args : List Nat) : Line :=
+  assign ++ vecRhs b element step args ++ [" ; step.", step.name element, " "] ++
+    separated "," (args.map fun a => [toString a])
 
 /-- The name of the runtime function of an exact step. -/
 def stepName : Step → Line
@@ -231,6 +249,7 @@ def opLines (narrow : Bool) (fs : Array Signature) (tables : Array FiniteTable) 
       "  call void " :: runtime "retain" ++ "(ptr " :: reg b dst ++ [")"]]
   | .real f bits => [assign ++ ["bitcast i", toString f.width, " ", toString bits, " to ", realType f]]
   | .option payload step a => [optionLine assign b payload step a]
+  | .vec element step args => [vecLine assign b element step args]
   | .realOp f op args => realLines f assign b dst (reg b) op args
   | .realCompare f k a c =>
     ["  " :: cmpReg b dst ++ [" = fcmp ", realPredicate k, " ", realType f, " "] ++ reg b a ++ ", " :: reg b c,
@@ -541,6 +560,13 @@ def optionLines : List Line :=
   [["declare ptr @vastitas_option_none_v1(i32)"], ["declare ptr @vastitas_option_some_v1(ptr)"],
    ["declare i32 @vastitas_option_is_some_v1(ptr)"], ["declare ptr @vastitas_option_get_v1(ptr, i32)"]]
 
+def Code.usesVecs (c : Code) : Bool :=
+  c.functions.toList.any fun f => f.blocks.toList.any fun b => b.ops.any (· matches .vec ..)
+
+def vecLines : List Line :=
+  [["declare ptr @vastitas_vec_new_v1(i32)"], ["declare ptr @vastitas_vec_push_v1(ptr, ptr)"],
+   ["declare ptr @vastitas_vec_len_v1(ptr)"], ["declare ptr @vastitas_vec_get_v1(ptr, ptr)"]]
+
 /-- The lines before the tables and the functions. -/
 def Code.preludeLines (c : Code) : List Line :=
   let ops := c.functions.toList.flatMap fun f => f.blocks.toList.flatMap fun b =>
@@ -555,7 +581,8 @@ def Code.preludeLines (c : Code) : List Line :=
     [["declare void @vastitas_retain_v1(ptr)"], ["declare void @vastitas_release_v1(ptr)"]] else []
   let single := if c.outputsReal .binary32 then [["declare void @vastitas_print_f32_v1(ptr, i64, float)"]] else []
   let double := if c.outputsReal .binary64 then [["declare void @vastitas_print_f64_v1(ptr, i64, double)"]] else []
-  let conversions := (if c.converts then conversionLines else []) ++ (if c.usesOptions then optionLines else [])
+  let conversions := (if c.converts then conversionLines else []) ++ (if c.usesOptions then optionLines else []) ++
+    (if c.usesVecs then vecLines else [])
   outputs ++ start ++ status ++ counts ++ single ++ double ++ conversions ++
     (ops.eraseDupsBy sameDeclaration).map declaration ++ (if c.usesComplex then complexLines else []) ++
     primitiveLines c ++

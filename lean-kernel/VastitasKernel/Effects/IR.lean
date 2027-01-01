@@ -15,7 +15,7 @@ def Arithmetic.ofBinary : BinaryOp → Option Arithmetic
   | .add => some .add | .sub => some .sub | .mul => some .mul | .div => some .div
   | .eq => some .eq | .ne => some .ne
   | .lt => some .lt | .le => some .le | .gt => some .gt | .ge => some .ge
-  | .and | .or | .complex _ => none
+  | .and | .or | .complex _ | .push | .item => none
 
 def Arithmetic.comparison : Arithmetic → Bool
   | .add | .sub | .mul | .div => false
@@ -38,9 +38,9 @@ inductive FileOp where
   deriving Inhabited
 
 /-- How a value crosses a call of an ordinary function. The two emitters
-share the runtime of the exact integers, so an integer or a pair of integers
-is one object for both. The ordinary emitter keeps the other values in
-registers. -/
+share the runtime of the exact integers, so an integer, a pair of integers,
+an option of such a value and a vector of integers are one object for both.
+The ordinary emitter keeps the other values in registers. -/
 inductive Passing where
   | object
   /-- `Bool` and `Unit`: a scalar tag here and an `i32` there. -/
@@ -49,12 +49,17 @@ inductive Passing where
   | complex (format : BinaryFloat.Format)
   deriving Inhabited, BEq
 
+/-- The types whose values are one object of the exact runtime for both emitters. -/
+def Ty.exactObject : Ty → Bool
+  | .int | .nat | .pair _ | .vec .int => true
+  | .option element => element.exactObject
+  | _ => false
+
 def Passing.ofTy : Ty → Option Passing
-  | .int | .nat | .pair _ => some .object
   | .bool | .unit => some .tag
   | .real f => some (.real f)
   | .complex f => some (.complex f)
-  | _ => none
+  | type => if type.exactObject then some .object else none
 
 /-- A function of an ordinary module, as its checked declaration names it. -/
 structure External where

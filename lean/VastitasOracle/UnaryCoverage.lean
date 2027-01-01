@@ -12,7 +12,8 @@ open VastitasOracle.IndexedValueSafety (represented_format real_value)
 /-- A signed literal folds to an integer constant. Other integer operands
 use the runtime negation opcode and Boolean negation has its own opcode. Each
 represented scalar type has its own negation. A step on an option has one tag
-for every payload type. -/
+for every payload type. The vector without an item and the number of the
+items of a vector are the steps on a vector with one operand. -/
 def unaryTags : List String :=
   [(unaryCode .optimization .not (.pure .bool)).tag, (unaryCode .optimization .neg (.pure .int)).tag,
     (Opcode.integer (p := .optimization) 0).tag,
@@ -21,7 +22,8 @@ def unaryTags : List String :=
     ([BinaryFloat.Format.binary32,.binary64].flatMap fun f =>
       [ScalarMap.ofInt,.floor,.abs,.component false,.component true].map fun k =>
         (unaryCode .optimization (.scalar f k) (Core.scalarOperand f k)).tag) ++
-    [OptionOp.none,.some,.isSome,.get].map fun step => (Opcode.optionOp (p := .optimization) .int step).tag
+    ([OptionOp.none,.some,.isSome,.get].map fun step => (Opcode.optionOp (p := .optimization) .int step).tag) ++
+    [VecOp.new,.len].map fun step => (Opcode.vecOp (p := .optimization) .int step).tag
 
 /-- The steps on an option, with the types of the operand and of the result. -/
 def OptionShape (op : UnaryOp) (l out : Core.DataType) : Prop :=
@@ -30,20 +32,37 @@ def OptionShape (op : UnaryOp) (l out : Core.DataType) : Prop :=
   (∃ payload, op = .isPresent ∧ l = .pure (.option payload) ∧ out = .pure .bool) ∨
   (∃ payload, op = .payload payload ∧ l = .pure (.option payload) ∧ out = .pure payload)
 
+/-- The steps on a vector with one operand, with the types of the operand and
+of the result. -/
+def VecShape (op : UnaryOp) (l out : Core.DataType) : Prop :=
+  (∃ element, op = .emptyVec element ∧ l = .pure .unit ∧ out = .pure (.vec element)) ∨
+  (∃ element, op = .length ∧ l = .pure (.vec element) ∧ out = .pure .nat)
+
 /-- The operand type of an accepted application selects the instruction. -/
 private theorem unary_shapes {op : UnaryOp} {l out : Core.DataType} (typed : Core.Typing.UnaryTyping op l out) :
     (∃ f k, op = .scalar f k ∧ l = Core.scalarOperand f k ∧ out = Core.scalarResult f k) ∨
-    OptionShape op l out ∨
+    OptionShape op l out ∨ VecShape op l out ∨
     (out = l ∧ ((op = .not ∧ l = .pure .bool) ∨ (op = .neg ∧ l = .pure .int) ∨
       ∃ f, op = .neg ∧ l = .pure (.real f))) := by
   cases op
   case scalar f k => exact .inl ⟨f,k,rfl,typed⟩
-  case not => obtain ⟨rfl, rfl⟩ := typed; exact .inr (.inr ⟨rfl, .inl ⟨rfl, rfl⟩⟩)
+  case not => obtain ⟨rfl, rfl⟩ := typed; exact .inr (.inr (.inr ⟨rfl, .inl ⟨rfl, rfl⟩⟩))
+  case emptyVec element =>
+    obtain ⟨rfl, rfl⟩ := typed
+    exact .inr (.inr (.inl (.inl ⟨element, rfl, rfl, rfl⟩)))
+  case length =>
+    obtain ⟨holds, rfl⟩ := typed
+    cases l with
+    | pure type =>
+      cases type with
+      | vec element => exact .inr (.inr (.inl (.inr ⟨element, rfl, rfl, rfl⟩)))
+      | _ => cases holds
+    | _ => cases holds
   case neg =>
     obtain ⟨rfl | h, rfl⟩ := typed
-    · exact .inr (.inr ⟨rfl, .inr (.inl ⟨rfl, rfl⟩)⟩)
+    · exact .inr (.inr (.inr ⟨rfl, .inr (.inl ⟨rfl, rfl⟩)⟩))
     · obtain ⟨f, rfl⟩ := represented_format h
-      exact .inr (.inr ⟨rfl, .inr (.inr ⟨f, rfl, rfl⟩)⟩)
+      exact .inr (.inr (.inr ⟨rfl, .inr (.inr ⟨f, rfl, rfl⟩)⟩))
   case absent payload =>
     obtain ⟨rfl, rfl⟩ := typed
     exact .inr (.inl (.inl ⟨payload, rfl, rfl, rfl⟩))
@@ -78,6 +97,30 @@ private theorem option_arity (env : Environment) (phase : Phase) (payload : MidI
   · cases step <;> rfl
   · cases wrong rfl
   · cases step <;> cases v <;> rfl
+
+/-- A step on a vector with one operand has its tag among the tags of a unary
+operator. -/
+private theorem vec_tag (element : VecElem) (step : VecOp) (unary : step = .new ∨ step = .len) :
+    (Opcode.vecOp (p := .optimization) element step).tag ∈ unaryTags := by
+  cases element
+  rcases unary with rfl | rfl <;> decide
+
+/-- Such a step reads one operand. -/
+private theorem vec_arity (env : Environment) (phase : Phase) (element : VecElem) (step : VecOp)
+    (unary : step = .new ∨ step = .len) (r : Resolver) (args : List Value) (wrong : args.length ≠ 1) :
+    denote env (.vecOp (p := phase) element step) args r = none := by
+  rcases args with _ | ⟨v, _ | ⟨w, rest⟩⟩
+  · rcases unary with rfl | rfl <;> rfl
+  · cases wrong rfl
+  · rcases unary with rfl | rfl <;> cases v <;> rfl
+
+/-- A step on a vector with one operand computes the value of its operator of
+Core. -/
+theorem vec_from_core (env : Environment) (phase : Phase) (op : UnaryOp) (l out : Core.DataType)
+    (shape : VecShape op l out) (v : Value) (r : Resolver) :
+    denote env (unaryCode phase op l) [v] r = evalUnary op v := by
+  rcases shape with ⟨element, rfl, rfl, _⟩ | ⟨element, rfl, rfl, _⟩
+  all_goals cases v <;> rfl
 
 /-- A pure type of Core has one type of MidIR. -/
 private theorem pure_type (type : Core.PureType) : Ty.ofCore (.pure type) = some (Ty.ofPure type) := by
@@ -130,7 +173,7 @@ theorem unary_constructor_coverage (m : Core.Module) (op : UnaryOp) (arg : Core.
       intro code v equal
       refine ⟨equal, fun evaluated => ?_⟩
       rw [eval, evaluated, equal]; rfl
-    rcases unary_shapes typed with ⟨f,k,rfl,input,output⟩ | option | ⟨same,shape⟩
+    rcases unary_shapes typed with ⟨f,k,rfl,input,output⟩ | option | vec | ⟨same,shape⟩
     · rw [input,output]
       refine ⟨?_, rfl, fun phase => ⟨rfl, ?_, ?_, ?_, fun v _ => observed (scalar_from_core ..), ?_⟩⟩
       · cases f <;> cases k with
@@ -154,6 +197,15 @@ theorem unary_constructor_coverage (m : Core.Module) (op : UnaryOp) (arg : Core.
             fun args wrong => option_arity _ _ _ _ _ args wrong⟩⟩
         · first | rfl | (rw [pure_type]; rfl)
         · first | rfl | exact pure_type _
+    · have computes := fun phase v => vec_from_core m.declarations.indexed phase op _ _ vec v resolve
+      rcases vec with ⟨element, rfl, input, output⟩ | ⟨element, rfl, input, output⟩
+      all_goals
+        rw [input] at computes
+        rw [input, output]
+        cases element
+        exact ⟨vec_tag _ _ (by simp), rfl, fun phase =>
+          ⟨rfl, rfl, rfl, rfl, fun v _ => observed (computes phase v),
+            fun args wrong => vec_arity _ _ _ _ (by simp) _ args wrong⟩⟩
     rw [same]
     rcases shape with ⟨rfl, input⟩ | ⟨rfl, input⟩ | ⟨f, rfl, input⟩ <;> simp only [input]
     case inr.inr =>
@@ -233,6 +285,15 @@ theorem linked_unary_method {json main} {req : PackageLink.Request json main}
       cases v <;> try exact False.elim typed
       all_goals simpa [fn, guard, denote, unaryCode, unaryParameter, unaryType, unaryOutput, evalUnary,
         Evaluation.optionValue, Evaluation.defaultValue, Value.default, Ty.ofPure] using observed
+    case emptyVec element =>
+      cases element
+      cases v <;> try exact False.elim typed
+      simpa [fn, guard, denote, unaryCode, unaryParameter, unaryType, unaryOutput, evalUnary,
+        Evaluation.vecValue] using observed
+    case length =>
+      cases v <;> try exact False.elim typed
+      simpa [fn, guard, denote, unaryCode, unaryParameter, unaryType, unaryOutput, evalUnary,
+        Evaluation.vecValue, Ty.elementOf] using observed
     all_goals cases v <;> try exact False.elim typed
     all_goals simpa [fn, guard, denote, unaryCode, unaryParameter, unaryType, unaryOutput, evalUnary,
       Evaluation.exactValue, Evaluation.optionValue, Ty.pureOf, Ty.payloadOf, Ty.ofPure] using observed

@@ -21,6 +21,7 @@ mutual
     | .loopE body _ => 1 + block body
     | .matchE scrutinee patterns values _ =>
       1 + expression scrutinee + (patterns.map Pattern.nodes).sum + (values.map expression).sum
+    | .vector _ operands _ => 1 + (operands.map expression).sum
     | .integer .. | .float .. | .boolean .. | .unit _ | .variable .. | .functionValue .. | .lifted .. => 1
   def statement : Stmt → Nat
     | .letE _ _ value _ | .mutE _ _ value _ | .assign _ value _ | .breakE (some value) _ => 1 + expression value

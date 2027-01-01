@@ -1634,6 +1634,100 @@
       "tag": "option_get.v1"
     },
     {
+      "effect": "value",
+      "evidence": [
+        "VastitasOracle.MidIR.vec_from_core",
+        "VastitasOracle.MidIR.unary_constructor_coverage"
+      ],
+      "family": "pure",
+      "lowering": {
+        "rule": "same"
+      },
+      "phases": [
+        "optimization",
+        "execution"
+      ],
+      "signature": {
+        "operands": [
+          "Unit"
+        ],
+        "result": "Vec<Int>",
+        "rule": "fixed"
+      },
+      "tag": "vec_new.v1"
+    },
+    {
+      "effect": "value",
+      "evidence": [
+        "VastitasOracle.MidIR.selected_binary",
+        "VastitasOracle.MidIR.binary_constructor_coverage"
+      ],
+      "family": "pure",
+      "lowering": {
+        "rule": "same"
+      },
+      "phases": [
+        "optimization",
+        "execution"
+      ],
+      "signature": {
+        "operands": [
+          "Vec<Int>",
+          "Int"
+        ],
+        "result": "Vec<Int>",
+        "rule": "fixed"
+      },
+      "tag": "vec_push.v1"
+    },
+    {
+      "effect": "value",
+      "evidence": [
+        "VastitasOracle.MidIR.vec_from_core",
+        "VastitasOracle.MidIR.unary_constructor_coverage"
+      ],
+      "family": "pure",
+      "lowering": {
+        "rule": "same"
+      },
+      "phases": [
+        "optimization",
+        "execution"
+      ],
+      "signature": {
+        "operands": [
+          "Vec<Int>"
+        ],
+        "result": "Nat",
+        "rule": "fixed"
+      },
+      "tag": "vec_len.v1"
+    },
+    {
+      "effect": "value",
+      "evidence": [
+        "VastitasOracle.MidIR.selected_binary",
+        "VastitasOracle.MidIR.binary_constructor_coverage"
+      ],
+      "family": "pure",
+      "lowering": {
+        "rule": "same"
+      },
+      "phases": [
+        "optimization",
+        "execution"
+      ],
+      "signature": {
+        "operands": [
+          "Vec<Int>",
+          "Int"
+        ],
+        "result": "Option<Int>",
+        "rule": "fixed"
+      },
+      "tag": "vec_get.v1"
+    },
+    {
       "effect": "transfer",
       "evidence": [
         "VastitasOracle.MidIR.execute_run_with",
@@ -2167,6 +2261,10 @@
       "theorem": "VastitasKernel.MidIR.Registry.optionOps_complete"
     },
     {
+      "declaration": "VastitasKernel.MidIR.VecOp",
+      "theorem": "VastitasKernel.MidIR.Registry.vecOps_complete"
+    },
+    {
       "declaration": "VastitasKernel.MidIR.IntLiteral",
       "theorem": "VastitasKernel.MidIR.Registry.intLiteral_registered"
     },
@@ -2239,7 +2337,11 @@
     "vastitas_option_none_v1",
     "vastitas_option_some_v1",
     "vastitas_option_is_some_v1",
-    "vastitas_option_get_v1"
+    "vastitas_option_get_v1",
+    "vastitas_vec_new_v1",
+    "vastitas_vec_push_v1",
+    "vastitas_vec_len_v1",
+    "vastitas_vec_get_v1"
   ],
   "storage_symbols": [
     "vq_storage_allocate",

@@ -1,0 +1,18 @@
+// Every step on a vector: the vector without an item, one more item, the
+// length and the read of an item.
+fn squares(limit: Nat) -> Vec<Int> {
+    let mut k: Nat = 0;
+    while k < limit { k = k + 1; }
+    [0, 1, 4, int(k) * int(k)]
+}
+fn main() -> Int {
+    let xs = squares(3);
+    let mut total = 0;
+    let mut i: Nat = 0;
+    let n = xs.len();
+    while i < n + 1 {
+        total = total + match xs[i] { Some(x) => x, None => 100 };
+        i = i + 1;
+    }
+    total
+}

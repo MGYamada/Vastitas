@@ -39,6 +39,11 @@ private def streamMethod (name : String) : Parser Bool := do
   unless (← peek).kind == .name && (← secondIs ".") do return false
   return (← lookahead 2).value == name
 
+/-- Whether `.len(` or `.get(` begins here: a method of a vector. -/
+private def vectorMethod : Parser Bool := do
+  unless ← atToken "." do return false
+  return ["len", "get"].contains (← lookahead).value && (← lookahead 2).value == "("
+
 private def field (name : String) : Parser Unit := do
   unless ← consume name do
     throw ⟨"E_PARSE", "package fields must be written as `scheme`, then `point`", (← peek).span⟩
@@ -165,6 +170,13 @@ private def beginsStatement (observing : Bool) : Parser Bool := do
     return (after.kind matches .name | .number | .floating) || [";", "{", "!"].contains after.value
   | _ => assigns
 
+/-- A form that ends in a block at the start of a statement: a statement, the
+result of the block, or a statement before that result. -/
+private inductive Form where
+  | statement (s : Statement)
+  | result (e : Expr)
+  | before (s : Statement) (e : Expr)
+
 /-- The parts of an `if`, before its place decides whether it has a value. -/
 private inductive Conditional where
   | link (span : Span) (condition : Expr) (yes : Block) (no : Conditional)
@@ -285,8 +297,12 @@ mutual
           ((← atToken "float") && (← get).package && (← lookahead).kind == .name &&
             (← lookahead 2).value == "{") then
         match ← blockForm (.within position) with
-        | .inl control => item := some control
-        | .inr result => value := some result
+        | .statement control => item := some control
+        | .result result => value := some result
+        | .before control result =>
+          deepest := max deepest (control.depth + 1)
+          statements := statements.push control
+          value := some result
       let some stmt := item | break
       deepest := max deepest (stmt.depth + 1)
       statements := statements.push stmt
@@ -422,33 +438,49 @@ mutual
 
   /-- An `if`, `float` or `loop` at the start of a statement. It is the result of the
   block when the block ends after it, or when an operator takes its value. -/
-  private partial def blockForm (outputs : Outputs) : Parser (Statement ⊕ Expr) := nested do
+  private partial def blockForm (outputs : Outputs) : Parser Form := nested do
     let t ← advance
     if t.value == "float" then
       let header := t.span.through (← peek).span
       let value ← native t.span outputs
       let next := (← peek).value
       let .block body := value.kind | throw ⟨"E_PARSE", "expected a floating-point block", t.span⟩
-      if next == "}" || next == "as" ||
+      -- No statement begins with `.`: a method of a vector takes the value.
+      if next == "}" || next == "as" || (← vectorMethod) ||
           ((power next > 0 || next == "(") && ((next != "-" && next != "(") || valued body)) then
-        return .inr (← operators value 0)
+        return .result (← operators value 0)
       -- A one-arm scope on the wire. The checker replays the header and
       -- removes the synthetic condition before it checks control flow.
-      return .inl (← closed t (.choose ⟨.boolean true, header, 1⟩ body none))
+      return .statement (← closed t (.choose ⟨.boolean true, header, 1⟩ body none))
     if t.value == "loop" then
       let body ← loopBody outputs
-      if ← atToken "}" then return .inr (← node (.loop body) (← through t.span) body.depth)
-      return .inl (← closed t (.loop body))
+      if ← atToken "}" then return .result (← node (.loop body) (← through t.span) body.depth)
+      return .statement (← closed t (.loop body))
     let conditional ← conditional t.span true outputs
     let next := (← peek).value
     if conditional.complete then
       let taken := power next > 0 || next == "("
       if next == "}" || (taken && ((next != "-" && next != "(") || conditional.valued)) ||
-          next == ";" || next == "as" then
-        return .inr (← operators (← conditional.expression) 0)
+          next == ";" || next == "as" || (← vectorMethod) then
+        return .result (← operators (← conditional.expression) 0)
+      if next == "[" then
+        -- One expression in the brackets reads an item of the value of the
+        -- conditional. No expression, or a comma after the first one, makes a
+        -- vector: the result of the block after the conditional.
+        let start := (← advance).span
+        if ← atToken "]" then
+          return .before (← conditional.statement) (← operators (← vector start #[]) 0)
+        let first ← expression 0
+        if ← atToken "]" then
+          let value ← conditional.expression
+          discard advance
+          let item ← node (.index value first) (← through value.span) (max value.depth first.depth)
+          return .result (← operators item 0)
+        discard (expect ",")
+        return .before (← conditional.statement) (← operators (← vector start #[first]) 0)
     if next == ";" then
       throw ⟨"E_PARSE", "the `if` statement ends at its `}`; remove this `;`", (← peek).span⟩
-    return .inl (← conditional.statement)
+    return .statement (← conditional.statement)
 
   private partial def initializer (i : Nat) : Parser Expr := do
     unless ← streamMethod "show_or_exit" do return ← expression 0
@@ -471,7 +503,37 @@ mutual
   private partial def expression (minPower : Nat) : Parser Expr := nested do
     operators (← leading) minPower
 
-  /-- The calls and binary operators after a first operand. -/
+  /-- A vector literal after its `[` and the items that are read already,
+  each with its comma: the other items, then `]`. A comma can follow the last
+  item. -/
+  private partial def vector (start : Span) (read : Array Expr) : Parser Expr := do
+    let mut items := read
+    while !(← consume "]") do
+      items := items.push (← expression 0)
+      if ← consume "]" then break
+      discard (expect ",")
+    let span ← through start
+    let limit := (← get).limits.vectorItems
+    if items.size > limit then throw ⟨"E_LIMIT", s!"a vector literal has at most {limit} items", span⟩
+    node (.vector items) span (items.foldl (fun d e => max d e.depth) 0)
+
+  /-- `.len()` or `.get(i)` after a value, when these tokens follow it. -/
+  private partial def method (receiver : Expr) : Parser (Option Expr) := do
+    unless ← vectorMethod do return none
+    let name ← lookahead
+    discard advance
+    discard advance
+    discard advance
+    let args ← commaList ")" (expression 0)
+    let span ← through receiver.span
+    let expected := if name.value == "len" then 0 else 1
+    unless args.size == expected do
+      throw ⟨"E_ARITY", s!"`{name.value}` of a vector expects {expected} argument{if expected == 1 then "" else "s"}, " ++
+        s!"found {args.size}", name.span.through span⟩
+    some <$> node (.method name.value receiver args) span (args.foldl (fun d e => max d e.depth) receiver.depth)
+
+  /-- The calls, the indices, the methods and the binary operators after a
+  first operand. -/
   private partial def operators (first : Expr) (minPower : Nat) : Parser Expr := do
     let mut left := first
     let mut comparison := false
@@ -480,6 +542,15 @@ mutual
       if t.value == "(" then
         discard advance
         left ← call left
+        continue
+      if t.value == "[" then
+        discard advance
+        let index ← expression 0
+        discard (expect "]")
+        left ← node (.index left index) (← through left.span) (max left.depth index.depth)
+        continue
+      if let some read ← method left then
+        left := read
         continue
       let p := power t.value
       if p == 0 || p < minPower then break
@@ -710,8 +781,7 @@ private partial def reference (t : Token) : Parser Expr := do
             "`for i in a..b`, use `n - 1 - i` for the reversed order of `0..n`, and `k * i` for steps of `k`", next.span⟩
         let stop ← expect ")"
         return { inner with span := start.through stop }
-      if t.value == "[" then
-        throw ⟨"E_UNSUPPORTED", "array literals are not supported", start⟩
+      if t.value == "[" then return ← vector start #[]
       if t.value == "||" then throw ⟨"E_UNSUPPORTED", closureError, start⟩
     | .eof => pure ()
     throw ⟨"E_PARSE", s!"expected an expression, found {t.description}", start⟩

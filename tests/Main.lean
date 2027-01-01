@@ -114,6 +114,7 @@ import tests.tree_source
 import tests.two_level
 import tests.usability
 import tests.usability_kernel
+import tests.vectors
 import tests.verification
 import tests.verification_modes
 

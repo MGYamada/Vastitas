@@ -94,6 +94,14 @@ def PairElem.label : PairElem → String
   | .nat => "Nat"
   | .int => "Int"
 
+/-- The type of the items of a vector. -/
+inductive VecElem where
+  | int
+  deriving Repr, DecidableEq, BEq, ReflBEq, LawfulBEq, Inhabited
+
+def VecElem.label : VecElem → String
+  | .int => "Int"
+
 inductive Ty where
   | nat | int | bool | unit
   | pair (element : PairElem)
@@ -282,12 +290,18 @@ inductive PureType where
   | complex (format : BinaryFloat.Format)
   /-- `Option<T>`: no value, or one value of the payload type. -/
   | option (payload : PureType)
+  /-- `Vec<T>`: a finite sequence of items of one type. -/
+  | vec (element : VecElem)
   deriving Repr, Inhabited, DecidableEq, BEq, ReflBEq, LawfulBEq
 
+/-- The type of an item of a vector. -/
+def _root_.VastitasKernel.VecElem.type : VecElem → PureType
+  | .int => .int
+
 /-- The payload of an option is an object of the exact runtime in a compiled
-program: an integer, a pair or an option. -/
+program: an integer, a pair, an option or a vector. -/
 def PureType.boxed : PureType → Bool
-  | .nat | .int | .pair _ | .option _ => true
+  | .nat | .int | .pair _ | .option _ | .vec _ => true
   | _ => false
 
 /-- The pure types that a program can use. -/
@@ -302,6 +316,7 @@ def PureType.label : PureType → String
   | .real format => format.label ++ "<RR>"
   | .complex format => format.label ++ "<CC>"
   | .option payload => "Option<" ++ payload.label ++ ">"
+  | .vec element => "Vec<" ++ element.label ++ ">"
 
 end Indexed.Core
 
@@ -317,11 +332,20 @@ inductive UnaryOp where
   /-- The value of an option of this payload type. An option without a value
   reads as the default value of the type, so the operator is total. -/
   | payload (type : Indexed.Core.PureType)
+  /-- The vector without an item. The operand is `()`. -/
+  | emptyVec (element : VecElem)
+  /-- The number of the items of a vector. -/
+  | length
   deriving Repr, DecidableEq, BEq, Inhabited
 
 inductive BinaryOp where
   | add | sub | mul | div | eq | ne | lt | le | gt | ge | and | or
   | complex (format : BinaryFloat.Format)
+  /-- The vector with one item more at its end. -/
+  | push
+  /-- The item of a vector at an index of type `Int`, as an option: none
+  where the index is negative or not below the length. -/
+  | item
   deriving Repr, DecidableEq, BEq, Inhabited
 
 def BinaryOp.ofString? : String → Option BinaryOp
@@ -335,6 +359,8 @@ def BinaryOp.symbol : BinaryOp → String
   | .add => "+" | .sub => "-" | .mul => "*" | .div => "/" | .eq => "==" | .ne => "!="
   | .lt => "<" | .le => "<=" | .gt => ">" | .ge => ">=" | .and => "&&" | .or => "||"
   | .complex _ => "complex"
+  | .push => "push"
+  | .item => "item"
 
 inductive BuiltinOp where
   | affine (base : BaseKind)

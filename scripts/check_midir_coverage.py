@@ -80,6 +80,7 @@ BINARY_OPERATOR_OPCODES = {
     "lt": "midir.exact.lt.v1", "le": "midir.exact.le.v1",
     "gt": "midir.exact.gt.v1", "ge": "midir.exact.ge.v1",
     "and": "midir.bool.and.v1", "or": "midir.bool.or.v1",
+    "push": "midir.vec_push.v1", "item": "midir.vec_get.v1",
 }
 EXACT_MAPPINGS = {
     **{f"VastitasKernel.BinaryOp.{op}": (f"binary {op}", opcode, "VastitasOracle.MidIR.binary_operator_coverage")
@@ -94,14 +95,15 @@ EXACT_MAPPINGS = {
         "midir.int_mul.v1", "midir.int_div.v1", "midir.nat_int_div.v1",
         "midir.int_nat_div.v1",
         *(f"midir.{width}_{op}.v1" for width in ("f32", "f64") for op in ("add", "sub", "mul", "div")),
-        *BINARY_OPERATOR_OPCODES["complex"]],
+        *BINARY_OPERATOR_OPCODES["complex"], "midir.vec_push.v1", "midir.vec_get.v1"],
         "VastitasOracle.MidIR.binary_constructor_coverage"),
     "VastitasKernel.Indexed.Core.Term.unary": (
         "unary operator", ["midir.bool.not.v1", "midir.int_neg.v1", "midir.int.const.v1",
                            "midir.f32_neg.v1", "midir.f64_neg.v1",
                            *(f"midir.{width}_{op}.v1" for width in ("f32", "f64")
                              for op in ("of_int", "floor_int", "abs", "real_part", "imag_part")),
-                           *(f"midir.option_{step}.v1" for step in ("none", "some", "is_some", "get"))],
+                           *(f"midir.option_{step}.v1" for step in ("none", "some", "is_some", "get")),
+                           "midir.vec_new.v1", "midir.vec_len.v1"],
         "VastitasOracle.MidIR.unary_constructor_coverage"),
     "VastitasKernel.Indexed.Core.Term.real": (
         "represented literal", ["midir.f32.const.v1", "midir.f64.const.v1"],

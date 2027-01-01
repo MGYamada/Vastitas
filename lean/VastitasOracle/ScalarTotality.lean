@@ -22,6 +22,7 @@ theorem encode_typed (type : PureType) (x : El type) (env : Declarations) (world
     ValueHasType env world (encode type x) (.pure type) := by
   induction type with
   | pair element => cases element <;> trivial
+  | vec element => cases element; trivial
   | nat | int | bool | unit => trivial
   | real _ => exact ⟨rfl, x.bits.isLt⟩
   | complex _ => exact ⟨rfl, x.1.bits.isLt, x.2.bits.isLt⟩
@@ -42,6 +43,10 @@ theorem typed_encoded (type : PureType) (value : Value)
         exact ⟨some x, rfl⟩
   | pair element =>
       cases element <;> cases value <;> simp_all [ValueHasType, El, encode]
+  | vec element =>
+      cases element
+      cases value <;> simp only [ValueHasType] at typed
+      exact ⟨_, rfl⟩
   | nat | int | bool | unit =>
       cases value <;> simp_all [ValueHasType, El, encode]
   | real format =>
@@ -69,6 +74,7 @@ theorem typed_encoded (type : PureType) (value : Value)
         rw [ih inner]
         rfl
   | pair element => cases element <;> rfl
+  | vec element => cases element; rfl
   | unit => cases x; rfl
   | nat | int | bool => rfl
   | real format =>
@@ -98,6 +104,11 @@ theorem decode_success (type : PureType) (value : Value) (x : El type)
   | pair element =>
       cases element <;> cases value <;> simp_all [decode, encode]
       all_goals cases (EvalOutcome.success.inj decoded) <;> simp
+  | vec element =>
+      cases element
+      cases value <;> simp only [decode, reduceCtorEq] at decoded
+      cases EvalOutcome.success.inj decoded
+      rfl
   | nat | int | bool | unit =>
       cases value <;> simp_all [decode, encode]
       all_goals cases (EvalOutcome.success.inj decoded) <;> rfl

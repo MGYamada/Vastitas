@@ -77,6 +77,18 @@ inductive Pattern where
   | present (payload : Pattern) (span : Span)
   deriving Repr, Inhabited
 
+/-- A form of a vector that the grammar has beside a call. -/
+inductive VectorForm where
+  /-- `[a, b]`: the operands are the items. -/
+  | literal
+  /-- `v[i]`: the vector and the index. -/
+  | index
+  /-- `v.len()`: the vector. -/
+  | length
+  /-- `v.get(i)`: the vector and the index. -/
+  | get
+  deriving Repr, Inhabited, DecidableEq
+
 def Pattern.span : Pattern → Span
   | .bind _ span | .boolean _ span | .absent span | .present _ span => span
 
@@ -117,6 +129,8 @@ mutual
     /-- `match scrutinee { pattern => value, … }`: arm `i` has `patterns[i]`
     and `values[i]`. -/
     | matchE (scrutinee : Expr) (patterns : List Pattern) (values : List Expr) (span : Span)
+    /-- A form of a vector, with its operands in the order of the text. -/
+    | vector (form : VectorForm) (operands : List Expr) (span : Span)
     deriving Repr, Inhabited
   inductive Stmt where
     | letE (name : String) (annotation : Option FnType) (value : Expr) (span : Span)
@@ -171,7 +185,7 @@ def Expr.span : Expr → Span
   | .finiteCall _ _ _ span | .finiteLookup _ _ span | .functionValue _ span | .call _ _ span
   | .invoke _ _ span | .lambda _ _ _ span
   | .lifted _ span | .unary _ _ span | .binary _ _ _ span | .branch _ _ _ span
-  | .block _ span | .pack _ _ _ span | .loopE _ span | .matchE _ _ _ span => span
+  | .block _ span | .pack _ _ _ span | .loopE _ span | .matchE _ _ _ span | .vector _ _ span => span
 
 def Stmt.span : Stmt → Span
   | .letE _ _ _ span | .unpack _ _ _ span | .mutE _ _ _ span | .assign _ _ span | .ifE _ _ _ span

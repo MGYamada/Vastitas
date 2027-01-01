@@ -28,13 +28,16 @@ structure Limits where
   generators : Nat := limit "algebraGenerators"
   points : Nat := limit "datasetPoints"
   recordText : Nat := limit "recordTextBytes"
+  /-- A vector literal has one step for each item, so the number of its items
+  has the limit of the nesting of the source. -/
+  vectorItems : Nat := limit "sourceNesting"
   deriving Inhabited
 
 def limits : Limits := {}
 
 #guard [limits.nesting, limits.depth, limits.bodyChecking, limits.bytes, limits.moduleNesting, limits.packageNesting,
   limits.events, limits.algebraNesting, limits.digits, limits.generators, limits.points,
-  limits.recordText].all (· > 0)
+  limits.recordText, limits.vectorItems].all (· > 0)
 
 structure Source where
   path : ByteArray
@@ -92,6 +95,8 @@ inductive Ty where
   | pair (element : String)
   /-- `Option<T>` -/
   | option (payload : Ty)
+  /-- `Vec<Int>`, by the type of its items. -/
+  | vec (element : Ty)
   /-- `F32<RR>` or `F64<RR>`, by its width. -/
   | real (format : String)
   | complex (format : String)
@@ -164,6 +169,12 @@ mutual
     /-- `match subject { pattern => value, … }`: arm `i` has `patterns[i]`
     and `values[i]`. -/
     | choice (subject : Expr) (patterns : Array Pattern) (values : Array Expr)
+    /-- `[a, b]` -/
+    | vector (items : Array Expr)
+    /-- `value[index]` -/
+    | index (value index : Expr)
+    /-- `receiver.name(args)`: `len()` and `get(i)` of a vector. -/
+    | method (name : String) (receiver : Expr) (args : Array Expr)
 
   structure Block where
     statements : Array Statement

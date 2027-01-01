@@ -147,8 +147,10 @@ private def call (g : Globals) (name : String) (span : Span) (edges : Bool) : M 
     if edges then modify fun s => { s with calls := s.calls.push target }
   else if (← get).scope.contains name then return
   else if (← get).scope.enclosing name then report (capture name span)
-  -- `Some` makes an option where nothing declares the name.
-  else unless g.generics.contains declared || builtins.contains name || exactOp name || name == "Some" do
+  -- `Some` makes an option, and `len` and `get` read a vector, where nothing
+  -- declares the name.
+  else unless g.generics.contains declared || builtins.contains name || exactOp name ||
+      ["Some", "len", "get"].contains name do
     let hint := match name with
       | "dimension" => "; note: the dimension of a vector or affine space is `dim(…)`, and physical dimensions are `nature::dimension`"
       | _ => arithmeticHelp name
@@ -228,6 +230,13 @@ mutual
         for (name, span) in pattern.bindings do bindName g name span
         expr g value edges false
         modify fun s => { s with scope := s.scope.truncate mark }
+    | .vector items => for item in items do expr g item edges false
+    | .index value index =>
+      expr g value edges false
+      expr g index edges false
+    | .method _ receiver args =>
+      expr g receiver edges false
+      for arg in args do expr g arg edges false
 end
 
 /-- DFS on explicit frames. A call chain may be much deeper than an

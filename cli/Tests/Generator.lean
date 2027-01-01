@@ -350,6 +350,13 @@ private def rejectsEdits (term : Json → Gen String) (model : String) (edits : 
   r#"["option", "Int", "option_get"]"#]
 #guard spells flowBlock r#"{"params": ["Option"], "ops": [["option", "Int", "option_get", 0]], "exit": ["ret", 1]}"#
   "⟨[.option], [.option .int .get 0], .ret 1⟩"
+#guard [("vec_new", ".new"), ("vec_push", ".push"), ("vec_len", ".len"), ("vec_get", ".get")].all
+  fun (name,step) => spells flowOp s!"[\"vec\", \"Int\", \"{name}\", [3, 4]]" s!".vec .int {step} [3, 4]"
+#guard spells flowOp r#"["option", "Vec", "option_get", 2]"# ".option .vec .get 2"
+#guard rejects flowOp [r#"["vec", "Nat", "vec_len", [0]]"#, r#"["vec", "Int", "vec_pop", [0]]"#,
+  r#"["vec", "Int", "vec_len", 0]"#, r#"["vec", "Int", "vec_len"]"#]
+#guard spells flowBlock r#"{"params": ["Vec", "Int"], "ops": [["vec", "Int", "vec_get", [0, 1]]], "exit": ["ret", 2]}"#
+  "⟨[.vec, .int], [.vec .int .get [0, 1]], .ret 2⟩"
 #guard rejects flowOp [r#"["real", "F64<CC>", "1"]"#, r#"["real", "F32<RR>", "4294967296"]"#,
   r#"["real", "F64<RR>", "18446744073709551616"]"#, r#"["real", "F64<RR>", "-1"]"#, r#"["real", "F64<RR>", 1]"#,
   r#"["real_op", "f64_rem", [0, 1]]"#, r#"["real_op", "f64_add", 0]"#,

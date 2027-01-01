@@ -310,6 +310,81 @@ class RuleTests(unittest.TestCase):
         rules = {rule.name: rule for rule in derivations.RULES}
         self.assertTrue(rules[misplaced].optional and rules["statement that no path reaches"].optional)
 
+    def test_a_match_belongs_to_the_checker_that_reads_its_function(self):
+        def block(*children):
+            return Node("BlockExpression", ["{", *children, "}"])
+
+        def match(subject, *patterns):
+            arms = []
+            for pattern in patterns:
+                arms += [Node("MatchCase", [Node("Pattern", list(pattern)), "=>", expression("a")]), ","]
+            return Node("Expression", [Node("MatchExpression", ["match", subject, "{", *arms, "}"])])
+
+        def function(*body, binders=(), result=("Int",)):
+            return Node("Item", [Node("VisibleItem", [Node("Function", [Node("OrdinaryFunction", [
+                "fn", "f", *binders, "(", ")", "->", Node("Type", list(result)), block(*body)])])])])
+        shared = "match or an option type that the checker of macros and IO reads"
+        plain = match(expression("b"), ["true"], ["false"])
+        loop = Node("Statement", [Node("WhileStatement", ["while", expression("a"), block()])])
+        option = Node("OptionType", ["Option", "<", "Nat", ">"])
+        # The wrapper of an expression has no loop, and neither has a function without one.
+        self.assertEqual(self.names(plain), [shared])
+        self.assertEqual(self.names(function(plain)), [shared])
+        self.assertEqual(self.names(function(expression("a"), result=(option,))), [shared])
+        # A loop, a finite binder and an `Fn` type keep the function with the ordinary checker.
+        self.assertEqual(self.names(function(loop, plain)), [])
+        self.assertEqual(self.names(function(plain, binders=("<", "X", ":", "C", ">"))), [])
+        fn = Node("Type", [Node("FunctionType", ["Fn", "<", "Int", ",", option, ">"])])
+        self.assertEqual(self.names(fn), [])
+        self.assertEqual(self.names(Node("Type", [option])), [shared])
+        # `for` is a form of both grammars, and `self::loop` is a path.
+        counted = Node("Statement", [Node("ForStatement", ["for", "i", "in", expression("a"), "..", expression("b"), block()])])
+        self.assertEqual(self.names(function(counted, plain)), [shared])
+        self.assertEqual(self.names(function(expression("self", "+", "c"), plain)), [shared])
+        # Flat mode keeps a function with `pub` or a path from the ordinary grammar.
+        path = Node("Statement", [Node("WhileStatement", ["while", Node("Expression", [
+            Node("PathExpression", ["a", "::", "b"])]), block()])])
+        self.assertEqual(self.names(function(path, plain)), [])
+        self.assertEqual(self.names(function(path, plain), "flat"),
+                         ["path in an expression or a method name in flat mode", shared])
+        # Another item of a file with these forms belongs to the other grammar.
+        self.assertEqual(self.names(Node("Item", [Node("VisibleItem", [Node("MethodDeclaration", [
+            "fn", "f", "(", ")", "->", Node("Type", [option]), block(loop)])])])), [shared])
+        rule = next(rule for rule in derivations.RULES if rule.name == shared)
+        self.assertTrue(rule.optional and rule.replaces)
+        ((_, _, codes),) = derivations.applicable(plain, "manifest", GRAMMAR)
+        self.assertEqual(codes, derivations.PARSE_CODES)
+
+    def test_a_match_begins_with_a_name_or_a_number_and_some_takes_a_pattern(self):
+        def block(*children):
+            return Node("BlockExpression", ["{", *children, "}"])
+
+        def match(subject, *patterns):
+            arms = []
+            for pattern in patterns:
+                arms += [Node("MatchCase", [Node("Pattern", list(pattern)), "=>", expression("a")]), ","]
+            loop = Node("Statement", [Node("WhileStatement", ["while", expression("a"), block()])])
+            return block(loop, Node("Expression", [Node("MatchExpression", ["match", subject, "{", *arms, "}"])]))
+        subject = "match subject that begins with another token"
+        grouped = Node("Expression", [Node("GroupedExpression", ["(", expression("b"), ")"])])
+        negated = Node("Expression", [Node("OperatorExpression", [Node("UnaryOperator", ["!"]), expression("b")])])
+        self.assertEqual(self.names(match(expression("b"), ["true"], ["false"])), [])
+        self.assertEqual(self.names(match(expression("41"), ["x"])), [])
+        self.assertEqual(self.names(match(expression("_b"), ["x"])), [])
+        self.assertEqual(self.names(match(grouped, ["x"])), [subject])
+        self.assertEqual(self.names(match(negated, ["x"])), [subject])
+        self.assertEqual(self.names(match(expression("as"), ["x"])), [subject])
+        nested = ["Some", "(", Node("Pattern", ["Some"]), ")"]
+        self.assertEqual(self.names(match(expression("b"), ["Some"], ["None"])), ["Some without a pattern"])
+        self.assertEqual(self.names(match(expression("b"), nested, ["None"])), ["Some without a pattern"])
+        self.assertEqual(self.names(match(expression("b"), ["Some", "(", Node("Pattern", ["x"]), ")"], ["None"])), [])
+        def call(callee, argument):
+            return Node("Expression", [Node("CallExpression", [
+                callee, "(", Node("CallArguments", [argument]), ")"])])
+        self.assertEqual(self.names(call(expression("Some"), expression("a"))), ["payload of Some"])
+        self.assertEqual(self.names(call(expression("f"), expression("Some"))), [])
+        self.assertEqual(self.names(call(expression("Some", "+", "b"), expression("a"))), [])
+
 
 class VerdictTests(unittest.TestCase):
     RULE = derivations.RULES[0]
@@ -347,6 +422,17 @@ class VerdictTests(unittest.TestCase):
         self.assertIsNone(derivations.verdict(self.case(broken), [((2, 9), "E_UNSUPPORTED")]))
         self.assertEqual(derivations.verdict(self.case(broken), [((2, 9), "E_PARSE")]),
                          "the compiler gives E_PARSE")
+
+    def test_a_rule_that_replaces_the_others_requires_no_diagnostic_of_theirs(self):
+        replacing = derivations.Rule("replacing", "a place", "E_PARSE", lambda tree, mode, grammar: (),
+                                     optional=True, replaces=True)
+        broken = [(self.RULE, (2, 9)), (replacing, (2, 1))]
+        for found in ([], [((3, 1), "E_NAME")], [((2, 30), "E_TYPE")], [((4, 2), "E_PARSE")]):
+            self.assertIsNone(derivations.verdict(self.case(broken), found), found)
+        self.assertEqual(derivations.verdict(self.case(broken), [((2, 9), "E_UNSUPPORTED")]),
+                         "the compiler gives E_UNSUPPORTED")
+        # Without that rule the first rule requires its code.
+        self.assertIsNotNone(derivations.verdict(self.case(broken[:1]), [((3, 1), "E_NAME")]))
 
     def test_a_break_may_give_the_codes_of_the_rules_of_its_type(self):
         def pair(*arguments):

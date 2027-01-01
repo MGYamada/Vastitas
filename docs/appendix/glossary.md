@@ -72,8 +72,12 @@ checked entry needs one, and closes it at its end. See
 
 ## Arm
 
-One of the two lists of statements of a branch in a resource function. See
-[Scalar values and calls](../storage/resource-programs.md#scalar-values-and-calls).
+The word has two meanings:
+
+1. One of the two lists of statements of a branch in a resource function. See
+   [Scalar values and calls](../storage/resource-programs.md#scalar-values-and-calls).
+2. A pattern of a `match` expression with the expression after its `=>`. See
+   [`match` expressions](../language/expressions.md#match-expressions).
 
 ## Assembly
 
@@ -1534,10 +1538,14 @@ A sequence of names separated by `::` that names a declaration, such as
 
 ## Payload
 
-The value of one cell of storage in a resource statement, written `f64(…)`,
-`complex(…)`, `f64_bits(…)` or `complex_bits(…)`. A payload is one exact
-binary64 value, or two for a complex cell; the compiler never rounds one. See
-[Payloads](../storage/resource-programs.md#payloads).
+The word has two meanings:
+
+1. The value of one cell of storage in a resource statement, written
+   `f64(…)`, `complex(…)`, `f64_bits(…)` or `complex_bits(…)`. A payload is
+   one exact binary64 value, or two for a complex cell; the compiler never
+   rounds one. See [Payloads](../storage/resource-programs.md#payloads).
+2. The value that an option holds. Its type is the payload type `T` of
+   `Option<T>`. See [Option types](../language/types.md#option-types).
 
 ## Physical dimension
 
@@ -2354,6 +2362,11 @@ its base. `by(…)` in the declaration gives the image of each coordinate of
 the base. See
 [Presented affine objects](../affine-geometry.md#presented-affine-objects)
 and the [guide](../guide/affine-geometry.md#objects-over-a-base).
+
+## Subject
+
+The expression after `match` whose value the arms read. See
+[`match` expressions](../language/expressions.md#match-expressions).
 
 ## Tangent family
 

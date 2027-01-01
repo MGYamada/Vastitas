@@ -10,7 +10,8 @@ the types of storage.
 > **Syntax**
 >
 > ```text
-> Type -> ScalarType | RepresentedType | PairType | FunctionType | GeometricType | IndexedType
+> Type -> ScalarType | RepresentedType | PairType | OptionType | FunctionType | GeometricType
+>     | IndexedType
 > ```
 
 Rules:
@@ -175,6 +176,40 @@ reverse(pair(big, zero)) = (0, 123456789012345678901234567890)
 choose(false, pair(0, 0), pair(-7, 42)) = (-7, 42)
 offset(40) = 42
 ```
+
+## Option types
+
+> **Syntax**
+>
+> ```text
+> OptionType -> `Option` `<` ( `Nat` | `Int` | PairType | OptionType ) `>`
+> ```
+
+A value of type `Option<T>` holds one value of type `T`, or no value.
+[`Some` and `None`](expressions.md#option-values) build an option, and a
+[`match` expression](expressions.md#match-expressions) reads it.
+
+Rules:
+
+- The payload type must be `Nat`, `Int`, a pair type or an option type.
+  Another payload type is an error (`E_UNSUPPORTED`).
+- An option type has at most 63 options around its innermost payload. A
+  deeper type is an error (`E_LIMIT`), in the text of a type and as the type
+  of `Some(e)`. [Limits](../appendix/limits.md) lists `typeNesting`.
+- An option type may be the type of a parameter, a result, a binding, a
+  variable that a loop changes, the branches of an `if` or the arms of a
+  `match`.
+- An option has no operator. `==` between two options is an error
+  (`E_OPERATOR`).
+- [Function types](#function-types) excludes option types from function
+  types, and [Function values](functions.md#function-values) from the
+  signature of a function that takes or returns a function. Each is an error
+  (`E_TYPE`).
+- `Option` is no reserved name. Before `<` in a type it is the option type,
+  and elsewhere it is an identifier.
+- A file with an option type is a file with macros or IO.
+  [Calls of ordinary functions](macros-and-io.md#calls-of-ordinary-functions)
+  says which of its functions have the option type of this section.
 
 ## Function types
 

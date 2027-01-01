@@ -1,0 +1,40 @@
+use monad::io::println;
+use monad::error::exit_status;
+
+// The smallest divisor of n that is greater than 1 and less than n.
+fn divisor(n: Nat) -> Option<Nat> {
+    let mut found: Option<Nat> = None;
+    let mut d = n;
+    while d > 2 {
+        d = d - 1;
+        if n - n / d * d == 0 {
+            found = Some(d);
+        }
+    }
+    found
+}
+
+// The number of primes below `limit`.
+// ANCHOR: match
+fn primes_below(limit: Nat) -> Nat {
+    let mut count: Nat = 0;
+    let mut n: Nat = 2;
+    while n < limit {
+        count = count + match divisor(n) {
+            Some(_) => 0,
+            None => 1,
+        };
+        n = n + 1;
+    }
+    count
+}
+// ANCHOR_END: match
+
+fn program(out: &mut StdOut) -> Result<Int, IOError> !{io.stdout(out)} {
+    println!("{} {}", primes_below(30), primes_below(100));
+    Ok(0)
+}
+
+fn main() -> StdIO<Int> {
+    bind(StdIO::from_fn(program), exit_status)
+}

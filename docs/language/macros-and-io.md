@@ -431,6 +431,15 @@ Every other function of the file is a function with macros or IO. By the
 last condition, a function that names a function with macros or IO is one
 too, and so is each function that names that one.
 
+`match`, `Option<T>`, `Some` and `None` are forms of this chapter and of the
+indexed language. A function with a `while`, a `loop`, a finite binder or an
+`Fn` type is a function that this chapter cannot read. In such a function
+these four are the forms of the indexed language:
+[option types](types.md#option-types), [option values](expressions.md#option-values)
+and [`match` expressions](expressions.md#match-expressions). They do not keep
+the function from being ordinary. In every other function of the file they
+are the forms of this chapter.
+
 An ordinary function can use every form that the indexed language has for
 a function, such as `while`, `loop` and `Fn` parameters. The checker of the
 indexed language checks every ordinary function, also one that the program
@@ -469,9 +478,10 @@ function.
 For such a call the ordinary function must be a direct function without
 static parameters. Its parameters and its result must have one of these
 types: `Int`, `Nat`, `Bool`, `Unit`, `Pair<Int>`, `Pair<Nat>`, `F32<RR>`,
-`F64<RR>`, `F32<CC>` and `F64<CC>`. Naming another declaration that the
-checker of the indexed language reads is an error (`E_NAME`) that shows the
-declaration. A private function stays in its module. A `pub use` can
+`F64<RR>`, `F32<CC>` and `F64<CC>`. An option type is none of them, so an
+option does not pass between the two kinds of functions. Naming another
+declaration that the checker of the indexed language reads is an error
+(`E_NAME`) that shows the declaration. A private function stays in its module. A `pub use` can
 forward a public function, also through a private `use` of the same module.
 
 A function with macros or IO has no `while`, no `loop`, no finite binder

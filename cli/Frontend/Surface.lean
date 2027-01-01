@@ -114,7 +114,7 @@ a name that the program can declare itself needs the bindings of the file.
 The scan reads the tokens from `start` up to the byte `stop` of the file:
 the whole file, or one of its items. -/
 private def scan (file : Source) (names : Names) (here : Thunk Bindings) (start : Position)
-    (stop : Nat) : Choice := Id.run do
+    (stop : Nat) (options := true) : Choice := Id.run do
   let mut head := ""
   let mut p := start
   let mut previous := ""
@@ -200,7 +200,10 @@ private def scan (file : Source) (names : Names) (here : Thunk Bindings) (start 
         ["Option", "Result", "StdIO", "Vec", "BufReader", "BufWriter", "IntoInnerError"].contains before
       let typePosition := [":", "->", "&"].contains previous || typeArgument ||
         (before == "&" && previous == "mut")
-      if item || input || (value && t.value == "match") || (typePosition && types.contains t.value) then
+      -- The ordinary grammar has `match` and `Option<T>` too. `options` is
+      -- false for a function that this grammar alone can read.
+      let selects := options || (t.value != "match" && t.value != "Option")
+      if selects && (item || input || (value && t.value == "match") || (typePosition && types.contains t.value)) then
         -- A path such as match::g or Option::generic::q can name an
         -- indexed family. Its first segment alone selects no IO syntax.
         let .ok (following, _) := lexQuoted file next | return .indexed
@@ -222,12 +225,13 @@ def needed (file : Source) (names : Names := {}) : Bool := choose file names != 
 
 /-- The choice of each item of a file: `choose`, for the tokens from the
 token `first` up to the byte `stop`, with the declarations and the imports of
-the whole file. -/
-def chooser (file : Source) (names : Names := {}) : Token → Nat → Choice :=
+the whole file. With `options` false, `match` and `Option<T>` choose nothing:
+the ordinary grammar has both. -/
+def chooser (file : Source) (names : Names := {}) : Token → Nat → Bool → Choice :=
   let here := Thunk.mk fun _ => bindings file
-  fun first stop =>
+  fun first stop options =>
     scan file names here ⟨first.span.start - file.offset, first.span.line, first.span.column⟩
-      (stop - file.offset)
+      (stop - file.offset) options
 
 /-- The names of a file with macros or IO that a file of the ordinary grammar
 cannot name: its macros, the names that its imports bind, and its functions

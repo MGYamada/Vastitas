@@ -426,7 +426,7 @@
     {"name": "VastitasOracle.MidIR.linked_function_lowering", "module": "VastitasOracle.StaticCallCoverage", "kind": "theorem", "statement": "sha256:7a0fba628a95811c4a8134da8d766270c098e98602dd8f7ad715e7faa926681d"},
     {"name": "VastitasOracle.MidIR.linked_nat_to_int_method", "module": "VastitasOracle.ConversionCoverage", "kind": "theorem", "statement": "sha256:476f8d8b9315a35fed1c2848f7b921abdeba38448670deb1dc630ba5ca563cbb"},
     {"name": "VastitasOracle.MidIR.linked_projection_method", "module": "VastitasOracle.PairCoverage", "kind": "theorem", "statement": "sha256:872e9472abf7893daeafcd214ebcdf2c72de2784c3ba9524d96ac308f127a5d0"},
-    {"name": "VastitasOracle.MidIR.linked_unary_method", "module": "VastitasOracle.UnaryCoverage", "kind": "theorem", "statement": "sha256:ea2a14d52bb46eabe843b71403a7fd8fec0cd051e38bd12bfc4277c86a07bdd9"},
+    {"name": "VastitasOracle.MidIR.linked_unary_method", "module": "VastitasOracle.UnaryCoverage", "kind": "theorem", "statement": "sha256:1f44ddb436beb91a216f79d2d57ce89af8b20cd54d3ab781425b63c090fa2103"},
     {"name": "VastitasOracle.MidIR.literal_constructor_coverage", "module": "VastitasOracle.LiteralCoverage", "kind": "theorem", "statement": "sha256:422592eb5ba8159f5c4a21d0797ffcfefaf54769db36320a4494eddc168c1d5d"},
     {"name": "VastitasOracle.MidIR.lookup_from_core", "module": "VastitasOracle.MidIR", "kind": "theorem", "statement": "sha256:3b340355478e846ac0f6bd98f8069a8479fc5d5d6d08fc6e6f2f4674621a381b"},
     {"name": "VastitasOracle.MidIR.lower_linked_typed_forwarder", "module": "VastitasOracle.BindingCoverage", "kind": "theorem", "statement": "sha256:61734f874b1dd2a8c093b752e2bd14b76148a7f1ce3855fff0297956e5a6247e"},

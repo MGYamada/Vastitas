@@ -147,7 +147,8 @@ Rules:
   operation, as [Resolution](names-and-paths.md#resolution) says.
 - In a [function with macros or IO](macros-and-io.md#calls-of-ordinary-functions),
   `match` and `macro` are also reserved. In an ordinary function they are
-  identifiers, as in `let match = 1;`.
+  identifiers, as in `let match = 1;`. There `match` before a name or a
+  number begins a [`match` expression](expressions.md#match-expressions).
 - `dimension` is no reserved name. A function, a module, a dependency alias
   and a name that `use` binds may be `dimension`, as in
   `use nature::dimension;`.

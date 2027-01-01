@@ -195,7 +195,9 @@ def elaborateDataType (program : Namespace.Indexed) (env : Core.Declarations)
     (scope : Namespace.Scope) (ctx : TypeContext) (input : Source.DataType)
     (geometry : Option (GeometryProfile DeclId) := none) : ResolveM Core.DataType := do
   match input with
-  | .pure type => return .pure type
+  | .pure type =>
+      unless type.admitted do Namespace.problem {} "E_UNSUPPORTED" (Core.unsupportedOption type)
+      return .pure type
   | .object type => return .object (← resolveType program scope type)
   | .legacy type =>
       let some profile := geometry

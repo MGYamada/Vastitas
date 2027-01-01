@@ -240,6 +240,25 @@ private def beginsSubject : Parser Bool := do
   let t ← peek
   return t.kind == .number || (t.kind == .name && t.value != "as")
 
+/-- The pattern of an arm. `true`, `false`, `None` and `Some` are the
+constructors here; another name binds the value, and `_` binds nothing. -/
+private partial def pattern : Parser Pattern := nested do
+  let t ← peek
+  unless t.kind == .name do throw ⟨"E_PARSE", s!"expected a pattern, found {t.description}", t.span⟩
+  match t.value with
+  | "true" | "false" =>
+    discard advance
+    return .boolean (t.value == "true") t.span
+  | "None" =>
+    discard advance
+    return .absent t.span
+  | "Some" =>
+    discard advance
+    discard (expect "(")
+    let payload ← pattern
+    return .present payload (t.span.through (← expect ")"))
+  | _ => return .bind (← bindingName).value t.span
+
 private def spelling (file : Source) (span : Span) : String :=
   String.Pos.Raw.extract file.text ⟨span.start - file.offset⟩ ⟨span.stop - file.offset⟩
 
@@ -559,6 +578,24 @@ private partial def reference (t : Token) : Parser Expr := do
       else pure (.last (some (← block outputs)))
     return .link (← through start) condition yes no
 
+  /-- A `match` after its word: the subject, then the arms in braces. -/
+  private partial def choice (start : Span) : Parser Expr := do
+    let subject ← expression 0
+    discard (expect "{")
+    let mut patterns := #[]
+    let mut values := #[]
+    let mut depth := subject.depth
+    while !(← atToken "}") do
+      patterns := patterns.push (← pattern)
+      discard (expect "=>")
+      let value ← expression 0
+      values := values.push value
+      depth := max depth value.depth
+      unless ← consume "," do break
+    let stop ← expect "}"
+    if patterns.isEmpty then throw ⟨"E_MATCH", "empty match", start.through stop⟩
+    node (.choice subject patterns values) (← through start) depth
+
   /-- Evaluate even a very long key just once. The kernel reconstructs the
   synthetic `let` and each division independently. -/
   private partial def newmath (start : Span) : Parser Expr := do
@@ -650,8 +687,7 @@ private partial def reference (t : Token) : Parser Expr := do
         modify fun c => { c with policy, selected, inLoop }
         return ← node (.lambda params result body) (← through start) body.depth
       | _ =>
-        if t.value == "match" && (← beginsSubject) then
-          throw ⟨"E_UNSUPPORTED", "`match` is not supported; choose between values with `if … { … } else { … }`", start⟩
+        if t.value == "match" && (← beginsSubject) then return ← choice start
         if t.value == "newmath" then
           if ← newmathHeader then return ← newmath start
         if t.value == "float" then

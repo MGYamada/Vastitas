@@ -2,8 +2,8 @@
   "schema_version": 3,
   "scope": "constructor coverage only; no compiler admission",
   "snapshot": {
-    "base_commit": "8741faf58324aa396b83302e42920bb71bc34062",
-    "schema_sha256": "902f8f4cd5c4d942db8b0b4d8017b66bef95b60b5b6dc62a58ec7775f84ba74b"
+    "base_commit": "147086d145bb638495f639731a78d056f9248bce",
+    "schema_sha256": "823b0dcd727521afe9a587f79ca83ea1ce31e111d98c4e7a86e8d22d16246676"
   },
   "schema": {
     "sources": [
@@ -465,7 +465,7 @@
       },
       {
         "id": "VastitasKernel.Indexed.Core.PureType",
-        "source": "lean-kernel/VastitasKernel/IndexedCore.lean",
+        "source": "lean-kernel/VastitasKernel/Core.lean",
         "kind": "inductive",
         "header": "inductive PureType",
         "constructors": [
@@ -496,6 +496,10 @@
           {
             "id": "VastitasKernel.Indexed.Core.PureType.complex",
             "signature": "complex ( format : BinaryFloat . Format )"
+          },
+          {
+            "id": "VastitasKernel.Indexed.Core.PureType.option",
+            "signature": "option ( payload : PureType )"
           }
         ]
       },
@@ -1473,6 +1477,10 @@
             "signature": "finiteOrdinal ( carrier : FiniteSort ) ( ordinal : Nat ) : Opcode . execution"
           },
           {
+            "id": "VastitasKernel.MidIR.Opcode.optionOp",
+            "signature": "optionOp { p } ( payload : Ty ) ( op : OptionOp ) : Opcode p"
+          },
+          {
             "id": "VastitasKernel.MidIR.Opcode.lookupTag",
             "signature": "lookupTag ( s : FiniteLookup ) : Opcode . optimization"
           },
@@ -1539,6 +1547,30 @@
           {
             "id": "VastitasKernel.MidIR.Opcode.packageField",
             "signature": "packageField { p } ( application : Application ) ( type : ObjectType ) ( brand index : Nat ) ( field : Application ) : Opcode p"
+          }
+        ]
+      },
+      {
+        "id": "VastitasKernel.MidIR.OptionOp",
+        "source": "lean-kernel/VastitasKernel/MidIR/IR.lean",
+        "kind": "inductive",
+        "header": "inductive OptionOp",
+        "constructors": [
+          {
+            "id": "VastitasKernel.MidIR.OptionOp.none",
+            "signature": "none"
+          },
+          {
+            "id": "VastitasKernel.MidIR.OptionOp.some",
+            "signature": "some"
+          },
+          {
+            "id": "VastitasKernel.MidIR.OptionOp.isSome",
+            "signature": "isSome"
+          },
+          {
+            "id": "VastitasKernel.MidIR.OptionOp.get",
+            "signature": "get"
           }
         ]
       },
@@ -1885,6 +1917,10 @@
           {
             "id": "VastitasKernel.MidIR.Ty.complex",
             "signature": "complex ( format : BinaryFloat . Format )"
+          },
+          {
+            "id": "VastitasKernel.MidIR.Ty.option",
+            "signature": "option ( payload : Ty )"
           },
           {
             "id": "VastitasKernel.MidIR.Ty.finite",
@@ -5072,6 +5108,22 @@
           {
             "id": "VastitasKernel.UnaryOp.scalar",
             "signature": "scalar ( format : BinaryFloat . Format ) ( op : ScalarMap )"
+          },
+          {
+            "id": "VastitasKernel.UnaryOp.absent",
+            "signature": "absent ( payload : Indexed . Core . PureType )"
+          },
+          {
+            "id": "VastitasKernel.UnaryOp.present",
+            "signature": "present"
+          },
+          {
+            "id": "VastitasKernel.UnaryOp.isPresent",
+            "signature": "isPresent"
+          },
+          {
+            "id": "VastitasKernel.UnaryOp.payload",
+            "signature": "payload ( type : Indexed . Core . PureType )"
           }
         ]
       }
@@ -5271,7 +5323,7 @@
           "imports": [
             "cli.Runtime.Emit"
           ],
-          "sha256": "d8343ed1041afd1d94c8c4f68565cd7628e336c055d4a9b96bc28639c7e4b6d9"
+          "sha256": "0c5fefc29805be47fba2b23fcae87dd76027220d62a65f2199f7c18df154f36e"
         },
         {
           "module": "cli.Runtime.FileHandle",
@@ -5470,7 +5522,7 @@
         },
         {
           "source": "lean-kernel/lakefile.toml",
-          "sha256": "b8ae635bdd7144bcba526d4262c9058c80d1b77a3df99a4254285721e5fa1095"
+          "sha256": "0a20206c0843fbef9a960af0a96db11d81b78ebcb2303ed3c6af9cd82c9f862c"
         },
         {
           "source": "lean-kernel/native/diagonal.h",
@@ -5478,7 +5530,7 @@
         },
         {
           "source": "lean-kernel/native/runtime_abi.h",
-          "sha256": "b26ba498ba19e800f25d8c2e29ae86ede5e07f77cb9de4ca383e862cb06b5335"
+          "sha256": "f9a1613bc4f2467012b15eda132f66772aaf7be22cc4efa711344bb52a3f2be5"
         },
         {
           "source": "lean-kernel/native/storage.h",
@@ -6197,6 +6249,18 @@
       "reason": "A pure type: the ascription lowers it to the MidIR scalar or pair type of the same name."
     },
     {
+      "origin": "VastitasKernel.Indexed.Core.PureType.option",
+      "disposition": "carried",
+      "owner": "#751",
+      "opcode": null,
+      "evidence": [
+        "VastitasOracle.MidIRRegistry.pure_type_carried"
+      ],
+      "carrier": "VastitasKernel.Indexed.Core.DataType.pure",
+      "fixtures": [],
+      "reason": "A pure type with a payload type. The payload type survives ascription."
+    },
+    {
       "origin": "VastitasKernel.Indexed.Core.PureType.pair",
       "disposition": "carried",
       "owner": "#751",
@@ -6561,7 +6625,11 @@
         "midir.f64_floor_int.v1",
         "midir.f64_abs.v1",
         "midir.f64_real_part.v1",
-        "midir.f64_imag_part.v1"
+        "midir.f64_imag_part.v1",
+        "midir.option_none.v1",
+        "midir.option_some.v1",
+        "midir.option_is_some.v1",
+        "midir.option_get.v1"
       ],
       "evidence": [
         "VastitasOracle.MidIR.unary_constructor_coverage"
@@ -6569,10 +6637,11 @@
       "carrier": null,
       "fixtures": [
         "llvm/fixtures/AssembledNegation.vast",
+        "llvm/fixtures/OptionSteps.vast",
         "llvm/fixtures/StructuredLookup.vast",
         "package.float"
       ],
-      "reason": "Evaluate one operand. Exact signed literals fold. Other negations preserve type. Conversions and component projections preserve the typed signature and Core denotation."
+      "reason": "Evaluate one operand. Exact signed literals fold. Other negations preserve type. Conversions and component projections preserve the typed signature and Core denotation. A step on an option keeps the payload type."
     },
     {
       "origin": "VastitasKernel.Indexed.Core.Term.unit",
@@ -8364,6 +8433,18 @@
       "reason": "A constructor of the closed MidIR registry; the cited theorem closes its declaration."
     },
     {
+      "origin": "VastitasKernel.MidIR.Opcode.optionOp",
+      "disposition": "registry",
+      "owner": "#751",
+      "opcode": null,
+      "evidence": [
+        "VastitasKernel.MidIR.Registry.Opcode.entry_registered"
+      ],
+      "carrier": null,
+      "fixtures": [],
+      "reason": "A constructor of the closed MidIR registry; the cited theorem closes its declaration."
+    },
+    {
       "origin": "VastitasKernel.MidIR.Opcode.pack",
       "disposition": "registry",
       "owner": "#751",
@@ -8502,6 +8583,54 @@
       "opcode": null,
       "evidence": [
         "VastitasKernel.MidIR.Registry.Opcode.entry_registered"
+      ],
+      "carrier": null,
+      "fixtures": [],
+      "reason": "A constructor of the closed MidIR registry; the cited theorem closes its declaration."
+    },
+    {
+      "origin": "VastitasKernel.MidIR.OptionOp.get",
+      "disposition": "registry",
+      "owner": "#751",
+      "opcode": null,
+      "evidence": [
+        "VastitasKernel.MidIR.Registry.optionOps_complete"
+      ],
+      "carrier": null,
+      "fixtures": [],
+      "reason": "A constructor of the closed MidIR registry; the cited theorem closes its declaration."
+    },
+    {
+      "origin": "VastitasKernel.MidIR.OptionOp.isSome",
+      "disposition": "registry",
+      "owner": "#751",
+      "opcode": null,
+      "evidence": [
+        "VastitasKernel.MidIR.Registry.optionOps_complete"
+      ],
+      "carrier": null,
+      "fixtures": [],
+      "reason": "A constructor of the closed MidIR registry; the cited theorem closes its declaration."
+    },
+    {
+      "origin": "VastitasKernel.MidIR.OptionOp.none",
+      "disposition": "registry",
+      "owner": "#751",
+      "opcode": null,
+      "evidence": [
+        "VastitasKernel.MidIR.Registry.optionOps_complete"
+      ],
+      "carrier": null,
+      "fixtures": [],
+      "reason": "A constructor of the closed MidIR registry; the cited theorem closes its declaration."
+    },
+    {
+      "origin": "VastitasKernel.MidIR.OptionOp.some",
+      "disposition": "registry",
+      "owner": "#751",
+      "opcode": null,
+      "evidence": [
+        "VastitasKernel.MidIR.Registry.optionOps_complete"
       ],
       "carrier": null,
       "fixtures": [],
@@ -9171,6 +9300,18 @@
       "origin": "VastitasKernel.MidIR.Ty.object",
       "disposition": "registry",
       "owner": "#750",
+      "opcode": null,
+      "evidence": [
+        "VastitasKernel.MidIR.Registry.Opcode.entry_signature"
+      ],
+      "carrier": null,
+      "fixtures": [],
+      "reason": "A constructor of the closed MidIR registry; the cited theorem closes its declaration."
+    },
+    {
+      "origin": "VastitasKernel.MidIR.Ty.option",
+      "disposition": "registry",
+      "owner": "#751",
       "opcode": null,
       "evidence": [
         "VastitasKernel.MidIR.Registry.Opcode.entry_signature"
@@ -14523,6 +14664,30 @@
       "reason": "Neither a checked public request nor a MidIR module of either phase can hold a value of its declaration: the checker uses it and discards it (diagnostics, binding kinds, realization metadata, profiles, a text layout) or it belongs to the retired Stage-0 Core."
     },
     {
+      "origin": "VastitasKernel.UnaryOp.absent",
+      "disposition": "carried",
+      "owner": "#751",
+      "opcode": null,
+      "evidence": [
+        "VastitasOracle.MidIR.unary_constructor_coverage"
+      ],
+      "carrier": "VastitasKernel.Indexed.Core.Term.unary",
+      "fixtures": [],
+      "reason": "A step on an option. The typed operand selects option_none.v1, option_some.v1, option_is_some.v1 or option_get.v1 with the payload type."
+    },
+    {
+      "origin": "VastitasKernel.UnaryOp.isPresent",
+      "disposition": "carried",
+      "owner": "#751",
+      "opcode": null,
+      "evidence": [
+        "VastitasOracle.MidIR.unary_constructor_coverage"
+      ],
+      "carrier": "VastitasKernel.Indexed.Core.Term.unary",
+      "fixtures": [],
+      "reason": "A step on an option. The typed operand selects option_none.v1, option_some.v1, option_is_some.v1 or option_get.v1 with the payload type."
+    },
+    {
       "origin": "VastitasKernel.UnaryOp.neg",
       "disposition": "carried",
       "owner": "#751",
@@ -14545,6 +14710,30 @@
       "carrier": "VastitasKernel.Indexed.Core.Term.unary",
       "fixtures": [],
       "reason": "The operator of a unary term; it selects bool.not.v1 or int_neg.v1, or folds a signed literal."
+    },
+    {
+      "origin": "VastitasKernel.UnaryOp.payload",
+      "disposition": "carried",
+      "owner": "#751",
+      "opcode": null,
+      "evidence": [
+        "VastitasOracle.MidIR.unary_constructor_coverage"
+      ],
+      "carrier": "VastitasKernel.Indexed.Core.Term.unary",
+      "fixtures": [],
+      "reason": "A step on an option. The typed operand selects option_none.v1, option_some.v1, option_is_some.v1 or option_get.v1 with the payload type."
+    },
+    {
+      "origin": "VastitasKernel.UnaryOp.present",
+      "disposition": "carried",
+      "owner": "#751",
+      "opcode": null,
+      "evidence": [
+        "VastitasOracle.MidIR.unary_constructor_coverage"
+      ],
+      "carrier": "VastitasKernel.Indexed.Core.Term.unary",
+      "fixtures": [],
+      "reason": "A step on an option. The typed operand selects option_none.v1, option_some.v1, option_is_some.v1 or option_get.v1 with the payload type."
     },
     {
       "origin": "VastitasKernel.UnaryOp.scalar",

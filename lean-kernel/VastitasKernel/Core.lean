@@ -268,9 +268,55 @@ def ScalarMap.name : ScalarMap → String
   | .ofInt => "of_int" | .floor => "floor_int" | .abs => "abs"
   | .component false => "real_part" | .component true => "imag_part"
 
+namespace Indexed.Core
+
+/-- The types of the values that name no object. An operator names one of
+them, so they precede the operators. -/
+inductive PureType where
+  | nat | int | bool | unit
+  | pair (element : PairElem)
+  /-- `F32<RR>` or `F64<RR>`. The constructor is the exact model `RR` and the
+  argument is the width. -/
+  | real (format : BinaryFloat.Format)
+  /-- Two represented scalars of one width. This is not an integer pair. -/
+  | complex (format : BinaryFloat.Format)
+  /-- `Option<T>`: no value, or one value of the payload type. -/
+  | option (payload : PureType)
+  deriving Repr, Inhabited, DecidableEq, BEq, ReflBEq, LawfulBEq
+
+/-- The payload of an option is an object of the exact runtime in a compiled
+program: an integer, a pair or an option. -/
+def PureType.boxed : PureType → Bool
+  | .nat | .int | .pair _ | .option _ => true
+  | _ => false
+
+/-- The pure types that a program can use. -/
+def PureType.admitted : PureType → Bool
+  | .option payload => payload.boxed && payload.admitted
+  | _ => true
+
+/-- The type as the source spells it. -/
+def PureType.label : PureType → String
+  | .nat => "Nat" | .int => "Int" | .bool => "Bool" | .unit => "Unit"
+  | .pair element => "Pair<" ++ element.label ++ ">"
+  | .real format => format.label ++ "<RR>"
+  | .complex format => format.label ++ "<CC>"
+  | .option payload => "Option<" ++ payload.label ++ ">"
+
+end Indexed.Core
+
 inductive UnaryOp where
   | neg | not
   | scalar (format : BinaryFloat.Format) (op : ScalarMap)
+  /-- `None` of an option with this payload type. The operand is `()`. -/
+  | absent (payload : Indexed.Core.PureType)
+  /-- `Some(x)` -/
+  | present
+  /-- Whether an option holds a value. -/
+  | isPresent
+  /-- The value of an option of this payload type. An option without a value
+  reads as the default value of the type, so the operator is total. -/
+  | payload (type : Indexed.Core.PureType)
   deriving Repr, DecidableEq, BEq, Inhabited
 
 inductive BinaryOp where

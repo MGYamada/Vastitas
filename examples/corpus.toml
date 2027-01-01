@@ -84,6 +84,16 @@ stdout = ""
 stderr = "n - 5 = 0\n"
 
 [[case]]
+id = "book.expressions.option-match"
+kind = "source"
+path = "book/expressions/option-match.vast"
+dependencies = { monad = "monad" }
+expect = "accept"
+stdout = "10 25\n"
+stderr = ""
+exit_code = 0
+
+[[case]]
 id = "book.expressions.sign"
 kind = "source"
 path = "book/expressions/sign.vast"

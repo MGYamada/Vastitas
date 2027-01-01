@@ -283,8 +283,9 @@ Chapter: [Expressions](../language/expressions.md).
 
 ```text
 Expression -> LiteralExpression | UnitExpression | PathExpression
-    | GroupedExpression | BlockExpression | NewmathExpression | FloatExpression | IfExpression | CallExpression
-    | OperatorExpression | LambdaExpression | PackExpression | FiniteLookupExpression | FiniteCallExpression
+    | GroupedExpression | BlockExpression | NewmathExpression | FloatExpression | IfExpression | MatchExpression
+    | CallExpression | OperatorExpression | LambdaExpression | PackExpression | FiniteLookupExpression
+    | FiniteCallExpression
 ```
 
 [Literal expressions](../language/expressions.md#literal-expressions):
@@ -332,6 +333,14 @@ IfExpression ->
     `if` Expression BlockExpression `else` ( BlockExpression | IfExpression )
 ```
 
+[`match` expressions](../language/expressions.md#match-expressions):
+
+```text
+MatchExpression -> `match` Expression `{` MatchCase ( `,` MatchCase )* `,`? `}`
+MatchCase -> Pattern `=>` Expression
+Pattern -> `true` | `false` | `None` | `Some` `(` Pattern `)` | IDENTIFIER
+```
+
 [Call expressions](../language/expressions.md#call-expressions):
 
 ```text
@@ -373,7 +382,8 @@ PackFields -> Expression ( `,` Expression )* `,`?
 Chapter: [Types](../language/types.md).
 
 ```text
-Type -> ScalarType | RepresentedType | PairType | FunctionType | GeometricType | IndexedType
+Type -> ScalarType | RepresentedType | PairType | OptionType | FunctionType | GeometricType
+    | IndexedType
 ```
 
 [Scalar types](../language/types.md#scalar-types):
@@ -392,6 +402,12 @@ RepresentedType -> ( `F32` | `F64` ) `<` ( `RR` | `CC` ) `>`
 
 ```text
 PairType -> `Pair` `<` ( `Nat` | `Int` ) `>`
+```
+
+[Option types](../language/types.md#option-types):
+
+```text
+OptionType -> `Option` `<` ( `Nat` | `Int` | PairType | OptionType ) `>`
 ```
 
 [Function types](../language/types.md#function-types):

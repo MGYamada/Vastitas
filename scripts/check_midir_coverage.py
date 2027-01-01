@@ -100,7 +100,8 @@ EXACT_MAPPINGS = {
         "unary operator", ["midir.bool.not.v1", "midir.int_neg.v1", "midir.int.const.v1",
                            "midir.f32_neg.v1", "midir.f64_neg.v1",
                            *(f"midir.{width}_{op}.v1" for width in ("f32", "f64")
-                             for op in ("of_int", "floor_int", "abs", "real_part", "imag_part"))],
+                             for op in ("of_int", "floor_int", "abs", "real_part", "imag_part")),
+                           *(f"midir.option_{step}.v1" for step in ("none", "some", "is_some", "get"))],
         "VastitasOracle.MidIR.unary_constructor_coverage"),
     "VastitasKernel.Indexed.Core.Term.real": (
         "represented literal", ["midir.f32.const.v1", "midir.f64.const.v1"],
@@ -187,7 +188,7 @@ class CoverageError(ValueError):
 # registry and the reviewed copy must agree entry by entry.
 REGISTRY_FAMILIES = {"pure", "control", "memory", "tensor", "numerical", "reverse", "indexed"}
 REGISTRY_EFFECTS = {"value", "ordered", "transfer"}
-REGISTRY_SIGNATURES = {"fixed", "carrier", "lookup", "comparison", "target", "declared", "instance", "nominal", "edges", "words", "receipt", "extents", "cell"}
+REGISTRY_SIGNATURES = {"fixed", "carrier", "lookup", "comparison", "target", "declared", "instance", "nominal", "edges", "words", "receipt", "extents", "cell", "payload"}
 REGISTRY_LOWERINGS = {"same", "resolve", "plan", "image"}
 REGISTRY_PHASES = ("optimization", "execution")
 REGISTRY_TAG = re.compile(r"[a-z][a-z0-9_]*(?:\.[a-z][a-z0-9_]*)*\.v[1-9][0-9]*\Z")

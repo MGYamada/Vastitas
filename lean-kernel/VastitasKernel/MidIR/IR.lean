@@ -39,6 +39,8 @@ inductive Ty where
   /-- `F32<RR>` or `F64<RR>`. -/
   | real (format : BinaryFloat.Format)
   | complex (format : BinaryFloat.Format)
+  /-- `Option<T>` with the type of its payload. -/
+  | option (payload : Ty)
   | finite (carrier : FiniteSort)
   /-- A value of an indexed family, such as a smooth map or a covector, with
   its family and nominal object indices. Equal dimensions never make two
@@ -56,11 +58,41 @@ inductive Ty where
 /-- The module checks that a package type names a declared case. -/
 def Ty.valid (env : Environment) : Ty → Bool
   | .unit | .bool | .nat | .int | .pair _ | .real _ | .complex _ => true
+  | .option payload => payload.valid env
   | .finite c => (FiniteSort.tags env c).isSome
   | .indexed application => validApplication env application
   | .object type none => decide (type.Valid env)
   | .object type (some reference) => decide (WitnessFits env type reference)
   | .package application => application.indices.all fun index => decide (index.Valid env)
+
+/-- The type of a value that names no object. -/
+def Ty.ofPure : Core.PureType → Ty
+  | .unit => .unit
+  | .bool => .bool
+  | .nat => .nat
+  | .int => .int
+  | .pair e => .pair e
+  | .real f => .real f
+  | .complex f => .complex f
+  | .option payload => .option (Ty.ofPure payload)
+
+/-- Every pure type is a type of any module. -/
+theorem Ty.ofPure_valid (env : Environment) (type : Core.PureType) : (Ty.ofPure type).valid env = true := by
+  induction type with
+  | option payload valid => exact valid
+  | _ => rfl
+
+/-- The type of a pure value: the operand of `Some`. A checked operand has no
+other type, and Unit stands for one. -/
+def Ty.pureOf : Core.DataType → Ty
+  | .pure type => Ty.ofPure type
+  | _ => .unit
+
+/-- The payload type of an option. A checked operand has no other type, and
+Unit stands for one. -/
+def Ty.payloadOf : Core.DataType → Ty
+  | .pure (.option payload) => Ty.ofPure payload
+  | _ => .unit
 
 /-- The type of a value without a reference. Every Core type has one. -/
 def Ty.ofCore : Core.DataType → Option Ty
@@ -71,6 +103,7 @@ def Ty.ofCore : Core.DataType → Option Ty
   | .pure (.pair e) => some (.pair e)
   | .pure (.real f) => some (.real f)
   | .pure (.complex f) => some (.complex f)
+  | .pure (.option payload) => some (.option (Ty.ofPure payload))
   | .finite c => some (.finite c)
   | .indexed application => some (.indexed application)
   | .object type => some (.object type none)
@@ -182,6 +215,30 @@ def ExactOp.name : ExactOp → String
   | .pair .nat => "nat_pair" | .pair .int => "int_pair"
   | .project .nat true => "nat_pair_first" | .project .nat false => "nat_pair_second"
   | .project .int true => "int_pair_first" | .project .int false => "int_pair_second"
+
+/-- One step on an option. The payload type of the opcode gives the types. -/
+inductive OptionOp where
+  /-- `None`. The operand is `()`. -/
+  | none
+  | some
+  | isSome
+  /-- The value of the option, or the default value of the payload type. -/
+  | get
+  deriving DecidableEq, Repr
+
+def OptionOp.operands (payload : Ty) : OptionOp → List Ty
+  | .none => [.unit]
+  | .some => [payload]
+  | .isSome => [.option payload]
+  | .get => [.option payload]
+
+def OptionOp.result (payload : Ty) : OptionOp → Ty
+  | .none | .some => .option payload
+  | .isSome => .bool
+  | .get => payload
+
+def OptionOp.name : OptionOp → String
+  | .none => "option_none" | .some => "option_some" | .isSome => "option_is_some" | .get => "option_get"
 
 /-- One scalar step. Only explicit conversions to and from the unbounded
 integer representation need the runtime. Complex arithmetic consists of
@@ -337,6 +394,7 @@ inductive Opcode : Phase → Type where
   | realOp {p} (format : BinaryFloat.Format) (op : RealOp) : Opcode p
   | finiteTag (carrier : FiniteSort) (tag : String) : Opcode .optimization
   | finiteOrdinal (carrier : FiniteSort) (ordinal : Nat) : Opcode .execution
+  | optionOp {p} (payload : Ty) (op : OptionOp) : Opcode p
   | lookupTag (s : FiniteLookup) : Opcode .optimization
   | lookupOrdinal (s : FiniteLookup) : Opcode .execution
   | boolAnd {p} : Opcode p
@@ -370,6 +428,7 @@ def tag : Opcode p → String
   | .real .binary32 _ => "f32.const.v1"
   | .real .binary64 _ => "f64.const.v1"
   | .realOp f op => op.name f ++ ".v1"
+  | .optionOp _ op => op.name ++ ".v1"
   | .finiteTag .. => "finite.tag.v1"
   | .finiteOrdinal .. => "finite.ordinal.v1"
   | .lookupTag _ => "finite.lookup.tag.v1"
@@ -397,6 +456,7 @@ def operands : Opcode p → List Ty
   | .compare _ t => [t, t]
   | .exactOp op => op.operands
   | .realOp f op => op.operands f
+  | .optionOp payload op => op.operands payload
   | .call t | .pullback _ t => t.params
   | .primitive _ operands _ => operands
   | .view source before _ _ => [.object source before]
@@ -418,6 +478,7 @@ def result : Opcode p → Ty
   | .integer _ => .int
   | .real f _ => .real f
   | .realOp f op => op.result f
+  | .optionOp payload op => op.result payload
   | .call t | .pullback _ t => t.result
   | .storage .. | .shaped _ => .unit
   | .transfer s _ reading => if reading then .cell s else .unit
@@ -439,6 +500,7 @@ def brand? : Opcode p → Option Nat
 def valid (env : Environment) : Opcode p → Bool
   | .unit | .boolean _ | .natural _ | .exactOp _ | .integer _ | .realOp .. | .boolAnd | .boolOr | .boolNot => true
   | .real f bits => bits < 2 ^ f.width
+  | .optionOp payload _ => payload.valid env
   | .finiteTag c t => (FiniteSort.tags env c).any (·.contains t)
   -- The ordinal is the first position of its tag.
   | .finiteOrdinal c n => (FiniteSort.tags env c).any fun tags => tags[n]?.any (tags.idxOf? · == some n)
@@ -484,6 +546,7 @@ def execute (env : Environment) : Opcode .optimization → Option (Opcode .execu
   | .integer n => some (.integer n)
   | .real f bits => some (.real f bits)
   | .realOp f op => some (.realOp f op)
+  | .optionOp payload op => some (.optionOp payload op)
   | .boolAnd => some .boolAnd
   | .boolOr => some .boolOr
   | .boolNot => some .boolNot

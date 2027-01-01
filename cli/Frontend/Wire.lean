@@ -171,6 +171,7 @@ private partial def ty (t : Ty) : Write := do
     field "arguments" (array arguments argument)
   | .named name => tag "named"; field "name" (string name)
   | .pair element => tag "pair"; field "element" (string element)
+  | .option payload => tag "option"; field "payload" (ty payload)
   | .real format =>
     tag "representation"
     field "format" (string format)
@@ -214,6 +215,14 @@ private def indices (i : StaticIndices) : Write := do
     first "using" (path selected)
     field "evidence" (path evidence)
     raw "}"
+
+private partial def pattern (p : Pattern) : Write := do
+  match p with
+  | .bind name span => tag "bind"; field "name" (string name); location span
+  | .boolean value span => tag "boolean"; field "value" (raw (toString value)); location span
+  | .absent span => tag "none"; location span
+  | .present payload span => tag "some"; field "payload" (pattern payload); location span
+  raw "}"
 
 mutual
   private partial def expr (e : Expr) : Write := do
@@ -265,6 +274,13 @@ mutual
       field "else_branch" (block no)
     | .block body => tag "block"; field "body" (block body)
     | .loop body => tag "loop"; field "body" (block body)
+    | .choice subject patterns values =>
+      tag "match"
+      field "scrutinee" (expr subject)
+      field "arms" (array (patterns.zip values) fun (p, value) => do
+        first "pattern" (pattern p)
+        field "value" (expr value)
+        raw "}")
     | .pack scheme point =>
       tag "pack"
       field "scheme" (expr scheme)

@@ -132,16 +132,6 @@ def validDeclarationsOnce (env : Declarations) : Bool :=
   funext env
   simp only [validDeclarations, validDeclarationsOnce, auditEnvironment_eq, indexedReferences_eq, auditPrimitives_eq]
 
-inductive PureType where
-  | nat | int | bool | unit
-  | pair (element : PairElem)
-  /-- `F32<RR>` or `F64<RR>`. The constructor is the exact model `RR` and the
-  argument is the width. -/
-  | real (format : BinaryFloat.Format)
-  /-- Two represented scalars of one width. This is not an integer pair. -/
-  | complex (format : BinaryFloat.Format)
-  deriving Repr, Inhabited, DecidableEq, BEq, ReflBEq, LawfulBEq
-
 inductive DataType where
   | finite (carrier : FiniteSort)
   | pure (type : PureType)
@@ -183,6 +173,20 @@ def scalarOperand (f : BinaryFloat.Format) : ScalarMap → DataType
 def scalarResult (f : BinaryFloat.Format) : ScalarMap → DataType
   | .floor => .pure .int
   | _ => .pure (.real f)
+
+/-- The message for an option whose payload has no object of the exact runtime. -/
+def unsupportedOption (type : PureType) : String :=
+  s!"type `{type.label}` is not supported: the payload of an option is `Nat`, `Int`, a pair or an option"
+
+/-- The option of a pure type. No other type has one. -/
+def DataType.option? : DataType → Option DataType
+  | .pure payload => some (.pure (.option payload))
+  | _ => none
+
+/-- The payload type of an option. -/
+def DataType.payload? : DataType → Option DataType
+  | .pure (.option payload) => some (.pure payload)
+  | _ => none
 
 def DataType.Valid (env : Declarations) : DataType → Prop
   | .finite id => (FiniteSort.tags env.indexed id).isSome = true

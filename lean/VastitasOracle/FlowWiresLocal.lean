@@ -83,6 +83,7 @@ theorem local_steps (op : Op) (valid : Op.validPrimitive count tables op = true)
     refine .cons (one _ _ _ _ _ _ _ hd bound (simple_bits i f bits small) _ ?_) .nil
     simp [Line.text,bitsText,String.append_assoc]
   case realOp f ar args => exact real_steps _ _ _ _ _ _ _ hd bound _ _ _ _ f ar args typed
+  case option payload step a => exact option_steps _ _ _ _ _ _ _ hd bound _ _ _ _ payload step a valid typed
   case realCompare f k a b => exact real_compare_steps _ _ _ _ _ _ _ hd bound _ _ _ _ f k a b typed
   all_goals exact basic_steps _ _ _ _ _ _ _ hd bound _ _ _ _ _ _ valid typed (by trivial)
 end VastitasOracle.FlowWires

@@ -750,6 +750,22 @@ classification and coefficient markers may be erased after checking; equal runti
 descriptors confer no static compatibility. This runtime is not an arbitrary
 scheme implementation.
 
+An [option](../language/types.md#option-types) is a pure value of Core:
+the type `PureType.option` with the values `absent` and `present`. Core has
+no term for `match`. The body checker (`Arms.plan` in
+`IndexedFunctionBodies.lean`) binds the subject once and turns the arms into
+a chain of branches. The test of an arm uses the unary step `isPresent` and
+Boolean negation, and the arm reads each payload that it names with the step
+`payload`. The last arm has no test, because the patterns leave no other
+value. The step `payload` is total: on an option without a value it gives
+the default value of the payload type. The checker places that step behind
+the test for a value, or in the last arm. MidIR has one opcode with the
+payload type for each of the four steps. The LLVM text has one runtime call
+for each, and its line ends in the mark `; step.<step>:<kind>` with the kind
+of the payload, from which the reader takes that kind.
+`OptionRegression` compares the Core value, both MidIR phases, the LLVM model
+and the text read again, and `tests/options.lean` has the public commands.
+
 `IndexedCoreRegression` has 34 cases, including actual package/function/primitive
 composition and forged annotation, substitution, scope, freshness, declaration
 and dependency failures. `bash scripts/check_indexed_native.sh` compiles and runs

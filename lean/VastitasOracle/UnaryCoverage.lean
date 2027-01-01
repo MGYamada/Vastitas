@@ -11,29 +11,92 @@ open VastitasOracle.IndexedValueSafety (represented_format real_value)
 
 /-- A signed literal folds to an integer constant. Other integer operands
 use the runtime negation opcode and Boolean negation has its own opcode. Each
-represented scalar type has its own negation. -/
+represented scalar type has its own negation. A step on an option has one tag
+for every payload type. -/
 def unaryTags : List String :=
   [(unaryCode .optimization .not (.pure .bool)).tag, (unaryCode .optimization .neg (.pure .int)).tag,
     (Opcode.integer (p := .optimization) 0).tag,
     (unaryCode .optimization .neg (.pure (.real .binary32))).tag,
     (unaryCode .optimization .neg (.pure (.real .binary64))).tag] ++
-    [BinaryFloat.Format.binary32,.binary64].flatMap fun f =>
+    ([BinaryFloat.Format.binary32,.binary64].flatMap fun f =>
       [ScalarMap.ofInt,.floor,.abs,.component false,.component true].map fun k =>
-        (unaryCode .optimization (.scalar f k) (Core.scalarOperand f k)).tag
+        (unaryCode .optimization (.scalar f k) (Core.scalarOperand f k)).tag) ++
+    [OptionOp.none,.some,.isSome,.get].map fun step => (Opcode.optionOp (p := .optimization) .int step).tag
+
+/-- The steps on an option, with the types of the operand and of the result. -/
+def OptionShape (op : UnaryOp) (l out : Core.DataType) : Prop :=
+  (∃ payload, op = .absent payload ∧ l = .pure .unit ∧ out = .pure (.option payload)) ∨
+  (∃ payload, op = .present ∧ l = .pure payload ∧ out = .pure (.option payload)) ∨
+  (∃ payload, op = .isPresent ∧ l = .pure (.option payload) ∧ out = .pure .bool) ∨
+  (∃ payload, op = .payload payload ∧ l = .pure (.option payload) ∧ out = .pure payload)
 
 /-- The operand type of an accepted application selects the instruction. -/
 private theorem unary_shapes {op : UnaryOp} {l out : Core.DataType} (typed : Core.Typing.UnaryTyping op l out) :
     (∃ f k, op = .scalar f k ∧ l = Core.scalarOperand f k ∧ out = Core.scalarResult f k) ∨
+    OptionShape op l out ∨
     (out = l ∧ ((op = .not ∧ l = .pure .bool) ∨ (op = .neg ∧ l = .pure .int) ∨
       ∃ f, op = .neg ∧ l = .pure (.real f))) := by
   cases op
   case scalar f k => exact .inl ⟨f,k,rfl,typed⟩
-  case not => obtain ⟨rfl, rfl⟩ := typed; exact .inr ⟨rfl, .inl ⟨rfl, rfl⟩⟩
+  case not => obtain ⟨rfl, rfl⟩ := typed; exact .inr (.inr ⟨rfl, .inl ⟨rfl, rfl⟩⟩)
   case neg =>
     obtain ⟨rfl | h, rfl⟩ := typed
-    · exact .inr ⟨rfl, .inr (.inl ⟨rfl, rfl⟩)⟩
+    · exact .inr (.inr ⟨rfl, .inr (.inl ⟨rfl, rfl⟩)⟩)
     · obtain ⟨f, rfl⟩ := represented_format h
-      exact .inr ⟨rfl, .inr (.inr ⟨f, rfl, rfl⟩)⟩
+      exact .inr (.inr ⟨rfl, .inr (.inr ⟨f, rfl, rfl⟩)⟩)
+  case absent payload =>
+    obtain ⟨rfl, rfl⟩ := typed
+    exact .inr (.inl (.inl ⟨payload, rfl, rfl, rfl⟩))
+  case present =>
+    cases l <;> cases typed
+    exact .inr (.inl (.inr (.inl ⟨_, rfl, rfl, rfl⟩)))
+  case isPresent =>
+    obtain ⟨holds, rfl⟩ := typed
+    cases l with
+    | pure type =>
+      cases type with
+      | option payload => exact .inr (.inl (.inr (.inr (.inl ⟨payload, rfl, rfl, rfl⟩))))
+      | _ => cases holds
+    | _ => cases holds
+  case payload type =>
+    obtain ⟨rfl, rfl⟩ := typed
+    exact .inr (.inl (.inr (.inr (.inr ⟨type, rfl, rfl, rfl⟩))))
+
+/-- A step on an option has its tag among the tags of a unary operator. -/
+private theorem option_tag (payload : MidIR.Ty) (step : OptionOp) :
+    (Opcode.optionOp (p := .optimization) payload step).tag ∈ unaryTags := by
+  have all : ∀ step : OptionOp, (step.name ++ ".v1") ∈ unaryTags := by
+    intro step
+    cases step <;> decide
+  exact all step
+
+/-- A step on an option reads one operand. -/
+private theorem option_arity (env : Environment) (phase : Phase) (payload : MidIR.Ty) (step : OptionOp)
+    (r : Resolver) (args : List Value) (wrong : args.length ≠ 1) :
+    denote env (.optionOp (p := phase) payload step) args r = none := by
+  rcases args with _ | ⟨v, _ | ⟨w, rest⟩⟩
+  · cases step <;> rfl
+  · cases wrong rfl
+  · cases step <;> cases v <;> rfl
+
+/-- A pure type of Core has one type of MidIR. -/
+private theorem pure_type (type : Core.PureType) : Ty.ofCore (.pure type) = some (Ty.ofPure type) := by
+  cases type <;> rfl
+
+/-- The default value of a type of MidIR is the default value of its pure type. -/
+theorem default_from_core (type : Core.PureType) :
+    Evaluation.defaultValue (Ty.ofPure type) = Value.default type := by
+  cases type with
+  | pair element => cases element <;> rfl
+  | _ => rfl
+
+/-- A step on an option computes the value of its operator of Core. The read
+of a payload gives the same default value for an option without a value. -/
+theorem option_from_core (env : Environment) (phase : Phase) (op : UnaryOp) (l out : Core.DataType)
+    (shape : OptionShape op l out) (v : Value) (r : Resolver) :
+    denote env (unaryCode phase op l) [v] r = evalUnary op v := by
+  rcases shape with ⟨payload, rfl, rfl, _⟩ | ⟨payload, rfl, rfl, _⟩ | ⟨payload, rfl, rfl, _⟩ | ⟨payload, rfl, rfl, _⟩
+  all_goals cases v <;> first | rfl | exact congrArg some (default_from_core _)
 
 theorem scalar_from_core (env : Environment) (phase : Phase) (f : BinaryFloat.Format)
     (k : ScalarMap) (v : Value) (r : Resolver) :
@@ -67,7 +130,7 @@ theorem unary_constructor_coverage (m : Core.Module) (op : UnaryOp) (arg : Core.
       intro code v equal
       refine ⟨equal, fun evaluated => ?_⟩
       rw [eval, evaluated, equal]; rfl
-    rcases unary_shapes typed with ⟨f,k,rfl,input,output⟩ | ⟨same,shape⟩
+    rcases unary_shapes typed with ⟨f,k,rfl,input,output⟩ | option | ⟨same,shape⟩
     · rw [input,output]
       refine ⟨?_, rfl, fun phase => ⟨rfl, ?_, ?_, ?_, fun v _ => observed (scalar_from_core ..), ?_⟩⟩
       · cases f <;> cases k with
@@ -80,6 +143,17 @@ theorem unary_constructor_coverage (m : Core.Module) (op : UnaryOp) (arg : Core.
         · rfl
         · cases wrong rfl
         · rfl
+    · have computes := fun phase v => option_from_core m.declarations.indexed phase op _ _ option v resolve
+      rcases option with ⟨payload, rfl, input, output⟩ | ⟨payload, rfl, input, output⟩ |
+        ⟨payload, rfl, input, output⟩ | ⟨payload, rfl, input, output⟩
+      all_goals
+        rw [input] at computes
+        rw [input, output]
+        refine ⟨option_tag _ _, rfl, fun phase =>
+          ⟨Ty.ofPure_valid _ _, rfl, ?_, ?_, fun v _ => observed (computes phase v),
+            fun args wrong => option_arity _ _ _ _ _ args wrong⟩⟩
+        · first | rfl | (rw [pure_type]; rfl)
+        · first | rfl | exact pure_type _
     rw [same]
     rcases shape with ⟨rfl, input⟩ | ⟨rfl, input⟩ | ⟨f, rfl, input⟩ <;> simp only [input]
     case inr.inr =>
@@ -108,7 +182,7 @@ typed result at every call depth in both linked MidIR modules. -/
 theorem linked_unary_method {json main} {req : PackageLink.Request json main}
     (a : PackageLink.Artifact req) {i id : Nat} {f : MidIR.Function .optimization}
     (original : a.originals[i]? = some id) (present : a.opt.functions[i]? = some f)
-    (owner : Namespace.Owner) (symbol : Nat) (span : Span) (op : UnaryOp)
+    (owner : Namespace.Owner) (symbol : Nat) (span : Span) (op : UnaryOp) (canonical : unaryCanonical op = true)
     (shape : let ann : Core.Result := unaryParameter op
       let expression := Core.Term.unary op (.variable symbol ann) (unaryResult op)
       (PackageLink.core req).functions.toArray[id]? = some
@@ -128,7 +202,7 @@ theorem linked_unary_method {json main} {req : PackageLink.Request json main}
   rw [shape] at atFn
   cases Option.some.inj atFn
   have lowered := parameter_lowering step rfl
-  rw [lower_unary_parameter] at lowered
+  rw [lower_unary_parameter (canonical := canonical)] at lowered
   cases Option.some.inj lowered
   obtain ⟨_, _, _, _, _, _, _, _, _, target⟩ := PackageLink.aligned_target req a.noReverse _ _ a.lowering i _ present
   have address := congrArg CallTarget.symbol target.2
@@ -149,8 +223,19 @@ theorem linked_unary_method {json main} {req : PackageLink.Request json main}
     case scalar f k =>
       cases k <;> cases f <;> simpa [fn,guard,denote,unaryCode,unaryParameter,unaryType,unaryOutput,
         evalUnary,Evaluation.realResult,Core.scalarOperand,RealOp.result] using observed
+    case absent payload =>
+      obtain rfl : payload = .int := by simpa [unaryCanonical] using canonical
+      cases v <;> try exact False.elim typed
+      simpa [fn, guard, denote, unaryCode, unaryParameter, unaryType, unaryOutput, evalUnary,
+        Evaluation.optionValue] using observed
+    case payload type =>
+      obtain rfl : type = .int := by simpa [unaryCanonical] using canonical
+      cases v <;> try exact False.elim typed
+      all_goals simpa [fn, guard, denote, unaryCode, unaryParameter, unaryType, unaryOutput, evalUnary,
+        Evaluation.optionValue, Evaluation.defaultValue, Value.default, Ty.ofPure] using observed
     all_goals cases v <;> try exact False.elim typed
-    all_goals simpa [fn, guard, denote, unaryCode, unaryParameter, unaryType, unaryOutput, evalUnary, Evaluation.exactValue] using observed
+    all_goals simpa [fn, guard, denote, unaryCode, unaryParameter, unaryType, unaryOutput, evalUnary,
+      Evaluation.exactValue, Evaluation.optionValue, Ty.pureOf, Ty.payloadOf, Ty.ofPure] using observed
   refine ⟨?_, ?_, ?_⟩
   · have look (n : Nat) (vs : Values) (s : Nat) (r : Core.Result) :
         eval (PackageLink.core req) (n+1) vs (.variable s r) = vs s := by rw [eval]

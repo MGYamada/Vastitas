@@ -65,6 +65,33 @@ def StaticArguments.length : StaticArguments → Nat
   | .ordered indices => indices.length
   | .metric .. => 2
 
+/-- The pattern of an arm of a `match`. -/
+inductive Pattern where
+  /-- A name for the value, or `_`. -/
+  | bind (name : String) (span : Span)
+  /-- `true` or `false` -/
+  | boolean (value : Bool) (span : Span)
+  /-- `None` -/
+  | absent (span : Span)
+  /-- `Some(p)` -/
+  | present (payload : Pattern) (span : Span)
+  deriving Repr, Inhabited
+
+def Pattern.span : Pattern → Span
+  | .bind _ span | .boolean _ span | .absent span | .present _ span => span
+
+/-- The names that a pattern binds, with their places. `_` binds nothing. -/
+def Pattern.bindings : Pattern → List (String × Span)
+  | .bind name span => if name == "_" then [] else [(name, span)]
+  | .present payload _ => payload.bindings
+  | .boolean .. | .absent _ => []
+
+def Pattern.names (pattern : Pattern) : List String := pattern.bindings.map (·.1)
+
+def Pattern.nodes : Pattern → Nat
+  | .present payload _ => 1 + payload.nodes
+  | .bind .. | .boolean .. | .absent _ => 1
+
 mutual
   inductive Expr where
     | integer (value : String) (span : Span)
@@ -87,6 +114,9 @@ mutual
     | pack (type : Source.DataType) (witness : Expr) (fields : List Expr) (span : Span)
     /-- `loop { … }` whose value a `let`, an assignment or a block takes. -/
     | loopE (body : Block) (span : Span)
+    /-- `match scrutinee { pattern => value, … }`: arm `i` has `patterns[i]`
+    and `values[i]`. -/
+    | matchE (scrutinee : Expr) (patterns : List Pattern) (values : List Expr) (span : Span)
     deriving Repr, Inhabited
   inductive Stmt where
     | letE (name : String) (annotation : Option FnType) (value : Expr) (span : Span)
@@ -141,7 +171,7 @@ def Expr.span : Expr → Span
   | .finiteCall _ _ _ span | .finiteLookup _ _ span | .functionValue _ span | .call _ _ span
   | .invoke _ _ span | .lambda _ _ _ span
   | .lifted _ span | .unary _ _ span | .binary _ _ _ span | .branch _ _ _ span
-  | .block _ span | .pack _ _ _ span | .loopE _ span => span
+  | .block _ span | .pack _ _ _ span | .loopE _ span | .matchE _ _ _ span => span
 
 def Stmt.span : Stmt → Span
   | .letE _ _ _ span | .unpack _ _ _ span | .mutE _ _ _ span | .assign _ _ span | .ifE _ _ _ span

@@ -181,7 +181,15 @@ these:
 
 - a macro,
 - a function that the token replay reads,
-- an operation that the token replay alone has, such as `Ok` or `bind`.
+- an operation that the token replay alone has, such as `Ok` or `bind`,
+- `Some` or `None`, unless the function has a form that the token replay
+  cannot read: a finite binder, a type `Fn<…>`, a `while` or a `loop`. Both
+  checkers have these two constructors.
+
+Both checkers have `match` and the option type too. Neither makes a function
+leave the table: the driver leaves a function with one of them and without a
+form above out of its proposal, and the kernel reads a proposed function with
+the ordinary checker. Each checker accepts such a function by its own rules.
 
 Such a function leaves the table, and so does each function of a table
 that names it, and so on. With `--dep`, the entry `main` leaves the table
@@ -1537,6 +1545,11 @@ Types use a `kind` tag:
 - `pair`: `element` is the string `Nat` or `Int`, for example
   `{"kind":"pair","element":"Nat"}`. Lean independently rejects other elements.
   This is a closed homogeneous value family, not general parametric data.
+- `option`: `payload: Type`, for example
+  `{"kind":"option","payload":{"kind":"named","name":"Int"}}`. The payload
+  is a scalar, a pair, a represented scalar or an option (`E_PROTOCOL`
+  otherwise). Of these Lean admits `Nat`, `Int`, a pair and an option
+  (`E_UNSUPPORTED` for the others). Type nesting is bounded to 64 levels.
 - `point`: `target: Index`, `source: Index`.
 - `morphism`: `source: Index`, `target: Index`.
 - `pointed`: `setting` is `Scheme` or `CInfScheme`; `base` holds a coefficient
@@ -1585,11 +1598,23 @@ in dispatch keys/selectors or recursive Fn contracts.
 - `binary`: `op` (`+`, `-`, `*`, `==`, `!=`, `<`, `<=`, `>`, `>=`, `&&`, `||`),
   `left: Expr`, `right: Expr`.
 - `if`: `condition: Expr`, `then_branch: Block`, `else_branch: Block`.
+- `match`: `scrutinee: Expr`, `arms: [{ "pattern": Pattern, "value": Expr }...]`.
 - `block`: `body: Block`.
 - `loop`: `body: Block`. The expression has the value of its `break`, and it
   may occur only as the value of a `let` or `assign` statement or as the
   result of a block (`E_UNSUPPORTED`).
 - `pack`: `scheme: Expr`, `point: Expr`.
+
+Pattern: a `kind` tag and `span`. `bind` has `name`, where `_` binds nothing;
+`boolean` has a boolean `value`; `none` has no payload; `some` has
+`payload: Pattern`. Unknown pattern tags are rejected. `Some(e)` is a `call`
+with the callee `Some`, and `None` is a `variable`. Lean reads them as the
+constructors of an option only where no binding and no declaration has the
+name. The checker reads each pattern, arm and subject again from the bytes
+of its file, so a changed one that the checker would accept by itself yields
+`E_FUNCTION_SOURCE`.
+[`match` expressions](language/expressions.md#match-expressions) gives the
+rules of types, coverage and reachability, which Lean checks.
 
 An ordinary function name may occur as `variable`; a generic family may not.
 A string `call` may refer to a local Fn binding. The `invoke` form supports

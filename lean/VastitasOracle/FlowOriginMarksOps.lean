@@ -113,10 +113,23 @@ theorem lookupLines_ok (narrow : Bool) (assign : Line) (b dst : Nat) (r : Nat â†
   split <;> safeParts
   all_goals apply ho
 
+private theorem optionLabel (assign : Line) (b : Nat) (payload : ExactLibrary.Kind) (step : MidIR.OptionOp)
+    (a : Nat) (h : L assign) : L (optionLine assign b payload step a) := by
+  have name : OK step.name := by cases step <;> decide +kernel
+  have tag : OK (optionTag payload step) := by unfold optionTag; safeParts
+  have last : OK (optionDefault payload step) := by
+    cases step <;> cases payload <;> first
+      | exact (by decide +kernel : OK "")
+      | exact (by decide +kernel : OK ", i32 1")
+      | exact (by decide +kernel : OK ", i32 0")
+  unfold optionLine optionRhs reg
+  safeParts
+
 theorem ops (narrow : Bool) (fs : Array Signature) (tables : Array FiniteTable)
     (kinds : Array ExactLibrary.Kind) (f b dst : Nat) (op : Op) :
     LS (opLines narrow fs tables kinds f b dst op) := by
   cases op <;> simp only [opLines,cmpReg,fnName,primitiveSymbol,runtime]
+  case option payload step a => exact LS.cons (optionLabel _ _ _ _ _ (by simp only [reg]; safeParts)) LS.nil
   case transfer s slot src => cases src <;> cases s <;> simp only [reg] <;> safeParts
   all_goals try with_reducible apply real <;> first | intro a; unfold reg; safeParts | unfold reg; safeParts
   all_goals try with_reducible apply lookupLines_ok <;> first | intro a; unfold reg; safeParts | unfold reg; safeParts

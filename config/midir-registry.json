@@ -1554,6 +1554,86 @@
       "tag": "f64_imag_part.v1"
     },
     {
+      "effect": "value",
+      "evidence": [
+        "VastitasOracle.MidIR.option_from_core",
+        "VastitasOracle.MidIR.default_from_core",
+        "VastitasOracle.MidIR.unary_constructor_coverage"
+      ],
+      "family": "pure",
+      "lowering": {
+        "rule": "same"
+      },
+      "phases": [
+        "optimization",
+        "execution"
+      ],
+      "signature": {
+        "rule": "payload"
+      },
+      "tag": "option_none.v1"
+    },
+    {
+      "effect": "value",
+      "evidence": [
+        "VastitasOracle.MidIR.option_from_core",
+        "VastitasOracle.MidIR.default_from_core",
+        "VastitasOracle.MidIR.unary_constructor_coverage"
+      ],
+      "family": "pure",
+      "lowering": {
+        "rule": "same"
+      },
+      "phases": [
+        "optimization",
+        "execution"
+      ],
+      "signature": {
+        "rule": "payload"
+      },
+      "tag": "option_some.v1"
+    },
+    {
+      "effect": "value",
+      "evidence": [
+        "VastitasOracle.MidIR.option_from_core",
+        "VastitasOracle.MidIR.default_from_core",
+        "VastitasOracle.MidIR.unary_constructor_coverage"
+      ],
+      "family": "pure",
+      "lowering": {
+        "rule": "same"
+      },
+      "phases": [
+        "optimization",
+        "execution"
+      ],
+      "signature": {
+        "rule": "payload"
+      },
+      "tag": "option_is_some.v1"
+    },
+    {
+      "effect": "value",
+      "evidence": [
+        "VastitasOracle.MidIR.option_from_core",
+        "VastitasOracle.MidIR.default_from_core",
+        "VastitasOracle.MidIR.unary_constructor_coverage"
+      ],
+      "family": "pure",
+      "lowering": {
+        "rule": "same"
+      },
+      "phases": [
+        "optimization",
+        "execution"
+      ],
+      "signature": {
+        "rule": "payload"
+      },
+      "tag": "option_get.v1"
+    },
+    {
       "effect": "transfer",
       "evidence": [
         "VastitasOracle.MidIR.execute_run_with",
@@ -2083,6 +2163,10 @@
       "theorem": "VastitasKernel.MidIR.Registry.realOps_complete"
     },
     {
+      "declaration": "VastitasKernel.MidIR.OptionOp",
+      "theorem": "VastitasKernel.MidIR.Registry.optionOps_complete"
+    },
+    {
       "declaration": "VastitasKernel.MidIR.IntLiteral",
       "theorem": "VastitasKernel.MidIR.Registry.intLiteral_registered"
     },
@@ -2151,7 +2235,11 @@
     "vastitas_primitive_bool_v1",
     "vastitas_primitive_nat_v1",
     "vastitas_primitive_pair_v1",
-    "vastitas_primitive_indexed_v1"
+    "vastitas_primitive_indexed_v1",
+    "vastitas_option_none_v1",
+    "vastitas_option_some_v1",
+    "vastitas_option_is_some_v1",
+    "vastitas_option_get_v1"
   ],
   "storage_symbols": [
     "vq_storage_allocate",

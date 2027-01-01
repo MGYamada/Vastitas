@@ -65,6 +65,8 @@ inductive Op where
   | status (value : Int)
   /-- A step on an option whose payload has this kind. Each step reads one slot. -/
   | option (payload : Kind) (step : OptionOp) (operand : Nat)
+  /-- A step on a vector whose items have this type. -/
+  | vec (element : VecElem) (step : VecOp) (operands : List Nat)
   deriving DecidableEq
 
 structure Edge where
@@ -183,6 +185,20 @@ def optionInput (payload : Kind) : OptionOp → Kind
   | .some => payload
   | .isSome | .get => .option
 
+/-- The kinds of the operands of a step on a vector. The vector without an
+item reads `()`. An index is an `Int`. -/
+def vecInputs (element : VecElem) : VecOp → List Kind
+  | .new => [.unit]
+  | .push => [.vec, Kind.ofElement element]
+  | .len => [.vec]
+  | .get => [.vec, .int]
+
+/-- The kind of the result of a step on a vector. -/
+def vecResult : VecOp → Kind
+  | .new | .push => .vec
+  | .len => .nat
+  | .get => .option
+
 def Op.result (fs : Array Signature) : Op → Option Kind
   | .transfer s _ src => some (if src.isSome then .unit else cellKind s)
   | .unit => some .unit
@@ -198,6 +214,7 @@ def Op.result (fs : Array Signature) : Op → Option Kind
   | .status _ => some .status
   | .option _ .none _ | .option _ .some _ => some .option
   | .option payload .get _ => some payload
+  | .vec _ step _ => some (vecResult step)
   | _ => some .bool
 
 def realInputs (f : BinaryFloat.Format) : RealOp → List Kind
@@ -228,6 +245,7 @@ def Op.inputs (fs : Array Signature) (o : Op) : Option (List Nat × List Kind) :
   | .lookup _ args => return (args, args.map fun _ => .finite)
   | .view a => return ([a],[.indexed])
   | .option payload step a => return ([a], [optionInput payload step])
+  | .vec element step args => return (args, vecInputs element step)
 
 /-- The result kinds of a primitive, with the name of the runtime function. -/
 def primitiveResults : List (Kind × String) :=
@@ -370,7 +388,8 @@ def Code.validEntry (c : Code) (entry : Nat) : Bool := Id.run do
     let some b := start.blocks[i]? | return false
     bytes := bytes + (label.getD "").utf8ByteSize
     unless prior < i && !b.params.isEmpty &&
-        !(b.params.head? matches some .indexed | some .finite | some .status | some (.complex _) | some .option) &&
+        !(b.params.head? matches some .indexed | some .finite | some .status | some (.complex _) | some .option |
+          some .vec) &&
         bytes ≤ maxLabelBytes do
       return false
     prior := i
@@ -485,6 +504,7 @@ def flowKind : MidIR.Ty → Option Kind
     -- The payload is an object of the exact runtime.
     guard (← flowKind payload).boxed
     return .option
+  | .vec _ => some .vec
   | t => Kind.ofTy t
 
 /-- The runtime call that builds or opens a package. -/
@@ -527,6 +547,9 @@ def translateOp (code : Opcode .execution) (refs : List Nat) (table : Table := {
     let kind ← flowKind payload
     guard kind.boxed
     return .option kind step a
+  | .vecOp element step, args => do
+    guard (args.length == (vecInputs element step).length)
+    return .vec element step args
   | .transfer s slot true, [] => return .transfer s slot none
   | .transfer s slot false, [src] => return .transfer s slot (some src)
   | .compare op (.real f), [a,b] => return .realCompare f op a b
@@ -565,6 +588,7 @@ def readKind : String → Option Kind
   | "Finite" => some .finite
   | "Status" => some .status
   | "Option" => some .option
+  | "Vec" => some .vec
   | "F32<CC>" => some (.complex .binary32) | "F64<CC>" => some (.complex .binary64)
   | "F32<RR>" => some (.real .binary32) | "F64<RR>" => some (.real .binary64)
   | t => Kind.read t

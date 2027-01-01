@@ -10,6 +10,7 @@ have arbitrary precision, so arithmetic never overflows.
 > ```text
 > Expression -> LiteralExpression | UnitExpression | PathExpression
 >     | GroupedExpression | BlockExpression | NewmathExpression | FloatExpression | IfExpression | MatchExpression
+>     | VectorExpression | ItemExpression | LengthExpression
 >     | CallExpression | OperatorExpression | LambdaExpression | PackExpression | FiniteLookupExpression
 >     | FiniteCallExpression
 > ```
@@ -418,6 +419,75 @@ uses `--dep monad=./monad`. Its function `divisor` returns an option, and
 ```
 
 The program writes `10 25` on standard output.
+
+## Vector expressions
+
+> **Syntax**
+>
+> ```text
+> VectorExpression -> `[` ( Expression ( `,` Expression )* `,`? )? `]`
+> ItemExpression -> Expression `[` Expression `]`
+>     | Expression `.` `get` `(` Expression `)`
+> LengthExpression -> Expression `.` `len` `(` `)`
+> ```
+
+`[a, b, c]` is the [vector](types.md#vector-types) with the values of `a`,
+`b` and `c` as its items, in that order. `[]` is the vector without an item.
+The **length** of a vector is the number of its items.
+
+| Expression | Type | Value |
+| --- | --- | --- |
+| `[a, b]` | `Vec<Int>` | The vector of the items, in order |
+| `xs.len()`, `len(xs)` | `Nat` | The length of `xs` |
+| `xs[i]`, `xs.get(i)`, `get(xs, i)` | `Option<Int>` | `Some` of the item at position `i`, or `None` |
+
+Rules:
+
+- Each item of a vector expression must have type `Int`, which is its
+  expected type. An item of another type is an error (`E_TYPE`), as in
+  `[true]` and in `[n]` for `n: Nat`.
+- A vector expression has at most 512 items. A longer one is an error
+  (`E_LIMIT`).
+- The expression before `[`, before `.len()` and before `.get(…)`, and the
+  first argument of `len` and of `get`, must be a vector. Another type is an
+  error (`E_TYPE`).
+- The index must have type `Nat` or `Int`. Another type is an error
+  (`E_TYPE`).
+- Positions count from 0. `xs[i]` is `Some` of the item at position `i`
+  where `i` is at least 0 and less than the length of `xs`, and `None` for
+  every other index. No index is an error when the program runs.
+- `xs[i]` is an option, so it is no operand of arithmetic: `xs[0] + 1` is an
+  error (`E_TYPE`). A [`match` expression](#match-expressions) reads the item.
+- The three forms are postfix forms. They bind more tightly than every
+  operator: in `a + xs.len()` the length belongs to `xs`.
+- `len` and `get` are no reserved names. Where a binding in scope or a
+  declaration of the program has the name, the name means that binding or
+  declaration, and `len(xs)` or `get(xs, i)` is a call of it. The forms
+  `xs.len()` and `xs.get(i)` always read the vector.
+- `len` takes one argument and `get` takes two. `xs.len()` takes none and
+  `xs.get(i)` takes one. Another number of arguments is an error
+  (`E_ARITY`).
+- A vector has no other method. `xs.push(1)` is an error (`E_PARSE`), and no
+  expression gives a vector with one more item.
+- [`if` statements](statements.md#if-statements) gives the meaning of `[`
+  after an `if` with `else` at the beginning of a statement.
+- The condition of a `while` loop that compares a variable with `xs.len()`
+  gives no evidence that the [loop ends](statements.md#loops-that-end)
+  (`E_TERMINATION`). Bind the length first, as in `let n = xs.len();`, or
+  use `for i in 0..xs.len()`.
+- A file with a vector expression is a file with macros or IO.
+  [Calls of ordinary functions](macros-and-io.md#calls-of-ordinary-functions)
+  says which of its functions have the forms of this section.
+
+[`examples/book/expressions/vector-items.vast`](https://github.com/MGYamada/Vastitas/blob/main/examples/book/expressions/vector-items.vast)
+uses `--dep monad=./monad`. Its function `largest` reads each item of a
+vector, and `squares` builds one:
+
+```vast
+{{#include ../../examples/book/expressions/vector-items.vast:items}}
+```
+
+The program writes `9 -1` on standard output.
 
 ## Call expressions
 

@@ -172,8 +172,9 @@ private def scan (file : Source) (names : Names) (here : Thunk Bindings) (start 
       named := false
     if body > 0 then
       -- A vector literal needs no type annotation. Indexed pack and
-      -- unpack also use brackets for their fields.
-      if t.value == "[" && !(before == "fields" && previous == ":") then return .tokens
+      -- unpack also use brackets for their fields. The ordinary grammar has
+      -- the vector of integers too.
+      if options && t.value == "[" && !(before == "fields" && previous == ":") then return .tokens
       -- An action has no `let _` on the indexed path. A callback does.
       if action && body == 1 && previous == "let" && t.value == "_" then return .tokens
       if t.kind == .text && !(previous == "(" && before == "!") then return .tokens
@@ -183,7 +184,7 @@ private def scan (file : Source) (names : Names) (here : Thunk Bindings) (start 
       if ["=", ".", "!", "}", "{", "+", "-", "*"].contains t.value then exprStmt := false
       if t.value == ";" && exprStmt then return .tokens
       if t.value == "}" then body := body - 1
-    if before == "Vec" && previous == "<" && ["Int", "I64", "U8"].contains t.value then return .tokens
+    if options && before == "Vec" && previous == "<" && ["Int", "I64", "U8"].contains t.value then return .tokens
     bang := custom && t.value == "!"
     custom := t.kind == .name && !reserved t.value && !["show", "println"].contains t.value
     if t.kind == .name then
@@ -200,9 +201,9 @@ private def scan (file : Source) (names : Names) (here : Thunk Bindings) (start 
         ["Option", "Result", "StdIO", "Vec", "BufReader", "BufWriter", "IntoInnerError"].contains before
       let typePosition := [":", "->", "&"].contains previous || typeArgument ||
         (before == "&" && previous == "mut")
-      -- The ordinary grammar has `match` and `Option<T>` too. `options` is
-      -- false for a function that this grammar alone can read.
-      let selects := options || (t.value != "match" && t.value != "Option")
+      -- The ordinary grammar has `match`, `Option<T>` and `Vec<Int>` too.
+      -- `options` is false for a function that this grammar alone can read.
+      let selects := options || !["match", "Option", "Vec"].contains t.value
       if selects && (item || input || (value && t.value == "match") || (typePosition && types.contains t.value)) then
         -- A path such as match::g or Option::generic::q can name an
         -- indexed family. Its first segment alone selects no IO syntax.
@@ -225,8 +226,8 @@ def needed (file : Source) (names : Names := {}) : Bool := choose file names != 
 
 /-- The choice of each item of a file: `choose`, for the tokens from the
 token `first` up to the byte `stop`, with the declarations and the imports of
-the whole file. With `options` false, `match` and `Option<T>` choose nothing:
-the ordinary grammar has both. -/
+the whole file. With `options` false, `match`, `Option<T>`, `Vec<Int>` and the
+brackets of a vector choose nothing: the ordinary grammar has them. -/
 def chooser (file : Source) (names : Names := {}) : Token → Nat → Bool → Choice :=
   let here := Thunk.mk fun _ => bindings file
   fun first stop options =>

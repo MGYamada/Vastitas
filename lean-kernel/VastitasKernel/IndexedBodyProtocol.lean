@@ -39,14 +39,20 @@ def pureType (j : Json) : Except String Core.PureType := do
   | _ => throw "expected a scalar or homogeneous Pair type"
 
 /-- The types of pure values. An option nests them, and a type is as deep as
-its text is long, so the depth has the limit of every type. -/
+its text is long, so the depth has the limit of every type. The items of a
+vector are integers. -/
 def valueType : Nat → Json → Except String Core.PureType
   | 0, _ => throw "IR type nesting exceeds the supported limit"
   | fuel + 1, j => do
-    if (← str j "kind") == "option" then
+    match ← str j "kind" with
+    | "option" =>
       fields j ["kind", "payload"]
       return .option (← valueType fuel (← field j "payload"))
-    pureType j
+    | "vec" =>
+      fields j ["kind", "element"]
+      unless (← pureType (← field j "element")) == .int do throw "expected the item type Int"
+      return .vec .int
+    | _ => pureType j
 
 def typeArgument (j : Json) : Except String Source.TypeArgument := do
   match ← str j "kind" with
@@ -68,7 +74,7 @@ def dataType (j : Json) : Except String Source.DataType := do
     if name == "Scheme" || name == "CInfScheme" then return .legacy (.named name)
     return .pure (← pureType j)
   | "pair" | "representation" => return .pure (← pureType j)
-  | "option" => return .pure (← valueType Limits.typeNesting j)
+  | "option" | "vec" => return .pure (← valueType Limits.typeNesting j)
   | "point" =>
     fields j ["kind", "target", "source"]
     return .legacy (.point (← legacyIndex (← field j "target")) (← legacyIndex (← field j "source")))
@@ -105,7 +111,7 @@ def callableType : Nat → Json → Except String FunctionSource.SignatureSyntax
       let name ← str j "name"
       if let .ok t := pureType j then return .data (.pure t)
       return .data (.legacy (.named name))
-    | "finite_hom" | "pair" | "representation" | "option" | "point" | "morphism" | "pointed" =>
+    | "finite_hom" | "pair" | "representation" | "option" | "vec" | "point" | "morphism" | "pointed" =>
       return .data (← dataType j)
     | _ => throw "Fn signatures support scalars, finite Hom and recursive Fn types"
 
@@ -227,6 +233,20 @@ mutual
           fields arm ["pattern", "value"]
           return (← pattern fuel (← field arm "pattern"), ← expression fuel (← field arm "value"))
         return .matchE (← expression fuel (← field j "scrutinee")) (arms.map (·.1)) (arms.map (·.2)) span
+      | "vector" =>
+        fields j (common ++ ["items"])
+        return .vector .literal (← (← array j "items").mapM (expression fuel)) span
+      | "index" =>
+        fields j (common ++ ["value", "index"])
+        return .vector .index [← expression fuel (← field j "value"), ← expression fuel (← field j "index")] span
+      | "method" =>
+        fields j (common ++ ["name", "receiver", "args"])
+        let receiver ← expression fuel (← field j "receiver")
+        let args ← (← array j "args").mapM (expression fuel)
+        match ← str j "name", args with
+        | "len", [] => return .vector .length [receiver] span
+        | "get", [index] => return .vector .get [receiver, index] span
+        | _, _ => throw "unknown method of a vector"
       | _ => throw "unknown indexed expression kind"
   def statement : Nat → Json → Except String FunctionSource.Stmt
     | 0, _ => throw "IR nesting exceeds the supported limit"

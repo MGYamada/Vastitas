@@ -735,7 +735,33 @@ def resource_loop(tree, mode, grammar):
                 yield node
 
 
-OPTION_FORMS = frozenset({"MatchExpression", "OptionType"})
+def complete(node):
+    """Whether an `if` statement has an `else` at the end of its chain."""
+    last = node.children[-1]
+    return "else" in node.children and (last.name != "IfStatement" or complete(last))
+
+
+def item_after_conditional(tree, mode, grammar):
+    """A vector of one expression without a comma as the result of a block, after an `if` statement
+    with `else` or a floating-point statement. The compiler reads an item of the value of the `if` or
+    of the block, which is an expression then."""
+    for node in tree.nodes():
+        for before, after in zip(node.children, node.children[1:]):
+            if not (isinstance(before, Node) and before.name == "Statement" and isinstance(after, Node)
+                    and isinstance(before.children[0], Node)):
+                continue
+            control = before.children[0]
+            if not (control.name == "FloatExpression" or control.name == "IfStatement" and complete(control)):
+                continue
+            first = after
+            while first.name != "VectorExpression" and first.children and isinstance(first.children[0], Node):
+                first = first.children[0]
+            if first.name == "VectorExpression" and len(first.children) == 3:
+                yield first, PARSE_CODES
+
+
+SHARED_FORMS = frozenset({"MatchExpression", "OptionType", "VectorType", "VectorExpression", "ItemExpression",
+                          "LengthExpression"})
 
 
 def ordinary_alone(tokens, before=""):
@@ -752,7 +778,7 @@ def ordinary_alone(tokens, before=""):
 
 
 def shared_form(tree, mode, grammar):
-    """A `match` expression or an option type that the checker of macros and IO reads: one outside
+    """A `match` expression, an option type or a form of a vector that the checker of macros and IO reads: one outside
     an ordinary function with a form of the ordinary grammar alone, and each one of flat mode
     beside `pub` or a path. The other checker has its own grammar for the whole function."""
     tokens = [leaf for leaf in tree.leaves()]
@@ -767,7 +793,7 @@ def shared_form(tree, mode, grammar):
     if ordinary and not (mode == "flat" and ("pub" in tokens or "::" in tokens)):
         return
     for node in tree.nodes():
-        if node.name in OPTION_FORMS:
+        if node.name in SHARED_FORMS:
             yield node, PARSE_CODES
             return
 
@@ -886,10 +912,14 @@ RULES = (
          "resource function and a function with finite binders contain no mutable variable, loop or "
          "assignment",
          "E_UNSUPPORTED", resource_loop, optional=True),
-    Rule("match or an option type that the checker of macros and IO reads", "Macros, IO and UTF-8, Calls of "
-         "ordinary functions: match and Option<T> are the forms of the indexed language in a function with "
-         "a while, a loop, a finite binder or an Fn type, and the forms of that chapter in every other "
-         "function", "E_PARSE", shared_form, optional=True, replaces=True),
+    Rule("match, an option type or a vector that the checker of macros and IO reads", "Macros, IO and UTF-8, "
+         "Calls of ordinary functions: match, Option<T>, Vec<Int> and the forms of a vector are the forms of "
+         "the indexed language in a function with a while, a loop, a finite binder or an Fn type, and the "
+         "forms of that chapter in every other function", "E_PARSE", shared_form, optional=True, replaces=True),
+    Rule("one expression in brackets after a conditional", "Statements, if statements and floating-point "
+         "statements: after an if with else or a floating-point block at the beginning of a statement, one "
+         "expression in brackets without a comma reads an item of its value, so its branches or its block "
+         "must have a value", "E_UNSUPPORTED", item_after_conditional, optional=True),
     Rule("match subject that begins with another token", "Expressions, match expressions: the subject must "
          "begin with a name or a number", "E_PARSE", match_subject, optional=True),
     Rule("Some without a pattern", "Expressions, match expressions: Some takes one pattern in parentheses",

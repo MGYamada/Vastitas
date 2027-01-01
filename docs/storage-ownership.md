@@ -166,6 +166,13 @@ They do not meet the budget. A loop builds the value of each integer literal
 again in every iteration, which takes most of the time of two of the three
 loops. The page of that program names the issue that owns the gap.
 
+A [vector of integers](language/types.md#vector-types) is a pure value, and
+its cost is unmeasured against C. A vector expression with `n` items copies
+the items at each of its `n` steps, and each read of an item allocates an
+option. Both depart from the cost contract above. The
+[history of the checker](internals/indexed-checker.md#history) names the
+issue that owns the gap.
+
 > **Implementation note.** The acceptance of this section on a controlled
 > host is open. [Implementation status](internals/resource-checking.md#implementation-status)
 > records what is implemented and measured.

@@ -302,12 +302,20 @@ partial def ty : Parser Ty := nested do
     -- Its request has no place for a payload that is no pure type.
     let value := match payload with
       | .named name => ["Nat", "Int", "Bool", "Unit"].contains name
-      | .pair _ | .option _ | .real _ | .complex _ => true
+      | .pair _ | .option _ | .vec _ | .real _ | .complex _ => true
       | _ => false
     unless value do
-      throw ⟨"E_UNSUPPORTED", "the payload of an option is `Nat`, `Int`, a pair or an option", first.span⟩
+      throw ⟨"E_UNSUPPORTED", "the payload of an option is `Nat`, `Int`, a pair, a vector or an option", first.span⟩
     discard closeType
     return .option payload
+  -- `Vec` is a name. Before `<` and a scalar type it is the type of a vector.
+  -- `Vec<X>` with another name is a type of the program.
+  if name == "Vec" && (← atToken "<") && ["Int", "Nat", "Bool", "Unit", "I64", "U8"].contains (← lookahead).value then
+    discard (expect "<")
+    let item ← advance
+    unless item.value == "Int" do throw ⟨"E_UNSUPPORTED", "the items of a vector are `Int`", item.span⟩
+    discard closeType
+    return .vec (.named "Int")
   if (← get).package then
     if (name == "F32" || name == "F64") && (← atToken "<") then return ← represented t
     if (← atToken "::") || name == "Object" ||

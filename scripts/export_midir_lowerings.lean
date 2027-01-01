@@ -56,7 +56,8 @@ private def binaryOperators : List (Name × VastitasKernel.BinaryOp) := [
   (``VastitasKernel.BinaryOp.eq, .eq), (``VastitasKernel.BinaryOp.ne, .ne),
   (``VastitasKernel.BinaryOp.lt, .lt), (``VastitasKernel.BinaryOp.le, .le),
   (``VastitasKernel.BinaryOp.gt, .gt), (``VastitasKernel.BinaryOp.ge, .ge),
-  (``VastitasKernel.BinaryOp.and, .and), (``VastitasKernel.BinaryOp.or, .or)]
+  (``VastitasKernel.BinaryOp.and, .and), (``VastitasKernel.BinaryOp.or, .or),
+  (``VastitasKernel.BinaryOp.push, .push), (``VastitasKernel.BinaryOp.item, .item)]
 
 
 /-- A type-valued definition: an abbreviation or a type family. -/
@@ -175,6 +176,7 @@ private def tyName : Ty → String
   | .pair .nat => "Pair<Nat>" | .pair .int => "Pair<Int>" | .real f => f.label ++ "<RR>" | .finite _ => "finite" | .indexed _ => "indexed"
   | .complex f => f.label ++ "<CC>"
   | .option payload => "Option<" ++ tyName payload ++ ">"
+  | .vec element => "Vec<" ++ element.label ++ ">"
   | .object .. => "object" | .package _ => "package"
 
 /-- One registry entry with the checked theorems that the oracle names for it. -/

@@ -1097,6 +1097,7 @@ mutual
         invalidExpression fuel witness <|> components.findSome? (invalidExpression fuel)
       | .matchE scrutinee _ values _ =>
         invalidExpression fuel scrutinee <|> values.findSome? (invalidExpression fuel)
+      | .vector _ operands _ => operands.findSome? (invalidExpression fuel)
       | .integer .. | .float .. | .boolean .. | .unit _ | .variable .. | .functionValue .. | .lifted .. => none
   private def invalidStatement : Nat → Indexed.FunctionSource.Stmt → Option (Span × String)
     | 0, _ => none

@@ -81,6 +81,8 @@ inductive Value where
   | absent
   /-- An option with its value. -/
   | present (value : Value)
+  /-- A vector of integers, by its items in order. -/
+  | vector (items : List Int)
   | object (value : Object)
   | indexed (value : IndexedValue)
   | package (witness : Object) (fields : List IndexedValue)

@@ -300,9 +300,10 @@ private theorem option_name (payload : Kind) (step : OptionOp) (boxed : payload.
     (Registry.realOps.find? fun (g,k) => "scalar." ++ k.name g == "step." ++ optionTag payload step) = none ∧
     ':' ∉ ("step." ++ step.name).toList ∧ ':' ∉ payload.name.toList ∧
     readKind payload.name = some payload ∧
-    Registry.optionOps.find? ("step." ++ ·.name == "step." ++ step.name) = some step := by
+    Registry.optionOps.find? ("step." ++ ·.name == "step." ++ step.name) = some step ∧
+    (Registry.vecOps.find? fun (e,op) => "step." ++ op.name e == "step." ++ optionTag payload step) = none := by
   cases payload with
-  | nat | int | option => cases step <;> decide +kernel
+  | nat | int | option | vec => cases step <;> decide +kernel
   | pair e => cases e <;> cases step <;> decide +kernel
   | _ => cases boxed
 
@@ -316,7 +317,7 @@ private theorem option_rhs (i : Nat) (payload : Kind) (step : OptionOp) (a : Nat
     have num := FlowData.decimal_safe (c := ch) (by simp at hc; rcases hc with rfl|rfl <;> decide)
     simp at hc num
     cases payload with
-    | nat | int | option =>
+    | nat | int | option | vec =>
       rcases hc with rfl|rfl <;> cases step <;>
         simp [optionRhs,optionResult,optionInput,optionDefault,OptionOp.name,Kind.abi,Line.text,reg,num]
     | pair e =>
@@ -324,7 +325,7 @@ private theorem option_rhs (i : Nat) (payload : Kind) (step : OptionOp) (a : Nat
         simp [optionRhs,optionResult,optionInput,optionDefault,OptionOp.name,Kind.abi,Line.text,reg,num]
     | _ => cases boxed
   · cases payload with
-    | nat | int | option | pair e =>
+    | nat | int | option | vec | pair e =>
       cases step
       case isSome =>
         exact ⟨"call i32 @va",by simp,by
@@ -341,7 +342,7 @@ theorem simple_option (i : Nat) (payload : Kind) (step : OptionOp) (a : Nat) (ha
     (boxed : payload.boxed = true) :
     Simple i (.option payload step a)
       ((optionRhs i payload step a).text ++ " ; " ++ ("step." ++ optionTag payload step ++ " " ++ toString a)) := by
-  obtain ⟨hname,space,semi,eq,notReal,colonStep,colonKind,kind,found⟩ := option_name payload step boxed
+  obtain ⟨hname,space,semi,eq,notReal,colonStep,colonKind,kind,found,notVec⟩ := option_name payload step boxed
   obtain ⟨safe,p,hp,start⟩ := option_rhs i payload step a boxed
   simp at semi eq
   let tag := "step." ++ optionTag payload step ++ " " ++ toString a
@@ -376,7 +377,7 @@ theorem simple_option (i : Nat) (payload : Kind) (step : OptionOp) (a : Nat) (ha
   have ok : Simple i (.option payload step a) text := by
     refine ⟨by simp [text,tag,safe '=' (by simp),eq,digitEq], ordinary',?_⟩
     intros
-    simp only [readOp,notUnit,Bool.false_eq_true,↓reduceIte,first,readAnnotation,second,hname,notReal,third,
+    simp only [readOp,notUnit,Bool.false_eq_true,↓reduceIte,first,readAnnotation,second,hname,notReal,notVec,third,
       kind,found,slot,bind,Option.bind_some,pure]
   exact ok
 
@@ -459,4 +460,132 @@ theorem real_steps (narrow : Bool) (fs : Array Signature) (tables : Array Finite
       refine .cons (one _ _ _ _ _ _ _ hd bound ok _ ?_) .nil
       simp only [Line.text,realArgs,regs,String.append_assoc,String.join_cons,String.join_append,
         String.join_nil,String.append_empty,List.cons_append]
+/-- The tag of a step on a vector holds no separator of a line, is no tag of a
+scalar step, and names its step and the type of its items. -/
+private theorem vec_name (element : VecElem) (step : VecOp) :
+    ("step." ++ step.name element == "status") = false ∧ ' ' ∉ ("step." ++ step.name element).toList ∧
+    ';' ∉ ("step." ++ step.name element).toList ∧ '=' ∉ ("step." ++ step.name element).toList ∧
+    (Registry.realOps.find? fun (g,k) => "scalar." ++ k.name g == "step." ++ step.name element) = none ∧
+    (Registry.vecOps.find? fun (e,op) => "step." ++ op.name e == "step." ++ step.name element) =
+      some (element,step) := by
+  cases element <;> cases step <;> decide +kernel
+
+/-- The call of a step on a vector holds no separator of a line and begins as
+a call of the exact runtime. -/
+private def VecText (rhs : Line) :=
+  (∀ ch ∈ ['=',';'], ch ∉ rhs.text.toList) ∧ rhs.text.startsWith "call ptr"
+
+private theorem vec_text1 (i : Nat) (element : VecElem) (step : VecOp) (a : Nat)
+    (unary : step = .new ∨ step = .len) : VecText (vecRhs i element step [a]) := by
+  constructor
+  · intro ch hc
+    have num := FlowData.decimal_safe (c := ch) (by simp at hc; rcases hc with rfl|rfl <;> decide)
+    simp at hc num
+    cases element
+    rcases unary with rfl|rfl <;> rcases hc with rfl|rfl <;>
+      simp [vecRhs,vecResult,vecInputs,typedOperands,separated,VecOp.name,Kind.abi,Line.text,reg,num]
+  · cases element
+    rcases unary with rfl|rfl <;>
+      (apply String.startsWith_string_iff.mpr
+       simp [vecRhs,vecResult,vecInputs,typedOperands,separated,VecOp.name,Kind.abi,Line.text])
+
+private theorem vec_text2 (i : Nat) (element : VecElem) (step : VecOp) (a b : Nat)
+    (binary : step = .push ∨ step = .get) : VecText (vecRhs i element step [a,b]) := by
+  constructor
+  · intro ch hc
+    have num := FlowData.decimal_safe (c := ch) (by simp at hc; rcases hc with rfl|rfl <;> decide)
+    simp at hc num
+    cases element
+    rcases binary with rfl|rfl <;> rcases hc with rfl|rfl <;>
+      simp [vecRhs,vecResult,vecInputs,typedOperands,separated,VecOp.name,Kind.abi,Kind.ofElement,Line.text,reg,num]
+  · cases element
+    rcases binary with rfl|rfl <;>
+      (apply String.startsWith_string_iff.mpr
+       simp [vecRhs,vecResult,vecInputs,typedOperands,separated,VecOp.name,Kind.abi,Kind.ofElement,Line.text])
+
+/-- The line of a step on a vector reads as that step. -/
+private theorem simple_vec (i : Nat) (element : VecElem) (step : VecOp) (args : List Nat) (slots : String)
+    (rhs : Line) (clear : VecText rhs) (valid : ClearSlots slots args) :
+    Simple i (.vec element step args) (rhs.text ++ " ; " ++ ("step." ++ step.name element ++ " " ++ slots)) := by
+  obtain ⟨hname,space,semi,eq,notReal,found⟩ := vec_name element step
+  simp at semi eq
+  obtain ⟨⟨ns,nt,ne⟩,refs⟩ := valid
+  obtain ⟨safe,start⟩ := clear
+  let tag := "step." ++ step.name element ++ " " ++ slots
+  let text := rhs.text ++ " ; " ++ tag
+  have hit : text.startsWith "call ptr" := by
+    apply String.startsWith_string_iff.mpr
+    simp only [text,String.toList_append]
+    exact (String.startsWith_string_iff.mp start).trans ((List.prefix_append ..).trans (List.prefix_append ..))
+  have ordinary' : ordinary text := ordinary_of hit (by decide)
+  have notUnit := neqUnit hit (by decide)
+  have first : text.splitOn " ; " = [rhs.text,tag] := FlowData.split_second _ _ _ ' ' ';' [' ']
+    rfl (by decide) (safe _ (by simp)) (by simp [tag,semi,nt])
+  have second : tag.splitOn " " = ["step." ++ step.name element,slots] :=
+    FlowSplit.splitOn_simple _ _ _ ' ' [] rfl space ns
+  have ok : Simple i (.vec element step args) text := by
+    refine ⟨by simp [text,tag,safe '=' (by simp),eq,ne], ordinary',?_⟩
+    intros
+    simp only [readOp,notUnit,Bool.false_eq_true,↓reduceIte,first,readAnnotation,second,hname,notReal,found,
+      refs,bind,Option.bind_some,pure]
+  exact ok
+
+private theorem read_length {α β : Type} (f : α → Option β) :
+    ∀ {xs : List α} {ys : List β}, xs.mapM f = some ys → xs.length = ys.length
+  | [], ys, h => by cases Option.some.inj h; rfl
+  | x :: xs, ys, h => by
+    simp only [List.mapM_cons, Option.pure_def, Option.bind_eq_bind, Option.bind_eq_some_iff,
+      Option.some.injEq] at h
+    obtain ⟨y, _, rest, tail, rfl⟩ := h
+    simp [read_length f tail]
+
+include hd bound in
+/-- A step on a vector is one line. -/
+theorem vec_steps (narrow : Bool) (fs : Array Signature) (tables : Array FiniteTable)
+    (slots : Array Kind) (element : VecElem) (step : VecOp) (args : List Nat)
+    (typed : OpTyped fs slots (.vec element step args,dst)) :
+    Steps (row c fn i params) ((opLines narrow fs tables slots fn i dst (.vec element step args)).map Line.text)
+      (running w ops) (running w (ops.push (.vec element step args))) := by
+  have size : args.length = (vecInputs element step).length := by
+    obtain ⟨xs,ps,hit,_,read⟩ := typed
+    cases Option.some.inj hit
+    exact read_length _ read
+  cases step
+  case new =>
+    obtain ⟨a,rfl⟩ : ∃ a, args = [a] := by
+      match args, size with
+      | [a], _ => exact ⟨a,rfl⟩
+    have ha := one_arg typed (a := a) (ps := vecInputs element .new) rfl bound
+    refine .cons (one _ _ _ _ _ _ _ hd bound
+      (simple_vec i element .new [a] _ _ (vec_text1 i element .new a (.inl rfl)) (slot1 a ha)) _ ?_) .nil
+    simp [vecLine,separated,Line.text,String.append_assoc]
+    exact String.append_assoc (s₁ := " ; ") (s₂ := "step.")
+  case push =>
+    obtain ⟨a,b,rfl⟩ : ∃ a b, args = [a,b] := by
+      match args, size with
+      | [a,b], _ => exact ⟨a,b,rfl⟩
+    obtain ⟨ha,hb⟩ := two_args typed (a := a) (b := b) (ps := vecInputs element .push) rfl bound
+    refine .cons (one _ _ _ _ _ _ _ hd bound
+      (simple_vec i element .push [a,b] _ _ (vec_text2 i element .push a b (.inl rfl)) (slot2 a b ha hb)) _ ?_) .nil
+    simp [vecLine,separated,Line.text,String.append_assoc]
+    exact String.append_assoc (s₁ := " ; ") (s₂ := "step.")
+  case len =>
+    obtain ⟨a,rfl⟩ : ∃ a, args = [a] := by
+      match args, size with
+      | [a], _ => exact ⟨a,rfl⟩
+    have ha := one_arg typed (a := a) (ps := vecInputs element .len) rfl bound
+    refine .cons (one _ _ _ _ _ _ _ hd bound
+      (simple_vec i element .len [a] _ _ (vec_text1 i element .len a (.inr rfl)) (slot1 a ha)) _ ?_) .nil
+    simp [vecLine,separated,Line.text,String.append_assoc]
+    exact String.append_assoc (s₁ := " ; ") (s₂ := "step.")
+  case get =>
+    obtain ⟨a,b,rfl⟩ : ∃ a b, args = [a,b] := by
+      match args, size with
+      | [a,b], _ => exact ⟨a,b,rfl⟩
+    obtain ⟨ha,hb⟩ := two_args typed (a := a) (b := b) (ps := vecInputs element .get) rfl bound
+    refine .cons (one _ _ _ _ _ _ _ hd bound
+      (simple_vec i element .get [a,b] _ _ (vec_text2 i element .get a b (.inr rfl)) (slot2 a b ha hb)) _ ?_) .nil
+    simp [vecLine,separated,Line.text,String.append_assoc]
+    exact String.append_assoc (s₁ := " ; ") (s₂ := "step.")
+
 end VastitasOracle.FlowWires

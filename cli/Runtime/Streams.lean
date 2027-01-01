@@ -181,8 +181,7 @@ private def outputFunctions := [Output.writeBytes,Output.drain,emitBytes,pad,for
 def imports (host : Host) : List Sig := Output.imports host ++ Files.imports ++ [
   foreignFn "read" [.i32,wo,.i64] .i64,foreignFn "memcmp" [ro,ro,.i64] .i32,
   foreignFn "llvm.memmove.p0.p0.i64" [rw,ro,.i64,.bit] .void,
-  foreignFn "lean_mk_string_unchecked" [ro,.i64,.i64] obj,
-  foreignFn "mi_malloc" [.i64] obj,foreignFn "lean_array_push" [obj,obj] obj]
+  foreignFn "lean_mk_string_unchecked" [ro,.i64,.i64] obj]
 
 def functions := valueFunctions ++ textFunctions ++ errorFunctions ++ Files.handleFunctions ++
   Files.transferFunctions ++ Files.seekFunctions ++ Files.readFunctions ++ inputFunctions ++ outputFunctions

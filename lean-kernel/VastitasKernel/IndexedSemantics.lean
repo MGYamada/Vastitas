@@ -105,6 +105,7 @@ def PayloadHasType : Value → PureType → Prop
     actual = expected ∧ re < 2 ^ actual.width ∧ im < 2 ^ actual.width
   | .absent, .option _ => True
   | .present value, .option payload => PayloadHasType value payload
+  | .vector _, .vec .int => True
   | _, _ => False
 
 def ValueHasType (env : Declarations) (world : World) : Value → DataType → Prop
@@ -117,6 +118,7 @@ def ValueHasType (env : Declarations) (world : World) : Value → DataType → P
     actual = expected ∧ re < 2 ^ actual.width ∧ im < 2 ^ actual.width
   | .absent, .pure (.option _) => True
   | .present value, .pure (.option payload) => PayloadHasType value payload
+  | .vector _, .pure (.vec .int) => True
   | .object object, .object type => ObjectHasType env.indexed object type
   | .indexed value, .indexed application => IndexedHasType env.indexed world value application
   | .package witness fields, .package application => PackageHasType env witness fields application
@@ -194,7 +196,7 @@ def evalRealBinary (operator : BinaryOp) (format : BinaryFloat.Format) (left rig
   | .gt => some (.boolean (BinaryFloat.ltIEEE b a))
   | .ge => some (.boolean (BinaryFloat.leIEEE b a))
   | .complex f => if f == format then some (.complex f a.bits.toNat b.bits.toNat) else none
-  | .and | .or => none
+  | .and | .or | .push | .item => none
 
 /-- Exact floor of a finite encoded rational, unbounded in both directions.
 Both infinities and all NaNs map to zero. -/
@@ -225,6 +227,7 @@ def Value.default : PureType → Value
   | .real format => .real format 0
   | .complex format => .complex format 0 0
   | .option _ => .absent
+  | .vec _ => .vector []
 
 def evalUnary : UnaryOp → Value → Option Value
   | .neg, .integer value => some (.integer (-value))
@@ -237,6 +240,8 @@ def evalUnary : UnaryOp → Value → Option Value
   | .isPresent, .present _ => some (.boolean true)
   | .payload type, .absent => some (Value.default type)
   | .payload _, .present value => some value
+  | .emptyVec _, .unit => some (.vector [])
+  | .length, .vector items => some (.natural items.length)
   | _, _ => none
 
 def evalNatBinary (operator : BinaryOp) (left right : Nat) : Option Value :=
@@ -282,6 +287,12 @@ def evalBinary (operator : BinaryOp) : Value → Value → Option Value
     | .eq => some (.boolean true) | .ne => some (.boolean false) | _ => none
   | .real format left, .real other right =>
     if format == other then evalRealBinary operator format left right else none
+  | .vector items, .integer right => match operator with
+    | .push => some (.vector (items ++ [right]))
+    | .item => some (if right < 0 then .absent else match items[right.toNat]? with
+        | some value => .present (.integer value)
+        | none => .absent)
+    | _ => none
   | _, _ => none
 
 /-- The logical evaluator of the closed registry: the registry entry's, on the

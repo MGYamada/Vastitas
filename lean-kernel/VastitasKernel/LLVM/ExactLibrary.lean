@@ -34,13 +34,16 @@ inductive Kind where
   /-- An option, as an object of the exact runtime. The type of its payload
   stays in the checked MidIR module. -/
   | option
+  /-- A vector, as an object of the exact runtime. The type of its items
+  stays in the checked MidIR module. -/
+  | vec
   deriving DecidableEq, Repr
 
 def Kind.name : Kind → String
   | .nat => "Nat" | .int => "Int" | .bool => "Bool" | .unit => "Unit" | .pair e => s!"Pair<{e.label}>"
   | .complex f => f.label ++ "<CC>"
   | .real f => f.label ++ "<RR>" | .indexed => "Indexed" | .finite => "Finite"
-  | .status => "Status" | .option => "Option"
+  | .status => "Status" | .option => "Option" | .vec => "Vec"
 def Kind.read : String → Option Kind
   | "Nat" => some .nat | "Int" => some .int | "Bool" => some .bool
   | "Pair<Nat>" => some (.pair .nat) | "Pair<Int>" => some (.pair .int) | _ => none
@@ -49,18 +52,23 @@ def Kind.ofTy : MidIR.Ty → Option Kind
 
 /-- The kinds of the payload of an option: the objects of the exact runtime. -/
 def Kind.boxed : Kind → Bool
-  | .nat | .int | .pair _ | .option => true
+  | .nat | .int | .pair _ | .option | .vec => true
   | _ => false
 
 /-- The default value of the payload of an option, by its kind: zero, a
-pair of zeros or the option without a value. -/
+pair of zeros, the option without a value or the vector without an item. -/
 def Kind.default : Kind → Indexed.Core.Semantics.Value
   | .nat => .natural 0
   | .int => .integer 0
   | .pair .nat => .pairNat 0 0
   | .pair .int => .pairInt 0 0
   | .option => .absent
+  | .vec => .vector []
   | _ => .unit
+
+/-- The kind of an item of a vector. -/
+def Kind.ofElement : VecElem → Kind
+  | .int => .int
 
 /-- C uint32_t represents a Boolean without target-specific byte extension attributes. -/
 def Kind.abi : Kind → String

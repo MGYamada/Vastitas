@@ -58,9 +58,12 @@ The frontend decides these limits when it parses a file.
 | `parseNesting` | 64 | The levels of nested expressions and types on one path through the source. An expression or a type is one level, and each pair of parentheses, block, argument or type argument around it adds a level. The arms of the branches of a resource function share the count | An expression or a type | `E_LIMIT` |
 | Conditions of an `if` chain | 62 | The conditions of a chain of `if` and `else if` that is the whole body of a function and whose conditions are single comparisons. Each condition takes one level of `parseNesting`, and the condition and the result of each arm take further levels. A chain inside another expression admits fewer conditions | An expression | `E_LIMIT` |
 | `astDepth` | 128 | The depth of the syntax tree of an expression. In a chain of one left-associated operator, each operand adds a level | An expression | `E_LIMIT` |
+| Items of a vector expression | 512 | The items between the brackets of one [vector expression](../language/expressions.md#vector-expressions). The value is the value of `sourceNesting`: the checker builds the vector with one step for each item | A vector expression | `E_LIMIT` |
 
 An expression inside 63 pairs of parentheses is within `parseNesting`, and
-`1 + 1 + … + 1` with 128 operands is within `astDepth`.
+`1 + 1 + … + 1` with 128 operands is within `astDepth`. A vector expression
+with 512 items is within its limit, and the kernel has the same limit on the
+items of a vector of a request.
 [Exact affine algebra](#exact-affine-algebra) gives the limit on the levels of
 a polynomial expression.
 

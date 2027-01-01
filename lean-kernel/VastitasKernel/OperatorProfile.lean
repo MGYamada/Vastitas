@@ -52,6 +52,7 @@ mutual
     | .branch c a b _ => values candidate bound c ++ blockValues candidate bound a ++ blockValues candidate bound b
     | .loopE body _ => blockValues candidate bound body
     | .matchE scrutinee patterns arms _ => values candidate bound scrutinee ++ armValues candidate bound patterns arms
+    | .vector _ operands _ => operands.flatMap (values candidate bound)
     | .unit _ | .integer .. | .float .. | .boolean .. | .lifted .. => []
     termination_by expr => (sizeOf expr, 0)
   def armValues (candidate : String → Bool) (bound : Bound) : List Pattern → List Expr → List Mention

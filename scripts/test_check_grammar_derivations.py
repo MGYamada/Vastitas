@@ -323,7 +323,7 @@ class RuleTests(unittest.TestCase):
         def function(*body, binders=(), result=("Int",)):
             return Node("Item", [Node("VisibleItem", [Node("Function", [Node("OrdinaryFunction", [
                 "fn", "f", *binders, "(", ")", "->", Node("Type", list(result)), block(*body)])])])])
-        shared = "match or an option type that the checker of macros and IO reads"
+        shared = "match, an option type or a vector that the checker of macros and IO reads"
         plain = match(expression("b"), ["true"], ["false"])
         loop = Node("Statement", [Node("WhileStatement", ["while", expression("a"), block()])])
         option = Node("OptionType", ["Option", "<", "Nat", ">"])
@@ -354,6 +354,77 @@ class RuleTests(unittest.TestCase):
         self.assertTrue(rule.optional and rule.replaces)
         ((_, _, codes),) = derivations.applicable(plain, "manifest", GRAMMAR)
         self.assertEqual(codes, derivations.PARSE_CODES)
+
+    def test_a_vector_belongs_to_the_checker_that_reads_its_function(self):
+        def block(*children):
+            return Node("BlockExpression", ["{", *children, "}"])
+
+        def function(*body, result=("Int",)):
+            return Node("Item", [Node("VisibleItem", [Node("Function", [Node("OrdinaryFunction", [
+                "fn", "f", "(", ")", "->", Node("Type", list(result)), block(*body)])])])])
+        shared = "match, an option type or a vector that the checker of macros and IO reads"
+        loop = Node("Statement", [Node("WhileStatement", ["while", expression("a"), block()])])
+        vector = Node("VectorType", ["Vec", "<", "Int", ">"])
+        forms = [Node("Expression", [Node("VectorExpression", ["[", expression("a"), ",", expression("b"), "]"])]),
+                 Node("Expression", [Node("VectorExpression", ["[", "]"])]),
+                 Node("Expression", [Node("ItemExpression", [expression("a"), "[", expression("b"), "]"])]),
+                 Node("Expression", [Node("ItemExpression", [expression("a"), ".", "get", "(", expression("b"), ")"])]),
+                 Node("Expression", [Node("LengthExpression", [expression("a"), ".", "len", "(", ")"])])]
+        for form in forms:
+            with self.subTest(form=" ".join(form.leaves())):
+                # Without a loop the function is one of the other grammar, which has its own vectors.
+                self.assertEqual(self.names(form), [shared])
+                self.assertEqual(self.names(function(form)), [shared])
+                self.assertEqual(self.names(function(loop, form)), [])
+        self.assertEqual(self.names(function(expression("a"), result=(vector,))), [shared])
+        self.assertEqual(self.names(function(loop, expression("a"), result=(vector,))), [])
+        self.assertEqual(self.names(Node("Type", [vector])), [shared])
+        # An option of a vector is one type of both grammars.
+        option = Node("OptionType", ["Option", "<", vector, ">"])
+        self.assertEqual(self.names(function(loop, expression("a"), result=(option,))), [])
+        self.assertEqual(self.names(function(expression("a"), result=(option,))), [shared])
+
+    def test_one_expression_in_brackets_after_a_conditional_reads_an_item(self):
+        def block(*children):
+            return Node("BlockExpression", ["{", *children, "}"])
+
+        def vector(*items):
+            return Node("Expression", [Node("VectorExpression", ["[", *items, "]"])])
+
+        def conditional(*rest):
+            return Node("Statement", [Node("IfStatement", ["if", expression("a"), block(), *rest])])
+        item = "one expression in brackets after a conditional"
+
+        def names(tree):
+            # Each text has a statement or a result after an `if`, which another rule names.
+            return [name for name in self.names(tree) if name != "statement that no path reaches"]
+        loop = Node("Statement", [Node("WhileStatement", ["while", expression("a"), block()])])
+        whole = conditional("else", block())
+        chain = conditional("else", Node("IfStatement", ["if", expression("b"), block(), "else", block()]))
+        one = vector(expression("k"))
+        self.assertEqual(names(block(loop, whole, one)), [item])
+        self.assertEqual(names(block(loop, chain, one)), [item])
+        # An index and an operator after the brackets keep the first reading.
+        read = Node("Expression", [Node("ItemExpression", [one, "[", expression("b"), "]"])])
+        self.assertEqual(names(block(loop, whole, read)), [item])
+        # A comma or no expression makes a vector, and so does another statement before the brackets.
+        self.assertEqual(names(block(loop, whole, vector(expression("k"), ","))), [])
+        self.assertEqual(names(block(loop, whole, vector(expression("k"), ",", expression("m")))), [])
+        self.assertEqual(names(block(loop, whole, vector())), [])
+        self.assertEqual(names(block(whole, loop, one)), [])
+        # Without `else` at the end of the chain the `if` is a statement.
+        self.assertEqual(names(block(loop, conditional(), one)), [])
+        half = conditional("else", Node("IfStatement", ["if", expression("b"), block()]))
+        self.assertEqual(names(block(loop, half, one)), [])
+        # A floating-point block at the beginning of a statement follows the rule of the `if` with `else`.
+        floating = Node("Statement", [Node("FloatExpression", ["float", "NativeFast", block()])])
+        self.assertEqual(names(block(loop, floating, one)), [item])
+        self.assertEqual(names(block(loop, floating, vector(expression("k"), ","))), [])
+        self.assertEqual(names(block(loop, floating, vector())), [])
+        rule = next(rule for rule in derivations.RULES if rule.name == item)
+        self.assertTrue(rule.optional and not rule.replaces)
+        found = derivations.applicable(block(loop, whole, one), "manifest", GRAMMAR)
+        self.assertEqual([codes for rule, _, codes in found if rule.name == item], [derivations.PARSE_CODES])
 
     def test_a_match_begins_with_a_name_or_a_number_and_some_takes_a_pattern(self):
         def block(*children):

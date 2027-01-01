@@ -766,6 +766,30 @@ of the payload, from which the reader takes that kind.
 `OptionRegression` compares the Core value, both MidIR phases, the LLVM model
 and the text read again, and `tests/options.lean` has the public commands.
 
+A [vector](../language/types.md#vector-types) is a pure value of Core too:
+the type `PureType.vec` with the item type `VecElem.int` and the value
+`Value.vector` with a list of integers. Core has four steps. The unary step
+`emptyVec` gives the vector without an item, and the binary step `push`
+gives a vector with one more item at its end. The unary step `length` gives
+a `Nat`, and the binary step `item` gives an option of the item at an
+index, without a value where the index is negative or not below the length.
+The source has no form for `push`. The body checker turns `[a, b]` into
+`emptyVec` and one `push` for each item, and it turns an index of type `Nat`
+into an `Int` first. MidIR has one opcode with the item type for each step
+(`vec_new.v1`, `vec_push.v1`, `vec_len.v1` and `vec_get.v1`). The LLVM text
+has one runtime call for each, and its line ends in the mark
+`; step.vec_<step>` with the slots of its operands. A vector is one object
+of the exact runtime, so a vector and an option pass between the code of
+the two checkers as that object. `VectorRegression` compares the Core value,
+both MidIR phases, the LLVM model and the text read again, and
+`tests/vectors.lean` has the public commands.
+
+> **Implementation note.** `push` copies the items of its operand, so a
+> vector expression with `n` items takes time proportional to `n²`, and each
+> read of an item allocates its option. Both are recorded gaps of the
+> [performance contract](../storage-ownership.md#fast-like-c), and
+> [History](#history) names their issue.
+
 `IndexedCoreRegression` has 34 cases, including actual package/function/primitive
 composition and forged annotation, substitution, scope, freshness, declaration
 and dependency failures. `bash scripts/check_indexed_native.sh` compiles and runs
@@ -979,6 +1003,12 @@ native-toolchain refinement remain pending.
   [Indexed declarations](../indexed-source.md).
 - The sorted check of declaration IDs replaced a comparison of every pair in
   [#1037](https://github.com/MGYamada/Vastitas/issues/1037).
+- Options and vectors of integers are pure values of Core from step 3a of
+  [#1323](https://github.com/MGYamada/Vastitas/issues/1323).
+  [#1336](https://github.com/MGYamada/Vastitas/issues/1336) owns the cost of
+  a vector against C, and
+  [#1337](https://github.com/MGYamada/Vastitas/issues/1337) the forms of a
+  vector that the source does not have.
 
 ### Finite geometry migration acceptance
 

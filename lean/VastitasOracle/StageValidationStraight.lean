@@ -234,6 +234,20 @@ theorem binary_sound (env : Environment) {op : BinaryOp} {lt rt : Core.DataType}
       simp only [evalBinary, beq_self_eq_true, ↓reduceIte, evalRealBinary]
       exact h
     next => cases h
+  case push =>
+    cases hc
+    cases a <;> cases b <;> simp [Evaluation.denote, Evaluation.vecValue] at h
+    simp [evalBinary, ← h]
+  case item =>
+    cases hc
+    cases a <;> cases b <;> simp [Evaluation.denote, Evaluation.vecValue] at h
+    rename_i items index
+    subst h
+    simp only [evalBinary]
+    by_cases negative : index < 0
+    · simp [negative]
+    · simp only [negative, ↓reduceIte]
+      cases items[index.toNat]? <;> rfl
   case and =>
     cases hc; cases a <;> cases b <;> simp [Evaluation.denote] at h; simp [evalBinary, ← h]
   case or =>

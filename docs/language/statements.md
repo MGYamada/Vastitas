@@ -170,7 +170,12 @@ This program assigns to a binding without `mut`:
 A [`float NativeFast` block](expressions.md#floating-point-blocks-with-float)
 of type `Unit` can stand before another statement or a block result.
 At the start of a statement, a block without a value ends before a following
-`(`. The parentheses start a separate expression. Changes to
+`(`. The parentheses start a separate expression. The brackets after a block
+at the start of a statement follow the rule of an
+[`if` with `else`](#if-statements): one expression without a comma reads an
+[item](expressions.md#vector-expressions) of the value of the block, and
+`[]` or a comma after the first expression begins a vector expression after
+the statement. `.len()` and `.get(…)` after the block read its value. Changes to
 outer mutable variables survive the block. The floating-point profile and local
 bindings end at its closing brace. Inside a loop, `break` and `continue` still
 refer to the enclosing loop.
@@ -200,6 +205,23 @@ value when it ends in one of these forms:
 - a statement or `()`;
 - a block without a value, or an `if` whose branches have none;
 - a `loop` that no `break` with an expression leaves.
+
+After an `if` with `else` at the beginning of a statement, the text between
+`[` and `]` decides what the brackets mean:
+
+- One expression without a comma, as in `[i]`, reads an
+  [item](expressions.md#vector-expressions) of the value of the `if`. The
+  `if` is an expression then, and its branches must have a value.
+- No expression, as in `[]`, or a comma after the first expression, as in
+  `[i,]` and `[i, j]`, begins a vector expression. The `if` is a statement
+  then.
+
+After an `if` without `else`, and after a `for`, a `while` or a `loop`
+statement, `[` always begins a vector expression.
+
+No statement begins with `.`. So `.len()` and `.get(…)` after an `if` with
+`else` at the beginning of a statement read the value of the `if`, which is
+an expression then.
 
 Rules:
 

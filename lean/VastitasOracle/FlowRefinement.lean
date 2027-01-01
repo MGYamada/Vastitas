@@ -398,7 +398,7 @@ private theorem boxed_payload {payload : VastitasKernel.MidIR.Ty} {kind : ExactL
     obtain ⟨_, _, last⟩ := Option.bind_eq_some_iff.mp rest
     cases Option.some.inj last
     exact ⟨fun _ _ => Iff.rfl, rfl⟩
-  | nat | int => cases found; exact ⟨fun _ _ => Iff.rfl, rfl⟩
+  | nat | int | vec _ => cases found; exact ⟨fun _ _ => Iff.rfl, rfl⟩
   | pair e => cases e <;> (cases found; exact ⟨fun _ _ => Iff.rfl, rfl⟩)
   | _ => first | (cases found; cases boxed) | cases found
 
@@ -580,6 +580,40 @@ theorem op_agrees (cells : Cells) {m : VastitasKernel.MidIR.Module .execution} {
     | get =>
       obtain _ | ⟨ha, ⟨⟩⟩ := h
       exact scalar_agrees (t := payload) (fun v => (generic v v).mpr (Or.inl rfl)) (scalar_same _ hidden ha)
+  · -- A step on a vector. Its operands are scalars of the exact runtime, so
+    -- both sides compute on the same values.
+    rename_i element step
+    obtain ⟨_, _, last⟩ := Option.bind_eq_some_iff.mp lowered
+    cases Option.some.inj last
+    have right : evalOp invoke vs (.vec element step slots) c.primitives c.tables cells =
+        VastitasKernel.MidIR.Evaluation.vecValue step ws := by
+      simp only [evalOp, liftM, monadLift, read, Option.bind_eq_bind, Option.bind_some]
+    rw [right]
+    have first : ∀ (step : VastitasKernel.MidIR.VecOp) v u, Opaque v →
+        VastitasKernel.MidIR.Evaluation.vecValue step [v, u] = none := by
+      intro step v u o
+      rcases opaque_cases o with ⟨x, rfl⟩ | ⟨x, rfl⟩ | ⟨x, y, rfl⟩ <;> cases step <;> rfl
+    have second : ∀ (step : VastitasKernel.MidIR.VecOp) v u, Opaque u →
+        VastitasKernel.MidIR.Evaluation.vecValue step [v, u] = none := by
+      intro step v u o
+      rcases opaque_cases o with ⟨x, rfl⟩ | ⟨x, rfl⟩ | ⟨x, y, rfl⟩ <;> cases step <;> cases v <;> rfl
+    have one : ∀ (step : VastitasKernel.MidIR.VecOp) v, Opaque v → VastitasKernel.MidIR.Evaluation.vecValue step [v] = none := by
+      intro step v o
+      rcases opaque_cases o with ⟨x, rfl⟩ | ⟨x, rfl⟩ | ⟨x, y, rfl⟩ <;> cases step <;> rfl
+    cases element
+    cases step with
+    | new =>
+      obtain _ | ⟨⟨rfl, rfl⟩, ⟨⟩⟩ := h
+      exact .some (.inl rfl)
+    | push =>
+      obtain _ | ⟨ha, _ | ⟨hb, ⟨⟩⟩⟩ := h
+      exact scalar_agrees (t := .vec .int) (fun _ => Or.inl rfl) (scalars_same _ (first .push) (second .push) ha hb)
+    | len =>
+      obtain _ | ⟨ha, ⟨⟩⟩ := h
+      exact scalar_agrees (t := .nat) (fun _ => Or.inl rfl) (scalar_same _ (one .len) ha)
+    | get =>
+      obtain _ | ⟨ha, _ | ⟨hb, ⟨⟩⟩⟩ := h
+      exact scalar_agrees (t := .option .int) (fun _ => Or.inl rfl) (scalars_same _ (first .get) (second .get) ha hb)
   · -- A read has the exact bits in the selected cell log.
     rename_i s slot
     cases Option.some.inj lowered

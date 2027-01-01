@@ -673,11 +673,20 @@ Rules:
   to a `Nat`. A difference of natural numbers below zero is
   `int(a) - int(b)`.
 - A literal in the argument of `int` has type `Nat`. An argument of an
-  integer type of a fixed width is a variable, a call, or a block, an `if`
-  or a `match` that has such a variable as a result. A `match` on a
-  variable that holds an option of such a type can give the payload.
-  Another argument of such a type is an error (`E_TYPE`): bind its value
-  with `let` and convert the variable.
+  integer type of a fixed width is one of these:
+  - a variable or a call;
+  - a block, an `if` or a `match` whose results are variables and calls
+    alone, as in `int(if c { f() } else { g() })` and
+    `int({ let x: I64 = 1; x })`. A call of an operator by name, such as
+    `add(a, b)`, does not count;
+  - a block, an `if` or a `match` that has a variable of such a type as a
+    result, also beside a literal, as in `int(if c { a } else { 7 })`. A
+    `match` on a variable that holds an option of such a type can give the
+    payload.
+
+  Another argument of such a type is an error (`E_TYPE`), as in
+  `int(match f(x) { Some(v) => v, None => 0 })`: bind its value with `let`
+  and convert the variable.
 - The two arguments of `pair` must have the same type, `Nat` or `Int`, which
   each argument determines alone. Other arguments are an error (`E_TYPE`).
   `pair(0, 1)` is a `Pair<Int>`, so `let p: Pair<Nat> = pair(0, 1);` is an

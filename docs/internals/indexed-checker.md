@@ -802,7 +802,8 @@ The body checker gives an integer literal the step `literal` where the
 expected type has a kind, and it turns `int` of a value of a kind into
 `widen`. `int` gives its argument the type `Nat` for a literal. An argument
 with a variable of a kind as a result (`fixedResult`) has its type without
-that context. A minus sign in front of a literal gives a literal of a kind
+that context, and so has an argument whose results are variables and calls
+alone (`ownType`): no literal of it takes a type from the context. A minus sign in front of a literal gives a literal of a kind
 with a sign alone (`fixedNegation`), as in the checker of macros and IO.
 
 The five names are not reserved, so a module can declare one of them. The

@@ -140,6 +140,27 @@ fn main() -> Int \{
   -- A literal in such an expression keeps the type that the context of `int` gives it.
   native s!"fn main() -> Int \{ {pad} let n: Nat = 1; int(if n < 3 \{ 40 } else \{ 2 }) + int(\{ 2 }) }" #[] (exits 42)
     "literals.vast"
+  -- An expression without a literal among its results has its own type: calls
+  -- in the branches, a block with a binding of its own and a `match` on a call.
+  native s!"fn fixed() -> I64 \{ {pad} 10 }
+fn find(n: U8) -> Option<U8> \{ {pad} if n < 10 \{ Some(n) } else \{ None } }
+fn zero() -> U8 \{ {pad} 0 }
+fn count() -> Nat \{ {pad} 4 }
+fn main() -> Int \{
+    {pad}
+    let flag = pad < 5;
+    let k: Nat = 1;
+    int(if flag \{ fixed() } else \{ fixed() }) + int(\{ let x: I64 = 20; x })
+        + int(match find(7) \{ Some(v) => v, None => zero() }) + int(if flag \{ count() } else \{ k })
+        + int(\{ let j = k; j })
+}" #[] (exits 42) "own.vast"
+  -- A literal beside the payload of a call takes the type `Nat` from `int`.
+  let message ← reject s!"fn find(n: U8) -> Option<U8> \{ {pad} if n < 10 \{ Some(n) } else \{ None } }
+fn main() -> Int \{ {pad} int(match find(7) \{ Some(v) => v, None => 0 }) }" "E_TYPE" "beside.vast"
+  expect! message.contains "expected Nat, found U8", message
+  -- An `Int` stays refused, in a variable and in a conditional.
+  let message ← reject (unit "a: Int" "Int" "int(if a < 3 { a } else { a })") "E_TYPE" "integer.vast"
+  expect! message.contains "expected Nat, found Int", message
 
 /-- The conversion of a value of a fixed width bounds a loop, as the
 conversion of a `Nat` does. -/

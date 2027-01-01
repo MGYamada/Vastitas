@@ -642,6 +642,22 @@ private def fixedResult (ctx : Context) : Nat → Expr → Bool
             (presentName? pattern).isSome && presentName? pattern == variableName? value)
     | _ => false
 
+/-- An expression whose results are variables and calls alone, through blocks,
+conditionals and `match`. No literal is among its results, so the type that
+a context gives a literal changes nothing in it: the expression has its type
+without one. A call of an exact operator by name, such as `add(2, 3)`, has
+literals as operands and is left out. `depth` bounds the nesting that the
+function follows. -/
+private def ownType : Nat → Expr → Bool
+  | 0, _ => false
+  | depth + 1, expr => match expr with
+    | .variable .. => true
+    | .call path .. => !(path.path.getLast?.any (["add", "sub", "mul", "neg", "div"].contains ·))
+    | .block (.mk _ result _) _ => ownType depth result
+    | .branch _ (.mk _ yes _) (.mk _ no _) _ => ownType depth yes && ownType depth no
+    | .matchE _ _ values _ => values.all (ownType depth)
+    | _ => false
+
 /-- A value of an integer type of a fixed width. -/
 private def Value.fixedData (value : Value) : Bool :=
   value.target.isNone && value.family.isNone && value.term.result.type.fixed
@@ -1024,7 +1040,8 @@ mutual
         let [argument] := arguments | error span "E_ARITY" s!"int expects 1 argument, found {arguments.length}"
         -- A `Nat` is the type that the context gives a literal. A call has
         -- its own type, and so has an expression with a variable of an
-        -- integer type of a fixed width as a result. A value of such a type
+        -- integer type of a fixed width as a result, and an expression
+        -- without a literal among its results. A value of such a type
         -- converts as well. A call takes the steps of `expression`.
         let hint : Option Core.DataType := some (.pure .nat)
         let operand ← match callParts? argument with
@@ -1033,7 +1050,7 @@ mutual
               if value.fixedData then pure value
               else expect input.operand hint value place fun _ => annotationNote ctx argument hint value.term
           | none =>
-              if fixedResult ctx 8 argument then do
+              if fixedResult ctx 8 argument || ownType 8 argument then do
                 let value ← expression fuel input scope ctx argument none
                 if value.fixedData then pure value
                 else expect input.operand hint value argument.span fun _ => annotationNote ctx argument hint value.term

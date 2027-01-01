@@ -436,8 +436,9 @@ indexed language. So are `Result<T, E>`, `Ok` and `Err`, and so are
 `Vec<Int>`, a vector in brackets, an index in
 brackets, `len` and `get`, and so are the types `I64`, `I32`, `U8`, `USize`
 and `U64` with their literals, their comparisons and `int`, and the types
-`ErrorKind` and `UTF8Error` with the constants `ErrorKind::Name` and the
-equality of two kinds. A function with
+`ErrorKind`, `UTF8Error` and `IOError` with the constants `ErrorKind::Name`,
+the equality of two kinds and the constructors and the patterns
+`IOError::Name`. A function with
 a `while`, a `loop`, a finite binder or an `Fn` type is a function that this
 chapter cannot read. In such a function they are the forms of the indexed
 language:
@@ -446,8 +447,9 @@ language:
 [`match` expressions](expressions.md#match-expressions),
 [vector types](types.md#vector-types),
 [vector expressions](expressions.md#vector-expressions),
-[integer types of a fixed width](types.md#integer-types-of-a-fixed-width)
-and [error types](types.md#error-types).
+[integer types of a fixed width](types.md#integer-types-of-a-fixed-width),
+[error types](types.md#error-types) and
+[IO error values](expressions.md#io-error-values).
 They do not keep the function from being ordinary. In every other function
 of the file they are the forms of this chapter.
 
@@ -455,12 +457,18 @@ The two sets of forms differ. The indexed language has `Vec<Int>` alone, and
 a function with a `while` and a `Vec<I64>` has no checker (`E_UNSUPPORTED`).
 A result of the indexed language has a value and an error of the types that
 [Result types](types.md#result-types) lists, so a function with a `while`
-and a `Result<Bool, Int>` or a `Result<Int, IOError>` has none either. In
+and a `Result<Bool, Int>` has none either. In
 the indexed language `Ok(e)` and `Err(e)` take both types from the expected
 type, and `?` is no form of it.
 A `match` of the indexed language has no pattern `ErrorKind::Name`
 (`E_UNSUPPORTED`), and a `UTF8Error` of the indexed language has no
-`offset` (`E_PARSE`). `IOError` is a type of this chapter alone.
+`offset` (`E_PARSE`). An `IOError` of the indexed language has no `kind()`
+and no `raw_os_error()`, and the indexed language has no `&IOError`
+(`E_PARSE`). In a pattern of this chapter a name alone that begins with a
+capital letter is a constructor of the type of its place, as `NotFound` is
+for a kind. In the indexed language a name alone binds the value, and a
+name of a constructor of an IO error or of a kind in such a place is an
+error there (`E_MATCH`).
 Both read the brackets after a conditional or a floating-point block
 [in the same way](statements.md#if-statements).
 
@@ -503,14 +511,15 @@ For such a call the ordinary function must be a direct function without
 static parameters. Its parameters and its result must have one of these
 types: `Int`, `Nat`, `Bool`, `Unit`, `Pair<Int>`, `Pair<Nat>`, `F32<RR>`,
 `F64<RR>`, `F32<CC>`, `F64<CC>`, `Vec<Int>`, `I64`, `I32`, `U8`, `USize`,
-`U64`, `ErrorKind`, `UTF8Error` and each
+`U64`, `ErrorKind`, `UTF8Error`, `IOError` and each
 [option type](types.md#option-types) and each
 [result type](types.md#result-types) of the indexed language. A vector, an
 option, a result, a value of an integer type of a fixed width and a value of
 an [error type](types.md#error-types) pass in both directions: an ordinary
 function takes one as an argument and returns one. A kind that
 `e.kind()` gives is the kind that `ErrorKind::Name` names in an ordinary
-function. Naming another
+function, and an IO error of a library is the error of the same constructor
+and the same part in an ordinary function. Naming another
 declaration that the checker of the indexed language reads is an error
 (`E_NAME`) that shows the declaration. A private function stays in its module. A `pub use` can
 forward a public function, also through a private `use` of the same module.

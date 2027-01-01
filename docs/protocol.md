@@ -190,7 +190,8 @@ Both checkers have `match`, the option type, the result type, the type
 `Vec<Int>` and the
 brackets of a vector and of an index too, the five integer types of a
 fixed width `I64`, `I32`, `U8`, `USize` and `U64`, and the error types
-`ErrorKind` and `UTF8Error` with the constants `ErrorKind::Name`. None of them makes a
+`ErrorKind`, `UTF8Error` and `IOError` with the constants `ErrorKind::Name`
+and the constructors `IOError::Name`. None of them makes a
 function leave the table: the driver leaves a function with one of them and without a
 form above out of its proposal, and the kernel reads a proposed function with
 the ordinary checker. Each checker accepts such a function by its own rules.
@@ -1547,13 +1548,14 @@ Types use a `kind` tag:
 
 - `named`: `name` is `Nat`, `Int`, `Bool`, `Unit`, `Scheme`, or `CInfScheme`,
   one of the integer types of a fixed width `I64`, `I32`, `U8`, `USize`
-  and `U64`, or one of the error types `ErrorKind` and `UTF8Error`. Lean
+  and `U64`, or one of the error types `ErrorKind`, `UTF8Error` and
+  `IOError`. Lean
   refuses such an integer type or error type in a module whose
   declaration, import or dependency alias has its name (`E_TYPE`): there
   the name is a selector alone. The declarations and imports that count
   are those of the ordinary checker. In a module with a row, a macro, a
   function that the token replay reads and an import of one take no name,
-  and the token replay reads the two error types by their text.
+  and the token replay reads the three error types by their text.
 - `pair`: `element` is the string `Nat` or `Int`, for example
   `{"kind":"pair","element":"Nat"}`. Lean independently rejects other elements.
   This is a closed homogeneous value family, not general parametric data.
@@ -1625,7 +1627,15 @@ in dispatch keys/selectors or recursive Fn contracts.
   ordinary checker, as for a `named` type. `Name` is one of the 39 names of
   a kind (`E_NAME` otherwise). The request has no other form for the
   constant, so Lean decides the reading from the names of the module alone.
-- `call`: `callee` string, `args: [Expr...]`.
+  The name `IOError::Name` is the constructor of an IO error without a part
+  under the same condition on the name `IOError`. The name of a constructor
+  with a part, `from_raw_os_error` and `from` are no `variable` (`E_ARITY`),
+  and another name than these and the eight of a constructor is `E_NAME`.
+- `call`: `callee` string, `args: [Expr...]`. The callee `IOError::Name` is
+  the constructor of an IO error with a part under the same condition, with
+  one argument of the type of the part (`E_ARITY`, `E_TYPE`). The callee
+  `IOError::from_raw_os_error` is the constructor `Os`, and the callee
+  `IOError::from` takes one argument of type `IOError` or `ErrorKind`.
 - `invoke`: `callee: Expr`, `args: [Expr...]`.
 - `lambda`: `params: [Parameter...]`, `return_type: Type`, `body: Block`.
 - `unary`: `op` (`-`, `!`), `operand: Expr`.
@@ -1645,7 +1655,15 @@ in dispatch keys/selectors or recursive Fn contracts.
 
 Pattern: a `kind` tag and `span`. `bind` has `name`, where `_` binds nothing;
 `boolean` has a boolean `value`; `none` has no payload; `some`, `ok` and
-`err` have `payload: Pattern`. Unknown pattern tags are rejected. `Some(e)`
+`err` have `payload: Pattern`. `fault` has `name`, the name of a constructor
+of an IO error, and `payload: Pattern` where the source has a pattern in
+parentheses. Lean reads the name: another name than the eight is `E_NAME`,
+a `payload` on a constructor without a part or none on a constructor with
+one is `E_ARITY`, and a `fault` where a binding in scope or the module has
+the name `IOError` is `E_TYPE`. A `bind` whose name is the name of a
+constructor of an IO error where the pattern reads an IO error, or the name
+of a kind where it reads a kind, is `E_MATCH`: the token replay reads such a
+name as the constructor or the kind. Unknown pattern tags are rejected. `Some(e)`
 is a `call` with the callee `Some`, and `None` is a `variable`. Lean reads
 them as the constructors of an option only where no binding and no
 declaration has the name. `Ok(e)` and `Err(e)` are `call`s with the callee

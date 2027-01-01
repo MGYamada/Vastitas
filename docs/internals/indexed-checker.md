@@ -870,9 +870,9 @@ public commands.
 > [performance contract](../storage-ownership.md#fast-like-c), and
 > [History](#history) names its issue.
 
-An [error type](../language/types.md#error-types) is a pure type of Core
-too: `PureType.code` with a kind `ErrorCode`, which is `errorKind` or
-`utf8Error`. A value of such a type is the `Value.natural` of its number:
+The [error types](../language/types.md#error-types) `ErrorKind` and
+`UTF8Error` are pure types of Core too: `PureType.code` with a kind
+`ErrorCode`, which is `errorKind` or `utf8Error`. A value of such a type is the `Value.natural` of its number:
 the tag of a kind of an IO error, below 39, or the byte offset of a
 `UTF8Error`. The typing of a value sets no bound on the number. Core has
 two unary steps, and both leave the value as it is.
@@ -912,6 +912,60 @@ model and the text, and `tests/error_types.lean` has the public commands.
 > **Implementation note.** A kind is an object of the exact runtime and no
 > machine integer, so each constant and each equality is a call of the
 > runtime. This is a recorded gap of the
+> [performance contract](../storage-ownership.md#fast-like-c), and
+> [History](#history) names its issue.
+
+The type of an [IO error](../language/types.md#io-errors) is the pure type
+`PureType.ioError`. `IOFault` of `IOFault.lean` has the eight constructors
+in the order of their tags, and `IOPart` has the five that hold a part, with
+the type of the part: `UTF8Error`, `Nat`, `Nat`, `I32` and `ErrorKind`. The
+module imports nothing of the kernel, so the values and the types both read
+it. A value is `Value.fault tag part`, and the part of a constructor without
+one is the unit value. Core has three unary steps. `fault tag` makes the
+error of the constructor from its part, or from the unit value.
+`faultTag` gives the tag as a `Nat`. `faultPart part` gives the part of an
+error of that constructor, and the default value of the type of the part for
+an error of another constructor. No operator of Core takes an operand of the
+type.
+
+The body checker reads a path from `IOError` under the condition of
+`ErrorKind::Name` (`faultName?` and `faultOwner` of
+`IndexedFunctionBodies.lean`): no binding in scope has the name `IOError`,
+no declaration, import or dependency alias of the module has it, and the
+path names no declaration. `IOError::Name` and `IOError::Name(e)` are the
+step `fault` of the constructor with that name, `IOError::from_raw_os_error`
+is the constructor `Os`, and `IOError::from(e)` is the value of `e` for an IO
+error and the constructor `Kind` for a kind. A pattern `IOError::Name` tests
+that `faultTag` of the value equals the tag (`holdsFault`), and a pattern in
+parentheses reads `faultPart` under that test. So the checker reads a part
+only where the tag is that of its constructor. The checker of macros and IO
+reads a name alone with a capital letter as a constructor of the type of its
+place. `Arms.plan` refuses such a name as a binding where it is a
+constructor of an IO error at an IO error, or the name of a kind at a kind
+(`E_MATCH`), so no pattern has one meaning for each checker. The arms cover
+an IO error
+where one of them reads every value or where they have each of the eight
+constructors with a pattern that covers its part (`Arms.covers`).
+`displayable` excludes the type. The straight fragment of the validator
+leaves out the three steps (`StraightLine.total`).
+
+MidIR has the type `Ty.ioError` and three families of exact operations:
+`fault tag`, `faultTag` and `faultPart part`, which are 14 entries of the
+registry, `fault_<key>.v1` for the eight constructors, `fault_tag.v1` and
+`fault_get_<key>.v1` for the five parts. Each
+is one function of the exact runtime (`faults` of `cli/Runtime/Exact.lean`).
+The runtime object is the one that the macro and IO language has for an IO
+error: the scalar of the tag for a constructor without a part, and an object
+with the tag and the part as its one field for the others. So an error
+passes between the code of the two checkers as that object. In the LLVM
+model an IO error has the kind `fault`, which is the payload of an option
+and a part of a result as the other boxed kinds are. `IOErrorRegression`
+compares the Core value, both MidIR phases, the LLVM model and the text, and
+`tests/io_errors.lean` has the public commands.
+
+> **Implementation note.** An IO error with a part is an object of the exact
+> runtime, and the test of a constructor and the read of a part are calls of
+> the runtime. This is a recorded gap of the
 > [performance contract](../storage-ownership.md#fast-like-c), and
 > [History](#history) names its issue.
 
@@ -1150,6 +1204,11 @@ native-toolchain refinement remain pending.
   that the source does not have for them, and
   [#1348](https://github.com/MGYamada/Vastitas/issues/1348) the cost of a
   kind against C.
+- `IOError` is a pure type of Core from the same step.
+  [#1352](https://github.com/MGYamada/Vastitas/issues/1352) owns the forms
+  that the source does not have for it, and
+  [#1353](https://github.com/MGYamada/Vastitas/issues/1353) the cost of an
+  IO error against C.
 
 ### Finite geometry migration acceptance
 

@@ -1,0 +1,52 @@
+use monad::io::println;
+use monad::error::exit_status;
+
+// ANCHOR: errors
+// The number of attempts that an operation gets after the error `error`,
+// among at most `limit`. An operation runs again after a fault of a read or
+// of a write and after the code 4 of the system, and it runs once more
+// after an error of kind `TimedOut`.
+fn attempts(error: IOError, limit: Int) -> Int {
+    let mut count = 0;
+    while count < limit {
+        let again = match error {
+            IOError::ReadFault(_) => true,
+            IOError::WriteFault(_) => true,
+            IOError::Os(code) => code == 4,
+            IOError::Kind(kind) => kind == ErrorKind::TimedOut && count < 1,
+            _ => false,
+        };
+        if !again {
+            break;
+        }
+        count = count + 1;
+    }
+    count
+}
+
+// The error of step `n`.
+fn step(n: Int) -> IOError {
+    let mut rest = n;
+    while rest > 3 {
+        rest = rest - 4;
+    }
+    if rest == 0 {
+        IOError::ReadFault(5)
+    } else if rest == 1 {
+        IOError::UnexpectedEOF
+    } else if rest == 2 {
+        IOError::Kind(ErrorKind::TimedOut)
+    } else {
+        IOError::from_raw_os_error(4)
+    }
+}
+// ANCHOR_END: errors
+
+fn program(out: &mut StdOut) -> Result<Int, IOError> !{io.stdout(out)} {
+    println!("{} {} {} {}", attempts(step(0), 3), attempts(step(1), 3), attempts(step(2), 3), attempts(step(3), 12));
+    Ok(0)
+}
+
+fn main() -> StdIO<Int> {
+    bind(StdIO::from_fn(program), exit_status)
+}

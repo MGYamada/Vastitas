@@ -930,7 +930,7 @@ mutual
         let [argument] := arguments | error span "E_ARITY" s!"Some expects 1 argument, found {arguments.length}"
         let value ← data (← expression fuel input scope ctx argument (expected.bind Core.DataType.payload?)) span
         let .pure payload := value.result.type
-          | error span "E_TYPE" "the payload of an option is a pure value"
+          | error span "E_UNSUPPORTED" "the payload of an option is `Nat`, `Int`, a pair or an option"
         unless (Core.PureType.option payload).admitted do
           error span "E_UNSUPPORTED" (Core.unsupportedOption (.option payload))
         -- A type of the source has this limit in its text. `Some` builds a

@@ -122,12 +122,28 @@ fn main() -> Int \{ {pad} steps(40) * 10 + guarded(None) + guarded(Some(50)) }"
   for (parameter, result, body, code, text) in #[
       ("o: Option<Bool>", "Int", "1", "E_UNSUPPORTED", "type `Option<Bool>` is not supported"),
       ("n: Int", "Option<F64<RR>>", "None", "E_UNSUPPORTED", "is not supported"),
+      -- A payload that is no pure value has the same code, from the parser or from `Some`.
+      ("o: Option<Scheme>", "Int", "1", "E_UNSUPPORTED", "the payload of an option is `Nat`, `Int`, a pair or an option"),
+      ("o: Option<Fn<Int, Int>>", "Int", "1", "E_UNSUPPORTED", "the payload of an option is"),
+      ("n: Int", "Int", "let X = Affine(QQ, 2); let o = Some(X); n", "E_UNSUPPORTED", "the payload of an option is"),
       ("n: Int", "Int", "let o = None; n", "E_TYPE", "`None` takes its type from its context"),
       ("n: Int", "Option<Int>", "Some(true)", "E_TYPE", "expected Int, found Bool"),
       ("n: Nat", "Option<Int>", "Some(n)", "E_TYPE", "expected Int, found Nat"),
       ("o: Option<Int>", "Option<Nat>", "o", "E_TYPE", "Option<Nat>")] do
     let message ← reject (unit parameter result body) code "payload.vast"
     expect! message.contains text, message
+
+/-- A stream shows no option. The check refuses the statement, so no later
+stage meets a value without a text. -/
+@[test] def a_stream_shows_no_option : IO Unit := do
+  let message ← reject "fn main() -> StdIO<Int> {
+    StdIO::from_fn(fn(log: &mut StdErr) -> Int !{io.stderr(log)} { let y = log.show_or_exit(Some(1)); 0 })
+}" "E_TYPE" "shown.vast"
+  expect! message.contains "`show_or_exit` cannot display a value of type Option<Int>", message
+  let message ← reject "fn main() -> StdIO<Int> {
+    StdIO::from_fn(fn(out: &mut StdOut) -> Int !{io.stdout(out)} { out.write_line_or_exit(Some(1)); 0 })
+}" "E_TYPE" "line.vast"
+  expect! message.contains "`write_line_or_exit` cannot display a value of type Option<Int>", message
 
 /-- `Some` builds a type that no text of the source holds. Such a type keeps
 the limit on the nesting of a type of the source: 64 levels, which are 63

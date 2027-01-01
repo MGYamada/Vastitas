@@ -186,6 +186,11 @@ these:
   cannot read: a finite binder, a type `Fn<…>`, a `while` or a `loop`. Both
   checkers have these two constructors.
 
+Both checkers have `match` and the option type too. Neither makes a function
+leave the table: the driver leaves a function with one of them and without a
+form above out of its proposal, and the kernel reads a proposed function with
+the ordinary checker. Each checker accepts such a function by its own rules.
+
 Such a function leaves the table, and so does each function of a table
 that names it, and so on. With `--dep`, the entry `main` leaves the table
 too, because it is in a module below the generated root. The token replay
@@ -1541,9 +1546,10 @@ Types use a `kind` tag:
   `{"kind":"pair","element":"Nat"}`. Lean independently rejects other elements.
   This is a closed homogeneous value family, not general parametric data.
 - `option`: `payload: Type`, for example
-  `{"kind":"option","payload":{"kind":"named","name":"Int"}}`. Lean
-  independently rejects a payload other than `Nat`, `Int`, a pair or an
-  option (`E_UNSUPPORTED`). Type nesting is bounded to 64 levels.
+  `{"kind":"option","payload":{"kind":"named","name":"Int"}}`. The payload
+  is a scalar, a pair, a represented scalar or an option (`E_PROTOCOL`
+  otherwise). Of these Lean admits `Nat`, `Int`, a pair and an option
+  (`E_UNSUPPORTED` for the others). Type nesting is bounded to 64 levels.
 - `point`: `target: Index`, `source: Index`.
 - `morphism`: `source: Index`, `target: Index`.
 - `pointed`: `setting` is `Scheme` or `CInfScheme`; `base` holds a coefficient

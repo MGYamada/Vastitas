@@ -201,6 +201,8 @@ Rules:
   `match`.
 - An option has no operator. `==` between two options is an error
   (`E_OPERATOR`).
+- A stream shows no option. `show_or_exit` and `write_line_or_exit` of
+  [Standard IO](programs.md#standard-io) refuse one (`E_TYPE`).
 - [Function types](#function-types) excludes option types from function
   types, and [Function values](functions.md#function-values) from the
   signature of a function that takes or returns a function. Each is an error

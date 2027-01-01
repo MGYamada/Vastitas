@@ -2422,10 +2422,12 @@ evidence = [
   "tests/options.lean::a_match_evaluates_its_scrutinee_once_and_one_arm",
   "tests/options.lean::a_match_is_exhaustive_and_has_no_dead_arm",
   "tests/options.lean::an_option_has_one_payload_type",
+  "tests/options.lean::a_stream_shows_no_option",
+  "tests/options.lean::an_option_type_nests_to_the_limit_of_types",
   "tests/options.lean::the_text_names_each_step_on_an_option",
   "tests/options.lean::a_changed_match_in_the_request_does_not_match_its_source",
 ]
-note = "Programs of the indexed language with option values and match expressions return their known values as native executables, also for nested options and a payload that is a pair. A match evaluates its subject once and one arm. The module holds one runtime call for each step on an option, and its line names the step and the kind of the payload. The Lean regression compares the Core value, both MidIR phases, the LLVM model and the module read again; the checks refuse a payload without an object and a step on a value of another type, and the reader refuses a line with another call, step, payload kind or default value. The public commands refuse a match that leaves a value out or has an arm that reads no further value, a payload type without an object and a request whose match differs from its source."
+note = "Programs of the indexed language with option values and match expressions return their known values as native executables, also for nested options and a payload that is a pair. A match evaluates its subject once and one arm. The module holds one runtime call for each step on an option, and its line names the step and the kind of the payload. The Lean regression compares the Core value, both MidIR phases, the LLVM model and the module read again; the checks refuse a payload without an object and a step on a value of another type, and the reader refuses a line with another call, step, payload kind or default value. The public commands refuse a match that leaves a value out or has an arm that reads no further value, a payload type without an object, an option as the value that a stream shows, an option type beyond 64 levels and a request whose match differs from its source."
 
 [property."compiler-ir.llvm-bytes".claim.boxed-regression]
 status = "tested"

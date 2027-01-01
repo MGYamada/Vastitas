@@ -10,8 +10,8 @@ the types of storage.
 > **Syntax**
 >
 > ```text
-> Type -> ScalarType | RepresentedType | PairType | OptionType | FunctionType | GeometricType
->     | IndexedType
+> Type -> ScalarType | RepresentedType | PairType | OptionType | VectorType | FunctionType
+>     | GeometricType | IndexedType
 > ```
 
 Rules:
@@ -182,7 +182,7 @@ offset(40) = 42
 > **Syntax**
 >
 > ```text
-> OptionType -> `Option` `<` ( `Nat` | `Int` | PairType | OptionType ) `>`
+> OptionType -> `Option` `<` ( `Nat` | `Int` | PairType | OptionType | VectorType ) `>`
 > ```
 
 A value of type `Option<T>` holds one value of type `T`, or no value.
@@ -191,8 +191,9 @@ A value of type `Option<T>` holds one value of type `T`, or no value.
 
 Rules:
 
-- The payload type must be `Nat`, `Int`, a pair type or an option type.
-  Another payload type is an error (`E_UNSUPPORTED`).
+- The payload type must be `Nat`, `Int`, a pair type, a
+  [vector type](#vector-types) or an option type. Another payload type is an
+  error (`E_UNSUPPORTED`).
 - An option type has at most 63 options around its innermost payload. A
   deeper type is an error (`E_LIMIT`), in the text of a type and as the type
   of `Some(e)`. [Limits](../appendix/limits.md) lists `typeNesting`.
@@ -212,6 +213,42 @@ Rules:
 - A file with an option type is a file with macros or IO.
   [Calls of ordinary functions](macros-and-io.md#calls-of-ordinary-functions)
   says which of its functions have the option type of this section.
+
+## Vector types
+
+> **Syntax**
+>
+> ```text
+> VectorType -> `Vec` `<` `Int` `>`
+> ```
+
+A value of type `Vec<Int>` is a finite sequence of integers, the **items** of
+the vector. [Vector expressions](expressions.md#vector-expressions) build a
+vector and read its length and its items.
+
+Rules:
+
+- The item type must be `Int`. `Vec<Nat>` and `Vec<Bool>` are errors
+  (`E_UNSUPPORTED`), and so is every other item type.
+- A vector is a value, and no operation changes one. An
+  [assignment](statements.md#assignments) gives a variable another vector.
+- A vector type may be the type of a parameter, a result, a binding, a
+  variable that a loop changes, the branches of an `if`, the arms of a
+  `match` or the payload of an option.
+- A vector has no operator. `==` between two vectors and `+` between two
+  vectors are errors (`E_OPERATOR`).
+- No stream shows a vector. A file with a vector is a file with macros or
+  IO, and a function of such a file has no `show_or_exit` and no
+  `write_line_or_exit` of [Standard IO](programs.md#standard-io) (`E_NAME`).
+- [Function types](#function-types) excludes vector types from function
+  types, and [Function values](functions.md#function-values) from the
+  signature of a function that takes or returns a function. Each is an error
+  (`E_TYPE`).
+- `Vec` is no reserved name. Before `<` in a type it is the vector type, and
+  elsewhere it is an identifier.
+- A file with a vector type is a file with macros or IO.
+  [Calls of ordinary functions](macros-and-io.md#calls-of-ordinary-functions)
+  says which of its functions have the vector type of this section.
 
 ## Function types
 

@@ -1037,9 +1037,13 @@ The module that declares a grant or a delegation. See
 
 ## Item
 
-A declaration at the top level of a source file or of a module, such as a
-function, a generic or a module. Statements and expressions occur only inside
-items. See [Items](../language/items.md).
+The word has two meanings:
+
+1. A declaration at the top level of a source file or of a module, such as a
+   function, a generic or a module. Statements and expressions occur only
+   inside items. See [Items](../language/items.md).
+2. One of the integers of a value of type `Vec<Int>`, at a position that
+   counts from 0. See [Vector types](../language/types.md#vector-types).
 
 ## Jacobian step
 
@@ -1103,6 +1107,11 @@ offset, the numbers of stored rows and columns, the leading dimension in
 cells and a transposition flag. See
 [Storage types](../storage/resource-programs.md#storage-types) and the
 [guide](../guide/storage.md#layouts).
+
+## Length
+
+The number of the [items](#item) of a value of type `Vec<Int>`. See
+[Vector expressions](../language/expressions.md#vector-expressions).
 
 ## Limit
 
@@ -2473,9 +2482,14 @@ branch: it makes D nonzero on the chart D(g). See
 
 ## Vector
 
-A [view](#view) of storage presented as the column of coordinates of a
-vector of a [space](#space) in a [basis](#basis). `vector` declares one. See
-[Vectors](../linalg/transforms-and-metrics.md#vectors).
+The word has two meanings:
+
+1. A [view](#view) of storage presented as the column of coordinates of a
+   vector of a [space](#space) in a [basis](#basis). `vector` declares one.
+   See [Vectors](../linalg/transforms-and-metrics.md#vectors).
+2. A value of type `Vec<Int>`: a finite sequence of integers, its
+   [items](#item). It is a pure value, and it names no storage. See
+   [Vector types](../language/types.md#vector-types).
 
 ## Verdict
 

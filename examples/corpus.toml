@@ -94,6 +94,16 @@ stderr = ""
 exit_code = 0
 
 [[case]]
+id = "book.expressions.vector-items"
+kind = "source"
+path = "book/expressions/vector-items.vast"
+dependencies = { monad = "monad" }
+expect = "accept"
+stdout = "9 -1\n"
+stderr = ""
+exit_code = 0
+
+[[case]]
 id = "book.expressions.sign"
 kind = "source"
 path = "book/expressions/sign.vast"

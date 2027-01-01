@@ -1,0 +1,48 @@
+use monad::io::println;
+use monad::error::exit_status;
+
+// ANCHOR: items
+// The largest item of `xs`, or no value for a vector without an item.
+fn largest(xs: Vec<Int>) -> Option<Int> {
+    let mut best: Option<Int> = None;
+    let mut i: Nat = 0;
+    let n = xs.len();
+    while i < n {
+        best = match xs[i] {
+            Some(x) => match best {
+                Some(b) => if x > b { Some(x) } else { best },
+                None => Some(x),
+            },
+            None => best,
+        };
+        i = i + 1;
+    }
+    best
+}
+
+// The squares of the numbers from 0 to 3.
+fn squares() -> Vec<Int> {
+    let mut k = 0;
+    while k < 3 {
+        k = k + 1;
+    }
+    [0, 1, 4, k * k]
+}
+// ANCHOR_END: items
+
+fn program(out: &mut StdOut) -> Result<Int, IOError> !{io.stdout(out)} {
+    let found = match largest(squares()) {
+        Some(x) => x,
+        None => -1,
+    };
+    let missing = match largest([]) {
+        Some(x) => x,
+        None => -1,
+    };
+    println!("{} {}", found, missing);
+    Ok(0)
+}
+
+fn main() -> StdIO<Int> {
+    bind(StdIO::from_fn(program), exit_status)
+}

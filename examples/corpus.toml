@@ -124,6 +124,16 @@ stderr = ""
 exit_code = 0
 
 [[case]]
+id = "book.types.error-kinds"
+kind = "source"
+path = "book/types/error-kinds.vast"
+dependencies = { monad = "monad" }
+expect = "accept"
+stdout = "0 31 0 7\n"
+stderr = ""
+exit_code = 0
+
+[[case]]
 id = "book.expressions.sign"
 kind = "source"
 path = "book/expressions/sign.vast"

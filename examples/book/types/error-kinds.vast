@@ -1,0 +1,53 @@
+use monad::io::println;
+use monad::error::exit_status;
+
+// ANCHOR: kinds
+// The sum of the waits before the attempts that follow an error of kind
+// `kind`. The wait doubles from 1 for each of at most `limit` attempts, and
+// an operation runs again only after it is interrupted or out of time.
+fn total_wait(kind: ErrorKind, limit: Int) -> Int {
+    let mut wait = 1;
+    let mut total = 0;
+    let mut attempt = 0;
+    while attempt < limit {
+        if kind != ErrorKind::Interrupted && kind != ErrorKind::TimedOut {
+            break;
+        }
+        total = total + wait;
+        wait = wait * 2;
+        attempt = attempt + 1;
+    }
+    total
+}
+
+// The kind of the error of step `n`, or no kind for a step that succeeds.
+fn step(n: Int) -> Option<ErrorKind> {
+    let mut rest = n;
+    while rest > 2 {
+        rest = rest - 3;
+    }
+    if rest == 0 {
+        None
+    } else if rest == 1 {
+        Some(ErrorKind::Interrupted)
+    } else {
+        Some(ErrorKind::NotFound)
+    }
+}
+// ANCHOR_END: kinds
+
+fn waited(n: Int) -> Int {
+    match step(n) {
+        Some(kind) => total_wait(kind, 5),
+        None => 0,
+    }
+}
+
+fn program(out: &mut StdOut) -> Result<Int, IOError> !{io.stdout(out)} {
+    println!("{} {} {} {}", waited(3), waited(4), waited(5), total_wait(ErrorKind::TimedOut, 3));
+    Ok(0)
+}
+
+fn main() -> StdIO<Int> {
+    bind(StdIO::from_fn(program), exit_status)
+}

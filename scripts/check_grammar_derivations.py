@@ -763,7 +763,7 @@ def item_after_conditional(tree, mode, grammar):
 
 
 SHARED_FORMS = frozenset({"MatchExpression", "OptionType", "VectorType", "VectorExpression", "ItemExpression",
-                          "LengthExpression", "FixedWidthType", "ResultType"})
+                          "LengthExpression", "FixedWidthType", "ResultType", "ErrorType"})
 
 
 def ordinary_alone(tokens, before=""):
@@ -780,8 +780,8 @@ def ordinary_alone(tokens, before=""):
 
 
 def shared_form(tree, mode, grammar):
-    """A `match` expression, an option type, a result type, a form of a vector or an integer type of a fixed
-    width that the checker of macros and IO reads: one outside
+    """A `match` expression, an option type, a result type, a form of a vector, an integer type of a fixed
+    width or an error type that the checker of macros and IO reads: one outside
     an ordinary function with a form of the ordinary grammar alone, and each one of flat mode
     beside `pub` or a path. The other checker has its own grammar for the whole function."""
     tokens = [leaf for leaf in tree.leaves()]
@@ -945,10 +945,10 @@ RULES = (
          "resource function and a function with finite binders contain no mutable variable, loop or "
          "assignment",
          "E_UNSUPPORTED", resource_loop, optional=True),
-    Rule("match, an option type, a result type, a vector or an integer type of a fixed width that the checker of "
-         "macros and IO reads", "Macros, IO and UTF-8, "
-         "Calls of ordinary functions: match, Option<T>, Result<T, E>, Vec<Int>, the forms of a vector and the "
-         "integer types of a fixed width are the forms of "
+    Rule("match, an option type, a result type, a vector, an integer type of a fixed width or an error type that "
+         "the checker of macros and IO reads", "Macros, IO and UTF-8, "
+         "Calls of ordinary functions: match, Option<T>, Result<T, E>, Vec<Int>, the forms of a vector, the "
+         "integer types of a fixed width and the error types are the forms of "
          "the indexed language in a function with a while, a loop, a finite binder or an Fn type, and the "
          "forms of that chapter in every other function", "E_PARSE", shared_form, optional=True, replaces=True),
     Rule("type of a library with macros or IO before ::", "Macros, IO and UTF-8, Checking boundary: the names "

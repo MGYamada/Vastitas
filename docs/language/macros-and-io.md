@@ -435,7 +435,9 @@ too, and so is each function that names that one.
 indexed language. So are `Result<T, E>`, `Ok` and `Err`, and so are
 `Vec<Int>`, a vector in brackets, an index in
 brackets, `len` and `get`, and so are the types `I64`, `I32`, `U8`, `USize`
-and `U64` with their literals, their comparisons and `int`. A function with
+and `U64` with their literals, their comparisons and `int`, and the types
+`ErrorKind` and `UTF8Error` with the constants `ErrorKind::Name` and the
+equality of two kinds. A function with
 a `while`, a `loop`, a finite binder or an `Fn` type is a function that this
 chapter cannot read. In such a function they are the forms of the indexed
 language:
@@ -443,8 +445,9 @@ language:
 [result types](types.md#result-types), [result values](expressions.md#result-values),
 [`match` expressions](expressions.md#match-expressions),
 [vector types](types.md#vector-types),
-[vector expressions](expressions.md#vector-expressions) and
-[integer types of a fixed width](types.md#integer-types-of-a-fixed-width).
+[vector expressions](expressions.md#vector-expressions),
+[integer types of a fixed width](types.md#integer-types-of-a-fixed-width)
+and [error types](types.md#error-types).
 They do not keep the function from being ordinary. In every other function
 of the file they are the forms of this chapter.
 
@@ -455,6 +458,9 @@ A result of the indexed language has a value and an error of the types that
 and a `Result<Bool, Int>` or a `Result<Int, IOError>` has none either. In
 the indexed language `Ok(e)` and `Err(e)` take both types from the expected
 type, and `?` is no form of it.
+A `match` of the indexed language has no pattern `ErrorKind::Name`
+(`E_UNSUPPORTED`), and a `UTF8Error` of the indexed language has no
+`offset` (`E_PARSE`). `IOError` is a type of this chapter alone.
 Both read the brackets after a conditional or a floating-point block
 [in the same way](statements.md#if-statements).
 
@@ -497,11 +503,14 @@ For such a call the ordinary function must be a direct function without
 static parameters. Its parameters and its result must have one of these
 types: `Int`, `Nat`, `Bool`, `Unit`, `Pair<Int>`, `Pair<Nat>`, `F32<RR>`,
 `F64<RR>`, `F32<CC>`, `F64<CC>`, `Vec<Int>`, `I64`, `I32`, `U8`, `USize`,
-`U64` and each
+`U64`, `ErrorKind`, `UTF8Error` and each
 [option type](types.md#option-types) and each
 [result type](types.md#result-types) of the indexed language. A vector, an
-option, a result and a value of an integer type of a fixed width pass in both
-directions: an ordinary function takes one as an argument and returns one. Naming another
+option, a result, a value of an integer type of a fixed width and a value of
+an [error type](types.md#error-types) pass in both directions: an ordinary
+function takes one as an argument and returns one. A kind that
+`e.kind()` gives is the kind that `ErrorKind::Name` names in an ordinary
+function. Naming another
 declaration that the checker of the indexed language reads is an error
 (`E_NAME`) that shows the declaration. A private function stays in its module. A `pub use` can
 forward a public function, also through a private `use` of the same module.

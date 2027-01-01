@@ -343,25 +343,41 @@ that keeps a function with one of these forms out of the proposal is an
 error too (`E_UNSUPPORTED`).
 
 Both grammars have `match`, `Option<T>`, `Result<T, E>`, `Vec<Int>`, the
-brackets of a vector and the integer types of a fixed width `I64`, `I32`,
-`U8`, `USize` and `U64`, and each selects the path of a file. For a function
+brackets of a vector, the integer types of a fixed width `I64`, `I32`,
+`U8`, `USize` and `U64` and the error types `ErrorKind` and `UTF8Error`,
+and each selects the path of a file. For a function
 with one of the four forms above the scan counts none of them (`options` of
 `Surface.chooser`), so such a function is in the proposal with its `match`
-expressions, its options, its results, its vectors and its integers of a
-fixed width. The names `Some`, `None`, `Option`, `Ok`, `Err`, `Result`,
-`Vec`, `len` and `get` in it do not count as names of the macro and IO
-language either. A function without these forms that has a `match`, an
-option type, a result type, a vector type, a bracket or an integer type of a
-fixed width stays out of the proposal.
+expressions, its options, its results, its vectors, its integers of a
+fixed width and its error types. The names `Some`, `None`, `Option`, `Ok`,
+`Err`, `Result`, `Vec`, `len` and `get` in it do not count as names of the
+macro and IO language either. A function without these forms that has a
+`match`, an option type, a result type, a vector type, a bracket, an integer
+type of a fixed width or an error type stays out of the proposal.
 
-The parser of the ordinary grammar reads each of the five names as a type
-where a type stands alone (`fixedWidth` of `Frontend/Parser.lean`), and it
-reserves none of them. Such a type is no dispatch selector
-(`Decl.dispatch`), so a function with a parameter of one of them is a direct
-function. A module whose abstract type, import, function or contract has one
-of the five names has no integer type of that name (`bound` of `group` in
-`Frontend/Families.lean`): the name is a selector there, and the function is
-a method. The kernel applies the same rule to every type of the module.
+The parser of the ordinary grammar reads each of the five names and each of
+the two names of an error type as a type where a type stands alone
+(`namedType` of `Frontend/Parser.lean`), and it reserves none of them. Such
+a type is no dispatch selector (`Decl.dispatch`), so a function with a
+parameter of one of them is a direct function. A module whose abstract
+type, import, function or contract has one of these names has no such type
+of that name (`bound` of `group` in `Frontend/Families.lean`): the name is
+a selector there, and the function is a method. The kernel applies the same
+rule to every type that the ordinary checker reads. The proposal of a file
+with macros or IO has no method, so the name of an error type is the type
+there also where a function of the proposal has the name (`proposal` of
+`group`), and the kernel refuses the type.
+
+`ErrorKind::Name` is a path of the ordinary grammar in both modes
+(`reference` of `Frontend/Expressions.lean`), and the kernel decides
+whether it is the constant of a kind. In the scan, `ErrorKind` before `::`
+selects the macro and IO language for a function without one of the four
+forms alone, and in a function with one of them the path keeps the function
+in the proposal (`foreignPath` of `Frontend/Routes.lean`). The import
+`use monad::io::ErrorKind;` of a file with macros or IO binds no name in the
+proposal (`proposal` of `Items.close`), so the name stays the type for the
+proposed functions. The kernel leaves an import of a declaration of the
+macro and IO language out of the view of the ordinary checker as well.
 
 After an `if` with `else` or a floating-point block at the start of a
 statement, `blockForm` of `Frontend/Expressions.lean` reads the brackets by
@@ -376,8 +392,9 @@ mean a macro, a function outside the proposal, an import or an operation of
 the macro and IO language, and the same holds for the proposed functions
 that it names. The driver decides that from the tokens. A name that the
 function binds as a parameter, with `let` or with `for` means that binding,
-`self::name` means the declaration `name` of the module, and any other
-path can lead anywhere. A file that names such a function alone is not
+`self::name` means the declaration `name` of the module,
+`ErrorKind::Name` is a kind where no item and no dependency of the file has
+the name `ErrorKind`, and any other path can lead anywhere. A file that names such a function alone is not
 captured. A file of the ordinary grammar that is captured gets the same
 set when the loader captures it, so a file that names only its sure
 functions keeps its grammar.

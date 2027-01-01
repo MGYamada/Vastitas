@@ -870,6 +870,51 @@ public commands.
 > [performance contract](../storage-ownership.md#fast-like-c), and
 > [History](#history) names its issue.
 
+An [error type](../language/types.md#error-types) is a pure type of Core
+too: `PureType.code` with a kind `ErrorCode`, which is `errorKind` or
+`utf8Error`. A value of such a type is the `Value.natural` of its number:
+the tag of a kind of an IO error, below 39, or the byte offset of a
+`UTF8Error`. The typing of a value sets no bound on the number. Core has
+two unary steps, and both leave the value as it is.
+`encode kind` gives a `Nat` the type of the kind, and `decode kind` gives
+the number of a value of the kind as a `Nat`. No operator of Core takes an
+operand of these types. The body checker reads `ErrorKind::Name` as
+`encode` of the tag of the name (`kindConstant?` of
+`IndexedFunctionBodies.lean`, with the names of `ErrorCode.kindNames` in
+the order of their tags), and it turns `==` and `!=` of two kinds into the
+comparison of their `decode` steps. No form of the source gives another
+`encode`, so a value of type `ErrorKind` that the ordinary checker makes has
+a tag below 39. `kindConstant?` leaves the path to the resolution of names
+where a binding in scope has the name `ErrorKind`, where a declaration, an
+import or a dependency alias of the module has it
+(`Source.Bodies.taken`) and where the path or its first segment names a
+declaration. The elaboration of an annotation refuses an error type whose
+name the module has, as it does for an integer type of a fixed width
+(`namedIn` of `IndexedSourceBodies.lean`, `E_TYPE`). `taken` reads the
+index of the ordinary checker: in a file with macros or IO, a macro, a
+function that the token replay reads and an import of one are not in it, and
+the token replay reads both names by their text. `displayable` excludes
+both types. The straight fragment of the validator leaves out both steps.
+
+The runtime gives an error of the system without a name of the list a tag
+from 39 on (`osKinds` of `cli/Runtime/IOError.lean`). Such a value has the
+type `ErrorKind` and equals no constant.
+
+MidIR has no opcode and no type for an error type. The type lowering gives
+`nat`, and `encode` and `decode` append no instruction, so the constant of a
+kind is the constant `nat.const.v1` of its tag and the equality of two kinds
+is the exact comparison at `nat`. The runtime object is the `Nat` that the
+macro and IO language has for a kind and for a `UTF8Error`, so a value
+passes between the code of the two checkers as that object.
+`ErrorCodeRegression` compares the Core value, both MidIR phases, the LLVM
+model and the text, and `tests/error_types.lean` has the public commands.
+
+> **Implementation note.** A kind is an object of the exact runtime and no
+> machine integer, so each constant and each equality is a call of the
+> runtime. This is a recorded gap of the
+> [performance contract](../storage-ownership.md#fast-like-c), and
+> [History](#history) names its issue.
+
 `IndexedCoreRegression` has 34 cases, including actual package/function/primitive
 composition and forged annotation, substitution, scope, freshness, declaration
 and dependency failures. `bash scripts/check_indexed_native.sh` compiles and runs
@@ -1099,6 +1144,12 @@ native-toolchain refinement remain pending.
   that the source does not have for them, and
   [#1344](https://github.com/MGYamada/Vastitas/issues/1344) the cost of a
   result against C.
+- The error types `ErrorKind` and `UTF8Error` are pure types of Core from
+  the same step.
+  [#1347](https://github.com/MGYamada/Vastitas/issues/1347) owns the forms
+  that the source does not have for them, and
+  [#1348](https://github.com/MGYamada/Vastitas/issues/1348) the cost of a
+  kind against C.
 
 ### Finite geometry migration acceptance
 

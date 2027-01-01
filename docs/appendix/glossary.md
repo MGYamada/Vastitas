@@ -661,6 +661,14 @@ The word has two qualified uses:
    [specialization](#specialization) erases. See
    [Compiler protocols](../protocol.md).
 
+## Error type
+
+One of the types `ErrorKind` and `UTF8Error`. A value of type `ErrorKind` is
+a kind of an IO error, with a constant `ErrorKind::Name` for each kind and
+the comparisons `==` and `!=`. A value of type `UTF8Error` is the error of
+bytes that are no UTF-8 text. See
+[Error types](../language/types.md#error-types).
+
 ## Event
 
 One step of an [assembly](#assembly): `borrow`, `reborrow`, `apply`,

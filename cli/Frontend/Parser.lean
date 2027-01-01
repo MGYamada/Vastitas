@@ -293,6 +293,12 @@ partial def ty : Parser Ty := nested do
       (← advance).span⟩
   let t ← identifier
   let name := t.value
+  -- `Option` is a name. Before `<` in a type it is the option type.
+  if name == "Option" && (← atToken "<") then
+    discard (expect "<")
+    let payload ← ty
+    discard closeType
+    return .option payload
   if (← get).package then
     if (name == "F32" || name == "F64") && (← atToken "<") then return ← represented t
     if (← atToken "::") || name == "Object" ||

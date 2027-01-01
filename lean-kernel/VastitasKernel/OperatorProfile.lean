@@ -51,8 +51,15 @@ mutual
     | .pack _ v fs _ => values candidate bound v ++ fs.flatMap (values candidate bound)
     | .branch c a b _ => values candidate bound c ++ blockValues candidate bound a ++ blockValues candidate bound b
     | .loopE body _ => blockValues candidate bound body
+    | .matchE scrutinee patterns arms _ => values candidate bound scrutinee ++ armValues candidate bound patterns arms
     | .unit _ | .integer .. | .float .. | .boolean .. | .lifted .. => []
     termination_by expr => (sizeOf expr, 0)
+  def armValues (candidate : String → Bool) (bound : Bound) : List Pattern → List Expr → List Mention
+    | pattern :: patterns, arm :: arms =>
+        values candidate (pattern.names.foldl (fun seen n => seen.insert n) bound) arm ++
+          armValues candidate bound patterns arms
+    | _, _ => []
+    termination_by _ arms => (sizeOf arms, 0)
   def blockValues (candidate : String → Bool) (bound : Bound) : Block → List Mention
     | .mk stmts r _ => stmtValues candidate bound stmts r
     termination_by block => (sizeOf block, 0)

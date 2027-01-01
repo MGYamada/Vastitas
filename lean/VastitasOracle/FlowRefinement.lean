@@ -384,6 +384,24 @@ private theorem scalar_agrees {exact : Prop} {t : VastitasKernel.MidIR.Ty} (scal
   | none => exact .none
   | some v => exact .some (scalar v)
 
+/-- The payload of an option is a scalar of the exact runtime: a value stands
+for itself, and both sides read the same default value. -/
+private theorem boxed_payload {payload : VastitasKernel.MidIR.Ty} {kind : ExactLibrary.Kind}
+    (found : LLVM.ExactFlow.flowKind payload = some kind) (boxed : kind.boxed = true) :
+    (∀ v w, Represents env payload v w ↔ (v = w ∨ (Opaque v ∧ Erased v w))) ∧
+    VastitasKernel.MidIR.Evaluation.defaultValue payload = kind.default := by
+  cases payload with
+  | option inner =>
+    have opened : (LLVM.ExactFlow.flowKind inner).bind (fun k =>
+        Option.bind (guard (k.boxed = true)) fun _ => some ExactLibrary.Kind.option) = some kind := found
+    obtain ⟨k, _, rest⟩ := Option.bind_eq_some_iff.mp opened
+    obtain ⟨_, _, last⟩ := Option.bind_eq_some_iff.mp rest
+    cases Option.some.inj last
+    exact ⟨fun _ _ => Iff.rfl, rfl⟩
+  | nat | int => cases found; exact ⟨fun _ _ => Iff.rfl, rfl⟩
+  | pair e => cases e <;> (cases found; exact ⟨fun _ _ => Iff.rfl, rfl⟩)
+  | _ => first | (cases found; cases boxed) | cases found
+
 private theorem scalar_type {t : VastitasKernel.MidIR.Ty} {k : ExactLibrary.Kind}
     (kind : ExactLibrary.Kind.ofTy t = some k) (v : Value) : Represents env t v v := by
   cases t <;> first | exact .inl rfl | cases kind
@@ -529,6 +547,39 @@ theorem op_agrees (cells : Cells) {m : VastitasKernel.MidIR.Module .execution} {
       | _ => exact Or.inl rfl) ?_
     simp only [denote, real_same f op h, evalOp, liftM, monadLift, read,
       Option.bind_eq_bind, Option.bind_some]
+  · -- A step on an option. The payload is a scalar of the exact runtime, so
+    -- both sides hold the same value and read the same default value.
+    rename_i payload step a
+    obtain ⟨kind, found, rest⟩ := Option.bind_eq_some_iff.mp lowered
+    obtain ⟨_, guarded, last⟩ := Option.bind_eq_some_iff.mp rest
+    cases Option.some.inj last
+    have boxed : kind.boxed = true := by
+      cases held : kind.boxed with
+      | true => rfl
+      | false => rw [held] at guarded; cases guarded
+    obtain ⟨generic, fallback⟩ := boxed_payload (env := m.env) found boxed
+    obtain ⟨x, rfl, atA⟩ := read_one read
+    have right : evalOp invoke vs (.option kind step a) c.primitives c.tables cells =
+        VastitasKernel.MidIR.Evaluation.optionValue kind.default step [x] := by
+      simp only [evalOp, liftM, monadLift, atA, Option.bind_eq_bind, Option.bind_some]
+    rw [right, ← fallback]
+    have hidden : ∀ v, Opaque v → VastitasKernel.MidIR.Evaluation.optionValue
+        (VastitasKernel.MidIR.Evaluation.defaultValue payload) step [v] = none := by
+      intro v o
+      rcases opaque_cases o with ⟨x, rfl⟩ | ⟨x, rfl⟩ | ⟨x, y, rfl⟩ <;> cases step <;> rfl
+    cases step with
+    | none =>
+      obtain _ | ⟨⟨rfl, rfl⟩, ⟨⟩⟩ := h
+      exact .some (.inl rfl)
+    | some =>
+      obtain _ | ⟨ha, ⟨⟩⟩ := h
+      exact scalar_agrees (t := .option payload) (fun _ => Or.inl rfl) (scalar_same _ hidden ((generic _ _).mp ha))
+    | isSome =>
+      obtain _ | ⟨ha, ⟨⟩⟩ := h
+      exact scalar_agrees (t := .bool) (fun _ => Or.inl rfl) (scalar_same _ hidden ha)
+    | get =>
+      obtain _ | ⟨ha, ⟨⟩⟩ := h
+      exact scalar_agrees (t := payload) (fun v => (generic v v).mpr (Or.inl rfl)) (scalar_same _ hidden ha)
   · -- A read has the exact bits in the selected cell log.
     rename_i s slot
     cases Option.some.inj lowered

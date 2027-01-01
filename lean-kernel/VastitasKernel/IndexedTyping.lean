@@ -138,6 +138,10 @@ def UnaryTyping (op : UnaryOp) (argument result : DataType) : Prop :=
   | .neg => (argument = .pure .int ∨ argument.represented = true) ∧ result = argument
   | .not => argument = .pure .bool ∧ result = .pure .bool
   | .scalar f op => argument = scalarOperand f op ∧ result = scalarResult f op
+  | .absent payload => argument = .pure .unit ∧ result = .pure (.option payload)
+  | .present => argument.option? = some result
+  | .isPresent => argument.payload?.isSome = true ∧ result = .pure .bool
+  | .payload type => argument = .pure (.option type) ∧ result = .pure type
 
 instance (op : UnaryOp) (argument result : DataType) : Decidable (UnaryTyping op argument result) := by
   cases op <;> unfold UnaryTyping <;> infer_instance

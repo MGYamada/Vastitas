@@ -96,6 +96,111 @@ private def inferFromElse (lookup : OperatorLookup) (yes no : Block) (expected :
   unless ← blockLiteralLike lookup yes do return false
   return !(← blockLiteralLike lookup no)
 
+/-- Whether a path names a declaration of the program. A program may declare
+`Some` and `None`. Where it declares neither, the names are the constructors
+of an option. The lookup has the cache and the budget of every other one. -/
+private def declares (input : Input) (scope : Namespace.Scope) (path : Source.Path) : M Bool :=
+  body do
+    let before ← get
+    let session := before.queries.getD {index := input.body.index}
+    match session.query scope path.path path.span with
+    | .error d => if d.code == "E_LIMIT" then throw d else pure false
+    | .ok (_, after) =>
+      set {before with queries := some after}
+      return true
+
+/-- Whether a name stands for a constructor of an option here. A local binding
+is looked up before. -/
+private def constructorAt (input : Input) (scope : Namespace.Scope) (name : String) (path : Source.Path) : M Bool := do
+  unless path.path == [name] do return false
+  return !(← declares input scope path)
+
+private def truth : Core.Result := ⟨.pure .bool, none⟩
+
+namespace Arms
+
+def catches : Pattern → Bool
+  | .bind .. => true
+  | _ => false
+
+def reads (value : Bool) : Pattern → Bool
+  | .boolean found _ => found == value
+  | _ => false
+
+def absent : Pattern → Bool
+  | .absent _ => true
+  | _ => false
+
+def payloads (patterns : List Pattern) : List Pattern :=
+  patterns.filterMap fun
+    | .present payload _ => some payload
+    | _ => none
+
+/-- Whether the patterns leave no value of the type without an arm. -/
+def covers : Core.PureType → List Pattern → Bool
+  | .bool, patterns => patterns.any catches || (patterns.any (reads true) && patterns.any (reads false))
+  | .option payload, patterns =>
+    patterns.any catches || (patterns.any absent && covers payload (payloads patterns))
+  | _, patterns => patterns.any catches
+
+private def payloadType : Core.PureType → Option Core.PureType
+  | .option payload => some payload
+  | _ => none
+
+/-- Whether the earlier patterns take every value of a pattern. -/
+def shadowed : Option Core.PureType → List Pattern → Pattern → Bool
+  | type, earlier, .bind .. => earlier.any catches || type.any (covers · earlier)
+  | _, earlier, .boolean value _ => earlier.any catches || earlier.any (reads value)
+  | _, earlier, .absent _ => earlier.any catches || earlier.any absent
+  | type, earlier, .present payload _ =>
+    earlier.any catches || shadowed (type.bind payloadType) (payloads earlier) payload
+
+/-- The type of a value that a pattern cannot read, as a diagnostic names it. -/
+private def label : Core.DataType → String
+  | .pure type => s!"the type `{type.label}`"
+  | _ => "another type"
+
+/-- What an arm does with the value that it reads: the test that selects it,
+or none when it takes every value, then the values of its names and the
+bindings of those names. The test and the arm name each payload with a symbol
+of their own. -/
+def plan (input : Input) (scope : Namespace.Scope) (ctx : Context) :
+    Core.Term → Core.Term → Pattern → M (Option Core.Term × List (Nat × Core.Term) × Context)
+  | _, subject, .bind name span => do
+    if name == "_" then return (none, [], [])
+    body (Source.Bodies.bindName input.body scope ctx.data name span)
+    let symbol ← fresh
+    return (none, [(symbol, subject)], [⟨⟨name, ⟨symbol, subject.result⟩, span⟩, none, none, .fixed⟩])
+  | tested, _, .boolean value span => do
+    unless tested.result.type == .pure .bool do
+      error span "E_TYPE" s!"the pattern `{value}` reads a `Bool`; the value has {label tested.result.type}"
+    return (some (if value then tested else .unary .not tested truth), [], [])
+  | tested, _, .absent span => do
+    unless tested.result.type.payload?.isSome do
+      error span "E_TYPE" s!"the pattern `None` reads an option; the value has {label tested.result.type}"
+    return (some (.unary .not (.unary .isPresent tested truth) truth), [], [])
+  | tested, subject, .present payload span => do
+    let some (.pure type) := tested.result.type.payload?
+      | error span "E_TYPE" s!"the pattern `Some(…)` reads an option; the value has {label tested.result.type}"
+    let result : Core.Result := ⟨.pure type, none⟩
+    let probe ← fresh
+    let symbol ← fresh
+    let (test, values, added) ← plan input scope ctx (.variable probe result) (.variable symbol result) payload
+    let held := Core.Term.unary .isPresent tested truth
+    let test := match test with
+      | none => held
+      | some inner =>
+        .branch held (.letE probe (.unary (.payload type) tested result) inner) (.boolean false) truth
+    let values := if values.isEmpty then [] else (symbol, .unary (.payload type) subject result) :: values
+    return (some test, values, added)
+
+end Arms
+
+/-- The levels of a pure type: an option has one more than its payload. -/
+private def levels : Core.PureType → Nat
+  | .option payload => levels payload + 1
+  | _ => 1
+
 /-- Every argument is evaluated once and in source order, including erased Fn
 arguments. This also keeps nominal allocation nodes out of duplicate uses. -/
 def freeze (values : List Value) : M (List (Nat × Core.Term) × List Value) := do
@@ -655,6 +760,10 @@ mutual
             checkOperatorOwner ⟨[name], span⟩ binding.operatorOwner?
             if binding.target.isSome || binding.family.isSome then pure ⟨.unit, binding.target, binding.family⟩
             else pure ⟨.variable binding.source.parameter.symbol binding.source.parameter.result, none, none⟩
+          else if (← constructorAt input scope "None" ⟨[name], span⟩) then
+            let some (.pure (.option payload)) := expected
+              | error span "E_TYPE" "`None` takes its type from its context; help: give the type, as in `let value: Option<Int> = None;`"
+            pure ⟨.unary (.absent payload) .unit ⟨.pure (.option payload), none⟩, none, none⟩
           else resolveValue input scope ⟨[name], span⟩
       | .functionValue path _ => resolveValue input scope path
       | .lifted id _ => do
@@ -741,6 +850,44 @@ mutual
           let (flow, type) ← valued fuel input scope ctx body span [] expected label
           let parameter : Core.Parameter := ⟨← fresh, ⟨type, none⟩⟩
           pure ⟨.region label [parameter] flow (.variable parameter.symbol parameter.result), none, none⟩
+      | .matchE scrutinee patterns values _ => do
+          let read ← data (← expression fuel input scope ctx scrutinee none) scrutinee.span
+          let some type := (match read.result.type with
+              | .pure .bool => some Core.PureType.bool
+              | .pure (.option payload) => some (.option payload)
+              | _ => none)
+            | error scrutinee.span "E_TYPE"
+                s!"`match` reads a `Bool` or an `Option`; the value has {Arms.label read.result.type}"
+          if patterns.isEmpty then error span "E_MATCH" "empty match"
+          let symbol ← fresh
+          let subject := Core.Term.variable symbol read.result
+          let mut earlier : List Pattern := []
+          let mut hint := expected
+          let mut arms : List (Option Core.Term × Core.Term) := []
+          for (pattern, value) in patterns.zip values do
+            let (test, bound, added) ← Arms.plan input scope ctx subject subject pattern
+            if Arms.shadowed (some type) earlier pattern then error pattern.span "E_MATCH" "unreachable match arm"
+            earlier := earlier ++ [pattern]
+            let arm ← data (← expression fuel input scope (ctx ++ added) value hint) value.span
+            let arm := match expected with | some type => Core.Term.ascribe type arm | none => arm
+            body (Source.Bodies.checkEscape input.body ctx.data arm.result.type value.span)
+            if hint.isNone then hint := some arm.result.type
+            arms := arms ++ [(test, .scope (bound.foldr (fun (symbol, term) rest => .letE symbol term rest) arm))]
+          unless Arms.covers type patterns do error span "E_MATCH" "nonexhaustive match"
+          let some (_, last) := arms.getLast? | error span "E_MATCH" "empty match"
+          unless arms.all (·.2.result.type == last.result.type) do
+            error span "E_TYPE" "the arms of a `match` require the same data type"
+          let reference ← match last.result.type with
+            | .object type =>
+              if arms.all (·.2.result.reference == last.result.reference) then pure last.result.reference
+              else some <$> body (Source.Bodies.freshObject type span "match merge of distinct objects")
+            | _ => pure none
+          let result : Core.Result := ⟨last.result.type, reference⟩
+          -- The patterns cover the type, so the last arm needs no test.
+          let chosen := arms.dropLast.foldr (fun (test, arm) rest => match test with
+            | some test => .branch test arm rest result
+            | none => arm) last
+          pure ⟨.letE symbol read chosen, none, none⟩
       | .pack annotation witness fields _ => do
           let (application, witness) ← match annotation with
             | .inferredPackage => do
@@ -779,6 +926,18 @@ mutual
         let value ← data (← expression fuel input scope ctx argument none) span
         let .pure (.pair element) := value.result.type | error span "E_TYPE" "pair projection requires a homogeneous Pair"
         return ⟨.project element (path.path == ["pair_first"]) value, none, none⟩
+      if !(ctx.any (·.source.name == "Some")) && (← constructorAt input scope "Some" path) then
+        let [argument] := arguments | error span "E_ARITY" s!"Some expects 1 argument, found {arguments.length}"
+        let value ← data (← expression fuel input scope ctx argument (expected.bind Core.DataType.payload?)) span
+        let .pure payload := value.result.type
+          | error span "E_TYPE" "the payload of an option is a pure value"
+        unless (Core.PureType.option payload).admitted do
+          error span "E_UNSUPPORTED" (Core.unsupportedOption (.option payload))
+        -- A type of the source has this limit in its text. `Some` builds a
+        -- type without a text, and each `Some` adds one level.
+        unless levels (.option payload) ≤ Limits.typeNesting do
+          error span "E_LIMIT" s!"type nesting exceeds the supported limit of {Limits.typeNesting}"
+        return ⟨.unary .present value ⟨.pure (.option payload), none⟩, none, none⟩
       if let [name] := path.path then
         if let some binding := ctx.find? (fun binding => binding.source.name == name) then
           checkOperatorOwner path binding.operatorOwner?

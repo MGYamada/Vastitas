@@ -198,11 +198,11 @@ def shared (limits : Limits) (file : File) (names : Names) (package : Bool) (sin
     let head := t[item.keyword]!.token
     let last := t[item.stop - 1]!.token
     let inner := (t.extract item.keyword item.stop).map (·.token)
-    if choice head last.span.stop != .indexed then continue
     -- A function with macros or IO has no loop, no finite binder and no
     -- `Fn` type. The ordinary parser alone reads a function with one of
-    -- these forms.
+    -- these forms, with the options and the `match` that both grammars have.
     let only := ordinaryForm inner
+    if choice head last.span.stop only.isNone != .indexed then continue
     -- The forms of a program without a manifest that keep a function from
     -- the ordinary grammar.
     let kept : Option String :=
@@ -234,7 +234,10 @@ def shared (limits : Limits) (file : File) (names : Names) (package : Bool) (sin
       if f.entry == .direct && f.observations.isEmpty && f.requires.isEmpty && !f.name.contains "::" then
         bytes := copy bytes item
         functions := functions + 1
-        proposed := proposed.insert item.name (moduleNames inner)
+        let (inside, path) := moduleNames inner
+        -- The kernel keeps such a function with the constructors of an option.
+        let inside := if only.isSome then inside.filter (!["Some", "None", "Option"].contains ·) else inside
+        proposed := proposed.insert item.name (inside, path)
   if foreign then return plain
   -- A function is not sure when a name in it can mean a declaration of the
   -- token route, and then no function that names it is sure.

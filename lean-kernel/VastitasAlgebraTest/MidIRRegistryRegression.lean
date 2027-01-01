@@ -60,6 +60,16 @@ theorem primitive_symbols (declaration : DeclId) (operands : List MidIR.Ty) (res
       (Registry.runtimeSymbol (.primitive declaration operands result)).map ("@" ++ ·) := by
   cases result with
   | pair element => cases element <;> rfl
+  | option payload =>
+    -- No primitive returns an option, whatever its payload is.
+    have absent : (LLVM.ExactFlow.flowKind (.option payload)).bind
+        (fun kind => LLVM.ExactFlow.primitiveResults.lookup kind) = none := by
+      simp only [LLVM.ExactFlow.flowKind]
+      cases LLVM.ExactFlow.flowKind payload with
+      | none => rfl
+      | some kind => cases kind <;> rfl
+    rw [absent]
+    rfl
   | _ => rfl
 
 /-- An operation on a package names the registered symbol of its result. -/

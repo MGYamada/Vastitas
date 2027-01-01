@@ -55,6 +55,7 @@ def typeLabel (env : Core.Declarations) (geometry : Option (GeometryProfile Decl
   | .pure (.pair .nat) => "Pair<Nat>" | .pure (.pair .int) => "Pair<Int>"
   | .pure (.real format) => format.label ++ "<RR>"
   | .pure (.complex format) => format.label ++ "<CC>"
+  | .pure (.option payload) => (Core.PureType.option payload).label
   | .object type => objectTypeLabel env geometry type
   | .indexed app | .package app =>
     let name := match geometry with

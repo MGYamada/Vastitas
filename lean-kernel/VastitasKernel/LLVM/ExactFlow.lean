@@ -63,6 +63,8 @@ inductive Op where
   | view (a : Nat)
   /-- An integer literal that only the process status observes. -/
   | status (value : Int)
+  /-- A step on an option whose payload has this kind. Each step reads one slot. -/
+  | option (payload : Kind) (step : OptionOp) (operand : Nat)
   deriving DecidableEq
 
 structure Edge where
@@ -175,6 +177,12 @@ def cellNames : List (String × Storage.Scalar) :=
 def cellName : Storage.Scalar → String
   | .f32 => "f32" | .f64 => "f64" | .complexF32 => "z32" | .complexF64 => "z64"
 
+/-- The kind of the operand of a step on an option. `None` reads `()`. -/
+def optionInput (payload : Kind) : OptionOp → Kind
+  | .none => .unit
+  | .some => payload
+  | .isSome | .get => .option
+
 def Op.result (fs : Array Signature) : Op → Option Kind
   | .transfer s _ src => some (if src.isSome then .unit else cellKind s)
   | .unit => some .unit
@@ -188,6 +196,8 @@ def Op.result (fs : Array Signature) : Op → Option Kind
   | .finite _ | .lookup .. => some .finite
   | .view _ => some .indexed
   | .status _ => some .status
+  | .option _ .none _ | .option _ .some _ => some .option
+  | .option payload .get _ => some payload
   | _ => some .bool
 
 def realInputs (f : BinaryFloat.Format) : RealOp → List Kind
@@ -217,6 +227,7 @@ def Op.inputs (fs : Array Signature) (o : Op) : Option (List Nat × List Kind) :
   | .finiteEq a b | .finiteNe a b => return ([a,b],[.finite,.finite])
   | .lookup _ args => return (args, args.map fun _ => .finite)
   | .view a => return ([a],[.indexed])
+  | .option payload step a => return ([a], [optionInput payload step])
 
 /-- The result kinds of a primitive, with the name of the runtime function. -/
 def primitiveResults : List (Kind × String) :=
@@ -232,6 +243,7 @@ def Op.validPrimitive (count : Nat) (tables : Array FiniteTable) : Op → Bool
   | .lookup table args => tables[table]?.any (·.dims.length == args.length)
   | .primitive index inputs result _ =>
     index < count && inputs.all (· ∈ [.nat, .int, .indexed]) && (primitiveResults.lookup result).isSome
+  | .option payload _ _ => payload.boxed
   | _ => true
 
 def Block.slotKinds (b : Block) (fs : Array Signature) : Option (Array Kind) := do
@@ -357,7 +369,8 @@ def Code.validEntry (c : Code) (entry : Nat) : Bool := Id.run do
   for (i,label) in c.outputs do
     let some b := start.blocks[i]? | return false
     bytes := bytes + (label.getD "").utf8ByteSize
-    unless prior < i && !b.params.isEmpty && !(b.params.head? matches some .indexed | some .finite | some .status | some (.complex _)) &&
+    unless prior < i && !b.params.isEmpty &&
+        !(b.params.head? matches some .indexed | some .finite | some .status | some (.complex _) | some .option) &&
         bytes ≤ maxLabelBytes do
       return false
     prior := i
@@ -468,6 +481,10 @@ def flowKind : MidIR.Ty → Option Kind
   | .finite _ => some .finite
   | .real f => some (.real f)
   | .complex f => some (.complex f)
+  | .option payload => do
+    -- The payload is an object of the exact runtime.
+    guard (← flowKind payload).boxed
+    return .option
   | t => Kind.ofTy t
 
 /-- The runtime call that builds or opens a package. -/
@@ -506,6 +523,10 @@ def translateOp (code : Opcode .execution) (refs : List Nat) (table : Table := {
   | .compare .ne .bool, [a,b] => return .boolNe a b
   | .real f bits, [] => return .real f bits
   | .realOp f op, args => return .realOp f op args
+  | .optionOp payload step, [a] => do
+    let kind ← flowKind payload
+    guard kind.boxed
+    return .option kind step a
   | .transfer s slot true, [] => return .transfer s slot none
   | .transfer s slot false, [src] => return .transfer s slot (some src)
   | .compare op (.real f), [a,b] => return .realCompare f op a b
@@ -543,6 +564,7 @@ def readKind : String → Option Kind
   | "Indexed" => some .indexed
   | "Finite" => some .finite
   | "Status" => some .status
+  | "Option" => some .option
   | "F32<CC>" => some (.complex .binary32) | "F64<CC>" => some (.complex .binary64)
   | "F32<RR>" => some (.real .binary32) | "F64<RR>" => some (.real .binary64)
   | t => Kind.read t

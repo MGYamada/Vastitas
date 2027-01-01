@@ -15,7 +15,7 @@ Each module of either phase prints to one canonical document that reads back as
 the same module. A reader rejects another phase, format or version, any text
 that is not the canonical print, an operation of the other phase, a module that
 fails its check, a rational that is not reduced, a
-word beyond 32 bits, a nesting beyond the bound and a number with a
+word beyond 32 bits, an option type beyond the nesting of types, a nesting beyond the bound and a number with a
 nonnegative exponent, before the parser multiplies it out. `tests/midir_dump.lean`
 round-trips the modules of every program that the LLVM preview accepts through
 the kernel action `midir-dump`. The constructor census of that action reads
@@ -123,6 +123,17 @@ private def calls : List (StorageEffects.Site Storage.Symbol) :=
   check "a rational that is not reduced, or has no denominator" (!(rat 2 4).isOk && !(rat 1 0).isOk)
   check "a 32-bit word" ((fromJson? (toJson (UInt32.size - 1)) : Except String UInt32).isOk &&
     !(fromJson? (toJson UInt32.size) : Except String UInt32).isOk)
+  let option (n : Nat) : MidIR.Ty := n.fold (fun _ _ type => .option type) (.pair .int)
+  let reads (type : MidIR.Ty) := (fromJson? (toJson type) : Except String MidIR.Ty).toOption == some type
+  let ty (text : String) : Except String MidIR.Ty := do fromJson? (← Json.parse text)
+  check "an option type reads back to the limit of types"
+    ([MidIR.Ty.unit, .bool, .nat, .int, .pair .nat, option 1, option 2, option (Limits.typeNesting - 1)].all reads &&
+      !reads (option Limits.typeNesting))
+  check "a type has one tag and each field of its constructor"
+    ((ty "{\"option\":{\"payload\":\"nat\"}}").toOption == some (MidIR.Ty.option .nat) &&
+      ["{\"option\":{\"payload\":\"nat\"},\"pair\":{\"element\":\"nat\"}}", "{\"option\":{}}",
+        "{\"option\":\"nat\"}", "{\"option\":{\"payload\":\"word\"}}", "\"option\"", "\"word\"", "3"].all
+        fun text => !(ty text).isOk)
   let nested (n : Nat) := String.ofList (List.replicate n '[') ++ String.ofList (List.replicate n ']')
   check "the nesting bound" (Dump.depthWithin (nested Dump.maxDepth) Dump.maxDepth &&
     !Dump.depthWithin (nested (Dump.maxDepth + 1)) Dump.maxDepth)

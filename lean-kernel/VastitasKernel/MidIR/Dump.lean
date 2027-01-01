@@ -122,11 +122,42 @@ deriving instance ToJson, FromJson for VastitasKernel.Indexed.Core.Reverse.Seed
 deriving instance ToJson, FromJson for VastitasKernel.Indexed.Core.Reverse.Entry
 deriving instance ToJson, FromJson for VastitasKernel.PairElem
 deriving instance ToJson, FromJson for VastitasKernel.Indexed.FiniteSort
-deriving instance ToJson, FromJson for VastitasKernel.MidIR.Ty
+deriving instance ToJson for VastitasKernel.MidIR.Ty
+
+/-- The reader of a type. For a type that contains itself Lean derives a
+`partial` reader, whose compiled code is not its definition. This reader has
+the format and the answers of the derived one, and follows the options of a
+type with the bound on the nesting of types, which the checker keeps for every
+option type. -/
+private def readTy : Nat → Json → Except String Ty
+  | 0, _ => throw "type nesting exceeds the supported limit"
+  | fuel + 1, json =>
+    let fields (tag : String) (names : Array Name) : Except String (Array Json) :=
+      Json.parseCtorFields json tag names.size (some names)
+    match Json.getTag? json with
+    | some "unit" => return .unit
+    | some "bool" => return .bool
+    | some "nat" => return .nat
+    | some "int" => return .int
+    | some "pair" => do return .pair (← fromJson? (← fields "pair" #[`element])[0]!)
+    | some "real" => do return .real (← fromJson? (← fields "real" #[`format])[0]!)
+    | some "complex" => do return .complex (← fromJson? (← fields "complex" #[`format])[0]!)
+    | some "option" => do return .option (← readTy fuel (← fields "option" #[`payload])[0]!)
+    | some "finite" => do return .finite (← fromJson? (← fields "finite" #[`carrier])[0]!)
+    | some "indexed" => do return .indexed (← fromJson? (← fields "indexed" #[`application])[0]!)
+    | some "object" => do
+      let jsons ← fields "object" #[`type, `reference]
+      return .object (← fromJson? jsons[0]!) (← fromJson? jsons[1]!)
+    | some "package" => do return .package (← fromJson? (← fields "package" #[`application])[0]!)
+    | some _ => throw "no inductive constructor matched"
+    | none => throw "no inductive tag found"
+
+instance : FromJson Ty := ⟨readTy Limits.typeNesting⟩
 deriving instance ToJson, FromJson for VastitasKernel.MidIR.Arithmetic
 deriving instance ToJson, FromJson for VastitasKernel.MidIR.ExactOp
 deriving instance ToJson, FromJson for VastitasKernel.ScalarMap
 deriving instance ToJson, FromJson for VastitasKernel.MidIR.RealOp
+deriving instance ToJson, FromJson for VastitasKernel.MidIR.OptionOp
 deriving instance ToJson, FromJson for VastitasKernel.Storage.Loan
 deriving instance ToJson, FromJson for VastitasKernel.Storage.Numerical.VectorOrigin
 deriving instance ToJson, FromJson for VastitasKernel.Storage.Numerical.Precision
@@ -180,6 +211,7 @@ inductive OpcodeData where
   | pullback (entry : Core.Reverse.Entry) (target : CallTarget)
   | real (format : BinaryFloat.Format) (bits : Nat)
   | realOp (format : BinaryFloat.Format) (op : RealOp)
+  | optionOp (payload : Ty) (op : OptionOp)
   | view (source : ObjectType) (before : Option Indexed.ObjectRef) (type : ObjectType) (after : Option Indexed.ObjectRef)
   | callWith (target : CallTarget) (substitution : List (Indexed.ObjectRef × Indexed.ObjectRef))
   | pack (application : Application) (type : ObjectType) (witness : Indexed.ObjectRef) (fields : List Application)
@@ -209,6 +241,7 @@ def data {p : Phase} : Opcode p → OpcodeData
   | .pullback e t => .pullback e t
   | .real f bits => .real f bits
   | .realOp f op => .realOp f op
+  | .optionOp t op => .optionOp t op
   | .view s b t a => .view s b t a
   | .callWith t s => .callWith t s
   | .pack a t w f => .pack a t w f
@@ -238,6 +271,7 @@ def opcode : (p : Phase) → OpcodeData → Option (Opcode p)
   | _, .pullback e t => some (.pullback e t)
   | _, .real f bits => some (.real f bits)
   | _, .realOp f op => some (.realOp f op)
+  | _, .optionOp t op => some (.optionOp t op)
   | _, .view s b t a => some (.view s b t a)
   | _, .callWith t s => some (.callWith t s)
   | _, .pack a t w f => some (.pack a t w f)

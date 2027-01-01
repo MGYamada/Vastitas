@@ -37,7 +37,7 @@ def cmpReg (block slot : Nat) : Line := ["%cmp", toString block, "_", toString s
 def kindTag : Kind → Nat
   | .int => 0 | .nat => 1 | .bool => 2 | .unit => 3 | .pair .int => 4 | .pair .nat => 5 | .indexed => 6
   -- Real output has its own typed ABI. No variadic call takes these kinds.
-  | .real _ => 7 | .finite => 8 | .status => 9 | .complex _ => 10
+  | .real _ => 7 | .finite => 8 | .status => 9 | .complex _ => 10 | .option => 11
 
 def primitiveSymbol (result : Kind) : Line :=
   ["@vastitas_primitive_", (primitiveResults.lookup result).getD "", "_v1"]
@@ -101,6 +101,33 @@ def realLines (f : BinaryFloat.Format) (assign : Line) (b dst : Nat) (reg : Nat 
        place]
   | .binary op, [a,c] => [assign ++ ["f", op.name, " ", realType f, " "] ++ reg a ++ ", " :: reg c]
   | _, _ => []
+
+/-- The kind of the result of a step on an option. -/
+def optionResult (payload : Kind) : OptionOp → Kind
+  | .none | .some => .option
+  | .isSome => .bool
+  | .get => payload
+
+/-- The name of a step on an option in its tag: the step and the kind of the payload. -/
+def optionTag (payload : Kind) (step : OptionOp) : String := step.name ++ ":" ++ payload.name
+
+/-- The second argument of the read of a payload: whether the default value is
+a pair. The runtime returns the default value for an option without one. -/
+def optionDefault : Kind → OptionOp → String
+  | .pair _, .get => ", i32 1"
+  | _, .get => ", i32 0"
+  | _, _ => ""
+
+/-- The call of a step on an option. The exact runtime borrows the operand. -/
+def optionRhs (b : Nat) (payload : Kind) (step : OptionOp) (a : Nat) : Line :=
+  ["call ", (optionResult payload step).abi, " @vastitas_", step.name, "_v1(", (optionInput payload step).abi, " "] ++
+    reg b a ++ [optionDefault payload step, ")"]
+
+/-- A step on an option. The tag names the step, the kind of the payload and
+the operand slot. The reader takes the operation from the tag, then reprints
+and compares the line. -/
+def optionLine (assign : Line) (b : Nat) (payload : Kind) (step : OptionOp) (a : Nat) : Line :=
+  assign ++ optionRhs b payload step a ++ [" ; step.", optionTag payload step, " ", toString a]
 
 /-- The name of the runtime function of an exact step. -/
 def stepName : Step → Line
@@ -203,6 +230,7 @@ def opLines (narrow : Bool) (fs : Array Signature) (tables : Array FiniteTable) 
   | .view a => [assign ++ "bitcast ptr " :: reg b a ++ [" to ptr"],
       "  call void " :: runtime "retain" ++ "(ptr " :: reg b dst ++ [")"]]
   | .real f bits => [assign ++ ["bitcast i", toString f.width, " ", toString bits, " to ", realType f]]
+  | .option payload step a => [optionLine assign b payload step a]
   | .realOp f op args => realLines f assign b dst (reg b) op args
   | .realCompare f k a c =>
     ["  " :: cmpReg b dst ++ [" = fcmp ", realPredicate k, " ", realType f, " "] ++ reg b a ++ ", " :: reg b c,
@@ -506,6 +534,13 @@ def conversionLines : List Line :=
   [["declare float @vastitas_f32_of_int_v1(ptr)"], ["declare double @vastitas_f64_of_int_v1(ptr)"],
    ["declare ptr @vastitas_floor_f32_v1(float)"], ["declare ptr @vastitas_floor_f64_v1(double)"]]
 
+def Code.usesOptions (c : Code) : Bool :=
+  c.functions.toList.any fun f => f.blocks.toList.any fun b => b.ops.any (· matches .option ..)
+
+def optionLines : List Line :=
+  [["declare ptr @vastitas_option_none_v1(i32)"], ["declare ptr @vastitas_option_some_v1(ptr)"],
+   ["declare i32 @vastitas_option_is_some_v1(ptr)"], ["declare ptr @vastitas_option_get_v1(ptr, i32)"]]
+
 /-- The lines before the tables and the functions. -/
 def Code.preludeLines (c : Code) : List Line :=
   let ops := c.functions.toList.flatMap fun f => f.blocks.toList.flatMap fun b =>
@@ -520,7 +555,7 @@ def Code.preludeLines (c : Code) : List Line :=
     [["declare void @vastitas_retain_v1(ptr)"], ["declare void @vastitas_release_v1(ptr)"]] else []
   let single := if c.outputsReal .binary32 then [["declare void @vastitas_print_f32_v1(ptr, i64, float)"]] else []
   let double := if c.outputsReal .binary64 then [["declare void @vastitas_print_f64_v1(ptr, i64, double)"]] else []
-  let conversions := if c.converts then conversionLines else []
+  let conversions := (if c.converts then conversionLines else []) ++ (if c.usesOptions then optionLines else [])
   outputs ++ start ++ status ++ counts ++ single ++ double ++ conversions ++
     (ops.eraseDupsBy sameDeclaration).map declaration ++ (if c.usesComplex then complexLines else []) ++
     primitiveLines c ++

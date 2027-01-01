@@ -106,6 +106,7 @@ def El : PureType → Type
   | .pair .int => Int × Int
   | .real format => BinaryFloat.Scalar format
   | .complex format => BinaryFloat.Scalar format × BinaryFloat.Scalar format
+  | .option payload => Option (El payload)
 
 def encode : (type : PureType) → El type → Value
   | .nat, x => .natural x
@@ -116,6 +117,8 @@ def encode : (type : PureType) → El type → Value
   | .pair .int, x => .pairInt x.1 x.2
   | .real format, x => .real format x.bits.toNat
   | .complex format, x => .complex format x.1.bits.toNat x.2.bits.toNat
+  | .option _, none => .absent
+  | .option payload, some x => .present (encode payload x)
 
 def decode : (type : PureType) → Value → EvalOutcome (El type)
   | .nat, .natural x => .success x
@@ -131,6 +134,8 @@ def decode : (type : PureType) → Value → EvalOutcome (El type)
     if actual = format ∧ re < 2 ^ format.width ∧ im < 2 ^ format.width then
       .success (BinaryFloat.fromBits format re, BinaryFloat.fromBits format im)
     else .failure .invalidOperand
+  | .option _, .absent => .success none
+  | .option payload, .present value => (decode payload value).bind fun x => .success (some x)
   | _, _ => .failure .invalidOperand
 
 def parameter (type : PureType) : Parameter := ⟨0, ⟨.pure type, none⟩⟩

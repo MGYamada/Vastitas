@@ -341,6 +341,15 @@ private def rejectsEdits (term : Json → Gen String) (model : String) (edits : 
 #guard ["eq", "ne", "lt", "le", "gt", "ge"].all fun op => ["32", "64"].all fun width =>
   spells flowOp s!"[\"real_compare\", \"F{width}<RR>\", \"exact.{op}.v1\", 1, 2]"
     s!".realCompare .binary{width} .{op} 1 2"
+#guard [("Nat", ".nat"), ("Int", ".int"), ("Pair<Nat>", "(.pair .nat)"), ("Pair<Int>", "(.pair .int)"),
+    ("Option", ".option")].all fun (kind,payload) =>
+  [("option_none", ".none"), ("option_some", ".some"), ("option_is_some", ".isSome"), ("option_get", ".get")].all
+    fun (name,step) => spells flowOp s!"[\"option\", \"{kind}\", \"{name}\", 3]" s!".option {payload} {step} 3"
+#guard rejects flowOp [r#"["option", "Bool", "option_some", 0]"#, r#"["option", "F64<RR>", "option_get", 0]"#,
+  r#"["option", "Int", "option_take", 0]"#, r#"["option", "Int", "option_get", [0]]"#,
+  r#"["option", "Int", "option_get"]"#]
+#guard spells flowBlock r#"{"params": ["Option"], "ops": [["option", "Int", "option_get", 0]], "exit": ["ret", 1]}"#
+  "⟨[.option], [.option .int .get 0], .ret 1⟩"
 #guard rejects flowOp [r#"["real", "F64<CC>", "1"]"#, r#"["real", "F32<RR>", "4294967296"]"#,
   r#"["real", "F64<RR>", "18446744073709551616"]"#, r#"["real", "F64<RR>", "-1"]"#, r#"["real", "F64<RR>", 1]"#,
   r#"["real_op", "f64_rem", [0, 1]]"#, r#"["real_op", "f64_add", 0]"#,

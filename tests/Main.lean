@@ -67,6 +67,7 @@ import tests.newmath
 import tests.numerical_declarations
 import tests.numerical_realization
 import tests.numerical_source
+import tests.options
 import tests.package_frontend
 import tests.package_scaling
 import tests.packages

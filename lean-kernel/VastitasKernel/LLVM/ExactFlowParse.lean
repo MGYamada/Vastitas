@@ -70,9 +70,12 @@ def readAnnotation (tag : String) : Option Op := do
   match tag.splitOn " " with
   | [name, slots] =>
     if name == "status" then return .status (← slots.toInt?)
-    let (f, op) ← Registry.realOps.find? fun (f,op) => "scalar." ++ op.name f == name
-    let args ← (slots.splitOn ",").mapM (indexOf · "")
-    return .realOp f op args
+    match Registry.realOps.find? fun (f,op) => "scalar." ++ op.name f == name with
+    | some (f, op) => return .realOp f op (← (slots.splitOn ",").mapM (indexOf · ""))
+    | none =>
+      -- A step on an option names the step and the kind of the payload.
+      let [step, kind] := name.splitOn ":" | none
+      return .option (← readKind kind) (← Registry.optionOps.find? ("step." ++ ·.name == step)) (← indexOf slots "")
   | ["transfer.read", kind, slot] =>
     return .transfer (← cellNames.lookup kind) (← indexOf slot "") none
   | ["transfer.write", kind, slot, src] =>

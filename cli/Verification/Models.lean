@@ -52,6 +52,24 @@ private def kindTerm : String → Option String
   | "F64<RR>" => some "(.real .binary64)"
   | "F32<CC>" => some "(.complex .binary32)"
   | "F64<CC>" => some "(.complex .binary64)"
+  | "Option" => some ".option"
+  | _ => none
+
+/-- A step on an option. -/
+private def optionStep : String → Option String
+  | "option_none" => some ".none"
+  | "option_some" => some ".some"
+  | "option_is_some" => some ".isSome"
+  | "option_get" => some ".get"
+  | _ => none
+
+/-- The kind of the payload of an option: an object of the exact runtime. -/
+private def payloadKind : String → Option String
+  | "Nat" => some ".nat"
+  | "Int" => some ".int"
+  | "Pair<Nat>" => some "(.pair .nat)"
+  | "Pair<Int>" => some "(.pair .int)"
+  | "Option" => some ".option"
   | _ => none
 
 /-- The format of a represented scalar and the exponent of two that bounds its bits. -/
@@ -176,6 +194,10 @@ def flowOp (step : Json) : Gen String := do
   | .arr #[.str "real_compare", kind, op, a, b] => do
     let some op := op.str?.bind comparison | throw "unknown comparison"
     return s!".realCompare {(← format kind).1} {op} {← natural a} {← natural b}"
+  | .arr #[.str "option", payload, step, a] => do
+    let some payload := payload.str?.bind payloadKind | throw "unsupported option payload"
+    let some step := step.str?.bind optionStep | throw "unknown option step"
+    return s!".option {payload} {step} {← natural a}"
   | _ => throw "unsupported instruction"
 
 private def below (bound : Nat) (j : Json) (message : String) : Gen Nat := do

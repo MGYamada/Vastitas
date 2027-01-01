@@ -49,6 +49,12 @@ private def real (op : RealOp) : List Name :=
   | .binary _ => [``VastitasOracle.MidIR.real_binary_from_core, ``VastitasOracle.ExactFlow.real_arithmetic,
       ``VastitasOracle.MidIR.binary_constructor_coverage]
 
+/-- A step on an option computes the value of its operator of Core, and the
+second IR computes the same value from the same operand. -/
+private def option : List Name :=
+  [``VastitasOracle.MidIR.option_from_core, ``VastitasOracle.MidIR.default_from_core,
+   ``VastitasOracle.MidIR.unary_constructor_coverage]
+
 private def realLiteral : List Name := [``VastitasOracle.MidIR.real_literal_constructor_coverage]
 
 private def literal : List Name := [``VastitasOracle.MidIR.literal_constructor_coverage]
@@ -116,6 +122,7 @@ def evidence : List (String × List Name) :=
    ("package.field.v1", [``VastitasOracle.MidIR.package_projections, ``VastitasOracle.MidIR.unpack_constructor_coverage])] ++
   [("f32.const.v1", realLiteral), ("f64.const.v1", realLiteral)] ++
   Registry.realOps.map (fun (f, op) => (op.name f ++ ".v1", real op)) ++
+  Registry.optionOps.map (fun op => (op.name ++ ".v1", option)) ++
   [("control.ret.v1", [``VastitasOracle.MidIR.execute_run_with, ``VastitasOracle.MidIR.checked_runWith]),
    ("control.jump.v1", [``VastitasOracle.MidIR.branch_constructor_coverage, ``VastitasOracle.MidIR.execute_run_with]),
    ("control.branch.v1", [``VastitasOracle.MidIR.branch_constructor_coverage, ``VastitasOracle.MidIR.runWith_callBranch]),
@@ -142,6 +149,7 @@ def closure : List (Name × Name) := [
   (``ExactOp, ``Registry.exactOps_complete),
   (``Comparison, ``Registry.comparisons_complete),
   (``RealOp, ``Registry.realOps_complete),
+  (``OptionOp, ``Registry.optionOps_complete),
   (``IntLiteral, ``Registry.intLiteral_registered),
   (``Terminator, ``Registry.terminator_registered),
   (``StorageEffects.Callee, ``Registry.callee_registered),
@@ -184,7 +192,7 @@ def carried : List (Name × Name × Name) :=
     [``VastitasKernel.Indexed.Core.PureType.nat, ``VastitasKernel.Indexed.Core.PureType.int,
      ``VastitasKernel.Indexed.Core.PureType.bool, ``VastitasKernel.Indexed.Core.PureType.unit,
      ``VastitasKernel.Indexed.Core.PureType.pair, ``VastitasKernel.Indexed.Core.PureType.real,
-     ``VastitasKernel.Indexed.Core.PureType.complex] ++
+     ``VastitasKernel.Indexed.Core.PureType.complex, ``VastitasKernel.Indexed.Core.PureType.option] ++
   [(``VastitasKernel.Indexed.Core.DataType.pure, ``VastitasKernel.Indexed.Core.Term.ascribe, ``pure_type_carried),
    (``VastitasKernel.Indexed.Core.DataType.finite, ``VastitasKernel.Indexed.Core.Term.ascribe, ``finite_type_carried),
    (``VastitasKernel.Indexed.Core.DataType.indexed, ``VastitasKernel.Indexed.Core.Term.ascribe, ``indexed_type_carried),
@@ -197,7 +205,9 @@ def carried : List (Name × Name × Name) :=
   carriedBy ``VastitasKernel.Indexed.Core.Term.pair ``VastitasOracle.MidIR.pair_constructor_coverage
     [``VastitasKernel.PairElem.int, ``VastitasKernel.PairElem.nat] ++
   carriedBy ``VastitasKernel.Indexed.Core.Term.unary ``VastitasOracle.MidIR.unary_constructor_coverage
-    [``VastitasKernel.UnaryOp.neg, ``VastitasKernel.UnaryOp.not, ``VastitasKernel.UnaryOp.scalar] ++
+    [``VastitasKernel.UnaryOp.neg, ``VastitasKernel.UnaryOp.not, ``VastitasKernel.UnaryOp.scalar,
+     ``VastitasKernel.UnaryOp.absent, ``VastitasKernel.UnaryOp.present, ``VastitasKernel.UnaryOp.isPresent,
+     ``VastitasKernel.UnaryOp.payload] ++
   carriedBy ``VastitasKernel.UnaryOp.scalar ``VastitasOracle.MidIR.unary_constructor_coverage
     [``VastitasKernel.ScalarMap.ofInt, ``VastitasKernel.ScalarMap.floor, ``VastitasKernel.ScalarMap.abs,
      ``VastitasKernel.ScalarMap.component] ++

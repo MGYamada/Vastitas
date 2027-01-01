@@ -99,6 +99,10 @@ def unaryCode (phase : Phase) (op : UnaryOp) (operand : Core.DataType) : Opcode 
   match op, operand with
   | .not, _ => .boolNot
   | .scalar f k, _ => .realOp f (.scalar k)
+  | .absent payload, _ => .optionOp (Ty.ofPure payload) .none
+  | .present, type => .optionOp (Ty.pureOf type) .some
+  | .isPresent, type => .optionOp (Ty.payloadOf type) .isSome
+  | .payload type, _ => .optionOp (Ty.ofPure type) .get
   | .neg, .pure (.real f) => .realOp f .neg
   | .neg, _ => .exactOp .neg
 
@@ -209,6 +213,11 @@ private def lowerTerm (resolve : Links) (ctx : List (Nat × Ref)) : Core.Term �
   | .real f bits => emit (.real f bits) []
   | .unary (.scalar f k) arg _ => do emit (.realOp f (.scalar k)) [← lowerTerm resolve ctx arg]
   | .unary .not arg _ => do emit .boolNot [← lowerTerm resolve ctx arg]
+  | .unary (.absent payload) arg _ => do emit (.optionOp (Ty.ofPure payload) .none) [← lowerTerm resolve ctx arg]
+  | .unary .present arg _ => do emit (.optionOp (Ty.pureOf arg.result.type) .some) [← lowerTerm resolve ctx arg]
+  | .unary .isPresent arg _ => do
+    emit (.optionOp (Ty.payloadOf arg.result.type) .isSome) [← lowerTerm resolve ctx arg]
+  | .unary (.payload type) arg _ => do emit (.optionOp (Ty.ofPure type) .get) [← lowerTerm resolve ctx arg]
   | .natural n => emit (.natural n) []
   | .integer n => emit (.integer n) []
   | .unary .neg arg ann => do
@@ -482,32 +491,56 @@ theorem lowers_binary (op : BinaryOp) (left right : Core.Term) (result : Core.Re
       rfl
 
 /-- The exact operand types. A represented scalar has the same operator, and
-`unaryCode` selects its operation from the operand type. -/
+`unaryCode` selects its operation from the operand type. A step on an option
+has one type for each payload, and these definitions take the integer. -/
 def unaryType : UnaryOp → VastitasKernel.MidIR.Ty
   | .not => .bool
   | .neg => .int
   | .scalar _ .ofInt => .int
   | .scalar f (.component _) => .complex f
   | .scalar f _ => .real f
+  | .absent _ => .unit
+  | .present => .int
+  | .isPresent | .payload _ => .option .int
 
 def unaryParameter (op : UnaryOp) : Core.Result :=
   ⟨match op with
     | .not => .pure .bool | .neg => .pure .int
-    | .scalar f k => Core.scalarOperand f k, none⟩
+    | .scalar f k => Core.scalarOperand f k
+    | .absent _ => .pure .unit
+    | .present => .pure .int
+    | .isPresent | .payload _ => .pure (.option .int), none⟩
 
 def unaryOutput : UnaryOp → Ty
   | .scalar f k => RealOp.result f (.scalar k)
+  | .absent payload => .option (Ty.ofPure payload)
+  | .present => .option .int
+  | .isPresent => .bool
+  | .payload type => Ty.ofPure type
   | op => unaryType op
 
 def unaryResult : UnaryOp → Core.Result
   | .scalar f k => ⟨Core.scalarResult f k, none⟩
+  | .absent payload => ⟨.pure (.option payload), none⟩
+  | .present => ⟨.pure (.option .int), none⟩
+  | .isPresent => ⟨.pure .bool, none⟩
+  | .payload type => ⟨.pure type, none⟩
   | op => unaryParameter op
+
+/-- `None` and the read of a payload name the payload type. The statements
+about a function with one parameter take the integer, as for the other steps
+on an option. -/
+def unaryCanonical : UnaryOp → Bool
+  | .absent payload | .payload payload => payload == .int
+  | _ => true
 
 /-- Boolean negation always lowers its operand. Integer negation has an
 additional path for an exact signed literal with the required Core result. -/
 def LowersUnary (op : UnaryOp) (arg : Core.Term) (result : Core.Result) : Prop :=
   match op with
   | .scalar f k => AppendsOperand (.unary op arg result) arg (.realOp f (.scalar k))
+  | .absent _ | .present | .isPresent | .payload _ =>
+    AppendsOperand (.unary op arg result) arg (unaryCode _ op arg.result.type)
   | .not => AppendsOperand (.unary .not arg result) arg .boolNot
   | .neg =>
     match IntLiteral.inspect (.unary .neg arg result) with
@@ -518,6 +551,10 @@ theorem lowers_unary (op : UnaryOp) (arg : Core.Term) (result : Core.Result) : L
   cases op with
   | scalar f k => exact appends_operand (fun _ _ => rfl)
   | not => exact appends_operand (fun _ _ => rfl)
+  | absent payload => exact appends_operand (fun _ _ => rfl)
+  | present => exact appends_operand (fun _ _ => rfl)
+  | isPresent => exact appends_operand (fun _ _ => rfl)
+  | payload type => exact appends_operand (fun _ _ => rfl)
   | neg =>
     unfold LowersUnary
     cases literal : IntLiteral.inspect (.unary .neg arg result) with
@@ -1364,13 +1401,16 @@ theorem lower_project_parameter (env : Environment) (key : FunctionSource.Compil
 and specialization. The operand is a parameter, so it always remains a runtime operation. -/
 theorem lower_unary_parameter (env : Environment) (key : FunctionSource.Compiler.Key)
     (id : Nat) (owner : Namespace.Owner) (symbol : Nat) (span : Span) (resolve : Links)
-    (op : UnaryOp) :
+    (op : UnaryOp) (canonical : unaryCanonical op = true) :
     let ann := unaryParameter op
     let body := Core.Term.unary op (.variable symbol ann) (unaryResult op)
     lowerLinkedFunction env key ⟨id, owner, [⟨symbol, ann⟩], (unaryResult op).type, .scope body, span⟩ resolve =
       some ⟨⟨owner⟩, id, key, #[unaryType op], unaryOutput op,
         #[⟨#[unaryType op], #[⟨unaryCode .optimization op ann.type, [⟨0,0⟩]⟩], .ret ⟨0⟩ ⟨0,1⟩⟩]⟩ := by
   dsimp only
+  have fixed : ∀ payload, op = .absent payload ∨ op = .payload payload → payload = .int := by
+    intro payload named
+    rcases named with named | named <;> subst named <;> simpa [unaryCanonical] using canonical
   let ann := unaryParameter op
   let ctx : List (Nat × Ref) := [(symbol, ⟨0,0⟩)]
   let start : Array Draft := #[{params := #[unaryType op]}]
@@ -1383,10 +1423,17 @@ theorem lower_unary_parameter (env : Environment) (key : FunctionSource.Compiler
     | neg => exact lowers_unary .neg (.variable symbol ann) ann
     | not => exact lowers_unary .not (.variable symbol ann) ann
     | scalar f k => exact lowers_unary (.scalar f k) (.variable symbol ann) (unaryResult (.scalar f k))
+    | absent payload => exact lowers_unary (.absent payload) (.variable symbol ann) (unaryResult (.absent payload))
+    | present => exact lowers_unary .present (.variable symbol ann) (unaryResult .present)
+    | isPresent => exact lowers_unary .isPresent (.variable symbol ann) (unaryResult .isPresent)
+    | payload type => exact lowers_unary (.payload type) (.variable symbol ann) (unaryResult (.payload type))
   have step := (append resolve ctx start).2 ⟨0,0⟩ #[] #[unaryType op] none #[] arg
   have type : Ty.ofCore (unaryResult op).type = some (unaryOutput op) := by
     cases op <;> try rfl
     case scalar f k => cases k <;> rfl
+    case payload payload =>
+      cases fixed payload (.inr rfl)
+      rfl
   have named : Ty.ofResult (unaryParameter op) = some (unaryType op) := by
     cases op <;> try rfl
     case scalar f k => cases k <;> rfl
@@ -1395,6 +1442,12 @@ theorem lower_unary_parameter (env : Environment) (key : FunctionSource.Compiler
   set_option maxRecDepth 8192 in
     cases op <;> try with_unfolding_all rfl
     case scalar f k => cases f <;> cases k <;> with_unfolding_all rfl
+    case absent payload =>
+      cases fixed payload (.inl rfl)
+      with_unfolding_all rfl
+    case payload payload =>
+      cases fixed payload (.inr rfl)
+      with_unfolding_all rfl
 
 /-- The incoming integer on each edge is a different entry slot, even though
 the two parameters have identical types. Both jump to one typed join. -/

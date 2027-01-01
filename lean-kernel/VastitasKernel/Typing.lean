@@ -56,7 +56,7 @@ def UnaryTyping (op : UnaryOp) (arg result : Ty) : Prop :=
   match op with
   | .neg => arg = .int ∧ result = .int
   | .not => arg = .bool ∧ result = .bool
-  | .scalar .. => False
+  | .scalar .. | .absent _ | .present | .isPresent | .payload _ => False
 
 instance (op : UnaryOp) (arg result : Ty) : Decidable (UnaryTyping op arg result) := by
   cases op <;> unfold UnaryTyping <;> infer_instance

@@ -12,11 +12,15 @@ open VastitasKernel.Indexed.Core VastitasKernel.Storage
 theorem scalar_has_existing_type (type : PureType) (value : ScalarEl type)
     (declarations : Declarations) (world : Semantics.World) :
     Semantics.ValueHasType declarations world (scalarValue type value) (.pure type) := by
-  cases type with
+  induction type with
   | pair element => cases element <;> trivial
   | nat | int | bool | unit => trivial
   | real _ => exact ⟨rfl, value.bits.isLt⟩
   | complex _ => exact ⟨rfl, value.1.bits.isLt, value.2.bits.isLt⟩
+  | option payload ih =>
+    match value with
+    | none => trivial
+    | some inner => exact Semantics.payload_typed.mp (ih inner)
 
 /-- Every accepted specialization returns exactly the module passed to the
 existing independent audit, not another semantically similar Core. -/

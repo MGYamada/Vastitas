@@ -83,6 +83,9 @@ def denote {p : Phase} (env : Environment) (op : Opcode p) (args : List Value)
   | .integer n => if args.isEmpty then some (.integer n) else none
   | .real f bits => if args.isEmpty then some (.real f bits) else none
   | .realOp f op => Evaluation.realResult f op args
+  -- The read of a payload gives the default value of the payload type for
+  -- an option without a value.
+  | .optionOp payload op => Evaluation.optionValue (Evaluation.defaultValue payload) op args
   | .finiteTag c t => if args.isEmpty then some (.finiteTag c t) else none
   | .finiteOrdinal c n => do
     guard args.isEmpty
@@ -141,6 +144,7 @@ theorem execute_denote_with (resolve : Resolver) (env : Environment) (op : Opcod
   | exactOp op => cases h; rfl
   | real f bits => cases h; rfl
   | realOp f op => cases h; rfl
+  | optionOp payload op => cases h; rfl
   | boolAnd | boolOr | boolNot => cases h; rfl
   | compare k t => cases h; rfl
   | lookupTag s => cases h; rfl

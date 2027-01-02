@@ -969,6 +969,64 @@ compares the Core value, both MidIR phases, the LLVM model and the text, and
 > [performance contract](../storage-ownership.md#fast-like-c), and
 > [History](#history) names its issue.
 
+The type of a [string](../language/types.md#the-string-type) is the pure
+type `PureType.string`, and a value is `Value.text value` with a string of
+Lean. Core has three unary steps and one binary step. `text value` makes the
+string of a literal from the unit value. `byteLength` gives the number of
+the bytes of the UTF-8 encoding as a `Nat`, and `scalarLength` the number of
+the scalars. `boundary` takes a string and an `Int` and gives whether the
+offset begins a scalar or ends the string. `==` and `!=` compare two
+strings, and no other operator takes an operand of the type.
+
+The request has a literal as its spelling with the two quotes. The body
+checker decodes it (`textLiteral` of `IndexedFunctionBodies.lean`, with
+`SourceText.stringValue`), and the checker of macros and IO decodes a
+literal with the same function, so one literal is one string for both. The
+reader of the source text reads the spelling again from the first quote
+through the last (`MethodBodyText.lean`) and refuses a request with another
+one. `textLength` and `textBoundary` refuse a receiver that is no string,
+and `textBoundary` converts an offset of type `Nat` to an `Int`. `type` of
+`IndexedSourceBodies.lean` refuses the type `String` in a module whose
+declaration, import or dependency alias has the name (`namedIn`, `taken`),
+as it refuses an error type there. The body checker refuses the path
+`String::new` in every module (`refuseTextPath`): the checker of macros and
+IO reads that path as the empty string whatever the module declares, and the
+driver gives it every function with the path, so a request that gives such a
+function to the body checker has another reading of the source.
+`displayable` excludes the type. The
+straight fragment of the validator leaves out the steps
+(`StraightLine.total`).
+
+MidIR has the type `Ty.string`, the constant `text value` with the one
+entry `text.const.v1` of the registry for every literal, and the family
+`textOp` with the entries `text_bytes.v1`, `text_scalars.v1` and
+`text_boundary.v1`. The equality of two strings is the exact comparison at
+`string`. In the LLVM model a string has the kind `text`, which is boxed, so
+it is the payload of an option and a part of a result. The text of a module
+has the bytes of each literal as a private constant without a final NUL,
+one call of `vastitas_text_v1` with the constant, the number of its bytes
+and the number of its scalars, and one call for each step (`textGlobal` and
+`textLines` of `ExactFlowPrint.lean`). The tag of the literal after the call holds each
+byte as a backslash and two digits, as the constant does, so no byte of a
+literal is a character of a line, and
+the reader of the text compares the constant, the two numbers and the tag.
+A byte of a literal therefore takes six bytes of the text, and the
+[limit of the LLVM text](../language/limits.md#limits-of-llvm-builds) bounds
+the literals of a module.
+The functions of the runtime are in `cli/Runtime/Exact.lean`. The runtime
+object is the string object that the macro and IO language has for an owned
+string, so a string passes between the code of the two checkers as that
+object. A borrowed string of that language is a view and no such object,
+and it does not pass. `StringRegression` compares the Core value, both MidIR
+phases, the LLVM model and the text, and `tests/strings.lean` has the public
+commands.
+
+> **Implementation note.** Each evaluation of a literal allocates an object
+> and copies the bytes, and each step on a string is a call of the runtime.
+> This is a recorded gap of the
+> [performance contract](../storage-ownership.md#fast-like-c), and
+> [History](#history) names its issue.
+
 `IndexedCoreRegression` has 34 cases, including actual package/function/primitive
 composition and forged annotation, substitution, scope, freshness, declaration
 and dependency failures. `bash scripts/check_indexed_native.sh` compiles and runs
@@ -1209,6 +1267,13 @@ native-toolchain refinement remain pending.
   that the source does not have for it, and
   [#1353](https://github.com/MGYamada/Vastitas/issues/1353) the cost of an
   IO error against C.
+- `String` is a pure type of Core from the same step.
+  [#1355](https://github.com/MGYamada/Vastitas/issues/1355) owns the forms
+  that the source does not have for it,
+  [#1356](https://github.com/MGYamada/Vastitas/issues/1356) the cost of a
+  string against C, and
+  [#1358](https://github.com/MGYamada/Vastitas/issues/1358) the memory of a
+  build whose string literals exceed the limit of the LLVM text.
 
 ### Finite geometry migration acceptance
 

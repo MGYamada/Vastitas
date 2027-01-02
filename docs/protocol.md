@@ -191,10 +191,14 @@ Both checkers have `match`, the option type, the result type, the type
 brackets of a vector and of an index too, the five integer types of a
 fixed width `I64`, `I32`, `U8`, `USize` and `U64`, and the error types
 `ErrorKind`, `UTF8Error` and `IOError` with the constants `ErrorKind::Name`
-and the constructors `IOError::Name`. None of them makes a
+and the constructors `IOError::Name`, and the type `String` with its literal
+and the methods `byte_len`, `scalar_len` and `is_boundary`. None of them makes a
 function leave the table: the driver leaves a function with one of them and without a
 form above out of its proposal, and the kernel reads a proposed function with
 the ordinary checker. Each checker accepts such a function by its own rules.
+The path `String::new` is a form of the token replay alone, whatever the
+module declares: the driver proposes no function with it, and the ordinary
+checker refuses one in a call and as a value (`E_UNSUPPORTED`).
 
 Such a function leaves the table, and so does each function of a table
 that names it, and so on. With `--dep`, the entry `main` leaves the table
@@ -1548,24 +1552,25 @@ Types use a `kind` tag:
 
 - `named`: `name` is `Nat`, `Int`, `Bool`, `Unit`, `Scheme`, or `CInfScheme`,
   one of the integer types of a fixed width `I64`, `I32`, `U8`, `USize`
-  and `U64`, or one of the error types `ErrorKind`, `UTF8Error` and
-  `IOError`. Lean
-  refuses such an integer type or error type in a module whose
+  and `U64`, one of the error types `ErrorKind`, `UTF8Error` and
+  `IOError`, or the string type `String`. Lean
+  refuses such an integer type, error type or string type in a module whose
   declaration, import or dependency alias has its name (`E_TYPE`): there
   the name is a selector alone. The declarations and imports that count
   are those of the ordinary checker. In a module with a row, a macro, a
   function that the token replay reads and an import of one take no name,
-  and the token replay reads the three error types by their text.
+  and the token replay reads the three error types and `String` by their
+  text.
 - `pair`: `element` is the string `Nat` or `Int`, for example
   `{"kind":"pair","element":"Nat"}`. Lean independently rejects other elements.
   This is a closed homogeneous value family, not general parametric data.
 - `option`: `payload: Type`, for example
   `{"kind":"option","payload":{"kind":"named","name":"Int"}}`. The payload
-  is a scalar, an integer type of a fixed width, an error type, a pair, a
-  represented scalar, a vector or an option (`E_PROTOCOL` otherwise). Of
-  these Lean admits `Nat`, `Int`, an integer type of a fixed width, an
-  error type, a pair, a vector and an option (`E_UNSUPPORTED` for the
-  others). Type nesting is bounded to 64 levels.
+  is a scalar, an integer type of a fixed width, an error type, the string
+  type, a pair, a represented scalar, a vector or an option (`E_PROTOCOL`
+  otherwise). Of these Lean admits `Nat`, `Int`, an integer type of a fixed
+  width, an error type, the string type, a pair, a vector and an option
+  (`E_UNSUPPORTED` for the others). Type nesting is bounded to 64 levels.
 - `vec`: `element: Type`, for example
   `{"kind":"vec","element":{"kind":"named","name":"Int"}}`. The element is
   `Int` (`E_PROTOCOL` otherwise).
@@ -1573,9 +1578,9 @@ Types use a `kind` tag:
   `{"kind":"result","value":{"kind":"named","name":"Int"},"error":{"kind":"named","name":"Nat"}}`.
   Each of the two is a type that the payload of an `option` admits
   (`E_PROTOCOL` otherwise), or a `result`. Of these Lean admits `Nat`,
-  `Int`, an integer type of a fixed width, an error type, a pair, a vector
-  and an option (`E_UNSUPPORTED` for the others). Type nesting is bounded
-  to 64 levels.
+  `Int`, an integer type of a fixed width, an error type, the string type,
+  a pair, a vector and an option (`E_UNSUPPORTED` for the others). Type
+  nesting is bounded to 64 levels.
 - `point`: `target: Index`, `source: Index`.
 - `morphism`: `source: Index`, `target: Index`.
 - `pointed`: `setting` is `Scheme` or `CInfScheme`; `base` holds a coefficient
@@ -1620,6 +1625,12 @@ in dispatch keys/selectors or recursive Fn contracts.
   with a unary minus (`E_TYPE`).
 - `boolean`: boolean `value`.
 - `unit`: no payload.
+- `text`: `spelling`, a string literal as the source has it, from its first
+  quote through its last. Lean decodes the six escapes itself: a spelling
+  without the two quotes is `E_FUNCTION_SOURCE`, and an escape that the
+  literal does not have is `E_LEX`. The value has the type `String`. The
+  request has no decoded text, so a literal has the one reading of its
+  source.
 - `variable`: `name`. The name `ErrorKind::Name` is the constant of a kind
   of an IO error where no binding in scope has the name `ErrorKind`, no
   declaration, import or dependency alias of the module has it and the path
@@ -1640,13 +1651,18 @@ in dispatch keys/selectors or recursive Fn contracts.
 - `lambda`: `params: [Parameter...]`, `return_type: Type`, `body: Block`.
 - `unary`: `op` (`-`, `!`), `operand: Expr`.
 - `binary`: `op` (`+`, `-`, `*`, `==`, `!=`, `<`, `<=`, `>`, `>=`, `&&`, `||`),
-  `left: Expr`, `right: Expr`.
+  `left: Expr`, `right: Expr`. Two strings have `==` and `!=` alone
+  (`E_OPERATOR`).
 - `if`: `condition: Expr`, `then_branch: Block`, `else_branch: Block`.
 - `match`: `scrutinee: Expr`, `arms: [{ "pattern": Pattern, "value": Expr }...]`.
 - `vector`: `items: [Expr...]`, the items of `[a, b]` in order.
 - `index`: `value: Expr`, `index: Expr`, for `value[index]`.
 - `method`: `name`, `receiver: Expr`, `args: [Expr...]`. The name is `len`
-  with no argument or `get` with one (`E_PROTOCOL` otherwise).
+  with no argument or `get` with one, which read a vector, or `byte_len` or
+  `scalar_len` with no argument or `is_boundary` with one, which read a
+  string (`E_PROTOCOL` for another name or number of arguments, `E_TYPE` for
+  a receiver of another type). The argument of `is_boundary` is a `Nat` or
+  an `Int`.
 - `block`: `body: Block`.
 - `loop`: `body: Block`. The expression has the value of its `break`, and it
   may occur only as the value of a `let` or `assign` statement or as the

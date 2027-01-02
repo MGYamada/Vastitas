@@ -438,7 +438,9 @@ brackets, `len` and `get`, and so are the types `I64`, `I32`, `U8`, `USize`
 and `U64` with their literals, their comparisons and `int`, and the types
 `ErrorKind`, `UTF8Error` and `IOError` with the constants `ErrorKind::Name`,
 the equality of two kinds and the constructors and the patterns
-`IOError::Name`. A function with
+`IOError::Name`, and so is the type `String` with its literal, the equality
+of two strings and the methods `byte_len`, `scalar_len` and `is_boundary`.
+A function with
 a `while`, a `loop`, a finite binder or an `Fn` type is a function that this
 chapter cannot read. In such a function they are the forms of the indexed
 language:
@@ -448,8 +450,10 @@ language:
 [vector types](types.md#vector-types),
 [vector expressions](expressions.md#vector-expressions),
 [integer types of a fixed width](types.md#integer-types-of-a-fixed-width),
-[error types](types.md#error-types) and
-[IO error values](expressions.md#io-error-values).
+[error types](types.md#error-types),
+[IO error values](expressions.md#io-error-values),
+[the string type](types.md#the-string-type) and
+[string expressions](expressions.md#string-expressions).
 They do not keep the function from being ordinary. In every other function
 of the file they are the forms of this chapter.
 
@@ -469,6 +473,11 @@ capital letter is a constructor of the type of its place, as `NotFound` is
 for a kind. In the indexed language a name alone binds the value, and a
 name of a constructor of an IO error or of a kind in such a place is an
 error there (`E_MATCH`).
+A string of the indexed language has the three methods above alone: it has
+no `slice` and no `as_bytes` (`E_PARSE`), and the indexed language has no
+`&String` (`E_PARSE`). `String::new()` and `from_bytes` are forms of this
+chapter, so a function with a `while` and one of them has no checker
+(`E_UNSUPPORTED`).
 Both read the brackets after a conditional or a floating-point block
 [in the same way](statements.md#if-statements).
 
@@ -511,15 +520,20 @@ For such a call the ordinary function must be a direct function without
 static parameters. Its parameters and its result must have one of these
 types: `Int`, `Nat`, `Bool`, `Unit`, `Pair<Int>`, `Pair<Nat>`, `F32<RR>`,
 `F64<RR>`, `F32<CC>`, `F64<CC>`, `Vec<Int>`, `I64`, `I32`, `U8`, `USize`,
-`U64`, `ErrorKind`, `UTF8Error`, `IOError` and each
+`U64`, `ErrorKind`, `UTF8Error`, `IOError`, `String` and each
 [option type](types.md#option-types) and each
 [result type](types.md#result-types) of the indexed language. A vector, an
-option, a result, a value of an integer type of a fixed width and a value of
-an [error type](types.md#error-types) pass in both directions: an ordinary
+option, a result, a value of an integer type of a fixed width, a value of
+an [error type](types.md#error-types) and a
+[string](types.md#the-string-type) pass in both directions: an ordinary
 function takes one as an argument and returns one. A kind that
 `e.kind()` gives is the kind that `ErrorKind::Name` names in an ordinary
 function, and an IO error of a library is the error of the same constructor
-and the same part in an ordinary function. Naming another
+and the same part in an ordinary function. A string passes as an owned
+value: a literal, a string that `read_token_into` fills and the string of
+`from_bytes` are arguments of a parameter of type `String`. A reference is
+none: `&s`, the token of `read_token` and the string of `slice` are errors
+there (`E_TYPE`). Naming another
 declaration that the checker of the indexed language reads is an error
 (`E_NAME`) that shows the declaration. A private function stays in its module. A `pub use` can
 forward a public function, also through a private `use` of the same module.

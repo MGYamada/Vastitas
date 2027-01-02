@@ -10,7 +10,7 @@ the types of storage.
 > **Syntax**
 >
 > ```text
-> Type -> ScalarType | FixedWidthType | ErrorType | RepresentedType | PairType | OptionType
+> Type -> ScalarType | FixedWidthType | ErrorType | StringType | RepresentedType | PairType | OptionType
 >     | VectorType | ResultType | FunctionType | GeometricType | IndexedType
 > ```
 
@@ -91,7 +91,8 @@ comparisons and the conversion to `Int`.
 `Nat` and `Int` are distinct types. Only division of a `Nat` and an `Int`
 converts its `Nat` operand implicitly. `int(n)` converts a `Nat` to an `Int`, and no function converts
 back. [Operator expressions](expressions.md#operator-expressions) give the
-operations on scalars. A pure program has no string or character types.
+operations on scalars. [The string type](#the-string-type) is the type of a
+text, and no type holds one character.
 
 ## Integer types of a fixed width
 
@@ -295,6 +296,85 @@ gives the error of a step. The program uses `--dep monad=./monad`:
 
 The program writes `3 0 1 12` on standard output.
 
+## The string type
+
+> **Syntax**
+>
+> ```text
+> StringType -> `String`
+> ```
+
+A value of type `String` is a **string**: a finite sequence of Unicode
+scalar values, which the program holds as the bytes of its UTF-8 encoding.
+A scalar has one to four bytes, so a string has a number of bytes and a
+number of scalars. [String expressions](expressions.md#string-expressions) gives
+the literal and the three methods of a string, and
+[Operator expressions](expressions.md#operator-expressions) gives its two
+comparisons.
+
+Rules:
+
+- `String` is distinct from every other type. There is no conversion
+  (`E_TYPE`): [`int`](expressions.md#built-in-functions) takes no string,
+  and a number is no string.
+- `==` and `!=` take two strings. A string has no order, no sum and no other
+  operator (`E_OPERATOR`).
+- A string may be the type of a parameter, a result, a binding, a variable
+  that a loop changes, the branches of an `if`, the arms of a `match`, the
+  payload of an option or a part of a [result type](#result-types).
+- A comparison of two strings bounds no loop (`E_TERMINATION`).
+- A string is no element of a pair (`E_TYPE`). The type `Vec<String>` is an
+  error (`E_UNSUPPORTED`), and a string is no item of a
+  [vector expression](expressions.md#vector-expressions) (`E_TYPE`). A
+  string is no parameter and no
+  result of a [function type](#function-types), and a function that takes or
+  returns a function has no parameter and no result of type `String`
+  (`E_TYPE`).
+- `main` returns no string (`E_MAIN`), and no stream shows one:
+  `show_or_exit` and `write_line_or_exit` of
+  [Standard IO](programs.md#standard-io) refuse a string (`E_TYPE`). A
+  [function with macros or IO](macros-and-io.md#output-macros) writes one.
+- An ordinary function has no reference to a string. `&String` as the type
+  of a parameter is an error (`E_PARSE`).
+- In an ordinary function the name is not reserved. A module whose
+  declaration, import or dependency alias has the name `String` has that
+  declaration under the name and no string type of that name (`E_TYPE`), and
+  a path from the name is a path of that declaration. A string literal is a
+  string in a module with such an import or such a dependency alias too. The
+  import `use std::utf8::String;` names
+  the type of this section. In every other module the name is the type of
+  this section where a type stands.
+- A binding of an ordinary function may have the name `String`.
+- A [function with macros or IO](macros-and-io.md#calls-of-ordinary-functions)
+  reads `String` as the type of its chapter and `String::new()` as the empty
+  string, whatever the module declares. A function with the path
+  `String::new` is a function with macros or IO, so under a dependency alias
+  `String` that path names no function of the dependency. A function with
+  macros or IO has no binding of the name `String`, and a file with macros
+  or IO has no function and no module of that name (`E_RESERVED`).
+- A string that a function with macros or IO makes is the same string in an
+  ordinary function, and a string that an ordinary function makes is that
+  string in a function with macros or IO.
+  [Calls of ordinary functions](macros-and-io.md#calls-of-ordinary-functions)
+  says which strings pass.
+- A file with the type or with a string literal is a file with macros or
+  IO, also where each of its functions is ordinary.
+  [Calls of ordinary functions](macros-and-io.md#calls-of-ordinary-functions)
+  says which of its functions have the type of this section. Such a file
+  defines each function once (`E_DUPLICATE`), so a function with more than
+  one [method](../stage1a.md#method-declarations) has no parameter of type
+  `String`.
+
+[`examples/book/types/strings.vast`](https://github.com/MGYamada/Vastitas/blob/main/examples/book/types/strings.vast)
+counts the boundaries of a string and the steps that give a word. The
+program uses `--dep monad=./monad`:
+
+```vast
+{{#include ../../examples/book/types/strings.vast:strings}}
+```
+
+The program writes `3 9 1 3` and then `Aあ 2` on standard output.
+
 ## Represented scalar types
 
 > **Syntax**
@@ -390,7 +470,8 @@ offset(40) = 42
 >
 > ```text
 > OptionType ->
->     `Option` `<` ( `Nat` | `Int` | FixedWidthType | ErrorType | PairType | OptionType | VectorType ) `>`
+>     `Option` `<` ( `Nat` | `Int` | FixedWidthType | ErrorType | StringType | PairType | OptionType
+>         | VectorType ) `>`
 > ```
 
 A value of type `Option<T>` holds one value of type `T`, or no value.
@@ -401,8 +482,9 @@ Rules:
 
 - The payload type must be `Nat`, `Int`, an
   [integer type of a fixed width](#integer-types-of-a-fixed-width), an
-  [error type](#error-types), a pair type, a [vector type](#vector-types)
-  or an option type. Another payload type is an error (`E_UNSUPPORTED`).
+  [error type](#error-types), [`String`](#the-string-type), a pair type, a
+  [vector type](#vector-types) or an option type. Another payload type is
+  an error (`E_UNSUPPORTED`).
 - An option type has at most 63 options around its innermost payload. A
   deeper type is an error (`E_LIMIT`), in the text of a type and as the type
   of `Some(e)`. [Limits](../appendix/limits.md) lists `typeNesting`.
@@ -466,7 +548,7 @@ Rules:
 >
 > ```text
 > ResultType -> `Result` `<` ResultPart `,` ResultPart `>`
-> ResultPart -> `Nat` | `Int` | FixedWidthType | ErrorType | PairType | OptionType | VectorType
+> ResultPart -> `Nat` | `Int` | FixedWidthType | ErrorType | StringType | PairType | OptionType | VectorType
 > ```
 
 A value of type `Result<T, E>` holds one value of type `T` or one error of
@@ -478,8 +560,8 @@ Rules:
 
 - Each of the two types must be `Nat`, `Int`, an
   [integer type of a fixed width](#integer-types-of-a-fixed-width), an
-  [error type](#error-types), a pair type, an [option type](#option-types)
-  or a [vector type](#vector-types).
+  [error type](#error-types), [`String`](#the-string-type), a pair type, an
+  [option type](#option-types) or a [vector type](#vector-types).
   Another type is an error (`E_UNSUPPORTED`), as in `Result<Bool, Int>` and
   `Result<Unit, Int>`.
 - A result type is no part of another result type and no payload of an

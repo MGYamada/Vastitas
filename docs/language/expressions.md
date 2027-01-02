@@ -10,7 +10,7 @@ have arbitrary precision, so arithmetic never overflows.
 > ```text
 > Expression -> LiteralExpression | UnitExpression | PathExpression
 >     | GroupedExpression | BlockExpression | NewmathExpression | FloatExpression | IfExpression | MatchExpression
->     | VectorExpression | ItemExpression | LengthExpression
+>     | VectorExpression | ItemExpression | LengthExpression | StringExpression
 >     | CallExpression | OperatorExpression | LambdaExpression | PackExpression | FiniteLookupExpression
 >     | FiniteCallExpression
 > ```
@@ -28,7 +28,8 @@ have arbitrary precision, so arithmetic never overflows.
 An [integer literal](lexical-structure.md#integer-literals) has type `Nat` or
 `Int`, as the rules below decide. A
 [floating-point literal](lexical-structure.md#other-literals) has type
-`F32<RR>` or `F64<RR>`. The **expected type** of an expression is the
+`F32<RR>` or `F64<RR>`. [String expressions](#string-expressions) gives the
+string literal. The **expected type** of an expression is the
 type that its position requires:
 
 - for the expression of a `let` statement, its annotation;
@@ -598,6 +599,81 @@ vector, and `squares` builds one:
 
 The program writes `9 -1` on standard output.
 
+## String expressions
+
+> **Syntax**
+>
+> ```text
+> StringExpression -> TEXT_LITERAL
+>     | Expression `.` ( `byte_len` | `scalar_len` ) `(` `)`
+>     | Expression `.` `is_boundary` `(` Expression `)`
+> ```
+
+A [string literal](lexical-structure.md#other-literals) of the form
+`TEXT_LITERAL` is the [string](types.md#the-string-type) of the scalars
+between its quotes, where each escape stands for one scalar:
+
+| Escape | Scalar |
+| --- | --- |
+| `\0` | U+0000 |
+| `\n` | U+000A, the line feed |
+| `\t` | U+0009, the tab |
+| `\r` | U+000D, the carriage return |
+| `\"` | `"` |
+| `\\` | `\` |
+
+A byte offset of a string is a boundary of it where a scalar begins at the
+offset, and where the offset is the number of the bytes, the end of the
+string. `"Aあ"` has four bytes and two scalars, and its boundaries are 0,
+1 and 4.
+
+| Expression | Type | Value |
+| --- | --- | --- |
+| `"Aあ"` | `String` | The string of the scalars `A` and `あ` |
+| `s.byte_len()` | `Nat` | The number of the bytes of `s` |
+| `s.scalar_len()` | `Nat` | The number of the scalars of `s` |
+| `s.is_boundary(i)` | `Bool` | Whether the byte offset `i` is a boundary of `s` |
+
+Rules:
+
+- `\` before another character than the six of the table is an error
+  (`E_LEX`), and so is a literal without a closing quote. `"\u{41}"` and
+  `"\x41"` are such errors.
+- A literal has no limit of its own. The limit of a
+  [source file](limits.md#kinds-of-limits) bounds it, and in a build the
+  [limit of the LLVM text](limits.md#limits-of-llvm-builds) bounds the
+  literals of a module (`E_LIMIT`).
+- The expression before `.byte_len()`, before `.scalar_len()` and before
+  `.is_boundary(…)` must be a string. Another type is an error (`E_TYPE`).
+- The offset must have type `Nat` or `Int`. Another type is an error
+  (`E_TYPE`), also an
+  [integer type of a fixed width](types.md#integer-types-of-a-fixed-width).
+- 0 is a boundary of every string. An offset below 0 or above the number of
+  the bytes is no boundary. No offset is an error when the program runs.
+- `s.byte_len()` and `s.scalar_len()` take no argument, and
+  `s.is_boundary(i)` takes one. Another number of arguments is an error
+  (`E_ARITY`).
+- The three forms are postfix forms. They bind more tightly than every
+  operator: in `a + s.byte_len()` the number belongs to `s`.
+- The three names are no reserved names, and they have no form as a
+  function: `byte_len(s)` is a call of a declaration or of a binding with
+  that name (`E_NAME` without one).
+- A string has no other method in an ordinary function. `s.slice(0, 1)`
+  and `s.as_bytes()` are errors (`E_PARSE`), and `s.len()` reads a vector
+  (`E_TYPE`).
+- A [`match` expression](#match-expressions) reads no string (`E_TYPE`),
+  and no pattern is a string literal (`E_PARSE`). Compare two strings with
+  `==`.
+- The condition of a `while` loop that compares a variable with
+  `s.byte_len()` gives no evidence that the
+  [loop ends](statements.md#loops-that-end) (`E_TERMINATION`). Bind the
+  number first, as in `let n = int(s.byte_len());`.
+- A file with a string expression is a file with macros or IO.
+  [Calls of ordinary functions](macros-and-io.md#calls-of-ordinary-functions)
+  says which of its functions have the forms of this section.
+
+[The string type](types.md#the-string-type) has a program with these forms.
+
 ## Call expressions
 
 > **Syntax**
@@ -675,7 +751,7 @@ Each operator accepts the operand types in this table:
 | Binary `-` | Two `Int` | `Int` |
 | `/` | Two `Nat` | `Nat` |
 | `/` | Two `Int`, or a `Nat` and an `Int` in either order | `Int` |
-| `==` `!=` | Two `Nat`, two `Int`, two `Bool`, two `Unit`, two values of one [integer type of a fixed width](types.md#integer-types-of-a-fixed-width) or two values of type [`ErrorKind`](types.md#error-types) | `Bool` |
+| `==` `!=` | Two `Nat`, two `Int`, two `Bool`, two `Unit`, two values of one [integer type of a fixed width](types.md#integer-types-of-a-fixed-width), two values of type [`ErrorKind`](types.md#error-types) or two [strings](types.md#the-string-type) | `Bool` |
 | `<` `<=` `>` `>=` | Two `Nat`, two `Int` or two values of one integer type of a fixed width | `Bool` |
 | `&&` `\|\|` | Two `Bool` | `Bool` |
 
@@ -683,7 +759,8 @@ Inside a [`float` block](#floating-point-blocks-with-float) the arithmetic
 operators and the comparisons also accept represented scalars.
 
 `!a` is `true` when `a` is `false`. `a && b` is `true` when both operands are
-`true`, and `a || b` is `true` when at least one operand is `true`.
+`true`, and `a || b` is `true` when at least one operand is `true`. Two
+strings are equal where they have the same scalars in the same order.
 
 The arithmetic prelude binds `add`, `sub`, `mul`, `neg` and `div`
 to the corresponding families in `std::operator`. Outside [scoped division](#scoped-division-with-newmath),

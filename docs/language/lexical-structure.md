@@ -246,7 +246,7 @@ Rules:
 > STRING_CHARACTER -> [` `-`!`] | [`#`-`[`] | [`]`-`~`]
 > TEXT_LITERAL -> `"` ( STRING_CHARACTER | TEXT_SCALAR | TEXT_ESCAPE )* `"`
 > TEXT_SCALAR -> [U+0080-U+0084] | [U+0086-U+2027] | [U+202A-U+D7FF] | [U+E000-U+10FFFF]
-> TEXT_ESCAPE -> `\` ( `n` | `r` | `t` | `"` | `\` )
+> TEXT_ESCAPE -> `\` ( `0` | `n` | `r` | `t` | `"` | `\` )
 > ```
 
 A **floating-point literal** is a decimal number with a decimal point or an
@@ -255,10 +255,15 @@ exponent, such as `0x1.8p0`. A **string literal** is text between double
 quotes, which may hold any character apart from the line separators. Each is
 a token. `STRING_LITERAL` gives recorded text, restricted to printable
 ASCII other than `"` and `\`. A `TEXT_LITERAL` denotes a UTF-8 `String`
-in a [value expression](macros-and-io.md#expressions-and-failure).
-It admits non-ASCII scalars and the escapes `\n`, `\r`, `\t`, `\"`
+in a [value expression](macros-and-io.md#expressions-and-failure) and in a
+[string expression](expressions.md#string-expressions).
+It admits non-ASCII scalars and the escapes `\0`, `\n`, `\r`, `\t`, `\"`
 and `\\`. The lexer retains the source spelling for macro expansion.
 An escape that names no character is an error (`E_LEX`).
+Between the quotes of such a literal, a line end and a control character
+that is no line separator are characters of the string too, which the
+production does not derive. A line end is the bytes of the file: one byte
+for LF and two for CR LF.
 
 The lexer also reads some malformed numbers as one floating-point token: a
 number with the suffix `f32` or `f64`, such as `1.5f64`, and a number whose
@@ -277,7 +282,8 @@ Rules:
   [payload](../storage/resource-programs.md#payloads) of a resource program.
   In flat mode it is an error (`E_UNSUPPORTED`) where an expression begins, and
   at any other place it is an error (`E_PARSE`).
-- A string literal can supply the format for
+- A string literal is a [string](expressions.md#string-expressions) as an
+  expression, and it can supply the format for
   [`println!`](macros-and-io.md#output-macros). The four
   [recorded texts](physical-models.md#recorded-texts) are the regime
   of a model, the reference and the revision of a calibration and the

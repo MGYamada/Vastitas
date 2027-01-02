@@ -32,6 +32,7 @@ def BOOK_PROGRAMS : Array (String × (Array String) × (Array String)) :=
     ("examples/book/programs/stdio-bind.vast", #[], #["40 + 2 = 42"]),
     ("examples/book/programs/lines-in-loops.vast", #[], #["count = 8"]),
     ("examples/book/programs/loops-beside-io.vast", #[], #[]),
+    ("examples/book/programs/macros-in-loops.vast", #[], #[]),
     ("examples/book/programs/flat-library.vast", #[INT], #["int_abs(int_sub(8, 50)) = 42"]),
     ("examples/book/functions/calls.vast", #[], #["add_twice(2, 20) = 42"]),
     ("examples/book/expressions/unbounded-integers.vast",
@@ -315,6 +316,7 @@ def documented (inputs : Array String) (lines : Array String) : IO Unit := do
 def withLibs (path : String) (libs : Array String) : Array String := Id.run do
   let mut inputs := #[path]
   if ["examples/book/programs/hello.vast", "examples/book/programs/loops-beside-io.vast",
+      "examples/book/programs/macros-in-loops.vast",
       "examples/book/expressions/option-match.vast", "examples/book/expressions/result-match.vast",
       "examples/book/expressions/vector-items.vast", "examples/book/types/fixed-width.vast",
       "examples/book/types/error-kinds.vast", "examples/book/types/io-errors.vast",
@@ -338,6 +340,7 @@ def withLibs (path : String) (libs : Array String) : Array String := Id.run do
         ("examples/book/programs/stdio-bind.vast", "42\n"),
         ("examples/book/programs/lines-in-loops.vast", "2\n3\n5\n7\n11\n13\n17\n19\n"),
         ("examples/book/programs/loops-beside-io.vast", "5 1000\n"),
+        ("examples/book/programs/macros-in-loops.vast", "240\n"),
         ("examples/book/expressions/option-match.vast", "10 25\n"),
         ("examples/book/expressions/result-match.vast", "13 615\n"),
         ("examples/book/expressions/vector-items.vast", "9 -1\n"),

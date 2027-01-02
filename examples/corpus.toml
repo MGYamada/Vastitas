@@ -375,6 +375,16 @@ stderr = ""
 exit_code = 0
 
 [[case]]
+id = "book.programs.macros-in-loops"
+kind = "source"
+path = "book/programs/macros-in-loops.vast"
+dependencies = { monad = "monad" }
+expect = "accept"
+stdout = "240\n"
+stderr = ""
+exit_code = 0
+
+[[case]]
 id = "book.statements.bindings"
 kind = "source"
 path = "book/statements/bindings.vast"

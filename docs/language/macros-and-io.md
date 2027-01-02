@@ -419,13 +419,17 @@ these conditions hold:
 
 - The text of the function has no macro call, no IO and no other form of
   this chapter. The compiler decides that from the text of the function.
+  A macro call in a function with a `while`, a `loop`, a finite binder or
+  an `Fn` type is no such form:
+  [Macro calls in ordinary functions](#macro-calls-in-ordinary-functions)
+  gives its rules.
 - The signature has no effect contract `!{…}`.
 - The function has the form `OrdinaryFunction` of
   [Functions](functions.md). A function with a result `StdIO<…>` is a
   function of this chapter.
-- The function names no macro, no function with macros or IO and no
-  operation that this chapter alone has, such as `Ok`, `Some`, `len` and
-  `bind`.
+- The function names no macro outside such a macro call, no function with
+  macros or IO and no operation that this chapter alone has, such as `Ok`,
+  `Some`, `len` and `bind`.
 
 Every other function of the file is a function with macros or IO. By the
 last condition, a function that names a function with macros or IO is one
@@ -539,10 +543,12 @@ declaration that the checker of the indexed language reads is an error
 forward a public function, also through a private `use` of the same module.
 
 A function with macros or IO has no `while`, no `loop`, no finite binder
-and no `Fn` parameter. When a function with `while` or `loop` names a macro
-or a function with macros or IO, the loop is an error (`E_UNSUPPORTED`), and
+and no `Fn` parameter. When a function with `while` or `loop` names a
+function with macros or IO, the loop is an error (`E_UNSUPPORTED`), and
 a note shows the name. Every error in a function that is a function with
-macros or IO because of a name has that note. An error of the grammar of
+macros or IO because of a name has that note. A macro call with an
+expansion that the indexed language cannot read gives the same error, with
+a note that shows the call. An error of the grammar of
 the indexed language in a function with one of these four forms is the
 error of the file. A binding
 of a function cannot have the name of a macro, a function or an import of
@@ -615,3 +621,110 @@ The rules of [`use`](modules.md#use-declarations) and of
 
 A module with macros or IO follows at most 64 imports of ordinary modules
 one after another. A path through a longer chain is an error (`E_CYCLE`).
+
+### Macro calls in ordinary functions
+
+A function with a `while`, a `loop`, a finite binder or an `Fn` type is a
+function that this chapter cannot read. A macro call in such a function is
+a [macro call expression](expressions.md#macro-call-expressions) of the
+indexed language. The compiler expands the call as
+[Macro declarations](#macro-declarations) describes: the same declaration
+wins, and each name has the same identity. The checker of the indexed
+language then reads the expansion in the place of the call. The following
+program uses `--dep monad=./monad`.
+
+```vast
+{{#include ../../examples/book/programs/macros-in-loops.vast}}
+```
+
+The program writes `240` on standard output. `capped_squares` has a
+`while`, so it is an ordinary function, and the checker of the indexed
+language reads the expansions of `at_most!` and `square!` in it.
+
+The tokens between the parentheses of a call and the tokens of a quote
+have the grammar of this chapter, in every function. A `while`, a `loop`
+or another form that the indexed language alone has is an error there
+(`E_UNSUPPORTED`), and an argument with such a form matches no `expr`
+pattern (`E_MACRO`).
+
+The expansion must have the forms that both checkers have:
+
+- a literal, `()`, a name, a call of a function, `ErrorKind::Name` and
+  `IOError::Name`,
+- the operators `||`, `&&`, `==`, `!=`, `<`, `<=`, `>`, `>=`, `+`, `-`,
+  `*` and `/`, and the prefixes `-` and `!`,
+- `if` with `else`, a block, `let`, `let mut`, an assignment, an `if`
+  statement and a `for` over a range,
+- `match` with a name and with the patterns `true`, `false`, `Some`,
+  `None`, `Ok`, `Err` and `IOError::Name`; `Option::Some`, `Option::None`,
+  `Result::Ok` and `Result::Err` are the same constructors in a quote,
+- a vector in brackets, an index in brackets and the methods `len`, `get`,
+  `byte_len`, `scalar_len` and `is_boundary`,
+- `stringify!`, whose value is a string literal.
+
+A binding of a quote with a type has one of the types that
+[pass between the two checkers](#calls-of-ordinary-functions).
+
+An expansion with another form of this chapter makes the function a
+function with macros or IO. Such forms are `?`, `&`, an
+[output macro](#output-macros), an inline function, `break`, `continue`,
+a `float` block, a vector `[x; n]`, a range of bytes, explicit type
+arguments, another method and another pattern. The function has a form
+that this chapter cannot read, so its loop is an error (`E_UNSUPPORTED`).
+A note shows the call and names the form.
+
+Rules:
+
+- The rules of the indexed language hold for the expansion in the place of
+  the call. An expansion with a statement is a block there, so an
+  [assignment](statements.md#assignments) in it changes a variable of the
+  function only where the call is the result of the body, or of a block or
+  a branch of an `if` at that result. In every other place it is an error
+  (`E_UNSUPPORTED`).
+- A statement of a quote that is a value must have type `Unit`
+  (`E_TYPE`), as in a function with macros or IO (`E_STATEMENT`).
+- A macro call is an expression, and the indexed language has no
+  expression statement. Write `let _ = m!(…);` for a call whose value the
+  function does not use.
+- A name in a splice keeps the binding of the caller, and a name that a
+  quote binds has a fresh identity. A name of a quote that the quote does
+  not bind is a declaration of the module of the macro or a name of the
+  language, such as `len`, `Some` and `IOError::Os`. The head of a call of
+  a quote is such a name too, also where the quote binds its spelling, and
+  the entry `main` is no function of a quote (`E_MAIN`).
+- A quote names what a function with macros or IO can name. A function
+  with an `Fn` type in its signature is an error in a quote (`E_NAME`), in
+  every function, and so is a function outside the head of a call: a
+  function is no value of a quote.
+- The function must be able to name each declaration of the module of the
+  macro. The module of the function gives the name the same declaration,
+  or the declaration is a function that a path from the root of the
+  package, or from a dependency of the package of the function, leads to.
+  A private function of another module and a function of a package that is
+  no dependency make the function a function with macros or IO, with a
+  note.
+- A name of the language in a quote means the language. The indexed
+  language reads a declaration, an import and a dependency of a module
+  before such a name, so a function whose module has one of them with the
+  name, such as a dependency `IOError` beside a quote with `IOError::Os`,
+  is a function with macros or IO, with a note. The same holds for the
+  types `String`, `IOError`, `ErrorKind` and `UTF8Error` and the integer
+  types of a fixed width of a binding, and for a pattern `IOError::Name`.
+  An import of such a type from its library under its own name, such as
+  `use std::utf8::String;`, gives the name no other meaning. A name that a
+  function with macros or IO alone has, such as `pure`, makes the function
+  one too.
+- A binding of the function cannot have the name of a declaration or of a
+  name of the language that an expansion of one of its calls uses
+  (`E_DUPLICATE`). For example, a function with `let len = 2;` cannot call
+  a macro whose quote has `len($v)`.
+- The names of an expansion count as names of the function. An expansion
+  that names a function with macros or IO makes the function one too.
+- A macro call in a function without a `while`, a `loop`, a finite binder
+  and an `Fn` type makes the function a function with macros or IO.
+- A diagnostic in an expansion has the place of the macro call for a token
+  of the quote, and the place of the token for a token of an argument.
+
+The macro calls of the ordinary functions of a program share one budget of
+expansion work. A function with its expansions has the checking budget of
+the indexed language (`E_LIMIT`).

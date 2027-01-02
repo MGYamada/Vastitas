@@ -30,6 +30,97 @@ The old Raw/Checked Core and its checker `checkModule` remain retained internal
 APIs; Main does not call them. Their older source-correspondence results do not
 imply correspondence for the current source lowering.
 
+### Macro calls in ordinary functions
+
+A function that the ordinary checker reads can hold a
+[macro call](../language/macros-and-io.md#macro-calls-in-ordinary-functions).
+The source expression has two forms for it (`IndexedFunctionSource.lean`).
+`macroCall` has the path and the place of the call, and the decoder makes it
+from a node `macro` of a request. `expansion` has the tree of the expansion
+too, and the decoder makes it from a node with the field `value` alone.
+`typeCheck` refuses a request with such a field before it reads anything
+else (`holdsExpansion` of `Effects/Wire.lean`). The search visits each array
+and each object of the request once. It has no bound on the depth, and the
+number of the bytes of a request bounds its steps.
+
+`surfaceWith` of `Effects/Wire.lean` chooses the checker of each function
+of a token-bearing module. A function with a call that the token replay can
+read leaves the table (`ordinaryOnly`). For each other function with a call,
+`invocationAt` finds the call in the tokens of the file: the path, the `!`
+and the two parentheses are the tokens at the place of the node, and the
+place ends at the closing parenthesis. `Expand.call` of
+`Effects/Expand.lean` expands the call with the functions of the token
+replay. `invocation` selects the declaration and marks the tokens of the
+quote, the parser of the token replay reads the expansion, and `unfold`
+expands the calls inside it. The marks and the work go from one call to the
+next over all functions of the request, with the bound
+`Limits.elaborationWork`.
+
+`Effects/Ordinary.lean` turns the expression of that parser into a tree of
+the ordinary wire (`expansion`). A token without a mark is a token of an
+argument, and it keeps its spelling and its place. A token with a mark
+that a binder of the quote binds has the name `$quote_`, the mark, `_` and
+the spelling (`quoted`). `bindName` of `IndexedSourceBodies.lean` admits a
+binder with that prefix (`quotePrefix`) without the test of a source name.
+No token of a source has such a name, and the reader of the source text
+compares every name outside an expansion with its file, so the kernel alone
+makes one. `reference` resolves each other token with a mark in the module
+of the macro (`Index.resolve`). The head of a call is such a token also
+where a binder of the quote has its spelling, as `target` of
+`Effects/Expand.lean` reads it for the token replay, and the entry is an
+error there too (`E_MAIN`). Outside the head of a call the token replay
+reads a name as a binding, a constructor without a part or the kind of an
+IO error, so a function there is an error (`E_NAME`). For a function,
+`reference` keeps the spelling where the same lookup from the module of the
+function gives the same target. Else `absolute` gives the function the path
+from the root of its package, or from the first alias of a dependency of
+the package of the function, and the lookup of that path from the module of
+the function must give the same target. A function with the short name of
+an operator family, such as `add`, always has its path: the ordinary
+checker reads the short name as the family.
+
+The token replay reads a name of the language, such as `len`,
+`Option::Some` and `IOError::Os`, before every declaration, and partly by
+its text alone. The ordinary checker reads a declaration, an import and a
+dependency of the module before such a name. So `builtin` keeps the name
+only where the module of the function has none of them with its first part
+(`taken`). It reads the tables of the index, which hold every declaration
+and import of a token-bearing module, the modules and the dependencies of
+the package. An import whose entry is the name of the language itself, such
+as the import of `String` from the library of text, takes nothing. The names of `shared`, `IOError::Name` and `ErrorKind::Name`
+are the names that both checkers have, and `Option::Some` becomes `Some`.
+The same test holds for the types of a binding that the ordinary checker
+reads by their names (`typeNames`) and for a pattern `IOError::Name`. `record` keeps the first part of each kept name for the
+test of the bindings.
+
+A form without a tree of the ordinary wire, a name without such a path and
+a name of the language that the module of the function has taken are the
+result `outside` with a reason, and the function leaves the table with a
+note. A statement that is a value becomes a binding without a name and with
+the annotation `Unit`.
+
+`withExpansions` puts each tree in the node of its call as the field
+`value`, and `Indexed.Wire.function` decodes the row again. So the choice
+of the checker reads the names of the function with its expansions, and a
+binding of the function with a recorded name is an error (`E_DUPLICATE`).
+`keepRows` puts the row with the expansions in the projection. The reader
+of the source text (`MethodBodyText.lean`) reads the path, the `!` and the
+balanced tokens of a call, and it compares nothing with the expansion. The
+body checker reads an `expansion` as its value
+(`IndexedFunctionBodies.lean`). A `macroCall` there is a call in a request
+without the tokens of its file (`E_PROTOCOL`). `typeCheck` gives a
+diagnostic of the ordinary checker the names of the quotes as the macro
+spells them (`quoteSpellings`).
+
+An expansion is a tree of ordinary expressions. Core, MidIR and the LLVM
+model have no form for a macro call. `tests/ordinary_macros.lean` has the
+public commands and the changed requests.
+
+> **Implementation note.** The parser of the token replay reads the
+> arguments and the quotes, and the tree names a declaration by a spelling.
+> So the forms of an expansion are a list, and a helper of a macro needs a
+> path from the function. [History](#history) names the issues.
+
 ## Dispatch checking
 
 For a generic with `n` parameters, the kernel enumerates every key in
@@ -329,3 +420,11 @@ manifest location and logical module owners are unchanged.
   [#426](https://github.com/MGYamada/Vastitas/issues/426). The three issues
   are closed: the resource work budget bounds resource checking, and the
   import and namespace budgets bound namespace work.
+- Macro calls in ordinary functions come from step 3a of
+  [#1323](https://github.com/MGYamada/Vastitas/issues/1323).
+  [#1361](https://github.com/MGYamada/Vastitas/issues/1361) owns the forms
+  that an expansion and the tokens of a call do not have,
+  [#1362](https://github.com/MGYamada/Vastitas/issues/1362) the names of an
+  expansion, which go by their spelling, and
+  [#1363](https://github.com/MGYamada/Vastitas/issues/1363) a call as a
+  statement.

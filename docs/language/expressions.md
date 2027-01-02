@@ -10,7 +10,7 @@ have arbitrary precision, so arithmetic never overflows.
 > ```text
 > Expression -> LiteralExpression | UnitExpression | PathExpression
 >     | GroupedExpression | BlockExpression | NewmathExpression | FloatExpression | IfExpression | MatchExpression
->     | VectorExpression | ItemExpression | LengthExpression | StringExpression
+>     | VectorExpression | ItemExpression | LengthExpression | StringExpression | MacroCallExpression
 >     | CallExpression | OperatorExpression | LambdaExpression | PackExpression | FiniteLookupExpression
 >     | FiniteCallExpression
 > ```
@@ -673,6 +673,38 @@ Rules:
   says which of its functions have the forms of this section.
 
 [The string type](types.md#the-string-type) has a program with these forms.
+
+## Macro call expressions
+
+> **Syntax**
+>
+> ```text
+> MacroCallExpression -> PathExpression `!` `(` TokenTree* `)`
+> ```
+
+A [macro call](macros-and-io.md#macro-declarations) is an expression of a
+function with a `while`, a `loop`, a finite binder or an `Fn` type. The
+compiler expands the call, and the expression has the type and the value of
+the expansion.
+[Macro calls in ordinary functions](macros-and-io.md#macro-calls-in-ordinary-functions)
+gives the rules of the expansion.
+
+Rules:
+
+- A file with a macro call is a file with macros or IO.
+  [Calls of ordinary functions](macros-and-io.md#calls-of-ordinary-functions)
+  says which of its functions have the macro call of this section.
+- A function with a macro call and without one of the four forms above is
+  a function with macros or IO. It has the grammar of that chapter, and a
+  form that this chapter alone has is an error in it (`E_PARSE` or
+  `E_UNSUPPORTED`).
+- The tokens between the parentheses are the input of the macro:
+  [token trees](macros-and-io.md#macro-declarations), and no expressions of
+  this chapter. They give the function none of the four forms: a function
+  whose only `while` is a word between the parentheses of a call is a
+  function with macros or IO.
+- A macro call is no statement. `let _ = m!(…);` evaluates a call whose
+  value the function does not use.
 
 ## Call expressions
 

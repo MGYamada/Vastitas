@@ -888,9 +888,10 @@ arguments. A function's result depends only on its arguments. Compare
 
 ## Function with macros or IO
 
-A function that the checker of the macro and IO language reads: it has a
-macro call, IO or an effect contract, or it names a macro or another such
-function. It has no `while` and no `loop`. See
+A function that the checker of the macro and IO language reads: it has IO
+or an effect contract, it has a macro call and no form that the indexed
+language alone has, or it names another such function. It has no `while`
+and no `loop`. See
 [Calls of ordinary functions](../language/macros-and-io.md#calls-of-ordinary-functions).
 
 ## Function value
@@ -1487,7 +1488,9 @@ definitions. Compilation and generated programs never run it. See
 
 A function that the checker of the indexed language reads, in an ordinary
 module or in a file with macros or IO. A function with macros or IO can
-call it. See
+call it. With a `while`, a `loop`, a finite binder or an `Fn` type it can
+hold [macro calls](../language/macros-and-io.md#macro-calls-in-ordinary-functions).
+See
 [Calls of ordinary functions](../language/macros-and-io.md#calls-of-ordinary-functions).
 
 ## Ordinary module

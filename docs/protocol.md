@@ -200,13 +200,44 @@ The path `String::new` is a form of the token replay alone, whatever the
 module declares: the driver proposes no function with it, and the ordinary
 checker refuses one in a call and as a value (`E_UNSUPPORTED`).
 
+A function of the table can hold a macro call. The node `macro` of its
+body names the macro and the place of the call, and the request has no tree
+for the tokens between the parentheses. The kernel compares the name, the
+`!`, the two parentheses and the end of the call with the tokens of the
+file (`E_PROTOCOL`). The place of a call in grouping parentheses has the
+parentheses, as the place of every expression does, and the kernel reads
+the same number of them before and after the call. A function with a call leaves the table unless it has a
+form that the token replay cannot read. For a function that stays, the
+kernel expands each call from the tokens of the file as the token replay
+does, with the same winning declaration and the same marks, and the
+ordinary checker reads the tree of the expansion in the node of the call.
+In that tree a name that a quote binds has a spelling with `$` that holds
+its mark, which no source has. A name that a quote does not bind is the
+declaration that the module of the macro gives it: the tree has the name
+where the module of the function gives it the same declaration, and a path
+from the root of the package or from a dependency where a function has one.
+The head of a call of a quote is such a name, also where the quote binds
+its spelling. A name of the language in a quote, such as `len`,
+`Option::Some` and `IOError::Os`, is in the tree only where the module of
+the function has no declaration, no import and no dependency with its first
+part, since the ordinary checker reads those before the name.
+A binding of the function with such a name is an error (`E_DUPLICATE`). The
+names of an expansion count as names of the function in the list above. An
+expansion with a form that the ordinary checker does not have, with a
+declaration that the function cannot name, or with a name of the language
+that the module of the function has taken, makes the function leave the
+table. A request whose `macro` node holds an expansion is an error
+(`E_PROTOCOL`), in every part of the request and at any depth: the kernel
+alone makes one. The calls of all functions of the tables share one budget
+of expansion work (`E_LIMIT`).
+
 Such a function leaves the table, and so does each function of a table
 that names it, and so on. With `--dep`, the entry `main` leaves the table
 too, because it is in a module below the generated root. The token replay
 reads a function that left the table from its tokens, like every function
 without a row. An error in such a function, of the parser or of the checker
-of the token replay, carries a note with the name that made the function
-leave the table. An import of the table that leads
+of the token replay, carries a note with the name or the macro call that
+made the function leave the table. An import of the table that leads
 to a declaration of the token replay leaves the table too. A binding of a
 function of the table with the name of a declaration of the token replay is
 an error (`E_DUPLICATE`), as it is in a function that the token replay
@@ -249,9 +280,10 @@ grammar. An import can name a dependency, the module itself (`self`) or
 its parent (`super`). A public import must pass on a public declaration
 (`E_VISIBILITY`). The name of a dependency counts as a declaration of
 each module of the package (`E_DUPLICATE`). When the ordinary checker
-reports an undefined name and the path at that place leads, in the index
-of the token-bearing modules, to a function or a macro of such a module,
-the kernel adds a note with the place of that declaration.
+reports an undefined name and the path at that place has the name and
+leads, in the index of the token-bearing modules, to a function or a macro
+of such a module, the kernel adds a note with the place of that
+declaration.
 The ordinary checker audits every body of the module. The standard UTF-8
 predicates are functions of such a module with a checked interface.
 
@@ -1631,6 +1663,14 @@ in dispatch keys/selectors or recursive Fn contracts.
   literal does not have is `E_LEX`. The value has the type `String`. The
   request has no decoded text, so a literal has the one reading of its
   source.
+- `macro`: `callee`, the path of a macro as the source has it. The node is
+  the call `callee!(…)` from the first token of the path through the closing
+  parenthesis, with the grouping parentheses around it, in a function of a
+  [token-bearing module](#token-bearing-modules). It has no field for the
+  tokens between the parentheses and none for the expansion: a request with
+  a field `value` there is `E_PROTOCOL`. The reader of the source text reads
+  the path, the `!` and the balanced tokens of the call. A call in a request
+  without the tokens of its file has no expansion (`E_PROTOCOL`).
 - `variable`: `name`. The name `ErrorKind::Name` is the constant of a kind
   of an IO error where no binding in scope has the name `ErrorKind`, no
   declaration, import or dependency alias of the module has it and the path

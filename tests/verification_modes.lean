@@ -310,6 +310,23 @@ macro twice($x:expr) -> expr { quote { { let value = $x; value + value } } }
 fn f(n: Int, g: Fn<Int, Int>) -> Int { quad!(g(n)) + twice!(n) }
 fn main() -> Int { f(3, double) + 12 }"
 
+/-- Early returns of `?`, one after the other, in a branch and in a condition.
+The function type keeps each function with the ordinary checker, and both modes
+certify the program with the jumps. -/
+@[test ignore "needs the pinned Lean toolchain and the built proof oracle" limit 1800]
+def both_modes_replay_early_returns : IO Unit := do
+  replayFlow "fn same(x: Int) -> Int { x }
+fn check(n: Int) -> Result<Int, Nat> { let g: Fn<Int, Int> = same; if g(n) < 0 { Err(7) } else { Ok(n) } }
+fn wide(n: Int) -> Result<Nat, Nat> { let g: Fn<Int, Int> = same; if g(n) < 0 { Err(9) } else { Ok(4) } }
+fn f(a: Int, b: Int) -> Result<Int, Nat> {
+    let g: Fn<Int, Int> = same;
+    let x = check(g(a))? + check(b)?;
+    let y = if x > 3 && wide(x - 5)? == 4 { check(x)? } else { 1 };
+    Ok(x + y)
+}
+fn shown(r: Result<Int, Nat>) -> Int { let g: Fn<Int, Int> = same; match r { Ok(v) => g(v), Err(e) => int(e) } }
+fn main() -> Int { let g: Fn<Int, Int> = same; g(shown(f(20, 1)) + shown(f(20, -1)) + shown(f(4, 0)) - 16) }"
+
 /-- A string literal with a quote, a line break and a scalar of three bytes,
 both comparisons and the three methods. The function type keeps `main` with
 the ordinary checker, and the program has no loop. -/

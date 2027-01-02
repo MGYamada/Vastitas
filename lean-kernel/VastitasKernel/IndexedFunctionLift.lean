@@ -52,6 +52,7 @@ mutual
         return .vector form (← operands.mapM (liftExpr fuel namedCount origin owner scope)) span
       | .text form operands span =>
         return .text form (← operands.mapM (liftExpr fuel namedCount origin owner scope)) span
+      | .propagate value span => return .propagate (← liftExpr fuel namedCount origin owner scope value) span
       | .expansion callee value span =>
         return .expansion callee (← liftExpr fuel namedCount origin owner scope value) span
       | .integer .. | .float .. | .boolean .. | .unit _ | .variable .. | .functionValue .. | .macroCall .. =>

@@ -307,7 +307,9 @@ mutual
         if op == "@float" then outside "has a `float` block"
         if op == "@filled" then outside "has a vector of one repeated item"
         if op == "@subBytes" then outside "has a range of bytes"
-        if op == "?" || op == "&" || op == "&mut" then outside s!"has `{op}`"
+        if op == "?" && args.size == 1 then
+          return node "propagate" span [("operand", ← expr env fuel bound args[0]!)]
+        if op == "&" || op == "&mut" then outside s!"has `{op}`"
         if op.startsWith "@" then outside "has a form of macros and IO"
         return node "call" span [("callee", ← reference env bound t (call := true)),
           ("args", Json.arr (← args.mapM (expr env fuel bound)))]

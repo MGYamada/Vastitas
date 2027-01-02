@@ -135,6 +135,16 @@ structure DispatchInput where
   definitions : Std.HashMap (Nat × Dispatch.Key) Nat := {}
   deriving Inhabited
 
+/-- The early return of a function with a result type `Result<value, failure>`:
+the label of the body, to which each `?` jumps. -/
+structure Exit where
+  label : Nat
+  value : Core.PureType
+  failure : Core.PureType
+  deriving Inhabited
+
+def Exit.result (exit : Exit) : Core.Result := ⟨.pure (.result exit.value exit.failure), none⟩
+
 structure Input where
   source : Program
   body : Source.Bodies.Input
@@ -157,6 +167,8 @@ structure Input where
   /-- A statement here belongs to the body of `fn main`, so it can write a line
   by `println!`. A block inside a larger expression clears this. -/
   prints : Bool := false
+  /-- Where `?` returns an error from the function of the body. -/
+  returns : Option Exit := none
 
 def Input.operand (input : Input) : Input := if input.tail then { input with tail := false } else input
 def Input.last (input : Input) : Input := if input.tail then input else { input with tail := true }
@@ -274,6 +286,9 @@ structure State where
   repeats : List (Nat × Span) := []
   /-- The type that the first `break value;` of the loop fixes. -/
   breakType : Option Core.DataType := none
+  /-- The symbol of each `let` whose value is the operand of a `?`, with the
+  place of the `?`. `EarlyReturn` makes the early return from it. -/
+  propagated : Std.HashMap Nat Span := {}
   deriving Inhabited
 
 /-- Suspending on a callee keeps body fuel separate from dependency traversal.

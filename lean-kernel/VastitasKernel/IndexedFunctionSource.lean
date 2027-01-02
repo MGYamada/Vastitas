@@ -155,6 +155,9 @@ mutual
     | vector (form : VectorForm) (operands : List Expr) (span : Span)
     /-- A form of a string, with its operands in the order of the text. -/
     | text (form : TextForm) (operands : List Expr) (span : Span)
+    /-- `operand?`: the value of `Ok`, or an early return of the function with
+    the error. -/
+    | propagate (operand : Expr) (span : Span)
     /-- A macro call `callee!(…)` as a request holds it: the tokens between the
     parentheses are no part of the tree. -/
     | macroCall (callee : Source.Path) (span : Span)
@@ -217,7 +220,7 @@ def Expr.span : Expr → Span
   | .invoke _ _ span | .lambda _ _ _ span
   | .lifted _ span | .unary _ _ span | .binary _ _ _ span | .branch _ _ _ span
   | .block _ span | .pack _ _ _ span | .loopE _ span | .matchE _ _ _ span | .vector _ _ span
-  | .text _ _ span | .macroCall _ span | .expansion _ _ span => span
+  | .text _ _ span | .propagate _ span | .macroCall _ span | .expansion _ _ span => span
 
 def Stmt.span : Stmt → Span
   | .letE _ _ _ span | .unpack _ _ _ span | .mutE _ _ _ span | .assign _ _ span | .ifE _ _ _ span

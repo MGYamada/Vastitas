@@ -1694,6 +1694,8 @@ in dispatch keys/selectors or recursive Fn contracts.
   `left: Expr`, `right: Expr`. Two strings have `==` and `!=` alone
   (`E_OPERATOR`).
 - `if`: `condition: Expr`, `then_branch: Block`, `else_branch: Block`.
+- `propagate`: `operand: Expr`, for `operand?`. The checker reads each `?`
+  again from the bytes of its file.
 - `match`: `scrutinee: Expr`, `arms: [{ "pattern": Pattern, "value": Expr }...]`.
 - `vector`: `items: [Expr...]`, the items of `[a, b]` in order.
 - `index`: `value: Expr`, `index: Expr`, for `value[index]`.

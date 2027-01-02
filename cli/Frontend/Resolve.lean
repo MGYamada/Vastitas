@@ -220,7 +220,7 @@ mutual
       parameters g params result e.span
       block g body false
       modify fun s => { s with scope := { s.scope.truncate mark with frame := s.scope.frame - 1 } }
-    | .unary _ operand => expr g operand edges false
+    | .unary _ operand | .propagate operand => expr g operand edges false
     | .binary _ left right | .pack left right =>
       expr g left edges false
       expr g right edges false

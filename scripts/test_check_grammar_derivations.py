@@ -182,6 +182,17 @@ class RuleTests(unittest.TestCase):
         self.assertEqual(self.names(Node("Initializer", [invalid])), [])
         self.assertEqual(self.names(invalid, "flat"), ["floating-point block in flat mode"])
 
+    def test_generic_alone_is_no_callee_of_a_bound_action(self):
+        def binding(*path):
+            action = Node("StdIOAction", [Node("Path", [Node("PathSegment", [part]) if part != "::" else part
+                                                        for part in path]), "(", ")"])
+            return Node("StdIOBinding", ["let", "x", "=", action, ";"])
+        name = "generic alone as the callee of an action that a let binds"
+        self.assertEqual(self.names(binding("generic")), [name])
+        self.assertEqual(self.names(binding("generic", "::", "f")), [])
+        self.assertEqual(self.names(binding("f")), [])
+        self.assertEqual(self.names(binding("generic").children[3]), [])
+
     def test_a_result_in_a_loop_begins_with_no_exit(self):
         def block(*children):
             return Node("BlockExpression", ["{", *children, "}"])
@@ -296,6 +307,11 @@ class RuleTests(unittest.TestCase):
         leave = statement("BreakStatement", "break", ";")
         misplaced = "break or continue outside a loop"
         self.assertEqual(self.names(leave), [misplaced])
+        # `break [` outside a loop is an item of a name, so the parser can refuse the brackets.
+        brackets = Node("Expression", [Node("VectorExpression", ["[", "]"])])
+        for value, codes in ((expression("a"), {"E_UNSUPPORTED"}), (brackets, derivations.PARSE_CODES)):
+            found = derivations.applicable(statement("BreakStatement", "break", value, ";"), "manifest", GRAMMAR)
+            self.assertEqual({frozenset(c) for rule, _, c in found if rule.name == misplaced}, {frozenset(codes)})
         self.assertEqual(self.names(statement("IfStatement", "if", expression("a"), block(leave))), [misplaced])
         self.assertEqual(self.names(statement("WhileStatement", "while", expression("a"), block(leave))), [])
         # A block inside an expression is no part of the loop around it.
@@ -323,7 +339,7 @@ class RuleTests(unittest.TestCase):
         def function(*body, binders=(), result=("Int",)):
             return Node("Item", [Node("VisibleItem", [Node("Function", [Node("OrdinaryFunction", [
                 "fn", "f", *binders, "(", ")", "->", Node("Type", list(result)), block(*body)])])])])
-        shared = ("match, an option type, a result type, a vector, an integer type of a fixed width, an error type "
+        shared = ("match, ?, an option type, a result type, a vector, an integer type of a fixed width, an error type "
                   "or a string that the checker of macros and IO reads")
         plain = match(expression("b"), ["true"], ["false"])
         loop = Node("Statement", [Node("WhileStatement", ["while", expression("a"), block()])])
@@ -363,7 +379,7 @@ class RuleTests(unittest.TestCase):
         def function(*body, result=("Int",)):
             return Node("Item", [Node("VisibleItem", [Node("Function", [Node("OrdinaryFunction", [
                 "fn", "f", "(", ")", "->", Node("Type", list(result)), block(*body)])])])])
-        shared = ("match, an option type, a result type, a vector, an integer type of a fixed width, an error type "
+        shared = ("match, ?, an option type, a result type, a vector, an integer type of a fixed width, an error type "
                   "or a string that the checker of macros and IO reads")
         loop = Node("Statement", [Node("WhileStatement", ["while", expression("a"), block()])])
         vector = Node("VectorType", ["Vec", "<", "Int", ">"])
@@ -393,7 +409,7 @@ class RuleTests(unittest.TestCase):
         def function(*body, result=("Int",)):
             return Node("Item", [Node("VisibleItem", [Node("Function", [Node("OrdinaryFunction", [
                 "fn", "f", "(", ")", "->", Node("Type", list(result)), block(*body)])])])])
-        shared = ("match, an option type, a result type, a vector, an integer type of a fixed width, an error type "
+        shared = ("match, ?, an option type, a result type, a vector, an integer type of a fixed width, an error type "
                   "or a string that the checker of macros and IO reads")
         loop = Node("Statement", [Node("WhileStatement", ["while", expression("a"), block()])])
         for name in ("I64", "I32", "U8", "USize", "U64"):
@@ -414,7 +430,7 @@ class RuleTests(unittest.TestCase):
         def function(*body, result=("Int",)):
             return Node("Item", [Node("VisibleItem", [Node("Function", [Node("OrdinaryFunction", [
                 "fn", "f", "(", ")", "->", Node("Type", list(result)), block(*body)])])])])
-        shared = ("match, an option type, a result type, a vector, an integer type of a fixed width, an error type "
+        shared = ("match, ?, an option type, a result type, a vector, an integer type of a fixed width, an error type "
                   "or a string that the checker of macros and IO reads")
         loop = Node("Statement", [Node("WhileStatement", ["while", expression("a"), block()])])
         for name in ("ErrorKind", "UTF8Error", "IOError"):
@@ -436,7 +452,7 @@ class RuleTests(unittest.TestCase):
         def function(*body, result=("Int",)):
             return Node("Item", [Node("VisibleItem", [Node("Function", [Node("OrdinaryFunction", [
                 "fn", "f", "(", ")", "->", Node("Type", list(result)), block(*body)])])])])
-        shared = ("match, an option type, a result type, a vector, an integer type of a fixed width, an error type "
+        shared = ("match, ?, an option type, a result type, a vector, an integer type of a fixed width, an error type "
                   "or a string that the checker of macros and IO reads")
         loop = Node("Statement", [Node("WhileStatement", ["while", expression("a"), block()])])
         string = Node("StringType", ["String"])
@@ -457,6 +473,32 @@ class RuleTests(unittest.TestCase):
             self.assertEqual(self.names(form), [shared])
             self.assertEqual(self.names(function(form)), [shared])
             self.assertEqual(self.names(function(loop, form)), [])
+
+    def test_a_question_mark_belongs_to_the_checker_that_reads_its_function(self):
+        def propagation(value):
+            return Node("Expression", [Node("PropagationExpression", [value, "?"])])
+
+        def function(*body):
+            return Node("Item", [Node("VisibleItem", [Node("Function", [Node("OrdinaryFunction", [
+                "fn", "f", "(", ")", "->", Node("Type", ["Int"]), Node("BlockExpression", ["{", *body, "}"])])])])])
+        shared = ("match, ?, an option type, a result type, a vector, an integer type of a fixed width, an error type "
+                  "or a string that the checker of macros and IO reads")
+        loop = Node("Statement", [Node("WhileStatement", ["while", expression("a"), Node("BlockExpression", ["{", "}"])])])
+        self.assertEqual(self.names(propagation(expression("r"))), [shared])
+        self.assertEqual(self.names(function(propagation(expression("r")))), [shared])
+        self.assertEqual(self.names(function(loop, propagation(expression("r")))), [])
+        # The text `a < b? < c` has two comparisons, also where the tree puts the first one before the `?`.
+        less = Node("BinaryOperator", ["<"])
+        first = Node("Expression", [Node("OperatorExpression", [expression("a"), less, expression("b")])])
+        for postfix in (propagation(first),
+                        Node("Expression", [Node("ItemExpression", [first, "[", expression("i"), "]"])]),
+                        Node("Expression", [Node("LengthExpression", [first, ".", "len", "(", ")"])]),
+                        Node("Expression", [Node("StringExpression", [first, ".", "byte_len", "(", ")"])])):
+            chain = Node("Expression", [Node("OperatorExpression", [postfix, less, expression("c")])])
+            self.assertEqual(self.names(function(loop, chain)), ["chained comparison"])
+            self.assertEqual(self.names(function(loop, postfix)), [])
+        literal = Node("Expression", [Node("StringExpression", ['"a"'])])
+        self.assertEqual(derivations.operator_chain(literal), [])
 
     def test_a_macro_call_belongs_to_the_checker_that_reads_its_function(self):
         def block(*children):
@@ -535,7 +577,7 @@ class RuleTests(unittest.TestCase):
         def function(*body, result=("Int",)):
             return Node("Item", [Node("VisibleItem", [Node("Function", [Node("OrdinaryFunction", [
                 "fn", "f", "(", ")", "->", Node("Type", list(result)), block(*body)])])])])
-        shared = ("match, an option type, a result type, a vector, an integer type of a fixed width, an error type "
+        shared = ("match, ?, an option type, a result type, a vector, an integer type of a fixed width, an error type "
                   "or a string that the checker of macros and IO reads")
         loop = Node("Statement", [Node("WhileStatement", ["while", expression("a"), block()])])
         part = Node("ResultPart", ["Int"])

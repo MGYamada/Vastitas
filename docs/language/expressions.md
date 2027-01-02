@@ -10,7 +10,7 @@ have arbitrary precision, so arithmetic never overflows.
 > ```text
 > Expression -> LiteralExpression | UnitExpression | PathExpression
 >     | GroupedExpression | BlockExpression | NewmathExpression | FloatExpression | IfExpression | MatchExpression
->     | VectorExpression | ItemExpression | LengthExpression | StringExpression | MacroCallExpression
+>     | PropagationExpression | VectorExpression | ItemExpression | LengthExpression | StringExpression | MacroCallExpression
 >     | CallExpression | OperatorExpression | LambdaExpression | PackExpression | FiniteLookupExpression
 >     | FiniteCallExpression
 > ```
@@ -160,7 +160,8 @@ Parentheses change only how operators group.
 A block evaluates its statements in order and then its final expression, the
 **result** of the block. The value of the block is the value of its result. A
 block without a result has the value `()`, of type `Unit`. The language has
-no `return`, as [Keywords](lexical-structure.md#keywords) says. A
+no `return`, as [Keywords](lexical-structure.md#keywords) says. The `?` of a
+[propagation expression](#propagation-expressions) ends a function early. A
 [`loop`](statements.md#while-and-loop-statements) as the result gives the
 value of its `break`. A block is a
 scope for the names that its statements bind, as
@@ -530,6 +531,71 @@ uses `--dep monad=./monad`. Its function `root` returns a result, and
 
 The program writes `13 615` on standard output.
 
+## Propagation expressions
+
+> **Syntax**
+>
+> ```text
+> PropagationExpression -> Expression `?`
+> ```
+
+`e?` reads the [result](types.md#result-types) `e`. Where `e` holds a value,
+`e?` is that value. Where `e` holds an error, the function that contains the
+`?` returns a result with that error. The function evaluates nothing after
+such a `?`, and it leaves every loop around the `?`.
+
+Rules:
+
+- The operand must have a result type `Result<T, E>`. Another type is an
+  error (`E_TYPE`). The type of `e?` is `T`.
+- The result type of the function must be `Result<U, E>` with the same error
+  type `E`. Another type is an error (`E_RESULT`). `U` and `T` can differ. A
+  [lambda](#lambda-expressions) is a function of its own.
+- An operand `Ok(a)` or `Err(a)` takes its type from the expected type of
+  `e?` and from the error type of the function. So `let n: Int = Ok(a)?;` is
+  valid, and `let n = Ok(a)?;` is an error (`E_TYPE`). The expected type of
+  `e?` must be a type that a result can hold. Another one is an error
+  (`E_UNSUPPORTED` or `E_TYPE`), so a function ends with `Err(x)` and not
+  with `Err(x)?`.
+- The parts of an expression are evaluated from left to right. In
+  `f(a)? + f(b)?` the error of `f(a)` is the error of the function where both
+  calls give one.
+- A `?` returns only where the program reaches it: in a branch of a
+  conditional, in an arm of a `match` and in the right operand of `&&` and
+  `||`. In `a && b` the program reaches `b` where `a` is `true`, and in
+  `a || b` where `a` is `false`.
+- `?` binds more tightly than any operator, as a call does. `-f(x)?` negates
+  the value of `f(x)?`.
+- A propagation expression is no statement. Write `let _ = f(x)?;` for a
+  result whose value the function does not use.
+- `a ? b : c` is an error (`E_UNSUPPORTED`). An
+  [`if` expression](#if-expressions) chooses between two values.
+- A loop with a `?` must [end](statements.md#loops-that-end) like every other
+  loop. The comparisons beside a `?` in its condition count, as `i < n` does
+  in `i < n && f(i)? > 0`. The value of `f(n)?` is a result of a function, so
+  `i < f(n)?` gives no measure.
+- A function creates no [geometric object](geometric-types.md) after its
+  first `?` and unpacks none (`E_UNSUPPORTED`). A call that returns a
+  package and its `unpack` stand before that `?`. A `?` must not stand after
+  an `unpack` in a block inside an expression, and it must not stand inside
+  a conditional whose value is a geometric object (`E_UNSUPPORTED`).
+- A file with a `?` is a file with macros or IO, since a function with a `?`
+  has a result type.
+  [Calls of ordinary functions](macros-and-io.md#calls-of-ordinary-functions)
+  says which of its functions have the `?` of this section.
+
+[`examples/book/expressions/propagation.vast`](https://github.com/MGYamada/Vastitas/blob/main/examples/book/expressions/propagation.vast)
+uses `--dep monad=./monad`. Its function `smallest_factor` returns an error
+for a number below 2. The `?` in `factor_sum` leaves the `while` statement
+and returns the first such error:
+
+```vast
+{{#include ../../examples/book/expressions/propagation.vast:propagation}}
+```
+
+The program writes the lines `no factor of 0`, `sum 26` and `sum 21` on
+standard output.
+
 ## Vector expressions
 
 > **Syntax**
@@ -764,7 +830,7 @@ to those that bind least tightly:
 
 | Operators | Grouping |
 | --- | --- |
-| Calls `f(…)` | Left to right |
+| Calls `f(…)` and `?` | Left to right |
 | Unary `-` `!` | Prefix |
 | `*` `/` | Left to right |
 | `+` `-` | Left to right |

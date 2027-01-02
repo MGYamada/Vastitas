@@ -52,6 +52,7 @@ def BOOK_PROGRAMS : Array (String × (Array String) × (Array String)) :=
      #["n - 5 = 0", "int(n) - 5 = -2", "2 + 3 * -below = 8", "-7 / n = -3"]),
     ("examples/book/expressions/option-match.vast", #[], #[]),
     ("examples/book/expressions/result-match.vast", #[], #[]),
+    ("examples/book/expressions/propagation.vast", #[], #[]),
     ("examples/book/expressions/vector-items.vast", #[], #[]),
     ("examples/book/types/fixed-width.vast", #[], #[]),
     ("examples/book/types/error-kinds.vast", #[], #[]),
@@ -318,6 +319,7 @@ def withLibs (path : String) (libs : Array String) : Array String := Id.run do
   if ["examples/book/programs/hello.vast", "examples/book/programs/loops-beside-io.vast",
       "examples/book/programs/macros-in-loops.vast",
       "examples/book/expressions/option-match.vast", "examples/book/expressions/result-match.vast",
+      "examples/book/expressions/propagation.vast",
       "examples/book/expressions/vector-items.vast", "examples/book/types/fixed-width.vast",
       "examples/book/types/error-kinds.vast", "examples/book/types/io-errors.vast",
       "examples/book/types/strings.vast"].contains path then
@@ -343,6 +345,7 @@ def withLibs (path : String) (libs : Array String) : Array String := Id.run do
         ("examples/book/programs/macros-in-loops.vast", "240\n"),
         ("examples/book/expressions/option-match.vast", "10 25\n"),
         ("examples/book/expressions/result-match.vast", "13 615\n"),
+        ("examples/book/expressions/propagation.vast", "no factor of 0\nsum 26\nsum 21\n"),
         ("examples/book/expressions/vector-items.vast", "9 -1\n"),
         ("examples/book/types/fixed-width.vast", "10 63 -1 7\n"),
         ("examples/book/types/error-kinds.vast", "0 31 0 7\n"),

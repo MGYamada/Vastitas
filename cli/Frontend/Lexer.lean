@@ -101,7 +101,7 @@ private def operators : List (Char × Char) :=
 /-- The only symbol of three characters. -/
 private def inclusiveRange := ('.', '.', '=')
 
-private def punctuation := "(){}[]<>,:;=+-*/!.^&"
+private def punctuation := "(){}[]<>,:;=+-*/!.^&?"
 
 /-- A string literal with its spelling, from the first quote through the
 last. The kernel decodes the escapes. A diagnostic does not echo a literal:
@@ -186,11 +186,8 @@ private def scanToken (file : Source) (start : Position) (quoted afterColon : Bo
     if (c, charAt s (i+1), charAt s j) == inclusiveRange then j := j+1
   else if c == '|' then
     throw ⟨"E_UNSUPPORTED", s!"{closureError}; logical or is `||`", p.span file j⟩
-  else if quoted && "$?".contains c then
+  else if quoted && "$".contains c then
     pure ()
-  else if c == '?' then
-    throw ⟨"E_UNSUPPORTED", "the operator `?` is not supported; choose between values with `if … { … } else { … }`",
-      p.span file j⟩
   else unless punctuation.contains c && (c != '&' || quoted || afterColon) do
     let stop := if nameStart (charAt s j) then scan s j nameChar else j
     if c == '\'' && stop > j && charAt s stop != '\'' then
@@ -209,7 +206,7 @@ def lex (file : Source) (start : Position) (afterColon := false) : Except Diagno
   scanToken file start false afterColon
 
 /-- Pre-expansion syntax retains the literal spelling and recognizes
-interpolation and propagation punctuation. -/
+the punctuation of an interpolation. -/
 def lexQuoted (file : Source) (start : Position) : Except Diagnostic (Token × Position) :=
   scanToken file start true false
 

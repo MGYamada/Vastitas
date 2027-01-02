@@ -187,6 +187,8 @@ mutual
     | index (value index : Expr)
     /-- `receiver.name(args)`: `len()` and `get(i)` of a vector. -/
     | method (name : String) (receiver : Expr) (args : Array Expr)
+    /-- `operand?` -/
+    | propagate (operand : Expr)
     /-- `callee!(…)`: a macro call in a function that the ordinary grammar
     alone reads. The tokens between the parentheses are no part of the tree:
     the kernel reads them from the file when it expands the call. -/

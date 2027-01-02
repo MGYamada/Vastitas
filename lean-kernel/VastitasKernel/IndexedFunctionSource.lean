@@ -97,6 +97,19 @@ inductive VectorForm where
   | get
   deriving Repr, Inhabited, DecidableEq
 
+/-- A form of a string that the grammar has beside a call. -/
+inductive TextForm where
+  /-- `"…"`: the literal with its two quotes, as the source spells it. It has
+  no operand. -/
+  | literal (spelling : String)
+  /-- `s.byte_len()`: the string. -/
+  | byteLength
+  /-- `s.scalar_len()`: the string. -/
+  | scalarLength
+  /-- `s.is_boundary(i)`: the string and the byte offset. -/
+  | boundary
+  deriving Repr, Inhabited, DecidableEq
+
 def Pattern.span : Pattern → Span
   | .bind _ span | .boolean _ span | .absent span | .present _ span | .success _ span | .failure _ span
   | .plainFault _ span | .fault _ _ span => span
@@ -140,6 +153,8 @@ mutual
     | matchE (scrutinee : Expr) (patterns : List Pattern) (values : List Expr) (span : Span)
     /-- A form of a vector, with its operands in the order of the text. -/
     | vector (form : VectorForm) (operands : List Expr) (span : Span)
+    /-- A form of a string, with its operands in the order of the text. -/
+    | text (form : TextForm) (operands : List Expr) (span : Span)
     deriving Repr, Inhabited
   inductive Stmt where
     | letE (name : String) (annotation : Option FnType) (value : Expr) (span : Span)
@@ -194,7 +209,8 @@ def Expr.span : Expr → Span
   | .finiteCall _ _ _ span | .finiteLookup _ _ span | .functionValue _ span | .call _ _ span
   | .invoke _ _ span | .lambda _ _ _ span
   | .lifted _ span | .unary _ _ span | .binary _ _ _ span | .branch _ _ _ span
-  | .block _ span | .pack _ _ _ span | .loopE _ span | .matchE _ _ _ span | .vector _ _ span => span
+  | .block _ span | .pack _ _ _ span | .loopE _ span | .matchE _ _ _ span | .vector _ _ span
+  | .text _ _ span => span
 
 def Stmt.span : Stmt → Span
   | .letE _ _ _ span | .unpack _ _ _ span | .mutE _ _ _ span | .assign _ _ span | .ifE _ _ _ span

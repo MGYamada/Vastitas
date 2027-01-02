@@ -131,7 +131,7 @@ fn main() -> Int \{ {pad} steps(40) * 10 + guarded(Err(0)) + guarded(Ok(50)) }"
 none, so no option and no result holds a result. `Ok` and `Err` take the type
 of the other part from the context. -/
 @[test] def a_result_has_two_part_types : IO Unit := do
-  let held := "`Nat`, `Int`, an integer of a fixed width, `ErrorKind`, `UTF8Error`, `IOError`, a pair, a vector or an option"
+  let held := "`Nat`, `Int`, an integer of a fixed width, `ErrorKind`, `UTF8Error`, `IOError`, `String`, a pair, a vector or an option"
   for (parameter, result, body, code, text) in #[
       ("r: Result<Bool, Int>", "Int", "1", "E_UNSUPPORTED",
         s!"type `Result<Bool, Int>` is not supported: the value and the error of a result are {held}"),

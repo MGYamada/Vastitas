@@ -39,10 +39,15 @@ private def streamMethod (name : String) : Parser Bool := do
   unless (← peek).kind == .name && (← secondIs ".") do return false
   return (← lookahead 2).value == name
 
-/-- Whether `.len(` or `.get(` begins here: a method of a vector. -/
+/-- The methods of a string, each with the number of its arguments. -/
+private def textMethods : List (String × Nat) := [("byte_len", 0), ("scalar_len", 0), ("is_boundary", 1)]
+
+/-- Whether a method of a vector or of a string begins here: `.len(`,
+`.get(`, `.byte_len(`, `.scalar_len(` or `.is_boundary(`. -/
 private def vectorMethod : Parser Bool := do
   unless ← atToken "." do return false
-  return ["len", "get"].contains (← lookahead).value && (← lookahead 2).value == "("
+  let name := (← lookahead).value
+  return (["len", "get"].contains name || textMethods.any (·.1 == name)) && (← lookahead 2).value == "("
 
 private def field (name : String) : Parser Unit := do
   unless ← consume name do
@@ -547,7 +552,9 @@ mutual
     if items.size > limit then throw ⟨"E_LIMIT", s!"a vector literal has at most {limit} items", span⟩
     node (.vector items) span (items.foldl (fun d e => max d e.depth) 0)
 
-  /-- `.len()` or `.get(i)` after a value, when these tokens follow it. -/
+  /-- A method of a vector or of a string after a value, when its tokens
+  follow the value: `.len()`, `.get(i)`, `.byte_len()`, `.scalar_len()` or
+  `.is_boundary(i)`. -/
   private partial def method (receiver : Expr) : Parser (Option Expr) := do
     unless ← vectorMethod do return none
     let name ← lookahead
@@ -556,9 +563,11 @@ mutual
     discard advance
     let args ← commaList ")" (expression 0)
     let span ← through receiver.span
-    let expected := if name.value == "len" then 0 else 1
+    let (owner, expected) := match textMethods.lookup name.value with
+      | some count => ("string", count)
+      | none => ("vector", if name.value == "len" then 0 else 1)
     unless args.size == expected do
-      throw ⟨"E_ARITY", s!"`{name.value}` of a vector expects {expected} argument{if expected == 1 then "" else "s"}, " ++
+      throw ⟨"E_ARITY", s!"`{name.value}` of a {owner} expects {expected} argument{if expected == 1 then "" else "s"}, " ++
         s!"found {args.size}", name.span.through span⟩
     some <$> node (.method name.value receiver args) span (args.foldl (fun d e => max d e.depth) receiver.depth)
 
@@ -762,7 +771,10 @@ private partial def reference (t : Token) : Parser Expr := do
     let t ← advance
     let start := t.span
     match t.kind with
-    | .text => throw ⟨"E_UNSUPPORTED", "string literals are not supported", start⟩
+    | .text =>
+      -- The lexer gives a literal without a closing quote no spelling.
+      if t.value.isEmpty then throw ⟨"E_LEX", "unterminated string literal", start⟩
+      return ← node (.text t.value) start
     | .floating =>
       if (← get).package then
         if t.value.startsWith "." then

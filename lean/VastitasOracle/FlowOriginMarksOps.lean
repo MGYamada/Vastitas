@@ -132,9 +132,9 @@ private theorem resultLabel (assign : Line) (b : Nat) (value error : ExactLibrar
   have part : ∀ kind : ExactLibrary.Kind, OK (optionDefault kind .get) := by
     intro kind
     have texts : optionDefault kind .get = ", i32 0" ∨ optionDefault kind .get = ", i32 1" ∨
-        optionDefault kind .get = ", i32 2" := by
+        optionDefault kind .get = ", i32 2" ∨ optionDefault kind .get = ", i32 3" := by
       cases kind <;> simp [optionDefault]
-    rcases texts with same | same | same <;> rw [same] <;> decide +kernel
+    rcases texts with same | same | same | same <;> rw [same] <;> decide +kernel
   have last : OK (resultDefault value error step) := by
     cases step
     case getOk => exact part value
@@ -149,12 +149,28 @@ private theorem vecLabel (assign : Line) (b : Nat) (element : VecElem) (step : M
   unfold vecLine vecRhs typedOperands reg
   safeParts
 
+/-- The line of a string literal: the bytes of the literal are digits after
+backslashes, in the tag as in the constant. -/
+private theorem textLabel (assign : Line) (f b dst : Nat) (value : String) (h : L assign) :
+    L (textLine assign f b dst value) := by
+  have bytes : OK (escapedText value) := by rw [FlowData.escaped_text]; exact escaped _
+  unfold textLine textName constantScope
+  safeParts
+
+private theorem textStepLabel (assign : Line) (b : Nat) (step : TextStep) (args : List Nat) (h : L assign) :
+    L (textStepLine assign b step args) := by
+  have name : OK step.name := by cases step <;> decide +kernel
+  unfold textStepLine textRhs typedOperands reg
+  safeParts
+
 theorem ops (narrow : Bool) (fs : Array Signature) (tables : Array FiniteTable)
     (kinds : Array ExactLibrary.Kind) (f b dst : Nat) (op : Op) :
     LS (opLines narrow fs tables kinds f b dst op) := by
   cases op <;> simp only [opLines,cmpReg,fnName,primitiveSymbol,runtime]
   case option payload step a => exact LS.cons (optionLabel _ _ _ _ _ (by simp only [reg]; safeParts)) LS.nil
   case vec element step args => exact LS.cons (vecLabel _ _ _ _ _ (by simp only [reg]; safeParts)) LS.nil
+  case string value => exact LS.cons (textLabel _ _ _ _ _ (by simp only [reg]; safeParts)) LS.nil
+  case text step args => exact LS.cons (textStepLabel _ _ _ _ (by simp only [reg]; safeParts)) LS.nil
   case outcome value error step a =>
     exact LS.cons (resultLabel _ _ _ _ _ _ (by simp only [reg]; safeParts)) LS.nil
   case transfer s slot src => cases src <;> cases s <;> simp only [reg] <;> safeParts

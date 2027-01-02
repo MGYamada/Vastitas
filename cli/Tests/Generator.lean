@@ -372,6 +372,18 @@ private def rejectsEdits (term : Json → Gen String) (model : String) (edits : 
 #guard spells flowBlock
   r#"{"params": ["Result"], "ops": [["result", "Int", "Option", "result_get_err", 0]], "exit": ["ret", 1]}"#
   "⟨[.outcome], [.outcome .int .option .getErr 0], .ret 1⟩"
+-- A string literal and the steps on a string.
+#guard spells flowOp r#"["string", "ab"]"# ".string \"ab\""
+#guard spells flowOp r#"["string", ""]"# ".string \"\""
+#guard spells flowOp r#"["string", "a\"b\\"]"# ".string \"a\\\"b\\\\\""
+#guard [("text_bytes", ".bytes"), ("text_scalars", ".scalars"), ("text_boundary", ".boundary"), ("text_eq", ".equal"),
+    ("text_ne", ".differ")].all fun (name,step) =>
+  spells flowOp s!"[\"text\", \"{name}\", [3, 4]]" s!".text {step} [3, 4]"
+#guard rejects flowOp [r#"["string", 7]"#, r#"["string"]"#, r#"["text", "text_len", [0]]"#,
+  r#"["text", "text_bytes", 0]"#, r#"["text", "text_bytes"]"#]
+#guard spells flowBlock
+  r#"{"params": ["String"], "ops": [["option", "String", "option_some", 0], ["result", "Int", "String", "result_err", 0]], "exit": ["ret", 1]}"#
+  "⟨[.text], [.option .text .some 0, .outcome .int .text .err 0], .ret 1⟩"
 #guard rejects flowOp [r#"["vec", "Nat", "vec_len", [0]]"#, r#"["vec", "Int", "vec_pop", [0]]"#,
   r#"["vec", "Int", "vec_len", 0]"#, r#"["vec", "Int", "vec_len"]"#]
 #guard spells flowBlock r#"{"params": ["Vec", "Int"], "ops": [["vec", "Int", "vec_get", [0, 1]]], "exit": ["ret", 2]}"#

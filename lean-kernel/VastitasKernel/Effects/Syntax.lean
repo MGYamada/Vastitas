@@ -71,23 +71,9 @@ def Tok.literal (t : Tok) : Bool :=
 def Tok.readString (t : Tok) : Check String := do
   if let some s := t.decoded then return s
   requireAt t.string t.span "expected a string literal"
-  let mut value := ""
-  let mut escape := false
-  for c in (t.text.drop 1).dropEnd 1 do
-    if escape then
-      let ch ← match c with
-        | '0' => pure (Char.ofNat 0)
-        | 'n' => pure '\n'
-        | 't' => pure '\t'
-        | 'r' => pure '\r'
-        | '"' | '\\' => pure c
-        | _ => throw (problem "E_LEX" "unknown string escape" t.span)
-      value := value.push ch
-      escape := false
-    else if c == '\\' then escape := true
-    else value := value.push c
-  if escape then throw (problem "E_LEX" "unterminated escape" t.span)
-  return value
+  match SourceText.stringValue t.text with
+  | .ok value => return value
+  | .error message => throw (problem "E_LEX" message t.span)
 
 abbrev Tokens := Array Tok
 

@@ -81,6 +81,7 @@ BINARY_OPERATOR_OPCODES = {
     "gt": "midir.exact.gt.v1", "ge": "midir.exact.ge.v1",
     "and": "midir.bool.and.v1", "or": "midir.bool.or.v1",
     "push": "midir.vec_push.v1", "item": "midir.vec_get.v1",
+    "boundary": "midir.text_boundary.v1",
 }
 # The steps on an IO error: one for each constructor, the tag and one for each part.
 FAULT_PARTS = ("invalid_utf8", "read_fault", "write_fault", "os", "kind")
@@ -99,7 +100,7 @@ EXACT_MAPPINGS = {
         "midir.int_mul.v1", "midir.int_div.v1", "midir.nat_int_div.v1",
         "midir.int_nat_div.v1",
         *(f"midir.{width}_{op}.v1" for width in ("f32", "f64") for op in ("add", "sub", "mul", "div")),
-        *BINARY_OPERATOR_OPCODES["complex"], "midir.vec_push.v1", "midir.vec_get.v1"],
+        *BINARY_OPERATOR_OPCODES["complex"], "midir.vec_push.v1", "midir.vec_get.v1", "midir.text_boundary.v1"],
         "VastitasOracle.MidIR.binary_constructor_coverage"),
     "VastitasKernel.Indexed.Core.Term.unary": (
         "unary operator", ["midir.bool.not.v1", "midir.int_neg.v1", "midir.int.const.v1",
@@ -110,7 +111,9 @@ EXACT_MAPPINGS = {
                            "midir.vec_new.v1", "midir.vec_len.v1",
                            "midir.nat.const.v1", "midir.nat_to_int.v1",
                            *(f"midir.result_{step}.v1" for step in ("ok", "err", "is_ok", "get_ok", "get_err")),
-                           *(f"midir.fault_{name}.v1" for name in FAULT_STEPS)],
+                           *(f"midir.fault_{name}.v1" for name in FAULT_STEPS),
+                           # A string literal and the two numbers of a string.
+                           "midir.text.const.v1", "midir.text_bytes.v1", "midir.text_scalars.v1"],
         "VastitasOracle.MidIR.unary_constructor_coverage"),
     "VastitasKernel.Indexed.Core.Term.real": (
         "represented literal", ["midir.f32.const.v1", "midir.f64.const.v1"],

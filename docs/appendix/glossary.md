@@ -2386,11 +2386,22 @@ A word with a fixed meaning that is never an identifier, such as `fn`, `let`
 or `if`. Other words, such as `pub`, act as keywords only where a construct
 spells them. See [Keywords](../language/lexical-structure.md#keywords).
 
+## String
+
+A value of type `String`: a finite sequence of Unicode scalar values, which
+a program holds as the bytes of its UTF-8 encoding. A
+[string literal](#string-literal) gives one, `==` and `!=` compare two, and
+three methods give the number of its bytes, the number of its scalars and
+whether a byte offset begins a scalar or ends the string. See
+[The string type](../language/types.md#the-string-type).
+
 ## String literal
 
-Text between double quotes. It is a token, and only a
-[recorded text](#recorded-text) accepts one. See
-[Other literals](../language/lexical-structure.md#other-literals).
+Text between double quotes. It is a token. As an expression it is a
+[string](#string), an output macro takes one as its format, and a
+[recorded text](#recorded-text) is one. See
+[Other literals](../language/lexical-structure.md#other-literals) and
+[String expressions](../language/expressions.md#string-expressions).
 
 ## Structure map
 

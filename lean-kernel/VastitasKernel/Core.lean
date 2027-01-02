@@ -381,6 +381,9 @@ inductive PureType where
   /-- `IOError`: one of the constructors of `IOFault`, with its part where
   the constructor holds one. -/
   | ioError
+  /-- `String`: a finite sequence of Unicode scalar values, which a program
+  reads as the bytes of its UTF-8 encoding. -/
+  | string
   deriving Repr, Inhabited, DecidableEq, BEq, ReflBEq, LawfulBEq
 
 /-- The type of an item of a vector. -/
@@ -403,10 +406,10 @@ def _root_.VastitasKernel.IOFault.operand (tag : IOFault) : PureType :=
 
 /-- The payload of an option, and the value and the error of a result, are
 objects of the exact runtime in a compiled program: an integer, a pair, an
-option or a vector. The value that stands for a missing part has no type
-below this level, so a result is none of them. -/
+option, a vector, an `IOError` or a string. The value that stands for a
+missing part has no type below this level, so a result is none of them. -/
 def PureType.boxed : PureType → Bool
-  | .nat | .int | .pair _ | .option _ | .vec _ | .fixed _ | .code _ | .ioError => true
+  | .nat | .int | .pair _ | .option _ | .vec _ | .fixed _ | .code _ | .ioError | .string => true
   | _ => false
 
 /-- The pure types that a program can use. -/
@@ -436,6 +439,7 @@ def PureType.label : PureType → String
   | .code kind => kind.label
   | .result value error => "Result<" ++ value.label ++ ", " ++ error.label ++ ">"
   | .ioError => "IOError"
+  | .string => "String"
 
 end Indexed.Core
 
@@ -486,6 +490,12 @@ inductive UnaryOp where
   constructor reads as the default value of the type of the part, so the
   operator is total. -/
   | faultPart (part : IOPart)
+  /-- The string `value`: a literal. The operand is the unit value. -/
+  | text (value : String)
+  /-- The number of the bytes of the UTF-8 encoding of a string, as a `Nat`. -/
+  | byteLength
+  /-- The number of the Unicode scalar values of a string, as a `Nat`. -/
+  | scalarLength
   deriving Repr, DecidableEq, BEq, Inhabited
 
 inductive BinaryOp where
@@ -496,6 +506,10 @@ inductive BinaryOp where
   /-- The item of a vector at an index of type `Int`, as an option: none
   where the index is negative or not below the length. -/
   | item
+  /-- Whether a byte offset of type `Int` is the start of a scalar of a
+  string or the end of the string. An offset below zero or beyond the end is
+  none of them. -/
+  | boundary
   deriving Repr, DecidableEq, BEq, Inhabited
 
 def BinaryOp.ofString? : String → Option BinaryOp
@@ -511,6 +525,7 @@ def BinaryOp.symbol : BinaryOp → String
   | .complex _ => "complex"
   | .push => "push"
   | .item => "item"
+  | .boundary => "is_boundary"
 
 inductive BuiltinOp where
   | affine (base : BaseKind)

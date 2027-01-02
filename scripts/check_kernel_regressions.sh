@@ -14,6 +14,7 @@ lake -d lean-kernel build \
   VastitasPublicTest.FixedRegression \
   VastitasPublicTest.ErrorCodeRegression \
   VastitasPublicTest.IOErrorRegression \
+  VastitasPublicTest.StringRegression \
   VastitasPublicTest.ResultRegression \
   VastitasPublicTest.StatusRegression \
   VastitasPublicTest.LLVM.Regression \

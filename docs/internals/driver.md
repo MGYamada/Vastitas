@@ -344,29 +344,50 @@ error too (`E_UNSUPPORTED`).
 
 Both grammars have `match`, `Option<T>`, `Result<T, E>`, `Vec<Int>`, the
 brackets of a vector, the integer types of a fixed width `I64`, `I32`,
-`U8`, `USize` and `U64` and the error types `ErrorKind`, `UTF8Error` and
-`IOError`, and each selects the path of a file. For a function
+`U8`, `USize` and `U64`, the error types `ErrorKind`, `UTF8Error` and
+`IOError`, the type `String` and the string literal, and each selects the
+path of a file. For a function
 with one of the four forms above the scan counts none of them (`options` of
 `Surface.chooser`), so such a function is in the proposal with its `match`
 expressions, its options, its results, its vectors, its integers of a
-fixed width and its error types. The names `Some`, `None`, `Option`, `Ok`,
-`Err`, `Result`, `Vec`, `len` and `get` in it do not count as names of the
+fixed width, its error types and its strings. The names `Some`, `None`,
+`Option`, `Ok`, `Err`, `Result`, `Vec`, `len`, `get`, `byte_len`,
+`scalar_len` and `is_boundary` in it do not count as names of the
 macro and IO language either. A function without these forms that has a
 `match`, an option type, a result type, a vector type, a bracket, an integer
-type of a fixed width or an error type stays out of the proposal.
+type of a fixed width, an error type, the type `String` or a string literal
+stays out of the proposal. `String::new()` is a form of the macro and IO
+language alone, so a function with it and one of the four forms has no
+checker.
 
-The parser of the ordinary grammar reads each of the five names and each of
-the three names of an error type as a type where a type stands alone
-(`namedType` of `Frontend/Parser.lean`), and it reserves none of them. Such
+The parser of the ordinary grammar reads each of the five names, each of
+the three names of an error type and the name `String` as a type where a
+type stands alone (`namedType` of `Frontend/Parser.lean`), and it reserves
+none of them. Such
 a type is no dispatch selector (`Decl.dispatch`), so a function with a
 parameter of one of them is a direct function. A module whose abstract
 type, import, function or contract has one of these names has no such type
 of that name (`bound` of `group` in `Frontend/Families.lean`): the name is
 a selector there, and the function is a method. The kernel applies the same
 rule to every type that the ordinary checker reads. The proposal of a file
-with macros or IO has no method, so the name of an error type is the type
-there also where a function of the proposal has the name (`proposal` of
-`group`), and the kernel refuses the type.
+with macros or IO has no method, so the name of an error type or of the
+string type (`libraryType`) is the type there also where a function of the
+proposal has the name (`proposal` of `group`), and the kernel refuses the
+type.
+
+The lexer gives a string literal as one token with its spelling, from the
+first quote through the last (`literal` of `Frontend/Lexer.lean`). In a file
+with macros or IO a literal without a closing quote is the error of the
+lexer (`E_LEX`). In every other file such a literal is a token without a
+spelling to the end of the file, and the parser of its place gives the
+error: that of a recorded text (`E_PARSE`), or that of an expression
+(`E_LEX`). The parser of the
+ordinary grammar makes the node `text` of `Frontend/Syntax.lean` with the
+spelling. It decodes no escape: the kernel reads the spelling from the
+source again and decodes it. `.byte_len()`, `.scalar_len()` and
+`.is_boundary(i)` after a value are the node `method`, as `.len()` and
+`.get(i)` are (`textMethods` of `Frontend/Expressions.lean`), and the parser
+counts their arguments (`E_ARITY`).
 
 `ErrorKind::Name` and `IOError::Name` are paths of the ordinary grammar in
 both modes (`reference` of `Frontend/Expressions.lean`), and the kernel
@@ -377,8 +398,9 @@ has it, and the kernel reads the name. In the scan, `ErrorKind` or
 `IOError` before `::` selects the macro and IO language for a function
 without one of the four forms alone, and in a function with one of them the
 path keeps the function in the proposal (`foreignPath` of
-`Frontend/Routes.lean`). An import of an error type of a file with macros
-or IO, such as `use monad::io::ErrorKind;` and `use monad::io::IOError;`,
+`Frontend/Routes.lean`). An import of an error type or of the string type
+of a file with macros or IO, such as `use monad::io::ErrorKind;`,
+`use monad::io::IOError;` and `use std::utf8::String;`,
 binds no name in the proposal (`proposal` of `Items.close`), so the name
 stays the type for the proposed functions. The kernel leaves an import of a
 declaration of the macro and IO language out of the view of the ordinary

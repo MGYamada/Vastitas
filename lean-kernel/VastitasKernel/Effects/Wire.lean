@@ -176,8 +176,8 @@ private def moduleScope (file : PhysicalSources.File) (path : List String) (owne
 
 /-- The type of a value that is one object of the exact runtime for both
 routes of compilation: an integer, an integer of a fixed width, an error of
-one number, an `IOError`, a pair of integers, an option of such a value, a
-vector of integers and a result of two such values. -/
+one number, an `IOError`, an owned string, a pair of integers, an option of
+such a value, a vector of integers and a result of two such values. -/
 private def crossingObject : Indexed.Core.PureType → Option Effects.Ty
   | .int => some .int
   | .nat => some .nat
@@ -194,6 +194,7 @@ private def crossingObject : Indexed.Core.PureType → Option Effects.Ty
   | .vec .int => some (.vec .int)
   | .result value error => do return .result (← crossingObject value) (← crossingObject error)
   | .ioError => some .ioError
+  | .string => some .string
   | .bool | .unit | .real _ | .complex _ => none
 
 /-- The type of a value that both routes of compilation represent. -/
@@ -231,6 +232,7 @@ mutual
     | .matchE scrutinee patterns values _ =>
       exprNames scrutinee ++ (patterns.flatMap fun p => p.bindings.map .inl) ++ (values.map exprNames).flatten
     | .vector _ operands _ => (operands.map exprNames).flatten
+    | .text _ operands _ => (operands.map exprNames).flatten
     | .integer .. | .float .. | .boolean .. | .unit .. | .lifted .. => []
   private def stmtNames : Indexed.FunctionSource.Stmt → List ((String × Span) ⊕ TypePath)
     | .letE name _ value span | .mutE name _ value span => .inl (name, span) :: exprNames value
@@ -266,6 +268,7 @@ mutual
     | .pack _ witness fields _ => exprOrdinary witness || (fields.map exprOrdinary).any id
     | .matchE scrutinee _ values _ => exprOrdinary scrutinee || (values.map exprOrdinary).any id
     | .vector _ operands _ => (operands.map exprOrdinary).any id
+    | .text _ operands _ => (operands.map exprOrdinary).any id
     | .integer .. | .float .. | .boolean .. | .unit .. | .variable .. | .functionValue .. | .lifted .. => false
   private def stmtOrdinary : Indexed.FunctionSource.Stmt → Bool
     | .whileE .. | .loopE .. => true

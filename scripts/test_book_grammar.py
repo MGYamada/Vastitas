@@ -212,7 +212,7 @@ class BookGrammarTests(unittest.TestCase):
         loaded = book_grammar.load()
         self.assertEqual(loaded.token_classes, ["FLOAT_LITERAL", "IDENTIFIER", "IDENTIFIER_OR_KEYWORD",
                                                 "INTEGER_LITERAL", "PUNCTUATION", "STRING_LITERAL", "TEXT_LITERAL"])
-        for text in ('"a\\nb"', '"あ🌱"', '"\\\\"', '"\\t"'):
+        for text in ('"a\\nb"', '"あ🌱"', '"\\\\"', '"\\t"', '"a\\0b"'):
             self.assertTrue(loaded.matches("TEXT_LITERAL", text), text)
         for text in ('"a\\qb"', '"a\u2028b"', '"\udfff"', '"open'):
             self.assertFalse(loaded.matches("TEXT_LITERAL", text), text)

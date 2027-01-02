@@ -159,6 +159,9 @@ mutual
     | integer (value : String)
     /-- The text of a floating-point literal. The kernel rounds it. -/
     | floating (value : String)
+    /-- The spelling of a string literal with its quotes. The kernel decodes
+    the escapes. -/
+    | text (spelling : String)
     | boolean (value : Bool)
     | unit
     | variable (name : String)

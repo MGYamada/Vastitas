@@ -2,8 +2,8 @@
   "schema_version": 3,
   "scope": "constructor coverage only; no compiler admission",
   "snapshot": {
-    "base_commit": "baba32de5ccb16aae0105524d214cbf34831f730",
-    "schema_sha256": "7fbb5d5d4790383bd29d1cd102257056f4df84d94fed6e885c7de2be71ea479d"
+    "base_commit": "769564b3c95eb3f6cc5afcf4942f6902a946d54e",
+    "schema_sha256": "9b734ed95d3b6c1131d1d98c1ceba5aa1a645428b6db1dbad6fba4556a3bbbd8"
   },
   "schema": {
     "sources": [
@@ -161,6 +161,10 @@
           {
             "id": "VastitasKernel.BinaryOp.item",
             "signature": "item"
+          },
+          {
+            "id": "VastitasKernel.BinaryOp.boundary",
+            "signature": "boundary"
           }
         ]
       },
@@ -641,6 +645,10 @@
           {
             "id": "VastitasKernel.Indexed.Core.PureType.ioError",
             "signature": "ioError"
+          },
+          {
+            "id": "VastitasKernel.Indexed.Core.PureType.string",
+            "signature": "string"
           }
         ]
       },
@@ -1642,6 +1650,14 @@
             "signature": "resultOp { p } ( value error : Ty ) ( op : ResultOp ) : Opcode p"
           },
           {
+            "id": "VastitasKernel.MidIR.Opcode.text",
+            "signature": "text { p } ( value : String ) : Opcode p"
+          },
+          {
+            "id": "VastitasKernel.MidIR.Opcode.textOp",
+            "signature": "textOp { p } ( op : TextOp ) : Opcode p"
+          },
+          {
             "id": "VastitasKernel.MidIR.Opcode.lookupTag",
             "signature": "lookupTag ( s : FiniteLookup ) : Opcode . optimization"
           },
@@ -2067,6 +2083,26 @@
         ]
       },
       {
+        "id": "VastitasKernel.MidIR.TextOp",
+        "source": "lean-kernel/VastitasKernel/MidIR/IR.lean",
+        "kind": "inductive",
+        "header": "inductive TextOp",
+        "constructors": [
+          {
+            "id": "VastitasKernel.MidIR.TextOp.bytes",
+            "signature": "bytes"
+          },
+          {
+            "id": "VastitasKernel.MidIR.TextOp.scalars",
+            "signature": "scalars"
+          },
+          {
+            "id": "VastitasKernel.MidIR.TextOp.boundary",
+            "signature": "boundary"
+          }
+        ]
+      },
+      {
         "id": "VastitasKernel.MidIR.Token",
         "source": "lean-kernel/VastitasKernel/MidIR/IR.lean",
         "kind": "structure",
@@ -2122,6 +2158,10 @@
           {
             "id": "VastitasKernel.MidIR.Ty.ioError",
             "signature": "ioError"
+          },
+          {
+            "id": "VastitasKernel.MidIR.Ty.string",
+            "signature": "string"
           },
           {
             "id": "VastitasKernel.MidIR.Ty.finite",
@@ -5405,6 +5445,18 @@
           {
             "id": "VastitasKernel.UnaryOp.faultPart",
             "signature": "faultPart ( part : IOPart )"
+          },
+          {
+            "id": "VastitasKernel.UnaryOp.text",
+            "signature": "text ( value : String )"
+          },
+          {
+            "id": "VastitasKernel.UnaryOp.byteLength",
+            "signature": "byteLength"
+          },
+          {
+            "id": "VastitasKernel.UnaryOp.scalarLength",
+            "signature": "scalarLength"
           }
         ]
       },
@@ -5616,7 +5668,7 @@
           "imports": [
             "cli.Runtime.Emit"
           ],
-          "sha256": "c2a93e273e05c22c446ab73fb7c652d77909cb70d7338ca26c28f7fe912f1add"
+          "sha256": "d108b9bee30ccf896aca5eda589da94d017f01166ef53cf3ba3ed39e8f623949"
         },
         {
           "module": "cli.Runtime.FileHandle",
@@ -5783,7 +5835,7 @@
             "cli.Runtime.FileSeek",
             "cli.Runtime.Input"
           ],
-          "sha256": "6ef2af20ff1a89951977fb60742537e61125b8087dcaee7cc11767a363da3f05"
+          "sha256": "b9f6922c6f43cc752bb4294c21a0f736a16e305d882905b7d0da619e7b07e078"
         },
         {
           "module": "cli.Runtime.Text",
@@ -5815,7 +5867,7 @@
         },
         {
           "source": "lean-kernel/lakefile.toml",
-          "sha256": "5b3dad98e95b976a960751732937abca337ccc5754987f5fcaa4cbe10cac00ca"
+          "sha256": "5083565241a4be19a14de2ca90680abf05b88f0d91fee7ce467eceee59c6920e"
         },
         {
           "source": "lean-kernel/native/diagonal.h",
@@ -5823,7 +5875,7 @@
         },
         {
           "source": "lean-kernel/native/runtime_abi.h",
-          "sha256": "709e47bc1d518578dcd1ff09e022e0ec68855618705741fed3f0d1adc5820b7c"
+          "sha256": "8e230c6d4f5d0cd4de64289ccf847a183686569d531e8108dcac3169af7c0a6e"
         },
         {
           "source": "lean-kernel/native/storage.h",
@@ -5919,6 +5971,20 @@
         "llvm/fixtures/LiteralComparison.vast"
       ],
       "reason": "For admitted operand types, the selected opcode preserves the ordered operands, result type and Core denotation in both phases."
+    },
+    {
+      "origin": "VastitasKernel.BinaryOp.boundary",
+      "disposition": "admitted",
+      "owner": "#751",
+      "opcode": "midir.text_boundary.v1",
+      "evidence": [
+        "VastitasOracle.MidIR.binary_operator_coverage"
+      ],
+      "carrier": null,
+      "fixtures": [
+        "llvm/fixtures/StringSteps.vast"
+      ],
+      "reason": "The test of a byte offset of a string. The operands are the string and the offset, in order. An offset below zero or beyond the bytes is no boundary."
     },
     {
       "origin": "VastitasKernel.BinaryOp.complex",
@@ -6894,6 +6960,18 @@
       "reason": "A pure type with the type of a value and the type of an error. Both types survive ascription."
     },
     {
+      "origin": "VastitasKernel.Indexed.Core.PureType.string",
+      "disposition": "carried",
+      "owner": "#751",
+      "opcode": null,
+      "evidence": [
+        "VastitasOracle.MidIRRegistry.pure_type_carried"
+      ],
+      "carrier": "VastitasKernel.Indexed.Core.DataType.pure",
+      "fixtures": [],
+      "reason": "The pure type of a string. The type survives ascription."
+    },
+    {
       "origin": "VastitasKernel.Indexed.Core.PureType.unit",
       "disposition": "carried",
       "owner": "#751",
@@ -6967,7 +7045,8 @@
         "midir.f32_complex.v1",
         "midir.f64_complex.v1",
         "midir.vec_push.v1",
-        "midir.vec_get.v1"
+        "midir.vec_get.v1",
+        "midir.text_boundary.v1"
       ],
       "evidence": [
         "VastitasOracle.MidIR.binary_constructor_coverage"
@@ -6981,6 +7060,7 @@
         "llvm/fixtures/NaturalArithmetic.vast",
         "llvm/fixtures/NaturalPredicate.vast",
         "llvm/fixtures/SingletonPower.vast",
+        "llvm/fixtures/StringSteps.vast",
         "llvm/fixtures/StructuredLookup.vast",
         "llvm/fixtures/VecSteps.vast",
         "package.float"
@@ -7276,7 +7356,10 @@
         "midir.fault_get_read_fault.v1",
         "midir.fault_get_write_fault.v1",
         "midir.fault_get_os.v1",
-        "midir.fault_get_kind.v1"
+        "midir.fault_get_kind.v1",
+        "midir.text.const.v1",
+        "midir.text_bytes.v1",
+        "midir.text_scalars.v1"
       ],
       "evidence": [
         "VastitasOracle.MidIR.unary_constructor_coverage"
@@ -7289,11 +7372,12 @@
         "llvm/fixtures/IOErrorSteps.vast",
         "llvm/fixtures/OptionSteps.vast",
         "llvm/fixtures/ResultSteps.vast",
+        "llvm/fixtures/StringSteps.vast",
         "llvm/fixtures/StructuredLookup.vast",
         "llvm/fixtures/VecSteps.vast",
         "package.float"
       ],
-      "reason": "Evaluate one operand. Exact signed literals fold. Other negations preserve type. Conversions and component projections preserve the typed signature and Core denotation. A step on an option keeps the payload type. A literal of an integer type of a fixed width is a constant after its operand, and the conversion of a value without a sign is the conversion of a Nat. A step on a result keeps the types of its two parts. A step on an error type of one number appends no instruction. A step on an IO error names its constructor or its part."
+      "reason": "Evaluate one operand. Exact signed literals fold. Other negations preserve type. Conversions and component projections preserve the typed signature and Core denotation. A step on an option keeps the payload type. A literal of an integer type of a fixed width is a constant after its operand, and the conversion of a value without a sign is the conversion of a Nat. A step on a result keeps the types of its two parts. A step on an error type of one number appends no instruction. A step on an IO error names its constructor or its part. A string literal is a constant after its operand, and a number of a string reads the string."
     },
     {
       "origin": "VastitasKernel.Indexed.Core.Term.unit",
@@ -9253,6 +9337,30 @@
       "reason": "A constructor of the closed MidIR registry; the cited theorem closes its declaration."
     },
     {
+      "origin": "VastitasKernel.MidIR.Opcode.text",
+      "disposition": "registry",
+      "owner": "#751",
+      "opcode": null,
+      "evidence": [
+        "VastitasKernel.MidIR.Registry.Opcode.entry_registered"
+      ],
+      "carrier": null,
+      "fixtures": [],
+      "reason": "A constructor of the closed MidIR registry; the cited theorem closes its declaration."
+    },
+    {
+      "origin": "VastitasKernel.MidIR.Opcode.textOp",
+      "disposition": "registry",
+      "owner": "#751",
+      "opcode": null,
+      "evidence": [
+        "VastitasKernel.MidIR.Registry.Opcode.entry_registered"
+      ],
+      "carrier": null,
+      "fixtures": [],
+      "reason": "A constructor of the closed MidIR registry; the cited theorem closes its declaration."
+    },
+    {
       "origin": "VastitasKernel.MidIR.Opcode.transfer",
       "disposition": "registry",
       "owner": "#751",
@@ -9997,6 +10105,42 @@
       "reason": "A constructor of the closed MidIR registry; the cited theorem closes its declaration."
     },
     {
+      "origin": "VastitasKernel.MidIR.TextOp.boundary",
+      "disposition": "registry",
+      "owner": "#751",
+      "opcode": null,
+      "evidence": [
+        "VastitasKernel.MidIR.Registry.textOps_complete"
+      ],
+      "carrier": null,
+      "fixtures": [],
+      "reason": "A constructor of the closed MidIR registry; the cited theorem closes its declaration."
+    },
+    {
+      "origin": "VastitasKernel.MidIR.TextOp.bytes",
+      "disposition": "registry",
+      "owner": "#751",
+      "opcode": null,
+      "evidence": [
+        "VastitasKernel.MidIR.Registry.textOps_complete"
+      ],
+      "carrier": null,
+      "fixtures": [],
+      "reason": "A constructor of the closed MidIR registry; the cited theorem closes its declaration."
+    },
+    {
+      "origin": "VastitasKernel.MidIR.TextOp.scalars",
+      "disposition": "registry",
+      "owner": "#751",
+      "opcode": null,
+      "evidence": [
+        "VastitasKernel.MidIR.Registry.textOps_complete"
+      ],
+      "carrier": null,
+      "fixtures": [],
+      "reason": "A constructor of the closed MidIR registry; the cited theorem closes its declaration."
+    },
+    {
       "origin": "VastitasKernel.MidIR.Ty.bool",
       "disposition": "registry",
       "owner": "#750",
@@ -10142,6 +10286,18 @@
     },
     {
       "origin": "VastitasKernel.MidIR.Ty.result",
+      "disposition": "registry",
+      "owner": "#751",
+      "opcode": null,
+      "evidence": [
+        "VastitasKernel.MidIR.Registry.Opcode.entry_signature"
+      ],
+      "carrier": null,
+      "fixtures": [],
+      "reason": "A constructor of the closed MidIR registry; the cited theorem closes its declaration."
+    },
+    {
+      "origin": "VastitasKernel.MidIR.Ty.string",
       "disposition": "registry",
       "owner": "#751",
       "opcode": null,
@@ -15532,6 +15688,18 @@
       "reason": "A step on an option. The typed operand selects option_none.v1, option_some.v1, option_is_some.v1 or option_get.v1 with the payload type."
     },
     {
+      "origin": "VastitasKernel.UnaryOp.byteLength",
+      "disposition": "carried",
+      "owner": "#751",
+      "opcode": null,
+      "evidence": [
+        "VastitasOracle.MidIR.unary_constructor_coverage"
+      ],
+      "carrier": "VastitasKernel.Indexed.Core.Term.unary",
+      "fixtures": [],
+      "reason": "The number of the bytes of a string, with the entry text_bytes.v1."
+    },
+    {
       "origin": "VastitasKernel.UnaryOp.decode",
       "disposition": "carried",
       "owner": "#751",
@@ -15736,6 +15904,18 @@
       "reason": "The typed operand selects a conversion, magnitude or component. The signature specifies the input and output independently."
     },
     {
+      "origin": "VastitasKernel.UnaryOp.scalarLength",
+      "disposition": "carried",
+      "owner": "#751",
+      "opcode": null,
+      "evidence": [
+        "VastitasOracle.MidIR.unary_constructor_coverage"
+      ],
+      "carrier": "VastitasKernel.Indexed.Core.Term.unary",
+      "fixtures": [],
+      "reason": "The number of the scalars of a string, with the entry text_scalars.v1."
+    },
+    {
       "origin": "VastitasKernel.UnaryOp.success",
       "disposition": "carried",
       "owner": "#751",
@@ -15758,6 +15938,18 @@
       "carrier": "VastitasKernel.Indexed.Core.Term.unary",
       "fixtures": [],
       "reason": "A step on a result. The typed operand selects result_ok.v1, result_err.v1, result_is_ok.v1, result_get_ok.v1 or result_get_err.v1 with the types of the two parts."
+    },
+    {
+      "origin": "VastitasKernel.UnaryOp.text",
+      "disposition": "carried",
+      "owner": "#751",
+      "opcode": null,
+      "evidence": [
+        "VastitasOracle.MidIR.unary_constructor_coverage"
+      ],
+      "carrier": "VastitasKernel.Indexed.Core.Term.unary",
+      "fixtures": [],
+      "reason": "A string literal, with the entry text.const.v1. The step is a constant after its operand."
     },
     {
       "origin": "VastitasKernel.UnaryOp.widen",

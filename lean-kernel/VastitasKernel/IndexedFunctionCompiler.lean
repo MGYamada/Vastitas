@@ -150,6 +150,7 @@ mutual
     | .loopE body _ => blockRequests body
     | .matchE scrutinee _ values _ => requests scrutinee + (values.map requests).sum
     | .vector _ operands _ => (operands.map requests).sum
+    | .text _ operands _ => (operands.map requests).sum
     | .integer .. | .float .. | .boolean .. | .unit _ | .variable .. | .functionValue .. | .lifted .. => 0
   def blockRequests : Block → Nat
     | .mk statements result _ => (statements.map statementRequests).sum + requests result

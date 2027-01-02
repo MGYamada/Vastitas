@@ -38,7 +38,7 @@ def kindTag : Kind → Nat
   | .int => 0 | .nat => 1 | .bool => 2 | .unit => 3 | .pair .int => 4 | .pair .nat => 5 | .indexed => 6
   -- Real output has its own typed ABI. No variadic call takes these kinds.
   | .real _ => 7 | .finite => 8 | .status => 9 | .complex _ => 10 | .option => 11 | .vec => 12 | .outcome => 13
-  | .fault => 14
+  | .fault => 14 | .text => 15
 
 def primitiveSymbol (result : Kind) : Line :=
   ["@vastitas_primitive_", (primitiveResults.lookup result).getD "", "_v1"]
@@ -113,12 +113,13 @@ def optionResult (payload : Kind) : OptionOp → Kind
 def optionTag (payload : Kind) (step : OptionOp) : String := step.name ++ ":" ++ payload.name
 
 /-- The second argument of the read of a payload: the default value is a pair
-for 1, a vector for 2 and the scalar zero for 0, which is also the option
-without a value and the `IOError` of the first constructor. The runtime
-returns the default value for an option without one. -/
+for 1, a vector for 2, a string for 3 and the scalar zero for 0, which is
+also the option without a value and the `IOError` of the first constructor.
+The runtime returns the default value for an option without one. -/
 def optionDefault : Kind → OptionOp → String
   | .pair _, .get => ", i32 1"
   | .vec, .get => ", i32 2"
+  | .text, .get => ", i32 3"
   | _, .get => ", i32 0"
   | _, _ => ""
 
@@ -171,6 +172,43 @@ items, and the operand slots. The reader takes the operation from the tag,
 then reprints and compares the line. -/
 def vecLine (assign : Line) (b : Nat) (element : VecElem) (step : VecOp) (args : List Nat) : Line :=
   assign ++ vecRhs b element step args ++ [" ; step.", step.name element, " "] ++
+    separated "," (args.map fun a => [toString a])
+
+/-- The private constant of the bytes of a string literal. -/
+def textName (fn block slot : Nat) : Line := "@t" :: constantScope fn block ++ [toString slot]
+
+/-- Every byte of the UTF-8 encoding of a string as a backslash and two
+hexadecimal digits. No byte of the string stands for itself, so a quote, a
+line break and a NUL are digits too. -/
+def escapedText (value : String) : String := Id.run do
+  let mut data := ByteArray.empty
+  for byte in value.toUTF8 do
+    data := ((data.push 92).push (Bytes.hexDigit (byte.toNat / 16))).push (Bytes.hexDigit (byte.toNat % 16))
+  return String.fromUTF8! data
+
+/-- The constant of a string literal: its bytes without a final NUL. -/
+def textGlobal (fn block slot : Nat) (value : String) : Line :=
+  textName fn block slot ++
+    [" = private constant [", toString value.utf8ByteSize, " x i8] c\"", escapedText value, "\""]
+
+/-- A string literal. The runtime copies the bytes of the constant into a
+string object, which the result owns. The call passes the number of the bytes
+and the number of the scalars. The tag holds the bytes as the constant does,
+each as a backslash and two hexadecimal digits. The reader takes the literal
+from the tag, then reprints and compares the line and the constant. -/
+def textLine (assign : Line) (fn b dst : Nat) (value : String) : Line :=
+  assign ++ ["call ptr @vastitas_text_v1(ptr "] ++ textName fn b dst ++
+    [", i64 ", toString value.utf8ByteSize, ", i64 ", toString value.length, ") ; text x", escapedText value]
+
+/-- The call of a step on a string. The exact runtime borrows the operands. -/
+def textRhs (b : Nat) (step : TextStep) (args : List Nat) : Line :=
+  ["call ", (textResult step).abi, " @vastitas_", step.name, "_v1("] ++
+    typedOperands b (textInputs step) args ++ [")"]
+
+/-- A step on a string. The tag names the step and the operand slots. The
+reader takes the operation from the tag, then reprints and compares the line. -/
+def textStepLine (assign : Line) (b : Nat) (step : TextStep) (args : List Nat) : Line :=
+  assign ++ textRhs b step args ++ [" ; step.", step.name, " "] ++
     separated "," (args.map fun a => [toString a])
 
 /-- The name of the runtime function of an exact step. -/
@@ -277,6 +315,8 @@ def opLines (narrow : Bool) (fs : Array Signature) (tables : Array FiniteTable) 
   | .option payload step a => [optionLine assign b payload step a]
   | .vec element step args => [vecLine assign b element step args]
   | .outcome value error step a => [resultLine assign b value error step a]
+  | .string value => [textLine assign f b dst value]
+  | .text step args => [textStepLine assign b step args]
   | .realOp f op args => realLines f assign b dst (reg b) op args
   | .realCompare f k a c =>
     ["  " :: cmpReg b dst ++ [" = fcmp ", realPredicate k, " ", realType f, " "] ++ reg b a ++ ", " :: reg b c,
@@ -435,6 +475,7 @@ def functionLines (narrow : Bool) (fs : Array Signature) (tables : Array FiniteT
     outputs := outputs.modify i fun _ => some label
   let globals := f.blocks.toList.zipIdx.flatMap fun (b,i) =>
     (b.ops.zipIdx b.params.length).filterMap fun (op,dst) => do
+      if let .string value := op then return textGlobal fn i dst value
       let .exact step := op | none
       let value ← step.literal
       return constantName fn i dst ++ [" = private constant [", toString (value.length + 1), " x i8] c\"", value, "\\00\""]
@@ -602,6 +643,14 @@ def resultLines : List Line :=
    ["declare i32 @vastitas_result_is_ok_v1(ptr)"], ["declare ptr @vastitas_result_get_ok_v1(ptr, i32)"],
    ["declare ptr @vastitas_result_get_err_v1(ptr, i32)"]]
 
+def Code.usesTexts (c : Code) : Bool :=
+  c.functions.toList.any fun f => f.blocks.toList.any fun b => b.ops.any (· matches .string _ | .text ..)
+
+def textLines : List Line :=
+  [["declare ptr @vastitas_text_v1(ptr, i64, i64)"], ["declare ptr @vastitas_text_bytes_v1(ptr)"],
+   ["declare ptr @vastitas_text_scalars_v1(ptr)"], ["declare i32 @vastitas_text_boundary_v1(ptr, ptr)"],
+   ["declare i32 @vastitas_text_eq_v1(ptr, ptr)"], ["declare i32 @vastitas_text_ne_v1(ptr, ptr)"]]
+
 /-- The lines before the tables and the functions. -/
 def Code.preludeLines (c : Code) : List Line :=
   let ops := c.functions.toList.flatMap fun f => f.blocks.toList.flatMap fun b =>
@@ -617,7 +666,8 @@ def Code.preludeLines (c : Code) : List Line :=
   let single := if c.outputsReal .binary32 then [["declare void @vastitas_print_f32_v1(ptr, i64, float)"]] else []
   let double := if c.outputsReal .binary64 then [["declare void @vastitas_print_f64_v1(ptr, i64, double)"]] else []
   let conversions := (if c.converts then conversionLines else []) ++ (if c.usesOptions then optionLines else []) ++
-    (if c.usesVecs then vecLines else []) ++ (if c.usesResults then resultLines else [])
+    (if c.usesVecs then vecLines else []) ++ (if c.usesResults then resultLines else []) ++
+    (if c.usesTexts then textLines else [])
   outputs ++ start ++ status ++ counts ++ single ++ double ++ conversions ++
     (ops.eraseDupsBy sameDeclaration).map declaration ++ (if c.usesComplex then complexLines else []) ++
     primitiveLines c ++

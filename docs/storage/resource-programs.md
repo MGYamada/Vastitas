@@ -345,7 +345,11 @@ Rules:
 - A malformed number that the lexer reads as one floating-point token, as
   [Other literals](../language/lexical-structure.md#other-literals) describes,
   is an error in a payload (`E_RESOURCE_LITERAL`), and so is a string literal
-  in place of a real or complex component.
+  as the number of a payload, as in `f64("abc")`. A string literal in the
+  place of the payload of a write, as in `fill(output, "abc")`, or as a
+  component of a complex payload there, as in `complex("a", -0x1p1)`, is a
+  [string](../language/expressions.md#string-expressions) where the write
+  takes a number (`E_TYPE`).
 - `expect` requires a payload. A bare number such as `1.5` there is an
   error (`E_TYPE`). A write may also take an expression.
 

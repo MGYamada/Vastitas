@@ -20,6 +20,7 @@ def pureType (j : Json) : Except String Core.PureType := do
     | "Bool" => return .bool
     | "Unit" => return .unit
     | "IOError" => return .ioError
+    | "String" => return .string
     | name => match FixedInt.ofLabel? name, ErrorCode.ofLabel? name with
       | some kind, _ => return .fixed kind
       | none, some kind => return .code kind
@@ -265,7 +266,13 @@ mutual
         match ← str j "name", args with
         | "len", [] => return .vector .length [receiver] span
         | "get", [index] => return .vector .get [receiver, index] span
-        | _, _ => throw "unknown method of a vector"
+        | "byte_len", [] => return .text .byteLength [receiver] span
+        | "scalar_len", [] => return .text .scalarLength [receiver] span
+        | "is_boundary", [index] => return .text .boundary [receiver, index] span
+        | _, _ => throw "unknown method of a vector or a string"
+      | "text" =>
+        fields j (common ++ ["spelling"])
+        return .text (.literal (← str j "spelling")) [] span
       | _ => throw "unknown indexed expression kind"
   def statement : Nat → Json → Except String FunctionSource.Stmt
     | 0, _ => throw "IR nesting exceeds the supported limit"

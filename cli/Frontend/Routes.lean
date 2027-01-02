@@ -262,11 +262,14 @@ def shared (limits : Limits) (file : File) (names : Names) (package : Bool) (sin
         let free := fun (name : String) => !counts.contains name && !names.dependencies.contains name
         let (inside, path) := moduleNames inner (if only.isSome then errorOwners.filter free else [])
         -- The kernel keeps such a function with the constructors of an option
-        -- and of a result and the reads of a vector, and with the error
-        -- types where nothing of the module has their names.
+        -- and of a result, the reads of a vector and the methods of a string,
+        -- and with the error types and the string type where nothing of the
+        -- module has their names.
         let inside := if only.isSome then
-            inside.filter fun x => !["Some", "None", "Option", "Ok", "Err", "Result", "Vec", "len", "get"].contains x &&
-              !(["ErrorKind", "UTF8Error", "IOError"].contains x && free x)
+            inside.filter fun x =>
+              !["Some", "None", "Option", "Ok", "Err", "Result", "Vec", "len", "get", "byte_len", "scalar_len",
+                "is_boundary"].contains x &&
+              !(["ErrorKind", "UTF8Error", "IOError", "String"].contains x && free x)
           else inside
         proposed := proposed.insert item.name (inside, path)
   if foreign then return plain

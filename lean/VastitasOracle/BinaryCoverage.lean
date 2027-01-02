@@ -57,6 +57,17 @@ private theorem selected_finite (env : Environment) (op : BinaryOp) (p : Phase) 
     simp [binaryCode, Ty.ofCore] at selected <;> subst code <;> refine ⟨rfl,rfl,?_⟩
   all_goals simp [denote, Evaluation.compareValues, Comparison.equality, evalBinary, guard] <;> exact (Bool.not_not _).symm
 
+/-- Two strings compare by their scalars. -/
+private theorem selected_text (env : Environment) (op : BinaryOp) (p : Phase) (code : Opcode p)
+    (a b : String) (out : Core.DataType)
+    (selected : binaryCode op (.pure .string) (.pure .string) = some code)
+    (typed : Core.Typing.BinaryTyping op (.pure .string) (.pure .string) out) (r : Resolver) :
+    code.operands = [.string,.string] ∧ Ty.ofCore out = some code.result ∧
+    denote env code [.text a,.text b] r = evalBinary op (.text a) (.text b) := by
+  cases op <;> simp [Core.Typing.BinaryTyping, Core.DataType.represented, Core.DataType.fixed, Core.DataType.element?] at typed <;> subst out <;>
+    simp [binaryCode, Ty.ofCore] at selected <;> subst code <;> refine ⟨rfl,rfl,?_⟩
+  all_goals simp [denote, Evaluation.compareValues, Comparison.equality, evalBinary] <;> exact (Bool.not_not _).symm
+
 /-- Two operands of one represented scalar type select its own operation. The
 value is the reference result on the bits of both operands. -/
 private theorem selected_real (env : Environment) (op : BinaryOp) (p : Phase) (code : Opcode p)
@@ -102,8 +113,12 @@ private theorem input_shapes {op : BinaryOp} {l r out : Core.DataType}
     (l = .pure .bool ∧ r = .pure .bool) ∨
     (l = .pure .unit ∧ r = .pure .unit) ∨ (∃ s, l = .finite s ∧ r = .finite s) ∨
     (∃ f, l = .pure (.real f) ∧ r = .pure (.real f)) ∨ (l = .pure (.vec .int) ∧ r = .pure .int) ∨
-    (∃ kind, l = .pure (.fixed kind) ∧ r = .pure (.fixed kind)) := by
+    (∃ kind, l = .pure (.fixed kind) ∧ r = .pure (.fixed kind)) ∨
+    (l = .pure .string ∧ r = .pure .string) ∨ (l = .pure .string ∧ r = .pure .int) := by
   cases op <;> simp only [Core.Typing.BinaryTyping] at typed
+  case boundary =>
+    obtain ⟨rfl, rfl, _⟩ := typed
+    simp
   case complex f =>
     obtain ⟨rfl, rfl, _⟩ := typed
     exact .inr (.inr (.inr (.inr (.inl ⟨f,rfl,rfl⟩))))
@@ -134,9 +149,9 @@ private theorem input_shapes {op : BinaryOp} {l r out : Core.DataType}
     all_goals simp
   all_goals obtain ⟨rfl, h, _⟩ := typed
   case eq | ne =>
-    rcases h with h | h | h | h | finite | h | h
+    rcases h with h | h | h | h | finite | h | h | h
     case inr.inr.inr.inr.inr.inl => obtain ⟨f, rfl⟩ := represented_format h; simp
-    case inr.inr.inr.inr.inr.inr => obtain ⟨kind, rfl⟩ := fixed_kind h; simp
+    case inr.inr.inr.inr.inr.inr.inl => obtain ⟨kind, rfl⟩ := fixed_kind h; simp
     all_goals first
       | subst l; simp
       | cases l <;> simp_all
@@ -173,7 +188,8 @@ theorem selected_binary {op : BinaryOp} {l r out : Core.DataType}
     [l,r].mapM Ty.ofCore = some code.operands ∧ Ty.ofCore out = some code.result ∧
       denote env.indexed code [lhs,rhs] resolver = evalBinary op lhs rhs := by
   rcases input_shapes typed with
-    ⟨lt,rt⟩ | ⟨rfl,rfl⟩ | ⟨rfl,rfl⟩ | ⟨s,rfl,rfl⟩ | ⟨f,rfl,rfl⟩ | ⟨rfl,rfl⟩ | ⟨kind,rfl,rfl⟩
+    ⟨lt,rt⟩ | ⟨rfl,rfl⟩ | ⟨rfl,rfl⟩ | ⟨s,rfl,rfl⟩ | ⟨f,rfl,rfl⟩ | ⟨rfl,rfl⟩ | ⟨kind,rfl,rfl⟩ | ⟨rfl,rfl⟩ |
+    ⟨rfl,rfl⟩
   · obtain ⟨a,rfl,rfl⟩ := numeric_value env world lt left
     obtain ⟨b,rfl,rfl⟩ := numeric_value env world rt right
     exact selected_binary_numbers _ _ _ _ _ _ selected valid out typed _
@@ -202,6 +218,14 @@ theorem selected_binary {op : BinaryOp} {l r out : Core.DataType}
       subst out <;> cases Option.some.inj selected <;> exact ⟨rfl,rfl,rfl⟩
   · obtain ⟨args, res, obs⟩ := selected_fixed env world _ _ _ kind lhs rhs _ left right selected typed resolver
     exact ⟨by rw [args]; rfl,res,obs⟩
+  · cases lhs <;> simp [ValueHasType] at left
+    cases rhs <;> simp [ValueHasType] at right
+    obtain ⟨args, res, obs⟩ := selected_text _ _ _ _ _ _ _ selected typed resolver
+    exact ⟨by rw [args]; rfl,res,obs⟩
+  · cases lhs <;> simp [ValueHasType] at left
+    cases rhs <;> simp [ValueHasType] at right
+    cases op <;> simp [Core.Typing.BinaryTyping, Core.DataType.represented, Core.DataType.fixed, Core.DataType.element?] at typed <;>
+      subst out <;> cases Option.some.inj selected <;> exact ⟨rfl,rfl,rfl⟩
 
 
 /-- The opcode metadata and the constructor theorem use these exact alternatives.
@@ -217,7 +241,8 @@ def binaryTags : List String :=
     (arithmetic.map fun op => (Opcode.realOp (p := .optimization) .binary32 (.binary op)).tag) ++
     (arithmetic.map fun op => (Opcode.realOp (p := .optimization) .binary64 (.binary op)).tag) ++
     ([BinaryFloat.Format.binary32,.binary64].map fun f => (Opcode.realOp (p := .optimization) f .complex).tag) ++
-    [VecOp.push,.get].map fun step => (Opcode.vecOp (p := .optimization) .int step).tag
+    ([VecOp.push,.get].map fun step => (Opcode.vecOp (p := .optimization) .int step).tag) ++
+    [(Opcode.textOp (p := .optimization) .boundary).tag]
 
 /-- The exact alternatives for one source operator. Only equality and
 inequality of exact literals can become Boolean constants. -/
@@ -237,6 +262,7 @@ def binaryOperatorTags : BinaryOp → List String
   | .complex f => [(Opcode.realOp (p := .optimization) f .complex).tag]
   | .push => [(Opcode.vecOp (p := .optimization) .int .push).tag]
   | .item => [(Opcode.vecOp (p := .optimization) .int .get).tag]
+  | .boundary => [(Opcode.textOp (p := .optimization) .boundary).tag]
 where
   constant := (Opcode.boolean (p := .optimization) false).tag
   exactTag (op : ExactOp) := (Opcode.exactOp (p := .optimization) op).tag
@@ -245,7 +271,7 @@ where
     (Opcode.realOp (p := .optimization) f (.binary op)).tag
 
 /-- Exercise the actual selector at concrete, well-typed scalar signatures.
-These eight ordered operand pairs provide a witness for every instruction tag.
+These ten ordered operand pairs provide a witness for every instruction tag.
 The literal equality path has its own witness in the same registry. -/
 def witnessedBinaryTags (op : BinaryOp) : List String :=
   let n : Core.DataType := .pure .nat
@@ -254,7 +280,8 @@ def witnessedBinaryTags (op : BinaryOp) : List String :=
   let f32 : Core.DataType := .pure (.real .binary32)
   let f64 : Core.DataType := .pure (.real .binary64)
   let v : Core.DataType := .pure (.vec .int)
-  let inputs := [(n,n), (i,i), (n,i), (i,n), (b,b), (f32,f32), (f64,f64), (v,i)]
+  let s : Core.DataType := .pure .string
+  let inputs := [(n,n), (i,i), (n,i), (i,n), (b,b), (f32,f32), (f64,f64), (v,i), (s,s), (s,i)]
   let instruction := fun (args : Core.DataType × Core.DataType) => do
     let code : Opcode .optimization ← binaryCode op args.1 args.2
     guard ([n,i,b,f32,f64,.pure (.complex .binary32),.pure (.complex .binary64),v,.pure (.option .int)].any fun result =>
@@ -297,7 +324,8 @@ theorem binary_signature_selected {op : BinaryOp} {l r out : Core.DataType}
       binaryCode op l r = some c ∧ binaryCode op l r = some d ∧ c.execute env.indexed = some d ∧
       c.valid env.indexed = true ∧ d.valid env.indexed = true ∧ c.tag ∈ binaryOperatorTags op := by
   rcases input_shapes rule with
-    ⟨a,b⟩ | ⟨rfl,rfl⟩ | ⟨rfl,rfl⟩ | ⟨s,rfl,rfl⟩ | ⟨f,rfl,rfl⟩ | ⟨rfl,rfl⟩ | ⟨kind,rfl,rfl⟩
+    ⟨a,b⟩ | ⟨rfl,rfl⟩ | ⟨rfl,rfl⟩ | ⟨s,rfl,rfl⟩ | ⟨f,rfl,rfl⟩ | ⟨rfl,rfl⟩ | ⟨kind,rfl,rfl⟩ | ⟨rfl,rfl⟩ |
+    ⟨rfl,rfl⟩
   · obtain ⟨lhsNum,rfl,_⟩ := numeric_value env world a lt
     obtain ⟨rhsNum,rfl,_⟩ := numeric_value env world b rt
     exact numeric_selection env.indexed op lhsNum rhsNum out rule
@@ -322,6 +350,10 @@ theorem binary_signature_selected {op : BinaryOp} {l r out : Core.DataType}
       exact ⟨_,_,rfl,rfl,rfl,rfl,rfl,by decide⟩
   · cases op <;> simp [Core.Typing.BinaryTyping, Core.DataType.represented, Core.DataType.fixed, Core.DataType.element?] at rule <;>
       cases kind <;> exact ⟨_,_,rfl,rfl,rfl,rfl,rfl,by decide⟩
+  · cases op <;> simp [Core.Typing.BinaryTyping, Core.DataType.represented, Core.DataType.fixed, Core.DataType.element?] at rule <;>
+      exact ⟨_,_,rfl,rfl,rfl,rfl,rfl,by decide⟩
+  · cases op <;> simp [Core.Typing.BinaryTyping, Core.DataType.represented, Core.DataType.fixed, Core.DataType.element?] at rule <;>
+      exact ⟨_,_,rfl,rfl,rfl,rfl,rfl,by decide⟩
 
 
 /-- The actual binary builder covers the exact literal optimization as well

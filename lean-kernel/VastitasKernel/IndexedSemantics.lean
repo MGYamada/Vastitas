@@ -117,6 +117,7 @@ def PayloadHasType : Value → PureType → Prop
   | .success value, .result type _ => PayloadHasType value type
   | .failure error, .result _ type => PayloadHasType error type
   | .fault tag part, .ioError => PayloadHasType part tag.operand
+  | .text _, .string => True
   | _, _ => False
 
 def ValueHasType (env : Declarations) (world : World) : Value → DataType → Prop
@@ -136,6 +137,7 @@ def ValueHasType (env : Declarations) (world : World) : Value → DataType → P
   | .success value, .pure (.result type _) => PayloadHasType value type
   | .failure error, .pure (.result _ type) => PayloadHasType error type
   | .fault tag part, .pure .ioError => PayloadHasType part tag.operand
+  | .text _, .pure .string => True
   | .object object, .object type => ObjectHasType env.indexed object type
   | .indexed value, .indexed application => IndexedHasType env.indexed world value application
   | .package witness fields, .package application => PackageHasType env witness fields application
@@ -243,7 +245,7 @@ def evalRealBinary (operator : BinaryOp) (format : BinaryFloat.Format) (left rig
   | .gt => some (.boolean (BinaryFloat.ltIEEE b a))
   | .ge => some (.boolean (BinaryFloat.leIEEE b a))
   | .complex f => if f == format then some (.complex f a.bits.toNat b.bits.toNat) else none
-  | .and | .or | .push | .item => none
+  | .and | .or | .push | .item | .boundary => none
 
 /-- Exact floor of a finite encoded rational, unbounded in both directions.
 Both infinities and all NaNs map to zero. -/
@@ -282,8 +284,8 @@ theorem fault_typed (env : Declarations) (world : World) (tag : IOFault) (x : Fa
   all_goals trivial
 
 /-- A value of each pure type: zero, `false`, `()`, the option without a
-value, the result with the value of its value type and the `IOError` of the
-first constructor. The payload of an option without a value reads as this
+value, the result with the value of its value type, the `IOError` of the
+first constructor and the string without a byte. The payload of an option without a value reads as this
 value, and so does the part of a result or of an `IOError` that the value
 does not hold. A `match` reads a payload only in the arm for its constructor,
 so no program observes it. -/
@@ -302,6 +304,13 @@ def Value.default : PureType → Value
   | .code _ => .natural 0
   | .result value _ => .success (Value.default value)
   | .ioError => .fault .unexpectedEof .unit
+  | .string => .text ""
+
+/-- Whether the byte offset `index` of a string is the start of a scalar or
+the end of the string. An offset below zero or beyond the end is none of
+them, and neither is an offset inside the encoding of a scalar. -/
+def textBoundary (text : String) (index : Int) : Bool :=
+  0 ≤ index && (⟨index.toNat⟩ : String.Pos.Raw).isValid text
 
 def evalUnary : UnaryOp → Value → Option Value
   | .neg, .integer value => some (.integer (-value))
@@ -332,6 +341,9 @@ def evalUnary : UnaryOp → Value → Option Value
   | .fault tag, v => if v.plain then some (.fault tag v) else none
   | .faultTag, .fault tag _ => some (.natural tag.tag)
   | .faultPart part, .fault tag value => some (if tag == part.fault then value else Value.default part.type)
+  | .text value, .unit => some (.text value)
+  | .byteLength, .text value => some (.natural value.utf8ByteSize)
+  | .scalarLength, .text value => some (.natural value.length)
   | _, _ => none
 
 def evalNatBinary (operator : BinaryOp) (left right : Nat) : Option Value :=
@@ -382,6 +394,11 @@ def evalBinary (operator : BinaryOp) : Value → Value → Option Value
     | .item => some (if right < 0 then .absent else match items[right.toNat]? with
         | some value => .present (.integer value)
         | none => .absent)
+    | _ => none
+  | .text left, .text right => match operator with
+    | .eq => some (.boolean (left == right)) | .ne => some (.boolean (left != right)) | _ => none
+  | .text left, .integer right => match operator with
+    | .boundary => some (.boolean (textBoundary left right))
     | _ => none
   | _, _ => none
 

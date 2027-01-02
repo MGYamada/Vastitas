@@ -53,7 +53,7 @@ STRING_LITERAL -> `"` STRING_CHARACTER* `"`
 STRING_CHARACTER -> [` `-`!`] | [`#`-`[`] | [`]`-`~`]
 TEXT_LITERAL -> `"` ( STRING_CHARACTER | TEXT_SCALAR | TEXT_ESCAPE )* `"`
 TEXT_SCALAR -> [U+0080-U+0084] | [U+0086-U+2027] | [U+202A-U+D7FF] | [U+E000-U+10FFFF]
-TEXT_ESCAPE -> `\` ( `n` | `r` | `t` | `"` | `\` )
+TEXT_ESCAPE -> `\` ( `0` | `n` | `r` | `t` | `"` | `\` )
 ```
 
 [Punctuation](../language/lexical-structure.md#punctuation):
@@ -284,7 +284,7 @@ Chapter: [Expressions](../language/expressions.md).
 ```text
 Expression -> LiteralExpression | UnitExpression | PathExpression
     | GroupedExpression | BlockExpression | NewmathExpression | FloatExpression | IfExpression | MatchExpression
-    | VectorExpression | ItemExpression | LengthExpression
+    | VectorExpression | ItemExpression | LengthExpression | StringExpression
     | CallExpression | OperatorExpression | LambdaExpression | PackExpression | FiniteLookupExpression
     | FiniteCallExpression
 ```
@@ -353,6 +353,14 @@ ItemExpression -> Expression `[` Expression `]`
 LengthExpression -> Expression `.` `len` `(` `)`
 ```
 
+[String expressions](../language/expressions.md#string-expressions):
+
+```text
+StringExpression -> TEXT_LITERAL
+    | Expression `.` ( `byte_len` | `scalar_len` ) `(` `)`
+    | Expression `.` `is_boundary` `(` Expression `)`
+```
+
 [Call expressions](../language/expressions.md#call-expressions):
 
 ```text
@@ -394,7 +402,7 @@ PackFields -> Expression ( `,` Expression )* `,`?
 Chapter: [Types](../language/types.md).
 
 ```text
-Type -> ScalarType | FixedWidthType | ErrorType | RepresentedType | PairType | OptionType
+Type -> ScalarType | FixedWidthType | ErrorType | StringType | RepresentedType | PairType | OptionType
     | VectorType | ResultType | FunctionType | GeometricType | IndexedType
 ```
 
@@ -416,6 +424,12 @@ FixedWidthType -> `I64` | `I32` | `U8` | `USize` | `U64`
 ErrorType -> `ErrorKind` | `UTF8Error` | `IOError`
 ```
 
+[The string type](../language/types.md#the-string-type):
+
+```text
+StringType -> `String`
+```
+
 [Represented scalar types](../language/types.md#represented-scalar-types):
 
 ```text
@@ -432,7 +446,8 @@ PairType -> `Pair` `<` ( `Nat` | `Int` ) `>`
 
 ```text
 OptionType ->
-    `Option` `<` ( `Nat` | `Int` | FixedWidthType | ErrorType | PairType | OptionType | VectorType ) `>`
+    `Option` `<` ( `Nat` | `Int` | FixedWidthType | ErrorType | StringType | PairType | OptionType
+        | VectorType ) `>`
 ```
 
 [Vector types](../language/types.md#vector-types):
@@ -445,7 +460,7 @@ VectorType -> `Vec` `<` `Int` `>`
 
 ```text
 ResultType -> `Result` `<` ResultPart `,` ResultPart `>`
-ResultPart -> `Nat` | `Int` | FixedWidthType | ErrorType | PairType | OptionType | VectorType
+ResultPart -> `Nat` | `Int` | FixedWidthType | ErrorType | StringType | PairType | OptionType | VectorType
 ```
 
 [Function types](../language/types.md#function-types):

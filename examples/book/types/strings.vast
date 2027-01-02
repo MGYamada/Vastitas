@@ -1,0 +1,57 @@
+use monad::io::println;
+use monad::error::exit_status;
+
+// ANCHOR: strings
+// The number of the byte offsets of `s` that are boundaries: the start of
+// each scalar and the end of the string.
+fn boundaries(s: String) -> Int {
+    let size = int(s.byte_len());
+    let mut count = 0;
+    let mut i = 0;
+    while i <= size {
+        if s.is_boundary(i) {
+            count = count + 1;
+        }
+        i = i + 1;
+    }
+    count
+}
+
+// The word of step `n`.
+fn word(n: Int) -> String {
+    let mut rest = n;
+    while rest > 2 {
+        rest = rest - 3;
+    }
+    if rest == 0 {
+        "Aあ"
+    } else if rest == 1 {
+        "tab\there"
+    } else {
+        ""
+    }
+}
+
+// The number of the steps below `limit` whose word is `wanted`.
+fn steps(wanted: String, limit: Int) -> Int {
+    let mut count = 0;
+    let mut n = 0;
+    while n < limit {
+        if word(n) == wanted {
+            count = count + 1;
+        }
+        n = n + 1;
+    }
+    count
+}
+// ANCHOR_END: strings
+
+fn program(out: &mut StdOut) -> Result<Int, IOError> !{io.stdout(out)} {
+    println!("{} {} {} {}", boundaries(word(0)), boundaries(word(1)), boundaries(word(2)), steps("Aあ", 7));
+    println!("{} {}", word(3), word(3).scalar_len());
+    Ok(0)
+}
+
+fn main() -> StdIO<Int> {
+    bind(StdIO::from_fn(program), exit_status)
+}

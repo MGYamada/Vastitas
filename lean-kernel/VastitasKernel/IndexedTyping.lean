@@ -156,6 +156,8 @@ def UnaryTyping (op : UnaryOp) (argument result : DataType) : Prop :=
   | .fault tag => argument = .pure tag.operand ∧ result = .pure .ioError
   | .faultTag => argument = .pure .ioError ∧ result = .pure .nat
   | .faultPart part => argument = .pure .ioError ∧ result = .pure part.type
+  | .text _ => argument = .pure .unit ∧ result = .pure .string
+  | .byteLength | .scalarLength => argument = .pure .string ∧ result = .pure .nat
 
 instance (op : UnaryOp) (argument result : DataType) : Decidable (UnaryTyping op argument result) := by
   cases op <;> unfold UnaryTyping <;> infer_instance
@@ -171,13 +173,14 @@ def BinaryTyping (op : BinaryOp) (left right result : DataType) : Prop :=
       (left = .pure .nat ∨ left = .pure .int ∨ left.represented = true) ∧ result = left
   | .eq | .ne => left = right ∧
       (left = .pure .nat ∨ left = .pure .int ∨ left = .pure .bool ∨ left = .pure .unit ∨ (left matches .finite _) ∨
-        left.represented = true ∨ left.fixed = true) ∧ result = .pure .bool
+        left.represented = true ∨ left.fixed = true ∨ left = .pure .string) ∧ result = .pure .bool
   | .lt | .le | .gt | .ge => left = right ∧
       (left = .pure .nat ∨ left = .pure .int ∨ left.represented = true ∨ left.fixed = true) ∧ result = .pure .bool
   | .and | .or => left = right ∧ left = .pure .bool ∧ result = .pure .bool
   | .complex f => left = .pure (.real f) ∧ right = .pure (.real f) ∧ result = .pure (.complex f)
   | .push => left.element? = some right ∧ result = left
   | .item => left.element?.isSome = true ∧ right = .pure .int ∧ left.element?.bind DataType.option? = some result
+  | .boundary => left = .pure .string ∧ right = .pure .int ∧ result = .pure .bool
 
 instance (op : BinaryOp) (left right result : DataType) : Decidable (BinaryTyping op left right result) := by
   cases op <;> unfold BinaryTyping <;> infer_instance
@@ -203,6 +206,8 @@ def operandMessage (op : BinaryOp) (left right : DataType) : String :=
     "a value of type UTF8Error has no operator"
   | _, .pure .ioError, _ | _, _, .pure .ioError =>
     "a value of type IOError has no operator; read it with `match`"
+  | _, .pure .string, _ | _, _, .pure .string =>
+    "a value of type String has `==` and `!=` with a value of type String only"
   | _, _, _ => scalar
 
 def BranchTyping (yes no result : Result) : Prop :=

@@ -18,6 +18,8 @@ def bounded : Value → Bool
   | .boolean _ | .unit | .real .. | .complex .. | .absent => true
   | .present value | .success value | .failure value | .fault _ value => bounded value
   | .vector items => items.all fun item => item.natAbs.log2 < maxBits
+  -- A string is a literal of the module or a value of the run.
+  | .text _ => true
   -- The work of the call that made the value bounds its size.
   | .object _ | .indexed _ | .package .. => true
   | _ => false
@@ -47,6 +49,16 @@ def ordinal2 (vs : Array Value) (a b : Nat) (op : Nat → Nat → Bool) : Option
 def primitiveOperands (table : Array PrimitiveCall) (vs : Array Value) (index : Nat) (args : List Nat) :
     Option (PrimitiveCall × List PrimitiveRuntimeValue) := do
   return (← table[index]?, ← (← args.mapM (vs[·]?)).mapM erasePrimitiveValue)
+
+/-- The value of a step on a string: the step of MidIR or the equality of two
+strings. -/
+def textStepValue : TextStep → List Value → Option Value
+  | .bytes, args => Evaluation.textValue .bytes args
+  | .scalars, args => Evaluation.textValue .scalars args
+  | .boundary, args => Evaluation.textValue .boundary args
+  | .equal, [a, b] => Evaluation.compareValues .eq .string a b
+  | .differ, [a, b] => Evaluation.compareValues .ne .string a b
+  | _, _ => none
 
 /-- The value of an instruction. A finite value is its ordinal here. -/
 def evalOp {m : Type → Type} [Monad m] [MonadLiftT Option m] (call : Nat → List Value → m Value)
@@ -88,6 +100,8 @@ def evalOp {m : Type → Type} [Monad m] [MonadLiftT Option m] (call : Nat → L
   | .option payload step a => liftM (do Evaluation.optionValue payload.default step [← vs[a]?])
   | .vec _ step args => liftM (do Evaluation.vecValue step (← args.mapM (vs[·]?)))
   | .outcome value error step a => liftM (do Evaluation.resultValue value.default error.default step [← vs[a]?])
+  | .string value => pure (.text value)
+  | .text step args => liftM (do textStepValue step (← args.mapM (vs[·]?)))
 
 /-- Resolve the branch from its Boolean SSA slot, preserving the chosen edge's arguments. -/
 def branchEdge (values : Array Value) (slot : Nat) (yes no : Edge) : Option Edge := do

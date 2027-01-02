@@ -56,6 +56,16 @@ private def kindTerm : String → Option String
   | "Vec" => some ".vec"
   | "Result" => some ".outcome"
   | "IOError" => some ".fault"
+  | "String" => some ".text"
+  | _ => none
+
+/-- A step on a string. -/
+private def textStep : String → Option String
+  | "text_bytes" => some ".bytes"
+  | "text_scalars" => some ".scalars"
+  | "text_boundary" => some ".boundary"
+  | "text_eq" => some ".equal"
+  | "text_ne" => some ".differ"
   | _ => none
 
 /-- A step on a result. -/
@@ -93,6 +103,7 @@ private def payloadKind : String → Option String
   | "Option" => some ".option"
   | "Vec" => some ".vec"
   | "IOError" => some ".fault"
+  | "String" => some ".text"
   | _ => none
 
 /-- The format of a represented scalar and the exponent of two that bounds its bits. -/
@@ -243,6 +254,10 @@ def flowOp (step : Json) : Gen String := do
     let some error := error.str?.bind payloadKind | throw "unsupported result error"
     let some step := step.str?.bind resultStep | throw "unknown result step"
     return s!".outcome {value} {error} {step} {← natural a}"
+  | .arr #[.str "string", .str value] => return s!".string {stringLiteral value}"
+  | .arr #[.str "text", step, refs] => do
+    let some step := step.str?.bind textStep | throw "unknown string step"
+    return s!".text {step} [{← naturals refs}]"
   | _ => throw "unsupported instruction"
 
 private def below (bound : Nat) (j : Json) (message : String) : Gen Nat := do

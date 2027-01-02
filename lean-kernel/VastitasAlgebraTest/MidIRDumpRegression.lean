@@ -153,6 +153,13 @@ private def calls : List (StorageEffects.Site Storage.Symbol) :=
       ((IOFault.all.map MidIR.ExactOp.fault ++ [MidIR.ExactOp.faultTag] ++
           IOPart.all.map MidIR.ExactOp.faultPart).all fun op =>
         (fromJson? (toJson op) : Except String MidIR.ExactOp).toOption == some op))
+  check "the type of a string and the steps on one read back"
+    ([MidIR.Ty.string, .option .string, .result .string .ioError, .result .int .string].all reads &&
+      (ty "\"string\"").toOption == some MidIR.Ty.string &&
+      ["\"String\"", "\"text\"", "\"str\"", "{\"text\":{\"value\":\"a\"}}"].all (fun text => !(ty text).isOk) &&
+      ([MidIR.TextOp.bytes, .scalars, .boundary].all fun op =>
+        (fromJson? (toJson op) : Except String MidIR.TextOp).toOption == some op) &&
+      !(fromJson? (toJson "equal") : Except String MidIR.TextOp).isOk)
   check "a type has one tag and each field of its constructor"
     ((ty "{\"option\":{\"payload\":\"nat\"}}").toOption == some (MidIR.Ty.option .nat) &&
       ["{\"option\":{\"payload\":\"nat\"},\"pair\":{\"element\":\"nat\"}}", "{\"option\":{}}",

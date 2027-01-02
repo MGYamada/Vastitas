@@ -177,6 +177,12 @@ these limits are the only reason to refuse a build of it.
 | Output | 4096 output descriptors per module. The block number of a write has the block limit of its function |
 | Core entry | 1,000,000 expanded work units. Each call pays its callee's cost again, both arms of a branch count, and the body of a loop counts once. This limit holds for a program with a loop too |
 
+The LLVM text has each byte of a
+[string literal](expressions.md#string-expressions) of an ordinary function
+twice, with three bytes for each. The string literals of a module therefore
+hold fewer than 2,796,203 bytes together. The error `E_LIMIT` for the text
+points to the manifest or the source file.
+
 The number of calls alone does not determine the cost. For example, take
 `s1(x) = x + 1` and define each `s2k(x)` by applying `sk` twice. The entry
 `s4096(0)` uses 32,767 execution units. `s4096(s1(0))` exceeds 32,768,

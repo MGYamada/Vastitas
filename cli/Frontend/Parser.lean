@@ -24,9 +24,13 @@ def errorCode (name : String) : Bool := ["ErrorKind", "UTF8Error"].contains name
 /-- The error types: those of one number and `IOError`. Each is a name and
 not a reserved word. -/
 def errorType (name : String) : Bool := errorCode name || name == "IOError"
+/-- The types of the libraries of IO and of UTF-8: the error types and the
+string type `String`. Each is a name and not a reserved word. -/
+def libraryType (name : String) : Bool := errorType name || name == "String"
 /-- A name that is a type where a type stands alone and nothing of the module
-has the name: an integer type of a fixed width or an error type. -/
-def namedType (name : String) : Bool := fixedWidth name || errorType name
+has the name: an integer type of a fixed width, an error type or the string
+type. -/
+def namedType (name : String) : Bool := fixedWidth name || libraryType name
 def setting (name : String) : Bool := name == "Scheme" || name == "CInfScheme"
 def ring (name : String) : Bool := name == "CInfReal"
 def abstractSelector (name : String) : Bool := name == "Any" || name == "Number"
@@ -300,7 +304,8 @@ private def represented (first : Token) : Parser Ty := do
 
 /-- The types of the values that an option or a result holds, as a message names them. -/
 def heldTypes : String :=
-  "`Nat`, `Int`, an integer of a fixed width, `ErrorKind`, `UTF8Error`, `IOError`, a pair, a vector or an option"
+  "`Nat`, `Int`, an integer of a fixed width, `ErrorKind`, `UTF8Error`, `IOError`, `String`, a pair, a vector " ++
+    "or an option"
 
 /-- Whether a type has the form of a pure type, which the request names as
 the part of an option or a result. The kernel decides which of them a part

@@ -299,6 +299,17 @@ def both_modes_replay_erased_values_without_output : IO Unit := do
 fn invoke(f: Fn<Int, Int>, u: Unit) -> Int { f(41) }
 fn main() -> Int { let callback = inc; invoke(callback, ()) }"
 
+/-- A string literal with a quote, a line break and a scalar of three bytes,
+both comparisons and the three methods. The function type keeps `main` with
+the ordinary checker, and the program has no loop. -/
+@[test ignore "needs the pinned Lean toolchain and the built proof oracle" limit 1800]
+def both_modes_replay_strings : IO Unit := do
+  replayFlow "fn main() -> Int {
+    let f: Fn<Int, Int> = fn(x: Int) -> Int { x + 37 };
+    let s = \"Aあ\\\"\\n\";
+    if s == \"Aあ\\\"\\n\" && s != \"\" && s.is_boundary(1) { f(int(s.byte_len()) - int(s.scalar_len())) + 3 } else { 1 }
+}"
+
 /-- The certificate computes with the bits of represented scalars, division
 and rounding included. One call per block needs no repeated-call rule. -/
 @[test ignore "needs the pinned Lean toolchain and the built proof oracle" limit 1800]

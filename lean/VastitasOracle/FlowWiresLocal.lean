@@ -85,6 +85,8 @@ theorem local_steps (op : Op) (valid : Op.validPrimitive count tables op = true)
   case realOp f ar args => exact real_steps _ _ _ _ _ _ _ hd bound _ _ _ _ f ar args typed
   case option payload step a => exact option_steps _ _ _ _ _ _ _ hd bound _ _ _ _ payload step a valid typed
   case vec element step args => exact vec_steps _ _ _ _ _ _ _ hd bound _ _ _ _ element step args typed
+  case string value => exact string_steps _ _ _ _ _ _ _ hd bound _ _ _ _ value
+  case text step args => exact text_steps _ _ _ _ _ _ _ hd bound _ _ _ _ step args typed
   case outcome value error step a =>
     have boxed : value.boxed = true ∧ error.boxed = true := by simpa [Op.validPrimitive] using valid
     exact result_steps _ _ _ _ _ _ _ hd bound _ _ _ _ value error step a boxed.1 boxed.2 typed

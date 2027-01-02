@@ -180,7 +180,8 @@ private def scan (file : Source) (names : Names) (here : Thunk Bindings) (start 
       if options && t.value == "[" && !(before == "fields" && previous == ":") then return .tokens
       -- An action has no `let _` on the indexed path. A callback does.
       if action && body == 1 && previous == "let" && t.value == "_" then return .tokens
-      if t.kind == .text && !(previous == "(" && before == "!") then return .tokens
+      -- The ordinary grammar has the string literal too.
+      if options && t.kind == .text && !(previous == "(" && before == "!") then return .tokens
       if ["{", ";"].contains previous then
         exprStmt := t.value == "(" || (t.kind == .name && !reserved t.value &&
           !["show", "println", "break", "continue"].contains t.value)
@@ -206,11 +207,11 @@ private def scan (file : Source) (names : Names) (here : Thunk Bindings) (start 
         (before == "&" && previous == "mut")
       -- The ordinary grammar has `match`, `Option<T>`, `Vec<Int>`,
       -- `Result<T, E>`, the integer types of a fixed width, the error types
-      -- of one number and `IOError` too. `options` is false for a function
-      -- that this grammar alone can read.
+      -- of one number, `IOError` and `String` too. `options` is false for a
+      -- function that this grammar alone can read.
       let selects := options ||
         !["match", "Option", "Vec", "Result", "I64", "I32", "U8", "USize", "U64", "ErrorKind", "UTF8Error",
-          "IOError"].contains t.value
+          "IOError", "String"].contains t.value
       if selects && (item || input || (value && t.value == "match") || (typePosition && types.contains t.value)) then
         -- A path such as match::g or Option::generic::q can name an
         -- indexed family. Its first segment alone selects no IO syntax.
@@ -235,8 +236,8 @@ def needed (file : Source) (names : Names := {}) : Bool := choose file names != 
 token `first` up to the byte `stop`, with the declarations and the imports of
 the whole file. With `options` false, `match`, `Option<T>`, `Vec<Int>`,
 `Result<T, E>`, the brackets of a vector, the integer types of a fixed width,
-the error types of one number and `IOError` choose nothing: the ordinary
-grammar has them. -/
+the error types of one number, `IOError`, `String` and a string literal choose
+nothing: the ordinary grammar has them. -/
 def chooser (file : Source) (names : Names := {}) : Token → Nat → Bool → Choice :=
   let here := Thunk.mk fun _ => bindings file
   fun first stop options =>

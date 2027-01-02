@@ -38,6 +38,22 @@ def FiniteTable.valid (t : FiniteTable) : Bool :=
   t.rows.length == t.dims.prod && t.rows.length ≤ 4096 && t.dims.all (· ≤ 4096) && t.rows.all (· < 4096) &&
     t.dims.length ≤ Indexed.FiniteTables.maxInputs
 
+/-- One step on a string: a step of MidIR or one of the two equalities. -/
+inductive TextStep where
+  | bytes
+  | scalars
+  | boundary
+  | equal
+  | differ
+  deriving DecidableEq, Repr
+
+def TextStep.name : TextStep → String
+  | .bytes => "text_bytes" | .scalars => "text_scalars" | .boundary => "text_boundary"
+  | .equal => "text_eq" | .differ => "text_ne"
+
+def TextStep.ofOp : TextOp → TextStep
+  | .bytes => .bytes | .scalars => .scalars | .boundary => .boundary
+
 inductive Op where
   | exact (step : Step)
   | invoke (callee : Nat) (args : List Nat)
@@ -69,6 +85,10 @@ inductive Op where
   | vec (element : VecElem) (step : VecOp) (operands : List Nat)
   /-- A step on a result whose value and error have these kinds. Each step reads one slot. -/
   | outcome (value error : Kind) (step : ResultOp) (operand : Nat)
+  /-- A string literal. -/
+  | string (value : String)
+  /-- A step on a string. -/
+  | text (step : TextStep) (operands : List Nat)
   deriving DecidableEq
 
 structure Edge where
@@ -214,6 +234,17 @@ def vecResult : VecOp → Kind
   | .len => .nat
   | .get => .option
 
+/-- The kinds of the operands of a step on a string. A byte offset is an `Int`. -/
+def textInputs : TextStep → List Kind
+  | .bytes | .scalars => [.text]
+  | .boundary => [.text, .int]
+  | .equal | .differ => [.text, .text]
+
+/-- The kind of the result of a step on a string. -/
+def textResult : TextStep → Kind
+  | .bytes | .scalars => .nat
+  | .boundary | .equal | .differ => .bool
+
 def Op.result (fs : Array Signature) : Op → Option Kind
   | .transfer s _ src => some (if src.isSome then .unit else cellKind s)
   | .unit => some .unit
@@ -231,6 +262,8 @@ def Op.result (fs : Array Signature) : Op → Option Kind
   | .option payload .get _ => some payload
   | .vec _ step _ => some (vecResult step)
   | .outcome value error step _ => some (resultOutput value error step)
+  | .string _ => some .text
+  | .text step _ => some (textResult step)
   | _ => some .bool
 
 def realInputs (f : BinaryFloat.Format) : RealOp → List Kind
@@ -245,7 +278,8 @@ theorem realInputs_length (f : BinaryFloat.Format) (op : RealOp) : (realInputs f
 
 def Op.inputs (fs : Array Signature) (o : Op) : Option (List Nat × List Kind) := do
   match o with
-  | .exact (.nat _) | .exact (.int _) | .boolean _ | .unit | .real .. | .finite _ | .status _ => return ([],[])
+  | .exact (.nat _) | .exact (.int _) | .boolean _ | .unit | .real .. | .finite _ | .status _ | .string _ =>
+    return ([],[])
   | .realOp f op args => return (args, realInputs f op)
   | .transfer s _ src => return (src.toList, src.toList.map fun _ => cellKind s)
   | .realCompare f _ a b => return ([a,b],[.real f,.real f])
@@ -263,6 +297,7 @@ def Op.inputs (fs : Array Signature) (o : Op) : Option (List Nat × List Kind) :
   | .option payload step a => return ([a], [optionInput payload step])
   | .vec element step args => return (args, vecInputs element step)
   | .outcome value error step a => return ([a], [resultInput value error step])
+  | .text step args => return (args, textInputs step)
 
 /-- The result kinds of a primitive, with the name of the runtime function. -/
 def primitiveResults : List (Kind × String) :=
@@ -407,7 +442,7 @@ def Code.validEntry (c : Code) (entry : Nat) : Bool := Id.run do
     bytes := bytes + (label.getD "").utf8ByteSize
     unless prior < i && !b.params.isEmpty &&
         !(b.params.head? matches some .indexed | some .finite | some .status | some (.complex _) | some .option |
-          some .vec | some .outcome | some .fault) &&
+          some .vec | some .outcome | some .fault | some .text) &&
         bytes ≤ maxLabelBytes do
       return false
     prior := i
@@ -564,6 +599,12 @@ def translateOp (code : Opcode .execution) (refs : List Nat) (table : Table := {
   | .compare op .int, [a,b] => return .exact (.compare .int op a b)
   | .compare .eq .bool, [a,b] => return .boolEq a b
   | .compare .ne .bool, [a,b] => return .boolNe a b
+  | .compare .eq .string, [a,b] => return .text .equal [a,b]
+  | .compare .ne .string, [a,b] => return .text .differ [a,b]
+  | .text value, [] => return .string value
+  | .textOp step, args => do
+    guard (args.length == (textInputs (.ofOp step)).length)
+    return .text (.ofOp step) args
   | .real f bits, [] => return .real f bits
   | .realOp f op, args => return .realOp f op args
   | .optionOp payload step, [a] => do
@@ -619,6 +660,7 @@ def readKind : String → Option Kind
   | "Vec" => some .vec
   | "Result" => some .outcome
   | "IOError" => some .fault
+  | "String" => some .text
   | "F32<CC>" => some (.complex .binary32) | "F64<CC>" => some (.complex .binary64)
   | "F32<RR>" => some (.real .binary32) | "F64<RR>" => some (.real .binary64)
   | t => Kind.read t

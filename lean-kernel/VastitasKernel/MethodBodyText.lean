@@ -51,6 +51,9 @@ private def look : Parser (String × Token) := do
   let pair ← match t.kind with
     | .word name => pure (name, t)
     | .separator => pure ("::", t)
+    -- A string literal is its text with the two quotes. No other token
+    -- begins with a quote.
+    | .opaque => pure (f.input.extract ⟨t.span.start - f.base⟩ t.after.pos, t)
     | .symbol ch => do
       if ch.isDigit then
         let first : String.Pos.Raw := ⟨t.span.start - f.base⟩
@@ -178,6 +181,7 @@ private def pureType : Core.PureType → Parser Unit
     pureType error
     takeText ">"
   | .ioError => takeText "IOError"
+  | .string => takeText "String"
 
 private def dataType : Source.DataType → Parser Unit
   | .pure type => pureType type
@@ -448,6 +452,7 @@ mutual
         | .binary _ left _ _ | .invoke left _ _ => some left.span.start
         -- An index and a method follow their first operand.
         | .vector form (left :: _) _ => if form == .literal then none else some left.span.start
+        | .text _ (left :: _) _ => some left.span.start
         | _ => none
       let mut grouped ← openings Limits.sourceNesting firstOperand
       let required := if grouped > 0 then 0 else minPower
@@ -598,6 +603,20 @@ mutual
         spell [".", "get", "("]
         separated [index] (expr fuel 0) ")"
       | .vector .. => throw "a vector form has one or two operands"
+      | .text (.literal spelling) [] _ =>
+        unless spelling.startsWith "\"" do throw "a string literal begins with a quote"
+        takeText spelling
+      | .text .byteLength [value] _ =>
+        expr fuel 15 value
+        spell [".", "byte_len", "(", ")"]
+      | .text .scalarLength [value] _ =>
+        expr fuel 15 value
+        spell [".", "scalar_len", "(", ")"]
+      | .text .boundary [value, index] _ =>
+        expr fuel 15 value
+        spell [".", "is_boundary", "("]
+        separated [index] (expr fuel 0) ")"
+      | .text .. => throw "a string form has no operand, one or two"
       for _ in [:grouped] do takeText ")"
       sameSpan start e.span
 

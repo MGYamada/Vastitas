@@ -83,6 +83,18 @@ theorem global_step (fn i dst : Nat) {s : Step} {v : String}
   simp only [globalStep,apart start "@vq_at" (by decide),start,Bool.false_eq_true,↓reduceIte,back,bind,
     Option.bind_some,split,idx,read_global _ _ _ e hd,pure,put]
 
+/-- The constant of a string literal begins with `@t`. -/
+theorem text_start (fn i dst : Nat) (value : String) : (textGlobal fn i dst value).text.startsWith "@t" :=
+  text_prefix "@t" _
+
+/-- The scan of the heading passes the constant of a string literal: the
+reader takes the literal from the tag of its call. -/
+theorem text_step (fn i dst : Nat) (value : String) (c : Constants) (r : Reports) :
+    globalStep fn (textGlobal fn i dst value).text (c,r) = some (.yield (c,r)) := by
+  simp only [globalStep,apart (text_start fn i dst value) "@vq_at" (by decide),
+    apart (text_start fn i dst value) "@c" (by decide),Bool.false_eq_true,↓reduceIte]
+  rfl
+
 private theorem one (fn i dst : Nat) (op : Op) (c : Constants) (r : Reports)
     (hi : i < 100000) (hd : dst < 100000) :
     ∃ c', Steps (globalStep fn) ((global fn i (op,dst)).toList.map Line.text) (c,r) (c',r) ∧
@@ -106,6 +118,10 @@ private theorem one (fn i dst : Nat) (op : Op) (c : Constants) (r : Reports)
           have ne := Nat.ne_of_lt (h.resolve_left (by simp))
           simp [put,Std.HashMap.getElem?_insert,Ne.symm ne]
         · simp [put,Std.HashMap.getD_insert,Ne.symm hj]
+  | string value =>
+    refine ⟨c,?_,by simp,by simp⟩
+    simp only [global,pure,Option.toList_some,List.map_cons,List.map_nil]
+    exact .cons (text_step fn i dst value c r) .nil
   | _ => exact ⟨c,.nil,by simp,by simp⟩
 
 /-- Reading one block preserves all other blocks and the destinations
@@ -234,15 +250,20 @@ theorem reports_present (f : Func) (l : Line) (h : l ∈ reports f) : l.text.sta
   exact FlowReports.constant_start _ _
 
 theorem globals_present (fn : Nat) (f : Func) (l : Line) (h : l ∈ globals fn f) :
-    l.text.startsWith "@c" := by
+    l.text.startsWith "@c" ∨ l.text.startsWith "@t" := by
   obtain ⟨⟨b,i⟩,_,hx⟩ := List.mem_flatMap.mp h
   obtain ⟨⟨op,dst⟩,_,e⟩ := List.mem_filterMap.mp hx
-  simp only [global] at e
-  split at e
-  · obtain ⟨v,_,e⟩ := Option.bind_eq_some_iff.mp e
+  cases op with
+  | string value =>
+    simp only [global,pure,Option.some.injEq] at e
+    rw [← e]
+    exact .inr (text_start fn i dst value)
+  | exact step =>
+    simp only [global] at e
+    obtain ⟨v,_,e⟩ := Option.bind_eq_some_iff.mp e
     rw [← Option.some.inj e]
-    apply text_prefix
-  · contradiction
+    exact .inl (text_prefix _ _)
+  | _ => simp [global] at e
 
 theorem define_start (fn : Nat) (f : Func) : (defineLine fn f).text.startsWith "define " := by
   unfold defineLine
@@ -308,8 +329,8 @@ theorem public_name (fn : Nat) (f : Func) :
         simp only [publicName,List.nil_append,List.cons_append,List.map_cons,List.head?_cons,Option.filter_some,
           apart start "; public " (by decide),Bool.false_eq_true,↓reduceIte,Option.map_none]
     | cons l ls =>
-      have start := globals_present fn f l (eq ▸ List.mem_cons_self ..)
-      simp only [publicName,List.cons_append,List.map_cons,List.head?_cons,Option.filter_some,
-        apart start "; public " (by decide),Bool.false_eq_true,↓reduceIte,Option.map_none]
+      rcases globals_present fn f l (eq ▸ List.mem_cons_self ..) with start | start <;>
+        simp only [publicName,List.cons_append,List.map_cons,List.head?_cons,Option.filter_some,
+          apart start "; public " (by decide),Bool.false_eq_true,↓reduceIte,Option.map_none]
 
 end VastitasOracle.FlowGlobals

@@ -380,6 +380,10 @@ a protocol error. -/
          "main.vast:1:66: E_LEX:"),
         (longReference,
          "main.vast:1:80: E_LIMIT: the reference of `calibrate` has at most 256 bytes (`recordTextBytes`), but this one has 257"),
+        -- A recorded text without a closing quote has the error of a recorded text, at the literal.
+        ("indexed calibration K: Calibration<P> = calibrate(method = type_a, reference = \"JCGM, revision = r);\n",
+         "main.vast:1:80: E_PARSE: the reference of `calibrate` holds printable ASCII characters other than `\\` " ++
+           "between double quotes"),
         ("indexed convention c = hbar_two;\n",
          "main.vast:1:24: E_TYPE: a convention is `hbar_one`, the one convention of the profile"),
         ("fn half(n: Int) -> Int { n /= 2 }\n",

@@ -458,6 +458,47 @@ class RuleTests(unittest.TestCase):
             self.assertEqual(self.names(function(form)), [shared])
             self.assertEqual(self.names(function(loop, form)), [])
 
+    def test_a_macro_call_belongs_to_the_checker_that_reads_its_function(self):
+        def block(*children):
+            return Node("BlockExpression", ["{", *children, "}"])
+
+        def function(*body, head=("fn", "f")):
+            return Node("Item", [Node("VisibleItem", [Node("Function", [Node("OrdinaryFunction", [
+                *head, "(", ")", "->", Node("Type", ["Int"]), block(*body)])])])])
+
+        def call(*tokens, path=("m",)):
+            return Node("Expression", [Node("MacroCallExpression", [
+                Node("PathExpression", list(path)), "!", "(", *(Node("TokenTree", [token]) for token in tokens),
+                ")"])])
+        name = "macro call that the checker of macros and IO reads"
+        rule = next(rule for rule in derivations.RULES if rule.name == name)
+        self.assertTrue(rule.optional and rule.replaces)
+        loop = Node("Statement", [Node("WhileStatement", ["while", expression("a"), block()])])
+        # With a loop the function is one of the ordinary grammar, which reads the call.
+        self.assertEqual(self.names(function(loop, call("a"))), [])
+        self.assertEqual(self.names(function(call("a"))), [name])
+        self.assertEqual(self.names(call("a")), [name])
+        # A word of a loop between the parentheses of a call is no loop of the function.
+        self.assertEqual(self.names(function(call("while"))), [name])
+        self.assertEqual(self.names(function(call("loop", "a"))), [name])
+        self.assertEqual(self.names(function(loop, call("while"))), [])
+        # A finite binder and a type `Fn<…>` are forms of the ordinary grammar alone too.
+        self.assertEqual(self.names(function(call("a"), head=("fn", "f", "<", "n", ":", "N", ">"))), [])
+        lambda_value = Node("Expression", [Node("LambdaExpression", [
+            "fn", "(", "g", ":", Node("Type", ["Fn", "<", "Int", ",", "Int", ">"]), ")", "->", "Int", block()])])
+        self.assertEqual(self.names(function(Node("Statement", [Node("LetStatement", ["let", "h", "=", lambda_value, ";"])]),
+                                             call("a"))), [])
+        # Flat mode keeps a function with `pub` or with a path from the ordinary checker.
+        self.assertIn(name, self.names(function(loop, call("a", path=("a", "::", "m"))), "flat"))
+        self.assertEqual(self.names(function(loop, call("a", path=("a", "::", "m")))), [])
+        self.assertEqual(self.names(function(loop, call("a")), "flat"), [])
+        # A call of the grammar of macros and IO is no form of this rule.
+        effect = Node("EffectItem", [Node("EffectFunction", ["fn", "f", "(", ")", "->", "Int", "{", Node("MacroCall", [
+            Node("Path", ["m"]), "!", "(", ")"]), "}"])])
+        self.assertEqual(self.names(effect), [])
+        self.assertEqual(list(derivations.outside_macro_calls(function(loop, call("while", "b")))),
+                         ["fn", "f", "(", ")", "->", "Int", "{", "while", "a", "{", "}", "m", "!", "}"])
+
     def test_a_library_type_before_a_path_separator_selects_the_other_grammar(self):
         def expression(*tokens):
             return Node("Expression", list(tokens))

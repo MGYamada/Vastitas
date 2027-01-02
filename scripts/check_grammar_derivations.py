@@ -802,6 +802,41 @@ def shared_form(tree, mode, grammar):
             return
 
 
+def outside_macro_calls(node):
+    """The tokens of a tree outside the parentheses of its macro calls: a call keeps its path and its `!`."""
+    for child in node.children:
+        if not isinstance(child, Node):
+            yield child
+        elif child.name in ("MacroCallExpression", "MacroCall"):
+            for part in child.children:
+                if part == "(":
+                    break
+                yield from part.leaves() if isinstance(part, Node) else [part]
+        else:
+            yield from outside_macro_calls(child)
+
+
+def macro_call(tree, mode, grammar):
+    """A macro call of the ordinary grammar that the checker of macros and IO reads: one outside an
+    ordinary function with a form of the ordinary grammar alone outside its calls, and each one of flat
+    mode beside `pub` or a path. The other checker has its own grammar for the whole function."""
+    call = next((node for node in tree.nodes() if node.name == "MacroCallExpression"), None)
+    if call is None:
+        return
+    tokens = list(tree.leaves())
+    unit = tree
+    while unit.name != "OrdinaryFunction" and len(unit.children) == 1 and isinstance(unit.children[0], Node):
+        unit = unit.children[0]
+    if unit.name == "VisibleItem" or tree.name in ("Item", "EffectItem") and tokens[:1] == ["pub"]:
+        unit = next((child for child in unit.nodes() if child.name == "OrdinaryFunction"), unit)
+    direct = unit.name == "OrdinaryFunction" or tree.name not in ("Item", "EffectItem", "ResourceStatement")
+    inner = list(outside_macro_calls(unit if unit.name == "OrdinaryFunction" else tree))
+    ordinary = direct and ordinary_alone(inner, ":" if tree.name == "Type" else "")
+    if ordinary and not (mode == "flat" and ("pub" in tokens or "::" in tokens)):
+        return
+    yield call, PARSE_CODES
+
+
 # The types of the libraries with macros or IO that qualify a constructor or a function.
 LIBRARY_QUALIFIERS = frozenset({"Path", "PathBuf", "OsStr", "OsString", "ErrorKind", "IOError", "File",
                                 "OpenOptions", "BufReader", "BufWriter", "SeekFrom", "Vec"})
@@ -953,6 +988,10 @@ RULES = (
          "forms of "
          "the indexed language in a function with a while, a loop, a finite binder or an Fn type, and the "
          "forms of that chapter in every other function", "E_PARSE", shared_form, optional=True, replaces=True),
+    Rule("macro call that the checker of macros and IO reads", "Macros, IO and UTF-8, Macro calls in ordinary "
+         "functions: a macro call is an expression of the indexed language in a function with a while, a loop, "
+         "a finite binder or an Fn type, and it makes every other function a function with macros or IO, which "
+         "has the grammar of that chapter", "E_PARSE", macro_call, optional=True, replaces=True),
     Rule("type of a library with macros or IO before ::", "Macros, IO and UTF-8, Checking boundary: the names "
          "of the library modules and types select that grammar when they can come from a library",
          "E_PARSE", library_qualifier, optional=True, replaces=True),

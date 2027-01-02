@@ -82,6 +82,9 @@ structure Cursor where
   elses : Option (Std.HashSet Nat) := none
   indexed : Bool := false
   observations : Array Observation := #[]
+  /-- The text is the proposal of a file with macros or IO. There a macro
+  call is an expression whose tokens the kernel reads. -/
+  macros : Bool := false
   deriving Inhabited
 
 abbrev Parser := EStateM Diagnostic Cursor

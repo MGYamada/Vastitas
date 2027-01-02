@@ -155,6 +155,13 @@ mutual
     | vector (form : VectorForm) (operands : List Expr) (span : Span)
     /-- A form of a string, with its operands in the order of the text. -/
     | text (form : TextForm) (operands : List Expr) (span : Span)
+    /-- A macro call `callee!(…)` as a request holds it: the tokens between the
+    parentheses are no part of the tree. -/
+    | macroCall (callee : Source.Path) (span : Span)
+    /-- A macro call with the expression that the kernel reads for its
+    expansion. No request holds this form: the kernel makes it from the tokens
+    of the call. -/
+    | expansion (callee : Source.Path) (value : Expr) (span : Span)
     deriving Repr, Inhabited
   inductive Stmt where
     | letE (name : String) (annotation : Option FnType) (value : Expr) (span : Span)
@@ -210,7 +217,7 @@ def Expr.span : Expr → Span
   | .invoke _ _ span | .lambda _ _ _ span
   | .lifted _ span | .unary _ _ span | .binary _ _ _ span | .branch _ _ _ span
   | .block _ span | .pack _ _ _ span | .loopE _ span | .matchE _ _ _ span | .vector _ _ span
-  | .text _ _ span => span
+  | .text _ _ span | .macroCall _ span | .expansion _ _ span => span
 
 def Stmt.span : Stmt → Span
   | .letE _ _ _ span | .unpack _ _ _ span | .mutE _ _ _ span | .assign _ _ span | .ifE _ _ _ span

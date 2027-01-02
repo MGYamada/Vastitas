@@ -1,0 +1,31 @@
+use monad::io::println;
+use monad::error::exit_status;
+
+macro square($x: expr) -> expr {
+    quote { { let value = $x; value * value } }
+}
+
+macro at_most($x: expr, $limit: expr) -> expr {
+    quote { { let value = $x; if value > $limit { $limit } else { value } } }
+}
+
+// The sum of the squares of the numbers below n, each square at most 50.
+// The function has a loop, so it is an ordinary function with macro calls.
+fn capped_squares(n: Int) -> Int {
+    let mut i = 0;
+    let mut sum = 0;
+    while i < n {
+        sum = sum + at_most!(square!(i), 50);
+        i = i + 1;
+    }
+    sum
+}
+
+fn program(out: &mut StdOut) -> Result<Int, IOError> !{io.stdout(out)} {
+    println!("{}", capped_squares(10));
+    Ok(0)
+}
+
+fn main() -> StdIO<Int> {
+    bind(StdIO::from_fn(program), exit_status)
+}

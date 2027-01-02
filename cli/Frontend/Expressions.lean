@@ -639,6 +639,34 @@ mutual
       let args ← arguments false
       node (.invoke callee args.items) (← through callee.span) (max callee.depth args.depth)
 
+  /-- A macro call after its name, at `!`. The tokens between the parentheses
+  are tokens of the grammar of macros and IO, and no expression of this
+  grammar. The kernel reads them from the file when it expands the call, so
+  the tree has the name and the place of the call. -/
+  private partial def macroCall (name : String) (start : Span) : Parser Expr := do
+    discard advance
+    let c ← get
+    let first := c.token
+    let mut p := c.next
+    let mut depth := 0
+    let mut last := first
+    repeat
+      let (t, next) ← ofExcept (lexQuoted c.file p)
+      if t.kind == .eof then throw ⟨"E_PARSE", s!"unclosed macro call `{name}!(`", start.through first.span⟩
+      p := next
+      last := t
+      if t.kind == .text then continue
+      if ["(", "[", "{"].contains t.value then depth := depth + 1
+      else if [")", "]", "}"].contains t.value then
+        if depth == 0 then
+          unless t.value == ")" do
+            throw ⟨"E_PARSE", s!"expected `)` at the end of the macro call, found `{t.value}`", t.span⟩
+          break
+        depth := depth - 1
+    let (token, next) ← ofExcept (lex c.file p)
+    set { c with token, next, previous := last.span }
+    node (.macroCall name) (← through start)
+
 private partial def reference (t : Token) : Parser Expr := do
     let mut name := t.value
     if name == "self" && (← atToken "::") then
@@ -667,7 +695,9 @@ private partial def reference (t : Token) : Parser Expr := do
           return ← node kind (← through t.span) args.depth
         name := name ++ "::" ++ (← if package then pathComponent else identifier).value
     if ← atToken "!" then
-      if ← secondIs "(" then throw (macroError name (t.span.through (← peek).span) (← get).action)
+      if ← secondIs "(" then
+        unless (← get).macros do throw (macroError name (t.span.through (← peek).span) (← get).action)
+        return ← macroCall name t.span
     node (.variable name) (← through t.span)
 
   /-- An `if` after its keyword. Only a statement can be without `else`, and

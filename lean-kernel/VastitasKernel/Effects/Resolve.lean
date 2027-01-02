@@ -364,14 +364,3 @@ def bound (idx : Index) (t : Tok) : Named :=
 
 end Index
 end VastitasKernel.Effects
-
-namespace VastitasKernel.ResourceSource.Wire
-
-/-- The token files of a request and what the ordinary checker reads of
-them, with the index of the declarations for the choice of each function. -/
-def surface (j : Lean.Json) : Effects.Check SurfaceInput :=
-  surfaceWith (fun project => do
-    let index ← Effects.Index.build project
-    return ⟨index.named, index.bound⟩) j
-
-end VastitasKernel.ResourceSource.Wire

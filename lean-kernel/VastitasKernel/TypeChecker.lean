@@ -1,4 +1,5 @@
 import VastitasKernel.Effects.Elaborate
+import VastitasKernel.Effects.Ordinary
 
 set_option autoImplicit false
 
@@ -65,6 +66,10 @@ structure TypedProgram (j : Json) (goal : Goal) where
 /-- Decode the program once and choose the entry rule before checking any
 body. Keep the equation for the same wire check used by the proof oracle. -/
 def typeCheck (j : Json) (goal : Goal) : Except Diagnostic (TypedProgram j goal) := do
+  -- The kernel alone reads a macro call: the expansion in a projection comes
+  -- from `surface`, and never from the request.
+  if holdsExpansion j then
+    throw {code := "E_PROTOCOL", message := "a request cannot hold the expansion of a macro call"}
   let source ← if (j.getObjVal? "effects").isOk then
     match decoded : surface j with
     | .error d => throw d
@@ -79,7 +84,9 @@ def typeCheck (j : Json) (goal : Goal) : Except Diagnostic (TypedProgram j goal)
   | .ok p =>
     let main := !source.tokenEntry && goal.requiresEntry p.declaresEntry
     match accepted : checkDecoded decoded main with
-    | .error d => throw d
+    -- The ordinary checker reads a binding of a quote under a name that the
+    -- kernel makes. The message has the name of the macro.
+    | .error d => throw (Indexed.Source.Bodies.quoteSpellings d)
     | .ok req =>
       have same := Except.ok.inj (decoded.symm.trans req.decoded)
       let ⟨revision⟩ ← source.validateRevision req

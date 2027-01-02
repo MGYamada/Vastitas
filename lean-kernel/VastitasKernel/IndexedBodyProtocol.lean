@@ -273,6 +273,18 @@ mutual
       | "text" =>
         fields j (common ++ ["spelling"])
         return .text (.literal (← str j "spelling")) [] span
+      | "macro" =>
+        -- A request names the macro and the place of the call. The kernel
+        -- adds `value`, the expression of the expansion, before the ordinary
+        -- checker reads the function.
+        let callee ← namedPath (← str j "callee") span
+        match j.getObjVal? "value" with
+        | .ok value =>
+          fields j (common ++ ["callee", "value"])
+          return .expansion callee (← expression fuel value) span
+        | .error _ =>
+          fields j (common ++ ["callee"])
+          return .macroCall callee span
       | _ => throw "unknown indexed expression kind"
   def statement : Nat → Json → Except String FunctionSource.Stmt
     | 0, _ => throw "IR nesting exceeds the supported limit"

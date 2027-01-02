@@ -284,7 +284,7 @@ Chapter: [Expressions](../language/expressions.md).
 ```text
 Expression -> LiteralExpression | UnitExpression | PathExpression
     | GroupedExpression | BlockExpression | NewmathExpression | FloatExpression | IfExpression | MatchExpression
-    | VectorExpression | ItemExpression | LengthExpression | StringExpression
+    | VectorExpression | ItemExpression | LengthExpression | StringExpression | MacroCallExpression
     | CallExpression | OperatorExpression | LambdaExpression | PackExpression | FiniteLookupExpression
     | FiniteCallExpression
 ```
@@ -359,6 +359,12 @@ LengthExpression -> Expression `.` `len` `(` `)`
 StringExpression -> TEXT_LITERAL
     | Expression `.` ( `byte_len` | `scalar_len` ) `(` `)`
     | Expression `.` `is_boundary` `(` Expression `)`
+```
+
+[Macro call expressions](../language/expressions.md#macro-call-expressions):
+
+```text
+MacroCallExpression -> PathExpression `!` `(` TokenTree* `)`
 ```
 
 [Call expressions](../language/expressions.md#call-expressions):

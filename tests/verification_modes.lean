@@ -299,6 +299,17 @@ def both_modes_replay_erased_values_without_output : IO Unit := do
 fn invoke(f: Fn<Int, Int>, u: Unit) -> Int { f(41) }
 fn main() -> Int { let callback = inc; invoke(callback, ()) }"
 
+/-- Macro calls in a function that the ordinary checker reads. The function
+type keeps the function with that checker, the kernel expands the calls, and
+both modes certify the program of the expansions. -/
+@[test ignore "needs the pinned Lean toolchain and the built proof oracle" limit 1800]
+def both_modes_replay_the_expansions_of_macro_calls : IO Unit := do
+  replayFlow "fn double(x: Int) -> Int { x + x }
+macro quad($x:expr) -> expr { quote { double(double($x)) } }
+macro twice($x:expr) -> expr { quote { { let value = $x; value + value } } }
+fn f(n: Int, g: Fn<Int, Int>) -> Int { quad!(g(n)) + twice!(n) }
+fn main() -> Int { f(3, double) + 12 }"
+
 /-- A string literal with a quote, a line break and a scalar of three bytes,
 both comparisons and the three methods. The function type keeps `main` with
 the ordinary checker, and the program has no loop. -/

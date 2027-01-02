@@ -129,7 +129,27 @@ private def scan (file : Source) (names : Names) (here : Thunk Bindings) (start 
   repeat
     let .ok (t, next) := lexQuoted file p | return .indexed
     if t.kind == .eof || t.span.start ≥ file.offset + stop then return .indexed
-    if bang && t.value == "(" then return .tokens
+    if bang && t.value == "(" then
+      if options then return .tokens
+      -- The ordinary grammar reads a macro call in a function that it alone
+      -- can read: the kernel expands the call for it. The tokens between the
+      -- parentheses are tokens of the grammar of macros and IO, and choose
+      -- nothing here.
+      let mut depth := 1
+      let mut q := next
+      while depth > 0 do
+        let .ok (inner, after) := lexQuoted file q | return .indexed
+        if inner.kind == .eof || inner.span.start ≥ file.offset + stop then return .indexed
+        if inner.kind == .symbol then
+          if ["(", "[", "{"].contains inner.value then depth := depth + 1
+          if [")", "]", "}"].contains inner.value then depth := depth - 1
+        q := after
+      p := q
+      before := "("
+      previous := ")"
+      bang := false
+      custom := false
+      continue
     if t.kind == .name && previous != "::" then head := t.value
     -- These type spellings can also be variable names on the indexed path.
     if t.value == "new" && previous == "::" && before == "String" then return .tokens
@@ -236,8 +256,8 @@ def needed (file : Source) (names : Names := {}) : Bool := choose file names != 
 token `first` up to the byte `stop`, with the declarations and the imports of
 the whole file. With `options` false, `match`, `Option<T>`, `Vec<Int>`,
 `Result<T, E>`, the brackets of a vector, the integer types of a fixed width,
-the error types of one number, `IOError`, `String` and a string literal choose
-nothing: the ordinary grammar has them. -/
+the error types of one number, `IOError`, `String`, a string literal and a
+macro call choose nothing: the ordinary grammar has them. -/
 def chooser (file : Source) (names : Names := {}) : Token → Nat → Bool → Choice :=
   let here := Thunk.mk fun _ => bindings file
   fun first stop options =>

@@ -93,7 +93,21 @@ private def needsManifest (subject form : String) (place : Token) : Diagnostic :
 /-- The form of a function that the checker of macros and IO does not have,
 with its place: a loop, a finite binder or a type `Fn<…>`. `inner` holds the
 tokens of the function from `fn`. -/
-private def ordinaryForm (inner : Array Token) : Option (String × Token) := Id.run do
+private def ordinaryForm (tokens : Array Token) : Option (String × Token) := Id.run do
+  -- The tokens between the parentheses of a macro call are tokens of the
+  -- grammar of macros and IO: a word `while` there is no loop of the function.
+  let mut inner : Array Token := #[]
+  let mut depth := 0
+  for x in tokens, i in [:tokens.size] do
+    if depth > 0 then
+      if x.kind == .symbol then
+        if ["(", "[", "{"].contains x.value then depth := depth + 1
+        if [")", "]", "}"].contains x.value then depth := depth - 1
+      if depth > 0 then continue
+    else if x.kind == .symbol && x.value == "(" && i ≥ 2 && tokens[i - 1]!.value == "!" &&
+        tokens[i - 2]!.kind == .name && !reserved tokens[i - 2]!.value then
+      depth := 1
+    inner := inner.push x
   let mut previous := ""
   for x in inner do
     if x.kind == .name && ["while", "loop"].contains x.value && !["::", "."].contains previous then
@@ -241,7 +255,8 @@ def shared (limits : Limits) (file : File) (names : Names) (package : Bool) (sin
       continue
     let parsed : Except Diagnostic Function := do
       let (token, next) ← lex file.toSource ⟨head.span.start - file.offset, head.span.line, head.span.column⟩
-      let cursor : Cursor := { file := file.toSource, token, next, limits, package, entry := false }
+      let cursor : Cursor := { file := file.toSource, token, next, limits, package, entry := false,
+                               macros := only.isSome }
       match (Parser.functionDecl isPublic).run cursor with
       | .error d _ => throw d
       | .ok (.body f _) _ =>
@@ -340,7 +355,7 @@ def parseFlatShared (limits : Limits) (files : Array File) (names : Names) : Exc
   for proposal in proposals do
     functions := functions + proposal.functions
     if proposal.functions == 0 then continue
-    match Parser.parseFile limits proposal.source declarations with
+    match Parser.parseFile limits proposal.source declarations (macros := true) with
     | .ok next => declarations := next
     | .error _ => return empty
   if functions == 0 then return empty

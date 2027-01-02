@@ -179,6 +179,37 @@ private def resolve (idx : Index) : Nat → Expr → M Expr
         else values := values.push (← resolve idx fuel arg)
       return .call callee values ty
 
+/-- The expression of an expansion with every macro call in it expanded too.
+No name is resolved here: the reader of the expression decides what a name
+means. -/
+private def unfold (idx : Index) : Nat → Expr → M Expr
+  | 0, e => throw (problem "E_LIMIT" "recursive macro or expression nesting limit exceeded" e.head.span)
+  | fuel+1, e => do
+    charge 1 e.head.span
+    match e with
+    | .atom _ => return e
+    | .invoke name raw => unfold idx fuel (← invocation idx name raw)
+    | .callback t signature body => return .callback t signature (← unfold idx fuel body)
+    | .line name pieces args =>
+      charge pieces.size name.span
+      return .line name pieces (← args.mapM (unfold idx fuel))
+    | .block site items tail =>
+      let items ← items.mapM fun (b, rhs) => do return (b, ← unfold idx fuel rhs)
+      return .block site items (← unfold idx fuel tail)
+    | .cases site value arms =>
+      let value ← unfold idx fuel value
+      return .cases site value (← arms.mapM fun (p, rhs) => do return (p, ← unfold idx fuel rhs))
+    | .call t args ty => return .call t (← args.mapM (unfold idx fuel)) ty
+
+/-- The expression that the macro call `name!(raw)` stands for, with the
+calls in it expanded: the same declaration, the same marks and the same
+reading as in a function with macros or IO. `mark` and `work` are the last
+mark and the work of the expansions before it, and the result has those after
+it. -/
+def call (idx : Index) (name : Tok) (raw : Tokens) (mark work : Nat) : Check (Expr × Nat × Nat) := do
+  let (e, after) ← (do unfold idx maxDepth (← invocation idx name raw)).run { mark, work }
+  return (e, after.mark, after.work)
+
 /-- Every body in use, including a function with no path from main, gets a
 position. Charge repeated calls and deferred callbacks before emitting code. -/
 private def order (bodies : Array Body) : Check (Array Nat) := do

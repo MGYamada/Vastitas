@@ -435,6 +435,27 @@ private def resultEffects (effects : Option (List String)) : Parser Unit := do
     separated names (fun name => spell ["io", ".", name]) ")" false
     takeText "}"
 
+/-- The tokens of a macro call after its `(`, up to the `)` that closes it.
+No tree describes them: the kernel reads them from the tokens of the file when
+it expands the call. A string is one token, and the groups of the file are
+balanced before any function is read. `depth` counts the open groups. -/
+private def macroTokens : Nat → Nat → Parser Unit
+  | 0, _ => throw "unclosed macro call"
+  | fuel + 1, depth => do
+    let state ← get
+    let .ok t := (← read).next state.last.after | throw "expected another token in a macro call"
+    set {state with last := t, ahead := none}
+    match t.kind with
+    | .eof => throw "unclosed macro call"
+    | .symbol ch =>
+      if ch == '(' || ch == '[' || ch == '{' then macroTokens fuel (depth + 1)
+      else if ch == ')' || ch == ']' || ch == '}' then
+        match depth with
+        | 0 => unless ch == ')' do throw "mismatched delimiter in a macro call"
+        | inner + 1 => macroTokens fuel inner
+      else macroTokens fuel depth
+    | _ => macroTokens fuel depth
+
 /-- The receiver and method must agree with the checked stream binding.
 There is no observation spelling for a direct (pure) entry. -/
 private def streamWrite (printed : Bool) : Parser Unit := do
@@ -510,6 +531,13 @@ mutual
         fnType result
         withPolicies [] (withLoop false (block [] fuel body))
       | .lifted .. => throw "a lifted symbol has no source spelling"
+      | .macroCall callee _ | .expansion callee _ _ =>
+        -- The expansion is the kernel's reading of these tokens, and no part
+        -- of the tree that they are compared with.
+        path callee.path
+        takeText "!"
+        takeText "("
+        macroTokens ((← read).remaining (← get).last.after) 0
       | .unary op operand _ =>
         unless ["!", "-"].contains op && required ≤ 13 do throw "invalid unary operator or grouping"
         operator op

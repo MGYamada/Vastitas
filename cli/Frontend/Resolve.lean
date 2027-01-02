@@ -202,6 +202,8 @@ mutual
   private partial def expr (g : Globals) (e : Expr) (edges ringPosition : Bool) : M Unit := do
     match e.kind with
     | .integer .. | .floating .. | .text .. | .boolean .. | .unit => pure ()
+    -- The kernel reads the names of a macro call.
+    | .macroCall _ => pure ()
     | .finiteLookup .. | .indexedPack .. => pure () -- only in packages
     | .variable name => variableName g name e.span ringPosition
     | .call name args =>

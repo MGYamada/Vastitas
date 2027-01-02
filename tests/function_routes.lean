@@ -119,10 +119,10 @@ shows the name that leads there. -/
     "fn g(n: Int) -> Int { let h = fn(x: Int) -> Int { x }; h(n) + made() }\nfn main() -> Int { g(2) }\n")
     "E_FUNCTION"
   expect! error.contains "`g` is read as a function with macros or IO because it names `made`", error
-  -- A function with a macro of its own needs no note.
-  let error ← fails (one ++ "fn made(n: Int) -> Int { let mut i = 0; while i < n { i = i + one!(); } i }\n" ++
-    "fn main() -> Int { made(2) }\n") "E_UNSUPPORTED"
-  expect! error.contains "a function with macros or IO has no `while`" && !error.contains "note:", error
+  -- A function with a loop and a macro call of its own is an ordinary
+  -- function: the ordinary checker reads the expansion of the call.
+  runs (one ++ "fn made(n: Int) -> Int { let mut i = 0; while i < n { i = i + one!(); } i }\n" ++
+    "fn main() -> Int { made(2) }\n") (exits 2)
   -- A function as a value leads there as a call does. A function with a
   -- function parameter belongs to the ordinary checker alone.
   let apply := "fn apply_to(f: Fn<Int, Int>) -> Int { f(1) }\nfn inc(n: Int) -> Int { n + 1 }\n"

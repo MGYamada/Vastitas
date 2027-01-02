@@ -327,7 +327,8 @@ For a captured file the driver proposes the ordinary functions
 (`Surface.shared` in `cli/Frontend/Routes.lean`). A function is in the
 proposal when it has no effect contract, the scan that selects the path of
 a file finds no macro call and no IO form in its text, and the parser of
-the indexed language reads it as one function with a body. The proposal is
+the indexed language reads it as one function with a body. A macro call in
+a function with one of the four forms below is no such form. The proposal is
 the text of the file with blanks for every other item. It keeps the
 `mod name;` items, the proposed functions and the `use` items that a
 proposed function or another module can use. The parser of the indexed
@@ -388,6 +389,25 @@ source again and decodes it. `.byte_len()`, `.scalar_len()` and
 `.is_boundary(i)` after a value are the node `method`, as `.len()` and
 `.get(i)` are (`textMethods` of `Frontend/Expressions.lean`), and the parser
 counts their arguments (`E_ARITY`).
+
+In the proposal of a file with macros or IO, a path before `!` and `(` is
+a macro call of the ordinary grammar (`macroCall` of
+`Frontend/Expressions.lean`, with `macros` of the cursor). The parser reads
+the tokens to the closing parenthesis with the lexer alone and counts the
+three kinds of brackets, and it makes the node `macroCall` of
+`Frontend/Syntax.lean` with the path and the place of the call. The tokens
+between the parentheses are in no tree: the kernel reads them from the
+token table when it expands the call. In every other text the same tokens
+are the error of a macro call in an ordinary module (`macroError`). The
+scan counts a macro call only for a function without one of the four forms
+(`options`), so a function with one of them is in the proposal with its
+calls. The tokens between the parentheses of a call choose nothing: the
+scan passes over them in such a function, and `ordinaryForm` of
+`Frontend/Routes.lean` finds no loop and no `Fn` type there, so the word
+`while` in an argument makes no function a function of the ordinary grammar
+alone. The resolver of names reads nothing of a call
+(`Frontend/Resolve.lean`): the kernel resolves the macro and the names of
+the expansion.
 
 `ErrorKind::Name` and `IOError::Name` are paths of the ordinary grammar in
 both modes (`reference` of `Frontend/Expressions.lean`), and the kernel
@@ -1098,5 +1118,7 @@ states what it establishes. `tests/internal_lean_audit.lean` tests it.
 - [#680](https://github.com/MGYamada/Vastitas/issues/680) and
   [#718](https://github.com/MGYamada/Vastitas/issues/718) cover the names of
   control characters in paths, manifests and messages.
+- The macro call of the ordinary grammar comes from step 3a of
+  [#1323](https://github.com/MGYamada/Vastitas/issues/1323).
 - [#704](https://github.com/MGYamada/Vastitas/issues/704) gave the two
   bounds on resource functions a place at the function.

@@ -564,6 +564,29 @@ theorem output_step (os : Outputs) (i : Nat) (l : Option String) (hi : i < 10000
 
 theorem output_global : outputGlobal = outputLine := by rfl
 
+/-- The printer of a string literal has the byte loop of the printer of a
+label. -/
+theorem escaped_text (s : String) : escapedText s = escapeText (utf s) := by
+  change String.fromUTF8! (forIn s.toUTF8 ByteArray.empty outputByte).run = _
+  rw [print_bytes, escapeText_literal]
+  rfl
+
+/-- The reader of a string literal reads the bytes that its printer writes,
+also a quote, a NUL and a line break. -/
+theorem read_text (s : String) : readText ("x" ++ escapedText s) = some s := by
+  rw [escaped_text]
+  have unquote := strip "x" (escapeText (utf s)) ""
+  rw [String.append_empty] at unquote
+  have bytes := read_bytes s.toUTF8 _ (utf_escapeText (utf s))
+  have len : (utf s).length = s.toUTF8.size := by simp [utf]
+  have size := escapeText_size (utf s)
+  rw [len] at size
+  simp only [readText, unquote, bind, Option.bind_some, size, Nat.mul_mod_right,
+    Nat.mul_div_cancel_left _ (by decide : 0 < 3), beq_self_eq_true, guard, pure, ↓reduceIte]
+  change Option.bind (forIn [:s.toUTF8.size] ByteArray.empty (readByte (escapeText (utf s)).toUTF8)) _ = _
+  rw [bytes]
+  simp only [Option.bind_some, from_utf]
+
 open VastitasKernel.Indexed.Core.Semantics
 
 theorem int_safe {c : Char} (d : c.isDigit = false) (m : c ≠ '-') (i : Int) :

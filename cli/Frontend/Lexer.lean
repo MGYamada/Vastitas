@@ -103,7 +103,12 @@ private def inclusiveRange := ('.', '.', '=')
 
 private def punctuation := "(){}[]<>,:;=+-*/!.^&"
 
-/-- Do not decode or echo a rejected string literal. It can contain newlines. -/
+/-- A string literal with its spelling, from the first quote through the
+last. The kernel decodes the escapes. A diagnostic does not echo a literal:
+it can contain newlines. A literal without a closing quote is the error of
+the lexer in a file with macros or IO (`quoted`). In every other file it is a
+token without a spelling to the end of the file, and the parser of its place
+gives the error: a recorded text and an expression have their own. -/
 private def literal (file : Source) (start : Position) (quoted : Bool) :
     Except Diagnostic (Token × Position) := do
   let mut p := start.step '"'
@@ -113,10 +118,7 @@ private def literal (file : Source) (start : Position) (quoted : Bool) :
     checkBreak file p c
     p := p.step c
     if !escaped && c == '"' then
-      let spelling := if quoted then
-          String.Pos.Raw.extract file.text ⟨start.byte⟩ ⟨p.byte⟩
-        else ""
-      return (⟨.text, spelling, start.span file p.byte⟩, p)
+      return (⟨.text, String.Pos.Raw.extract file.text ⟨start.byte⟩ ⟨p.byte⟩, start.span file p.byte⟩, p)
     escaped := !escaped && c == '\\'
   if quoted then throw ⟨"E_LEX", "unterminated string literal", start.span file p.byte⟩
   return (⟨.text, "", start.span file p.byte⟩, p)

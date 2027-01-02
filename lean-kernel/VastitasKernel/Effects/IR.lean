@@ -15,7 +15,7 @@ def Arithmetic.ofBinary : BinaryOp → Option Arithmetic
   | .add => some .add | .sub => some .sub | .mul => some .mul | .div => some .div
   | .eq => some .eq | .ne => some .ne
   | .lt => some .lt | .le => some .le | .gt => some .gt | .ge => some .ge
-  | .and | .or | .complex _ | .push | .item => none
+  | .and | .or | .complex _ | .push | .item | .boundary => none
 
 def Arithmetic.comparison : Arithmetic → Bool
   | .add | .sub | .mul | .div => false
@@ -53,10 +53,12 @@ inductive Passing where
 emitters. An integer of a fixed width is the object of an `Int` where the type
 has a sign and of a `Nat` where it has none. The kind of an IO error is the
 `Nat` of its tag, and a UTF-8 error the `Nat` of its offset. A result and an
-`IOError` are the object of their constructor with the object of its part. -/
+`IOError` are the object of their constructor with the object of its part. An
+owned string is the string object of both. A borrowed string is a view, which
+the ordinary emitter does not read. -/
 def Ty.exactObject : Ty → Bool
   | .int | .nat | .pair _ | .vec .int | .i64 | .i32 | .u8 | .usize | .u64 | .errorKind | .utf8Error
-  | .ioError => true
+  | .ioError | .string => true
   | .option element => element.exactObject
   | .result value error => value.exactObject && error.exactObject
   | _ => false

@@ -248,6 +248,10 @@ theorem binary_sound (env : Environment) {op : BinaryOp} {lt rt : Core.DataType}
     · simp [negative]
     · simp only [negative, ↓reduceIte]
       cases items[index.toNat]? <;> rfl
+  case boundary =>
+    cases hc
+    cases a <;> (try simp [Evaluation.denote, Evaluation.textValue] at h) <;> cases b <;> simp at h
+    simp [evalBinary, ← h]
   case and =>
     cases hc
     cases a <;> (try simp [Evaluation.denote] at h) <;> cases b <;> simp at h
@@ -570,6 +574,8 @@ theorem walk_sound (env : Environment) (call : Evaluation.Resolver) (m : Core.Mo
   | .unary .isSuccess .., _, _, _, _, h, _ | .unary (.successValue ..) .., _, _, _, _, h, _
   | .unary (.failureValue ..) .., _, _, _, _, h, _ | .unary (.fault _) .., _, _, _, _, h, _
   | .unary .faultTag .., _, _, _, _, h, _ | .unary (.faultPart _) .., _, _, _, _, h, _
+  | .unary (.text _) .., _, _, _, _, h, _ | .unary .byteLength .., _, _, _, _, h, _
+  | .unary .scalarLength .., _, _, _, _, h, _
   | .unit, _, _, _, _, h, _ | .primitive .., _, _, _, _, h, _ | .call _ _ (_ :: _) _, _, _, _, _, h, _
   | .branch .., _, _, _, _, h, _ | .pack .., _, _, _, _, h, _ | .unpack .., _, _, _, _, h, _ => by
       simp [StraightLine.walk] at h

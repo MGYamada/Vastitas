@@ -1,0 +1,22 @@
+// Every step on a string: the literal, both comparisons, the number of the
+// bytes, the number of the scalars and the test of a byte offset.
+fn pick(n: Int) -> String {
+    let mut pad = 0;
+    while pad < 1 { pad = pad + 1; }
+    if n == 0 { "" } else if n == 1 { "Aあ" } else { "a\"b\n" }
+}
+fn marks(s: String, i: Int) -> Int {
+    let mut pad = 0;
+    while pad < 1 { pad = pad + 1; }
+    int(s.byte_len()) * 100 + int(s.scalar_len()) * 10 + if s.is_boundary(i) { 1 } else { 0 }
+}
+fn main() -> Int {
+    let mut total = 0;
+    let mut n = 0;
+    while n < 3 {
+        let s = pick(n);
+        total = total + marks(s, 2) + if s == pick(1) { 1000 } else { 0 } + if s != "" { 2000 } else { 0 };
+        n = n + 1;
+    }
+    total
+}

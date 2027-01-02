@@ -91,6 +91,8 @@ inductive Value where
   /-- An `IOError` of a constructor with its part. A constructor without a
   part holds `()`. -/
   | fault (tag : VastitasKernel.IOFault) (part : Value)
+  /-- A string. -/
+  | text (value : String)
   | object (value : Object)
   | indexed (value : IndexedValue)
   | package (witness : Object) (fields : List IndexedValue)

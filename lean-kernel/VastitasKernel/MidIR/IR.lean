@@ -47,6 +47,8 @@ inductive Ty where
   | result (value error : Ty)
   /-- `IOError`. -/
   | ioError
+  /-- `String`. -/
+  | string
   | finite (carrier : FiniteSort)
   /-- A value of an indexed family, such as a smooth map or a covector, with
   its family and nominal object indices. Equal dimensions never make two
@@ -63,7 +65,7 @@ inductive Ty where
 
 /-- The module checks that a package type names a declared case. -/
 def Ty.valid (env : Environment) : Ty → Bool
-  | .unit | .bool | .nat | .int | .pair _ | .real _ | .complex _ | .vec _ | .ioError => true
+  | .unit | .bool | .nat | .int | .pair _ | .real _ | .complex _ | .vec _ | .ioError | .string => true
   | .option payload => payload.valid env
   | .result value error => value.valid env && error.valid env
   | .finite c => (FiniteSort.tags env c).isSome
@@ -92,6 +94,7 @@ def Ty.ofPure : Core.PureType → Ty
   | .code _ => .nat
   | .result value error => .result (Ty.ofPure value) (Ty.ofPure error)
   | .ioError => .ioError
+  | .string => .string
 
 /-- Every pure type is a type of any module. -/
 theorem Ty.ofPure_valid (env : Environment) (type : Core.PureType) : (Ty.ofPure type).valid env = true := by
@@ -147,6 +150,7 @@ def Ty.ofCore : Core.DataType → Option Ty
   | .pure (.code _) => some .nat
   | .pure (.result value error) => some (.result (Ty.ofPure value) (Ty.ofPure error))
   | .pure .ioError => some .ioError
+  | .pure .string => some .string
   | .finite c => some (.finite c)
   | .indexed application => some (.indexed application)
   | .object type => some (.object type none)
@@ -276,6 +280,28 @@ def ExactOp.name : ExactOp → String
   | .fault tag => "fault_" ++ tag.key
   | .faultTag => "fault_tag"
   | .faultPart part => "fault_get_" ++ part.fault.key
+
+/-- One step on a string. -/
+inductive TextOp where
+  /-- The number of the bytes of the UTF-8 encoding, as a `Nat`. -/
+  | bytes
+  /-- The number of the Unicode scalar values, as a `Nat`. -/
+  | scalars
+  /-- Whether a byte offset of type `Int` is the start of a scalar or the end
+  of the string. -/
+  | boundary
+  deriving DecidableEq, Repr
+
+def TextOp.operands : TextOp → List Ty
+  | .bytes | .scalars => [.string]
+  | .boundary => [.string, .int]
+
+def TextOp.result : TextOp → Ty
+  | .bytes | .scalars => .nat
+  | .boundary => .bool
+
+def TextOp.name : TextOp → String
+  | .bytes => "text_bytes" | .scalars => "text_scalars" | .boundary => "text_boundary"
 
 /-- One step on an option. The payload type of the opcode gives the types. -/
 inductive OptionOp where
@@ -513,6 +539,9 @@ inductive Opcode : Phase → Type where
   | optionOp {p} (payload : Ty) (op : OptionOp) : Opcode p
   | vecOp {p} (element : VecElem) (op : VecOp) : Opcode p
   | resultOp {p} (value error : Ty) (op : ResultOp) : Opcode p
+  /-- A string: a literal. -/
+  | text {p} (value : String) : Opcode p
+  | textOp {p} (op : TextOp) : Opcode p
   | lookupTag (s : FiniteLookup) : Opcode .optimization
   | lookupOrdinal (s : FiniteLookup) : Opcode .execution
   | boolAnd {p} : Opcode p
@@ -549,6 +578,8 @@ def tag : Opcode p → String
   | .optionOp _ op => op.name ++ ".v1"
   | .vecOp element op => op.name element ++ ".v1"
   | .resultOp _ _ op => op.name ++ ".v1"
+  | .text _ => "text.const.v1"
+  | .textOp op => op.name ++ ".v1"
   | .finiteTag .. => "finite.tag.v1"
   | .finiteOrdinal .. => "finite.ordinal.v1"
   | .lookupTag _ => "finite.lookup.tag.v1"
@@ -579,6 +610,7 @@ def operands : Opcode p → List Ty
   | .optionOp payload op => op.operands payload
   | .vecOp element op => op.operands element
   | .resultOp value error op => op.operands value error
+  | .textOp op => op.operands
   | .call t | .pullback _ t => t.params
   | .primitive _ operands _ => operands
   | .view source before _ _ => [.object source before]
@@ -603,6 +635,8 @@ def result : Opcode p → Ty
   | .optionOp payload op => op.result payload
   | .vecOp element op => op.result element
   | .resultOp value error op => op.result value error
+  | .text _ => .string
+  | .textOp op => op.result
   | .call t | .pullback _ t => t.result
   | .storage .. | .shaped _ => .unit
   | .transfer s _ reading => if reading then .cell s else .unit
@@ -623,7 +657,7 @@ def brand? : Opcode p → Option Nat
 
 def valid (env : Environment) : Opcode p → Bool
   | .unit | .boolean _ | .natural _ | .exactOp _ | .integer _ | .realOp .. | .boolAnd | .boolOr | .boolNot
-  | .vecOp .. => true
+  | .vecOp .. | .text _ | .textOp _ => true
   | .real f bits => bits < 2 ^ f.width
   | .optionOp payload _ => payload.valid env
   | .resultOp value error _ => value.valid env && error.valid env
@@ -675,6 +709,8 @@ def execute (env : Environment) : Opcode .optimization → Option (Opcode .execu
   | .optionOp payload op => some (.optionOp payload op)
   | .vecOp element op => some (.vecOp element op)
   | .resultOp value error op => some (.resultOp value error op)
+  | .text value => some (.text value)
+  | .textOp op => some (.textOp op)
   | .boolAnd => some .boolAnd
   | .boolOr => some .boolOr
   | .boolNot => some .boolNot

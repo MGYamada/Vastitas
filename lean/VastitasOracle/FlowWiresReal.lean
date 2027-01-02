@@ -303,7 +303,7 @@ private theorem option_name (payload : Kind) (step : OptionOp) (boxed : payload.
     Registry.optionOps.find? ("step." ++ ·.name == "step." ++ step.name) = some step ∧
     (Registry.vecOps.find? fun (e,op) => "step." ++ op.name e == "step." ++ optionTag payload step) = none := by
   cases payload with
-  | nat | int | option | vec | fault => cases step <;> decide +kernel
+  | nat | int | option | vec | fault | text => cases step <;> decide +kernel
   | pair e => cases e <;> cases step <;> decide +kernel
   | _ => cases boxed
 
@@ -317,7 +317,7 @@ private theorem option_rhs (i : Nat) (payload : Kind) (step : OptionOp) (a : Nat
     have num := FlowData.decimal_safe (c := ch) (by simp at hc; rcases hc with rfl|rfl <;> decide)
     simp at hc num
     cases payload with
-    | nat | int | option | vec | fault =>
+    | nat | int | option | vec | fault | text =>
       rcases hc with rfl|rfl <;> cases step <;>
         simp [optionRhs,optionResult,optionInput,optionDefault,OptionOp.name,Kind.abi,Line.text,reg,num]
     | pair e =>
@@ -325,7 +325,7 @@ private theorem option_rhs (i : Nat) (payload : Kind) (step : OptionOp) (a : Nat
         simp [optionRhs,optionResult,optionInput,optionDefault,OptionOp.name,Kind.abi,Line.text,reg,num]
     | _ => cases boxed
   · cases payload with
-    | nat | int | option | vec | fault | pair e =>
+    | nat | int | option | vec | fault | text | pair e =>
       cases step
       case isSome =>
         exact ⟨"call i32 @va",by simp,by
@@ -396,10 +396,10 @@ theorem option_steps (narrow : Bool) (fs : Array Signature) (tables : Array Fini
 /-- The kinds of the value and of the error of a result. -/
 private theorem boxed_kinds {kind : Kind} (boxed : kind.boxed = true) :
     kind = .nat ∨ kind = .int ∨ kind = .pair .nat ∨ kind = .pair .int ∨ kind = .option ∨ kind = .vec ∨
-      kind = .fault := by
+      kind = .fault ∨ kind = .text := by
   cases kind with
   | pair e => cases e <;> simp
-  | nat | int | option | vec | fault => simp
+  | nat | int | option | vec | fault | text => simp
   | _ => cases boxed
 
 /-- The tag of a step on a result holds no separator of a line, is no tag of
@@ -421,7 +421,7 @@ private theorem result_name (value error : Kind) (step : ResultOp)
   have kinds : ∀ kind : Kind, kind.boxed = true →
       (∀ ch ∈ [':', ' ', ';', '='], ch ∉ kind.name.toList) ∧ readKind kind.name = some kind := by
     intro kind boxed
-    rcases boxed_kinds boxed with rfl | rfl | rfl | rfl | rfl | rfl | rfl <;> decide +kernel
+    rcases boxed_kinds boxed with rfl | rfl | rfl | rfl | rfl | rfl | rfl | rfl <;> decide +kernel
   obtain ⟨stepClear, found⟩ := named
   obtain ⟨valueClear, kindValue⟩ := kinds value boxedValue
   obtain ⟨errorClear, kindError⟩ := kinds error boxedError
@@ -465,16 +465,16 @@ private theorem result_name (value error : Kind) (step : ResultOp)
 private theorem boxed_abi {kind : Kind} (boxed : kind.boxed = true) : kind.abi = "ptr" := by
   cases kind <;> first | rfl | cases boxed
 
-/-- The second argument of a read is one of three texts. -/
+/-- The second argument of a read is one of four texts. -/
 private theorem default_text (kind : Kind) :
     optionDefault kind .get = ", i32 0" ∨ optionDefault kind .get = ", i32 1" ∨
-      optionDefault kind .get = ", i32 2" := by
+      optionDefault kind .get = ", i32 2" ∨ optionDefault kind .get = ", i32 3" := by
   cases kind <;> simp [optionDefault]
 
 /-- The default value of a read holds no separator of a line. -/
 private theorem default_clear (kind : Kind) (ch : Char) (hc : ch = '=' ∨ ch = ';') :
     ch ∉ (optionDefault kind .get).toList := by
-  rcases default_text kind with h | h | h <;> rw [h] <;> rcases hc with rfl | rfl <;> decide
+  rcases default_text kind with h | h | h | h <;> rw [h] <;> rcases hc with rfl | rfl <;> decide
 
 /-- The call of a step on a result holds no separator of a line and begins as
 a call of the exact runtime. -/
@@ -768,5 +768,187 @@ theorem vec_steps (narrow : Bool) (fs : Array Signature) (tables : Array FiniteT
       (simple_vec i element .get [a,b] _ _ (vec_text2 i element .get a b (.inr rfl)) (slot2 a b ha hb)) _ ?_) .nil
     simp [vecLine,separated,Line.text,String.append_assoc]
     exact String.append_assoc (s₁ := " ; ") (s₂ := "step.")
+
+/-- The tag of a step on a string holds no separator of a line and no colon,
+is no tag of a scalar step or of a step on a vector, and names its step. -/
+private theorem text_name (step : TextStep) :
+    ("step." ++ step.name == "status") = false ∧ ' ' ∉ ("step." ++ step.name).toList ∧
+    ';' ∉ ("step." ++ step.name).toList ∧ '=' ∉ ("step." ++ step.name).toList ∧
+    (Registry.realOps.find? fun (g,k) => "scalar." ++ k.name g == "step." ++ step.name) = none ∧
+    (Registry.vecOps.find? fun (e,op) => "step." ++ op.name e == "step." ++ step.name) = none ∧
+    ':' ∉ ("step." ++ step.name).toList ∧ ("step." ++ step.name == "text") = false ∧
+    (textSteps.find? fun other => "step." ++ other.name == "step." ++ step.name) = some step := by
+  cases step <;> decide +kernel
+
+/-- The call of a step on a string holds no separator of a line and begins as
+a call of the exact runtime. -/
+private def TextCall (rhs : Line) :=
+  (∀ ch ∈ ['=',';'], ch ∉ rhs.text.toList) ∧ ∃ p ∈ ["call ptr", "call i32 @va"], rhs.text.startsWith p
+
+private theorem text_call1 (i : Nat) (step : TextStep) (a : Nat) (unary : step = .bytes ∨ step = .scalars) :
+    TextCall (textRhs i step [a]) := by
+  constructor
+  · intro ch hc
+    have num := FlowData.decimal_safe (c := ch) (by simp at hc; rcases hc with rfl|rfl <;> decide)
+    simp at hc num
+    rcases unary with rfl|rfl <;> rcases hc with rfl|rfl <;>
+      simp [textRhs,textResult,textInputs,typedOperands,separated,TextStep.name,Kind.abi,Line.text,reg,num]
+  · refine ⟨"call ptr", by simp, ?_⟩
+    rcases unary with rfl|rfl <;>
+      (apply String.startsWith_string_iff.mpr
+       simp [textRhs,textResult,textInputs,typedOperands,separated,TextStep.name,Kind.abi,Line.text])
+
+private theorem text_call2 (i : Nat) (step : TextStep) (a b : Nat)
+    (binary : step = .boundary ∨ step = .equal ∨ step = .differ) : TextCall (textRhs i step [a,b]) := by
+  constructor
+  · intro ch hc
+    have num := FlowData.decimal_safe (c := ch) (by simp at hc; rcases hc with rfl|rfl <;> decide)
+    simp at hc num
+    rcases binary with rfl|rfl|rfl <;> rcases hc with rfl|rfl <;>
+      simp [textRhs,textResult,textInputs,typedOperands,separated,TextStep.name,Kind.abi,Line.text,reg,num]
+  · refine ⟨"call i32 @va", by simp, ?_⟩
+    rcases binary with rfl|rfl|rfl <;>
+      (apply String.startsWith_string_iff.mpr
+       simp [textRhs,textResult,textInputs,typedOperands,separated,TextStep.name,Kind.abi,Line.text])
+
+/-- The line of a step on a string reads as that step. -/
+private theorem simple_text (i : Nat) (step : TextStep) (args : List Nat) (slots : String)
+    (rhs : Line) (clear : TextCall rhs) (valid : ClearSlots slots args) :
+    Simple i (.text step args) (rhs.text ++ " ; " ++ ("step." ++ step.name ++ " " ++ slots)) := by
+  obtain ⟨hname,space,semi,eq,notReal,notVec,colon,notLiteral,found⟩ := text_name step
+  simp at semi eq
+  obtain ⟨⟨ns,nt,ne⟩,refs⟩ := valid
+  obtain ⟨safe,p,hp,start⟩ := clear
+  let tag := "step." ++ step.name ++ " " ++ slots
+  let text := rhs.text ++ " ; " ++ tag
+  have hit : text.startsWith p := by
+    apply String.startsWith_string_iff.mpr
+    simp only [text,String.toList_append]
+    exact (String.startsWith_string_iff.mp start).trans ((List.prefix_append ..).trans (List.prefix_append ..))
+  have ordinary' : ordinary text := by
+    apply ordinary_of hit
+    simp at hp
+    rcases hp with rfl|rfl <;> decide
+  have notUnit := neqUnit hit (by
+    simp at hp
+    rcases hp with rfl|rfl <;> decide)
+  have first : text.splitOn " ; " = [rhs.text,tag] := FlowData.split_second _ _ _ ' ' ';' [' ']
+    rfl (by decide) (safe _ (by simp)) (by simp [tag,semi,nt])
+  have second : tag.splitOn " " = ["step." ++ step.name,slots] :=
+    FlowSplit.splitOn_simple _ _ _ ' ' [] rfl space ns
+  have third : ("step." ++ step.name).splitOn ":" = ["step." ++ step.name] :=
+    FlowSplit.splitOn_single _ _ (by decide) (fun bad => colon (bad.subset (by decide)))
+  have ok : Simple i (.text step args) text := by
+    refine ⟨by simp [text,tag,safe '=' (by simp),eq,ne], ordinary',?_⟩
+    intros
+    simp only [readOp,notUnit,Bool.false_eq_true,↓reduceIte,first,readAnnotation,second,hname,notReal,notVec,third,
+      notLiteral,found,refs,bind,Option.bind_some,pure]
+  exact ok
+
+include hd bound in
+/-- A step on a string is one line. -/
+theorem text_steps (narrow : Bool) (fs : Array Signature) (tables : Array FiniteTable)
+    (slots : Array Kind) (step : TextStep) (args : List Nat)
+    (typed : OpTyped fs slots (.text step args,dst)) :
+    Steps (row c fn i params) ((opLines narrow fs tables slots fn i dst (.text step args)).map Line.text)
+      (running w ops) (running w (ops.push (.text step args))) := by
+  have size : args.length = (textInputs step).length := by
+    obtain ⟨xs,ps,hit,_,read⟩ := typed
+    cases Option.some.inj hit
+    exact read_length _ read
+  have unary : ∀ step : TextStep, step = .bytes ∨ step = .scalars → args.length = (textInputs step).length →
+      OpTyped fs slots (.text step args,dst) →
+      Steps (row c fn i params) ((opLines narrow fs tables slots fn i dst (.text step args)).map Line.text)
+        (running w ops) (running w (ops.push (.text step args))) := by
+    intro step single size typed
+    obtain ⟨a,rfl⟩ : ∃ a, args = [a] := by
+      rcases single with rfl|rfl <;>
+        match args, size with
+        | [a], _ => exact ⟨a,rfl⟩
+    have ha := one_arg typed (a := a) (ps := textInputs step) rfl bound
+    refine .cons (one _ _ _ _ _ _ _ hd bound
+      (simple_text i step [a] _ _ (text_call1 i step a single) (slot1 a ha)) _ ?_) .nil
+    simp [textStepLine,separated,Line.text,String.append_assoc]
+    exact String.append_assoc (s₁ := " ; ") (s₂ := "step.")
+  have binary : ∀ step : TextStep, step = .boundary ∨ step = .equal ∨ step = .differ →
+      args.length = (textInputs step).length → OpTyped fs slots (.text step args,dst) →
+      Steps (row c fn i params) ((opLines narrow fs tables slots fn i dst (.text step args)).map Line.text)
+        (running w ops) (running w (ops.push (.text step args))) := by
+    intro step double size typed
+    obtain ⟨a,b,rfl⟩ : ∃ a b, args = [a,b] := by
+      rcases double with rfl|rfl|rfl <;>
+        match args, size with
+        | [a,b], _ => exact ⟨a,b,rfl⟩
+    obtain ⟨ha,hb⟩ := two_args typed (a := a) (b := b) (ps := textInputs step) rfl bound
+    refine .cons (one _ _ _ _ _ _ _ hd bound
+      (simple_text i step [a,b] _ _ (text_call2 i step a b double) (slot2 a b ha hb)) _ ?_) .nil
+    simp [textStepLine,separated,Line.text,String.append_assoc]
+    exact String.append_assoc (s₁ := " ; ") (s₂ := "step.")
+  cases step
+  case bytes => exact unary _ (.inl rfl) size typed
+  case scalars => exact unary _ (.inr rfl) size typed
+  case boundary => exact binary _ (.inl rfl) size typed
+  case equal => exact binary _ (.inr (.inl rfl)) size typed
+  case differ => exact binary _ (.inr (.inr rfl)) size typed
+
+/-- The call of a string literal without its tag. -/
+def textCall (fn i dst : Nat) (value : String) : String :=
+  "call ptr @vastitas_text_v1(ptr " ++ (textName fn i dst).text ++ ", i64 " ++ toString value.utf8ByteSize ++
+    ", i64 " ++ toString value.length ++ ")"
+
+/-- The line of a string literal reads as that literal: the tag holds the
+bytes of the literal, also a quote, a NUL and a line break. -/
+theorem simple_string (fn i dst : Nat) (value : String) :
+    Simple i (.string value) (textCall fn i dst value ++ " ; " ++ ("text" ++ " " ++ ("x" ++ escapedText value))) := by
+  let payload := "x" ++ escapedText value
+  let tag := "text" ++ " " ++ payload
+  let text := textCall fn i dst value ++ " ; " ++ tag
+  have outside : ∀ ch ∈ [' ', ';', '='], ch ∉ (escapedText value).toList := by
+    intro ch hc
+    rw [FlowData.escaped_text]
+    simp only [List.mem_cons, List.not_mem_nil, or_false] at hc
+    rcases hc with rfl|rfl|rfl <;> exact FlowData.escape_clean (by decide) (by decide +kernel) _
+  have safe : ∀ ch ∈ ['=',';'], ch ∉ (textCall fn i dst value).toList := by
+    intro ch hc
+    have num := FlowData.decimal_safe (c := ch) (by simp at hc; rcases hc with rfl|rfl <;> decide)
+    simp at hc num
+    rcases hc with rfl|rfl <;> simp [textCall,textName,constantScope,Line.text,num]
+  have start : (textCall fn i dst value).startsWith "call ptr" := by
+    apply String.startsWith_string_iff.mpr
+    simp [textCall]
+  have hit : text.startsWith "call ptr" := by
+    apply String.startsWith_string_iff.mpr
+    simp only [text,String.toList_append]
+    exact (String.startsWith_string_iff.mp start).trans ((List.prefix_append ..).trans (List.prefix_append ..))
+  have ordinary' : ordinary text := ordinary_of hit (by decide)
+  have notUnit := neqUnit hit (by decide)
+  have first : text.splitOn " ; " = [textCall fn i dst value,tag] := FlowData.split_second _ _ _ ' ' ';' [' ']
+    rfl (by decide) (safe _ (by simp)) (by simp [tag,payload,outside ';' (by simp)])
+  have second : tag.splitOn " " = ["text",payload] :=
+    FlowSplit.splitOn_simple _ _ _ ' ' [] rfl (by decide) (by simp [payload,outside ' ' (by simp)])
+  have third : "text".splitOn ":" = ["text"] :=
+    FlowSplit.splitOn_single _ _ (by decide) (fun bad => (by decide : ':' ∉ "text".toList) (bad.subset (by decide)))
+  have hname : ("text" == "status") = false := by decide
+  have notReal : (Registry.realOps.find? fun (g,k) => "scalar." ++ k.name g == "text") = none := by decide +kernel
+  have notVec : (Registry.vecOps.find? fun (e,op) => "step." ++ op.name e == "text") = none := by decide +kernel
+  have read : readText payload = some value := FlowData.read_text value
+  have ok : Simple i (.string value) text := by
+    refine ⟨by simp [text,tag,payload,safe '=' (by simp),outside '=' (by simp)], ordinary',?_⟩
+    intros
+    simp only [readOp,notUnit,Bool.false_eq_true,↓reduceIte,first,readAnnotation,second,hname,notReal,notVec,third,
+      read,bind,Option.bind_some,pure]
+    rfl
+  exact ok
+
+include hd bound in
+/-- A string literal is one line. -/
+theorem string_steps (narrow : Bool) (fs : Array Signature) (tables : Array FiniteTable)
+    (slots : Array Kind) (value : String) :
+    Steps (row c fn i params) ((opLines narrow fs tables slots fn i dst (.string value)).map Line.text)
+      (running w ops) (running w (ops.push (.string value))) := by
+  refine .cons (one _ _ _ _ _ _ _ hd bound (simple_string fn i dst value) _ ?_) .nil
+  simp [textLine,textCall,Line.text,String.append_assoc]
+  have joined : ") ; text x" = ") ; " ++ ("text " ++ "x") := by decide
+  rw [joined, String.append_assoc, String.append_assoc]
 
 end VastitasOracle.FlowWires

@@ -56,8 +56,8 @@ module whose declaration or import has one of them has no integer type of
 that name, and the name is a selector there.
 
 `proposal` tells that the functions are the proposal of a file with macros
-or IO. Such a file has no method, so the name of an error type
-is the type there also where a function of the proposal has the name, and
+or IO. Such a file has no method, so the name of an error type or of the
+string type is the type there also where a function of the proposal has the name, and
 the kernel refuses that type (`E_TYPE`). Without it the function would be a
 method, the file would have no proposal and the error would name a loop. -/
 def group (all : Array Decl) (imported : Std.HashSet String := {}) (bound : Std.HashSet String := {})
@@ -73,7 +73,7 @@ def group (all : Array Decl) (imported : Std.HashSet String := {}) (bound : Std.
         throw ⟨"E_DUPLICATE", "a function family may have only one explicit domain header", h.span⟩
       headers := headers.insert name h.isPublic
   let fixed := fun name => namedType name &&
-    ((proposal && errorType name) || (!bound.contains name && !counts.contains name))
+    ((proposal && libraryType name) || (!bound.contains name && !counts.contains name))
   let mut inferred : Std.HashMap String Bool := {}
   let mut m : Module := {}
   for item in all do

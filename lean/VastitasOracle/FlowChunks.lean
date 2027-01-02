@@ -15,6 +15,13 @@ private theorem declarations_ok (fn : Nat) (f : Func) (placed : FlowReports.Plac
     obtain ⟨⟨b,i⟩,_,h⟩ := List.mem_flatMap.mp hl
     obtain ⟨_,_,h⟩ := List.mem_filterMap.mp h
     simp only [global] at h
+    split at h
+    · -- The constant of a string literal: its bytes are digits after backslashes.
+      rename_i value _
+      have bytes : OK (escapedText value) := by rw [FlowData.escaped_text]; exact escaped _
+      rw [← Option.some.inj h]
+      unfold textGlobal textName constantScope
+      safeParts
     split at h <;> try contradiction
     obtain ⟨_,hv,h⟩ := Option.bind_eq_some_iff.mp h
     have ok := literal hv

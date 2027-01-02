@@ -179,9 +179,8 @@ private def outputFunctions := [Output.writeBytes,Output.drain,emitBytes,pad,for
     ret (.mux (flag code &&& (flag status).negated) (n32 1) status)]
 
 def imports (host : Host) : List Sig := Output.imports host ++ Files.imports ++ [
-  foreignFn "read" [.i32,wo,.i64] .i64,foreignFn "memcmp" [ro,ro,.i64] .i32,
-  foreignFn "llvm.memmove.p0.p0.i64" [rw,ro,.i64,.bit] .void,
-  foreignFn "lean_mk_string_unchecked" [ro,.i64,.i64] obj]
+  foreignFn "read" [.i32,wo,.i64] .i64,
+  foreignFn "llvm.memmove.p0.p0.i64" [rw,ro,.i64,.bit] .void]
 
 def functions := valueFunctions ++ textFunctions ++ errorFunctions ++ Files.handleFunctions ++
   Files.transferFunctions ++ Files.seekFunctions ++ Files.readFunctions ++ inputFunctions ++ outputFunctions

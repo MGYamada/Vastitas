@@ -4,6 +4,7 @@ namespace VastitasOracle.FlowShape
 open VastitasKernel LLVM ExactFlow ExactLibrary Framing FlowMachine FlowPieces
 
 def global (fn i : Nat) (t : ExactFlow.Op × Nat) : Option Line := do
+  if let .string value := t.1 then return textGlobal fn i t.2 value
   let .exact step := t.1 | none
   let value ← step.literal
   return constantName fn i t.2 ++ [" = private constant [", toString (value.length + 1),

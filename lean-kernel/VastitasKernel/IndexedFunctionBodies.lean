@@ -3,6 +3,7 @@ import VastitasKernel.IndexedLoopRanks
 import VastitasKernel.IndexedObservation
 import VastitasKernel.FloatLiteral
 import VastitasKernel.IndexedComplex
+import VastitasKernel.SourceText
 
 namespace VastitasKernel.Indexed.FunctionSource.Compiler
 
@@ -123,6 +124,16 @@ private def constructorAt (input : Input) (scope : Namespace.Scope) (name : Stri
 /-- The number of a value of an error type of one number. -/
 private def decoded (kind : ErrorCode) (value : Core.Term) : Core.Term :=
   .unary (.decode kind) value ⟨.pure .nat, none⟩
+
+/-- `String::new` makes the empty string in a function with macros or IO,
+whatever the module declares, and the driver sends every function with the
+path to that checker. The ordinary checker reads the path in no module. So a
+request that gives it such a function is refused, and a module with a
+declaration `new` under the name `String` has one reading of the path. -/
+private def refuseTextPath (path : Source.Path) : M Unit := do
+  if path.path == ["String", "new"] then
+    error path.span "E_UNSUPPORTED" ("`String::new` makes a string in a function with macros or IO alone; " ++
+      "help: write the literal `\"\"` for the empty string")
 
 /-- `ErrorKind::Name`: the kind of an IO error by its name, where no
 declaration, import or dependency of the module has the name `ErrorKind`, no
@@ -376,6 +387,29 @@ private def vectorItem (value index : Core.Term) (span : Span) : M Value := do
     | .pure .nat => pure (Core.Term.natToInt index)
     | type => error span "E_TYPE" s!"the index of a vector is a `Nat` or an `Int`; the value has {Arms.label type}"
   return ⟨.binary .item value index ⟨result, none⟩, none, none⟩
+
+/-- The value of a string literal from its text with the two quotes. -/
+private def textLiteral (spelling : String) (span : Span) : M Value := do
+  match VastitasKernel.SourceText.stringValue spelling with
+  | .ok value => return ⟨.unary (.text value) .unit ⟨.pure .string, none⟩, none, none⟩
+  | .error message => error span "E_LEX" message
+
+/-- The number of the bytes or of the scalars of a string, as a `Nat`. -/
+private def textLength (step : UnaryOp) (name : String) (value : Core.Term) (span : Span) : M Value := do
+  unless value.result.type == .pure .string do
+    error span "E_TYPE" s!"`{name}` reads a string; the value has {Arms.label value.result.type}"
+  return ⟨.unary step value ⟨.pure .nat, none⟩, none, none⟩
+
+/-- Whether a byte offset of a string is the start of a scalar or the end of
+the string. The offset is an `Int`, or a `Nat` that becomes one. -/
+private def textBoundary (value index : Core.Term) (span : Span) : M Value := do
+  unless value.result.type == .pure .string do
+    error span "E_TYPE" s!"`is_boundary` reads a string; the value has {Arms.label value.result.type}"
+  let index ← match index.result.type with
+    | .pure .int => pure index
+    | .pure .nat => pure (Core.Term.natToInt index)
+    | type => error span "E_TYPE" s!"the byte offset of a string is a `Nat` or an `Int`; the value has {Arms.label type}"
+  return ⟨.binary .boundary value index ⟨.pure .bool, none⟩, none, none⟩
 
 /-- The levels of a pure type: an option has one more than its payload, and a
 result one more than the deeper of its two parts. -/
@@ -1044,6 +1078,7 @@ mutual
             pure ⟨.unary (.absent payload) .unit ⟨.pure (.option payload), none⟩, none, none⟩
           else resolveValue input scope ⟨[name], span⟩
       | .functionValue path _ => do
+          refuseTextPath path
           if let some kind ← kindConstant? input scope ctx path then pure ⟨kind, none, none⟩
           else if let some name ← faultName? input scope ctx path then
             if name == "from" then error span "E_ARITY" "IOError::from expects 1 argument, found 0"
@@ -1214,11 +1249,21 @@ mutual
           let subject ← data (← expression fuel input scope ctx subject none) subject.span
           vectorItem subject (← data (← expression fuel input scope ctx index none) index.span) span
       | .vector .. => error span "E_INTERNAL_FUNCTION" "a vector form has one or two operands"
+      | .text (.literal spelling) [] _ => textLiteral spelling span
+      | .text .byteLength [subject] _ => do
+          textLength .byteLength "byte_len" (← data (← expression fuel input scope ctx subject none) subject.span) span
+      | .text .scalarLength [subject] _ => do
+          textLength .scalarLength "scalar_len" (← data (← expression fuel input scope ctx subject none) subject.span) span
+      | .text .boundary [subject, index] _ => do
+          let subject ← data (← expression fuel input scope ctx subject none) subject.span
+          textBoundary subject (← data (← expression fuel input scope ctx index none) index.span) span
+      | .text .. => error span "E_INTERNAL_FUNCTION" "a string form has no operand, one or two"
       expect input expected value span fun _ => annotationNote ctx expr expected value.term
 
   def call : Nat → Input → Namespace.Scope → Context → Source.Path → List Expr → Span → Option Core.DataType → M Value
     | 0, _, _, _, _, _, span, _ => checkingBudgetExceeded span
     | fuel + 1, input, scope, ctx, path, arguments, span, expected => do
+      refuseTextPath path
       if let [name] := path.path then
         if ["f32_of_int", "f64_of_int", "floor_int", "complex", "real_part", "imag_part"].contains name then
           return ← scalarCall input name arguments span expected (expression fuel input scope ctx)

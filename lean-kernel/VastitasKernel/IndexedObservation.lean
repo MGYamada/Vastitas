@@ -30,11 +30,11 @@ structure Output where
 namespace Observation
 
 /-- Streams display exact data and the unsigned bits of represented reals.
-An option, a vector, a result, an error of one number and an `IOError` have
-no text. -/
+An option, a vector, a result, an error of one number, an `IOError` and a
+string have no text. -/
 def displayable : DataType → Bool
   | .pure (.complex _) | .pure (.option _) | .pure (.vec _) | .pure (.result _ _) | .pure (.code _)
-  | .pure .ioError => false
+  | .pure .ioError | .pure .string => false
   | .pure _ => true
   | _ => false
 

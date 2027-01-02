@@ -237,6 +237,7 @@ mutual
     match e.kind with
     | .integer value => tag "integer"; field "value" (string value)
     | .floating value => tag "float"; field "value" (string value)
+    | .text spelling => tag "text"; field "spelling" (string spelling)
     | .boolean value => tag "boolean"; field "value" (raw (toString value))
     | .unit => tag "unit"
     | .variable name => tag "variable"; field "name" (string name)

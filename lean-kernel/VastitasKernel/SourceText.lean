@@ -66,6 +66,28 @@ private def quoted (r : Reader) : Nat → Cursor → Bool → Except String Curs
     if !escaped && ch == '"' then return c.advance ch
     quoted r fuel (c.advance ch) (!escaped && ch == '\\')
 
+/-- The value of a string literal from its text with the two quotes. An
+escape is `\0`, `\n`, `\t`, `\r`, `\"` or `\\`. The error is the message of
+the diagnostic. -/
+def stringValue (text : String) : Except String String := do
+  let mut value := ""
+  let mut escape := false
+  for c in (text.drop 1).dropEnd 1 do
+    if escape then
+      let ch ← match c with
+        | '0' => pure (Char.ofNat 0)
+        | 'n' => pure '\n'
+        | 't' => pure '\t'
+        | 'r' => pure '\r'
+        | '"' | '\\' => pure c
+        | _ => throw "unknown string escape"
+      value := value.push ch
+      escape := false
+    else if c == '\\' then escape := true
+    else value := value.push c
+  if escape then throw "unterminated escape"
+  return value
+
 inductive Kind where
   | word (name : String)
   | symbol (ch : Char)

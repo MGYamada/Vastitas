@@ -59,7 +59,7 @@ def UnaryTyping (op : UnaryOp) (arg result : Ty) : Prop :=
   | .scalar .. | .absent _ | .present | .isPresent | .payload _ | .emptyVec _ | .length | .literal .. | .widen _
   | .encode _ | .decode _
   | .success _ | .failure _ | .isSuccess | .successValue .. | .failureValue ..
-  | .fault _ | .faultTag | .faultPart _ =>
+  | .fault _ | .faultTag | .faultPart _ | .text _ | .byteLength | .scalarLength =>
     False
 
 instance (op : UnaryOp) (arg result : Ty) : Decidable (UnaryTyping op arg result) := by
@@ -72,7 +72,7 @@ def BinaryTyping (op : BinaryOp) (left right result : Ty) : Prop :=
       (left = .nat ∨ left = .int ∨ left = .bool ∨ left = .unit) ∧ result = .bool
   | .lt | .le | .gt | .ge => (left = .nat ∨ left = .int) ∧ result = .bool
   | .and | .or => left = .bool ∧ result = .bool
-  | .complex .. | .push | .item => False
+  | .complex .. | .push | .item | .boundary => False
 
 instance (op : BinaryOp) (left right result : Ty) :
     Decidable (BinaryTyping op left right result) := by

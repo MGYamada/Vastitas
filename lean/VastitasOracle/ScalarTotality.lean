@@ -23,7 +23,7 @@ theorem encode_typed (type : PureType) (x : El type) (env : Declarations) (world
   induction type with
   | pair element => cases element <;> trivial
   | vec element => cases element; trivial
-  | nat | int | bool | unit | code _ => trivial
+  | nat | int | bool | unit | code _ | string => trivial
   | fixed kind => exact fixed_typed env world kind x.val x.property
   | real _ => exact ⟨rfl, x.bits.isLt⟩
   | complex _ => exact ⟨rfl, x.1.bits.isLt, x.2.bits.isLt⟩
@@ -83,7 +83,7 @@ theorem typed_encoded (type : PureType) (value : Value)
       cases element
       cases value <;> simp only [ValueHasType] at typed
       exact ⟨_, rfl⟩
-  | nat | int | bool | unit | code _ =>
+  | nat | int | bool | unit | code _ | string =>
       cases value <;> simp_all [ValueHasType, El, encode]
   | fixed kind =>
       rcases fixed_value typed with ⟨n, rfl, signed, inside⟩ | ⟨n, rfl, unsigned, inside⟩
@@ -156,7 +156,7 @@ private theorem fault_encoded (tag : VastitasKernel.IOFault) (part : Value) (y :
   | pair element => cases element <;> rfl
   | vec element => cases element; rfl
   | unit => cases x; rfl
-  | nat | int | bool | code _ => rfl
+  | nat | int | bool | code _ | string => rfl
   | fixed kind =>
       obtain ⟨n, inside⟩ := x
       cases signed : kind.signed
@@ -226,7 +226,7 @@ theorem decode_success (type : PureType) (value : Value) (x : El type)
       cases value <;> simp only [decode, reduceCtorEq] at decoded
       cases EvalOutcome.success.inj decoded
       rfl
-  | nat | int | bool | unit | code _ =>
+  | nat | int | bool | unit | code _ | string =>
       cases value <;> simp_all [decode, encode]
       all_goals cases (EvalOutcome.success.inj decoded) <;> rfl
   | fixed kind =>

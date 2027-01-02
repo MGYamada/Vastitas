@@ -72,7 +72,17 @@ private def vec : VecOp → List Name
   | .new | .len => [``VastitasOracle.MidIR.vec_from_core, ``VastitasOracle.MidIR.unary_constructor_coverage]
   | .push | .get => [``VastitasOracle.MidIR.selected_binary, ``VastitasOracle.MidIR.binary_constructor_coverage]
 
+/-- A size of a string computes the value of its operator of Core, and the
+test of a boundary is the instruction that its operator selects. The second
+IR computes the same value from the same operands. -/
+private def text : TextOp → List Name
+  | .bytes | .scalars => [``VastitasOracle.MidIR.text_from_core, ``VastitasOracle.MidIR.unary_constructor_coverage]
+  | .boundary => [``VastitasOracle.MidIR.selected_binary, ``VastitasOracle.MidIR.binary_constructor_coverage]
+
 private def realLiteral : List Name := [``VastitasOracle.MidIR.real_literal_constructor_coverage]
+
+/-- A string literal is a constant with the value of its operator of Core. -/
+private def textLiteral : List Name := [``VastitasOracle.MidIR.unary_constructor_coverage]
 
 private def literal : List Name := [``VastitasOracle.MidIR.literal_constructor_coverage]
 
@@ -137,11 +147,12 @@ def evidence : List (String × List Name) :=
    ("package.pack.v1", [``VastitasOracle.MidIR.pack_constructor_coverage]),
    ("package.witness.v1", [``VastitasOracle.MidIR.package_projections, ``VastitasOracle.MidIR.unpack_constructor_coverage]),
    ("package.field.v1", [``VastitasOracle.MidIR.package_projections, ``VastitasOracle.MidIR.unpack_constructor_coverage])] ++
-  [("f32.const.v1", realLiteral), ("f64.const.v1", realLiteral)] ++
+  [("f32.const.v1", realLiteral), ("f64.const.v1", realLiteral), ("text.const.v1", textLiteral)] ++
   Registry.realOps.map (fun (f, op) => (op.name f ++ ".v1", real op)) ++
   Registry.optionOps.map (fun op => (op.name ++ ".v1", option)) ++
   Registry.vecOps.map (fun (element, op) => (op.name element ++ ".v1", vec op)) ++
   Registry.resultOps.map (fun op => (op.name ++ ".v1", resultStep)) ++
+  Registry.textOps.map (fun op => (op.name ++ ".v1", text op)) ++
   [("control.ret.v1", [``VastitasOracle.MidIR.execute_run_with, ``VastitasOracle.MidIR.checked_runWith]),
    ("control.jump.v1", [``VastitasOracle.MidIR.branch_constructor_coverage, ``VastitasOracle.MidIR.execute_run_with]),
    ("control.branch.v1", [``VastitasOracle.MidIR.branch_constructor_coverage, ``VastitasOracle.MidIR.runWith_callBranch]),
@@ -171,6 +182,7 @@ def closure : List (Name × Name) := [
   (``OptionOp, ``Registry.optionOps_complete),
   (``VecOp, ``Registry.vecOps_complete),
   (``ResultOp, ``Registry.resultOps_complete),
+  (``TextOp, ``Registry.textOps_complete),
   (``IntLiteral, ``Registry.intLiteral_registered),
   (``Terminator, ``Registry.terminator_registered),
   (``StorageEffects.Callee, ``Registry.callee_registered),
@@ -229,7 +241,7 @@ def carried : List (Name × Name × Name) :=
      ``VastitasKernel.Indexed.Core.PureType.complex, ``VastitasKernel.Indexed.Core.PureType.option,
      ``VastitasKernel.Indexed.Core.PureType.vec, ``VastitasKernel.Indexed.Core.PureType.fixed,
      ``VastitasKernel.Indexed.Core.PureType.result, ``VastitasKernel.Indexed.Core.PureType.code,
-     ``VastitasKernel.Indexed.Core.PureType.ioError] ++
+     ``VastitasKernel.Indexed.Core.PureType.ioError, ``VastitasKernel.Indexed.Core.PureType.string] ++
   carriedBy ``VastitasKernel.Indexed.Core.PureType.vec ``vec_element_carried [``VastitasKernel.VecElem.int] ++
   carriedBy ``VastitasKernel.Indexed.Core.PureType.fixed ``fixed_kind_carried
     [``VastitasKernel.FixedInt.i64, ``VastitasKernel.FixedInt.i32, ``VastitasKernel.FixedInt.u8,
@@ -255,7 +267,8 @@ def carried : List (Name × Name × Name) :=
      ``VastitasKernel.UnaryOp.encode, ``VastitasKernel.UnaryOp.decode,
      ``VastitasKernel.UnaryOp.success, ``VastitasKernel.UnaryOp.failure, ``VastitasKernel.UnaryOp.isSuccess,
      ``VastitasKernel.UnaryOp.successValue, ``VastitasKernel.UnaryOp.failureValue,
-     ``VastitasKernel.UnaryOp.fault, ``VastitasKernel.UnaryOp.faultTag, ``VastitasKernel.UnaryOp.faultPart] ++
+     ``VastitasKernel.UnaryOp.fault, ``VastitasKernel.UnaryOp.faultTag, ``VastitasKernel.UnaryOp.faultPart,
+     ``VastitasKernel.UnaryOp.text, ``VastitasKernel.UnaryOp.byteLength, ``VastitasKernel.UnaryOp.scalarLength] ++
   carriedBy ``VastitasKernel.UnaryOp.scalar ``VastitasOracle.MidIR.unary_constructor_coverage
     [``VastitasKernel.ScalarMap.ofInt, ``VastitasKernel.ScalarMap.floor, ``VastitasKernel.ScalarMap.abs,
      ``VastitasKernel.ScalarMap.component] ++

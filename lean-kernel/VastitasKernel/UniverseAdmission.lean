@@ -29,6 +29,7 @@ def ScalarEl : PureType → Type
   | .code _ => Nat
   | .result value error => ScalarEl value ⊕ ScalarEl error
   | .ioError => (tag : IOFault) × Semantics.FaultEl tag
+  | .string => String
 
 /-- The owned-map interpretation describes finite *bit-pattern coordinates*.
 It is neither RR/CC nor a claim about the contents of a native allocation.
@@ -58,6 +59,7 @@ def scalarValue : (type : PureType) → ScalarEl type → Semantics.Value
   | .result type _, .inl value => .success (scalarValue type value)
   | .result _ type, .inr error => .failure (scalarValue type error)
   | .ioError, ⟨tag, x⟩ => .fault tag (Semantics.faultValue tag x)
+  | .string, value => .text value
 
 /-- Only this small computational profile has pure arrows in the first model.
 There is intentionally no constructor taking an arbitrary Lean function.

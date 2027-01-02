@@ -66,6 +66,20 @@ def readReal (i : Nat) (rhs : String) : Option Op := do
   let op ← [Arithmetic.add,.sub,.mul].find? ("f" ++ ·.name == name)
   return .realOp f (.binary op) [a,b]
 
+/-- The string whose bytes stand after `x`, each as a backslash and two
+hexadecimal digits. -/
+def readText (escaped : String) : Option String := do
+  let data := (← strip escaped "x" "").toUTF8
+  guard (data.size % 3 == 0)
+  let mut bytes := ByteArray.empty
+  for i in [:data.size / 3] do
+    guard (data[3*i]? == some 92)
+    bytes := bytes.push (← Bytes.parseByte (← data[3*i+1]?) (← data[3*i+2]?))
+  String.fromUTF8? bytes
+
+/-- Every step on a string, in the order of their names. -/
+def textSteps : List TextStep := [.bytes, .scalars, .boundary, .equal, .differ]
+
 def readAnnotation (tag : String) : Option Op := do
   match tag.splitOn " " with
   | [name, slots] =>
@@ -84,7 +98,11 @@ def readAnnotation (tag : String) : Option Op := do
       | [step, value, error] =>
         return .outcome (← readKind value) (← readKind error)
           (← Registry.resultOps.find? ("step." ++ ·.name == step)) (← indexOf slots "")
-      | _ => none
+      | _ =>
+        -- A string literal and a step on a string have a name without a colon.
+        if name == "text" then return .string (← readText slots)
+        return .text (← textSteps.find? fun step => "step." ++ step.name == name)
+          (← (slots.splitOn ",").mapM (indexOf · ""))
   | ["transfer.read", kind, slot] =>
     return .transfer (← cellNames.lookup kind) (← indexOf slot "") none
   | ["transfer.write", kind, slot, src] =>

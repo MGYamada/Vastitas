@@ -507,10 +507,10 @@ theorem kinds_of {l r : Item} {a b v : Value} (left : Reads start results l a) (
     obtain ⟨n, hn⟩ := same.2.mp ⟨m, hm⟩
     exact integers m n hm hn
 
-/-- Both operands of an operation other than the division and the steps on a
-vector have one type. -/
+/-- Both operands of an operation other than the division, the steps on a
+vector and the boundary of a string have one type. -/
 theorem numbers {op : BinaryOp} {a b v : Value} (evaluated : evalBinary op a b = some v)
-    (other : (op == .div || op == .push || op == .item) = false) :
+    (other : (op == .div || op == .push || op == .item || op == .boundary) = false) :
     (∃ m n, a = .natural m ∧ b = .natural n ∧ evalNatBinary op m n = some v) ∨
     (∃ m n, a = .integer m ∧ b = .integer n ∧ evalIntBinary op m n = some v) ∨
     ((∀ m, a ≠ .natural m) ∧ (∀ m, a ≠ .integer m) ∧ (∀ m, b ≠ .natural m) ∧ (∀ m, b ≠ .integer m) ∧
@@ -531,6 +531,7 @@ theorem numbers {op : BinaryOp} {a b v : Value} (evaluated : evalBinary op a b =
     refine .inr (.inr ⟨by simp, by simp, by simp, by simp, ?_⟩)
     cases op <;> simp at evaluated <;> subst evaluated <;> simp
   case vector.integer => cases op <;> first | exact absurd other (by decide) | simp at evaluated
+  case text.integer => cases op <;> first | exact absurd other (by decide) | simp at evaluated
   all_goals
     refine .inr (.inr ⟨by simp, by simp, by simp, by simp, ?_⟩)
     cases op <;> simp at evaluated <;> subst evaluated <;> simp
@@ -856,7 +857,8 @@ theorem term_goes {module : Module} : ∀ {fuel : Nat} {t : Term} {s : State} {r
     | unary op inner type =>
       cases op with
       | not | scalar | absent | present | isPresent | payload | emptyVec | length | literal | encode | decode
-      | success | failure | isSuccess | successValue | failureValue | fault | faultTag | faultPart =>
+      | success | failure | isSuccess | successValue | failureValue | fault | faultTag | faultPart
+      | text | byteLength | scalarLength =>
         exact unknown_goes v known reads
       | widen kind =>
         simp only [term]
@@ -943,7 +945,7 @@ theorem compared_sound {op : BinaryOp} {truth natural : Bool} {l r : Form} {case
         dsimp only at hl
         simpa using less (by have := signs h.1; omega)
       · simpa using (Int.lt_or_gt_of_ne distinct).imp less more
-  have other : (op == .div || op == .push || op == .item) = false := by
+  have other : (op == .div || op == .push || op == .item || op == .boundary) = false := by
     cases op <;> first | rfl | simp [compared] at found
   rcases numbers evaluated other with ⟨m, n, rfl, rfl, h⟩ | ⟨m, n, rfl, rfl, h⟩ | ⟨h1, h2, h3, h4, _⟩
   · subst left right
@@ -1023,7 +1025,7 @@ theorem assume_sound {module : Module} : ∀ {fuel : Nat} {condition : Term} {pa
             have signs : ((term s left).2.natural <|> (term (term s left).1 right).2.natural) = some true →
                 0 ≤ number a ∧ 0 ≤ number b := by
               intro natural
-              have other : (op == .div || op == .push || op == .item) = false := by
+              have other : (op == .div || op == .push || op == .item || op == .boundary) = false := by
                 cases op <;> first | rfl | simp [compared] at found
               rcases numbers evaluated other with ⟨m, n, rfl, rfl, _⟩ | ⟨m, n, rfl, rfl, _⟩ | ⟨h1, h2, h3, h4, _⟩
               · simp [number]
@@ -1077,7 +1079,8 @@ theorem assume_sound {module : Module} : ∀ {fuel : Nat} {condition : Term} {pa
     | unary op inner type =>
       cases op with
       | neg | scalar | absent | present | isPresent | payload | emptyVec | length | literal | widen | encode | decode
-      | success | failure | isSuccess | successValue | failureValue | fault | faultTag | faultPart =>
+      | success | failure | isSuccess | successValue | failureValue | fault | faultTag | faultPart
+      | text | byteLength | scalarLength =>
         simpa only [assume] using same
       | not =>
         simp only [assume]

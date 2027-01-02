@@ -50,6 +50,8 @@ mutual
           (← values.mapM (liftExpr fuel namedCount origin owner scope)) span
       | .vector form operands span =>
         return .vector form (← operands.mapM (liftExpr fuel namedCount origin owner scope)) span
+      | .text form operands span =>
+        return .text form (← operands.mapM (liftExpr fuel namedCount origin owner scope)) span
       | .integer .. | .float .. | .boolean .. | .unit _ | .variable .. | .functionValue .. => return expr
   def liftBlock : Nat → Nat → Nat → DeclId → Namespace.Scope → Block → LiftM Block
     | 0, _, _, _, _, .mk _ _ span => throw { code := "E_LIMIT", message := "lambda lifting exceeds the source nesting limit", span }

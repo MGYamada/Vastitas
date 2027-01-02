@@ -35,13 +35,16 @@ theorem show_line (item : Nat × Option String) : L (outputGlobal item) := by
 
 theorem prelude (c : Code) : LS c.preludeLines := by
   simp only [Code.preludeLines,primitiveLines,primitiveSymbol,conversionLines,optionLines,vecLines,resultLines,
-    complexLines]
+    complexLines,textLines]
   safeParts
   all_goals first
     | with_reducible apply storage
     | (unfold declaration stepSymbol; safeParts)
     | (split <;> safeParts)
-  all_goals first | with_reducible apply show_line | (unfold initializer; split <;> decide +kernel)
+  all_goals first
+    | with_reducible apply show_line
+    | (unfold initializer; split <;> decide +kernel)
+    | (unfold textLines; decide +kernel)
 
 theorem main (c : Code) : LS c.mainLines.tail := by
   unfold Code.mainLines
@@ -121,6 +124,14 @@ theorem function_tail (narrow : Bool) (fs : Array Signature) (tables : Array Fin
     · contradiction
   · obtain ⟨_,_,h⟩ := List.mem_flatMap.mp h
     obtain ⟨_,_,h⟩ := List.mem_filterMap.mp h
+    split at h
+    · -- The constant of a string literal: its bytes are digits after backslashes.
+      rename_i value _
+      have bytes : OK (escapedText value) := by rw [FlowData.escaped_text]; exact escaped _
+      rw [← Option.some.inj h]
+      apply Part.simple
+      unfold textGlobal textName constantScope
+      safeParts
     split at h <;> try contradiction
     obtain ⟨_,hv,h⟩ := Option.bind_eq_some_iff.mp h
     have ok := literal hv

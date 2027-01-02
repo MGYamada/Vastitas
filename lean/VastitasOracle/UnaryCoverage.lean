@@ -18,7 +18,8 @@ integer type of a fixed width is a constant of an `Int` or of a `Nat`, and
 `int(x)` of a value of such a type without a sign is the conversion of a
 `Nat`. A step on a result has one tag for every pair of types of its parts.
 A step on an `IOError` has the tag of its operation: one for each constructor,
-one for the tag and one for each part. -/
+one for the tag and one for each part. A string literal is a constant with
+one tag for every literal, and each size of a string has its tag. -/
 def unaryTags : List String :=
   [(unaryCode .optimization .not (.pure .bool)).tag, (unaryCode .optimization .neg (.pure .int)).tag,
     (Opcode.integer (p := .optimization) 0).tag,
@@ -34,7 +35,9 @@ def unaryTags : List String :=
       (Opcode.resultOp (p := .optimization) .int .int step).tag) ++
     (VastitasKernel.IOFault.all.map fun tag => (Opcode.exactOp (p := .optimization) (.fault tag)).tag) ++
     [(Opcode.exactOp (p := .optimization) .faultTag).tag] ++
-    (VastitasKernel.IOPart.all.map fun part => (Opcode.exactOp (p := .optimization) (.faultPart part)).tag)
+    (VastitasKernel.IOPart.all.map fun part => (Opcode.exactOp (p := .optimization) (.faultPart part)).tag) ++
+    [(Opcode.text (p := .optimization) "").tag] ++
+    ([TextOp.bytes,.scalars].map fun step => (Opcode.textOp (p := .optimization) step).tag)
 
 /-- The steps on an option, with the types of the operand and of the result. -/
 def OptionShape (op : UnaryOp) (l out : Core.DataType) : Prop :=
@@ -64,11 +67,17 @@ def FaultShape (op : UnaryOp) (l out : Core.DataType) : Prop :=
   (op = .faultTag ∧ l = .pure .ioError ∧ out = .pure .nat) ∨
   (∃ part, op = .faultPart part ∧ l = .pure .ioError ∧ out = .pure part.type)
 
+/-- The sizes of a string, with the types of the operand and of the result:
+the number of its bytes and the number of its scalars. -/
+def TextShape (op : UnaryOp) (l out : Core.DataType) : Prop :=
+  (op = .byteLength ∨ op = .scalarLength) ∧ l = .pure .string ∧ out = .pure .nat
+
 /-- The operand type of an accepted application selects the instruction. -/
 private theorem unary_shapes {op : UnaryOp} {l out : Core.DataType} (instruction : unaryInstruction op = true)
     (typed : Core.Typing.UnaryTyping op l out) :
     (∃ f k, op = .scalar f k ∧ l = Core.scalarOperand f k ∧ out = Core.scalarResult f k) ∨
     OptionShape op l out ∨ VecShape op l out ∨ ResultShape op l out ∨ FaultShape op l out ∨
+    TextShape op l out ∨
     (∃ kind, op = .widen kind ∧ kind.signed = false ∧ l = .pure (.fixed kind) ∧ out = .pure .int) ∨
     (out = l ∧ ((op = .not ∧ l = .pure .bool) ∨ (op = .neg ∧ l = .pure .int) ∨
       ∃ f, op = .neg ∧ l = .pure (.real f))) := by
@@ -79,8 +88,8 @@ private theorem unary_shapes {op : UnaryOp} {l out : Core.DataType} (instruction
   case decode kind => cases instruction
   case widen kind =>
     obtain ⟨rfl, rfl⟩ := typed
-    exact .inr (.inr (.inr (.inr (.inr (.inl ⟨kind, rfl, by simpa [unaryInstruction] using instruction, rfl, rfl⟩)))))
-  case not => obtain ⟨rfl, rfl⟩ := typed; exact .inr (.inr (.inr (.inr (.inr (.inr ⟨rfl, .inl ⟨rfl, rfl⟩⟩)))))
+    exact .inr (.inr (.inr (.inr (.inr (.inr (.inl ⟨kind, rfl, by simpa [unaryInstruction] using instruction, rfl, rfl⟩))))))
+  case not => obtain ⟨rfl, rfl⟩ := typed; exact .inr (.inr (.inr (.inr (.inr (.inr (.inr ⟨rfl, .inl ⟨rfl, rfl⟩⟩))))))
   case emptyVec element =>
     obtain ⟨rfl, rfl⟩ := typed
     exact .inr (.inr (.inl (.inl ⟨element, rfl, rfl, rfl⟩)))
@@ -94,9 +103,9 @@ private theorem unary_shapes {op : UnaryOp} {l out : Core.DataType} (instruction
     | _ => cases holds
   case neg =>
     obtain ⟨rfl | h, rfl⟩ := typed
-    · exact .inr (.inr (.inr (.inr (.inr (.inr ⟨rfl, .inr (.inl ⟨rfl, rfl⟩)⟩)))))
+    · exact .inr (.inr (.inr (.inr (.inr (.inr (.inr ⟨rfl, .inr (.inl ⟨rfl, rfl⟩)⟩))))))
     · obtain ⟨f, rfl⟩ := represented_format h
-      exact .inr (.inr (.inr (.inr (.inr (.inr ⟨rfl, .inr (.inr ⟨f, rfl, rfl⟩)⟩)))))
+      exact .inr (.inr (.inr (.inr (.inr (.inr (.inr ⟨rfl, .inr (.inr ⟨f, rfl, rfl⟩)⟩))))))
   case absent payload =>
     obtain ⟨rfl, rfl⟩ := typed
     exact .inr (.inl (.inl ⟨payload, rfl, rfl, rfl⟩))
@@ -154,6 +163,13 @@ private theorem unary_shapes {op : UnaryOp} {l out : Core.DataType} (instruction
   case faultPart part =>
     obtain ⟨rfl, rfl⟩ := typed
     exact .inr (.inr (.inr (.inr (.inl (.inr (.inr ⟨part, rfl, rfl, rfl⟩))))))
+  case text value => cases instruction
+  case byteLength =>
+    obtain ⟨rfl, rfl⟩ := typed
+    exact .inr (.inr (.inr (.inr (.inr (.inl ⟨.inl rfl, rfl, rfl⟩)))))
+  case scalarLength =>
+    obtain ⟨rfl, rfl⟩ := typed
+    exact .inr (.inr (.inr (.inr (.inr (.inl ⟨.inr rfl, rfl, rfl⟩)))))
 
 /-- A step on an option has its tag among the tags of a unary operator. -/
 private theorem option_tag (payload : MidIR.Ty) (step : OptionOp) :
@@ -260,6 +276,17 @@ theorem fault_from_core (env : Environment) (phase : Phase) (op : UnaryOp) (l ou
   · cases v <;> rfl
   · cases v <;> rfl
 
+/-- A size of a string has its tag among the tags of a unary operator. -/
+private theorem text_tag (step : TextOp) (unary : step = .bytes ∨ step = .scalars) :
+    (Opcode.textOp (p := .optimization) step).tag ∈ unaryTags := by
+  rcases unary with rfl | rfl <;> decide
+
+/-- A size of a string computes the value of its operator of Core. -/
+theorem text_from_core (env : Environment) (phase : Phase) (op : UnaryOp) (l out : Core.DataType)
+    (shape : TextShape op l out) (v : Value) (r : Resolver) :
+    denote env (unaryCode phase op l) [v] r = evalUnary op v := by
+  obtain ⟨rfl | rfl, rfl, _⟩ := shape <;> cases v <;> rfl
+
 /-- A step on a result computes the value of its operator of Core. The read of
 a part gives the same default value for a result that holds the other part. -/
 theorem result_from_core (env : Environment) (phase : Phase) (op : UnaryOp) (l out : Core.DataType)
@@ -278,7 +305,9 @@ operator of Core. A literal of an integer type of a fixed width is a constant
 after its operand, with the value of the step for every value of the operand.
 `int(x)` of a value of such a type with a sign appends no instruction, and the
 step gives the value of its operand. A step of an error type of one number
-appends no instruction either: the value of the type is its number. -/
+appends no instruction either: the value of the type is its number. A
+constructor of `IOError` without a part and a string literal are constants
+after their operands, as the literal of an integer type is. -/
 theorem unary_constructor_coverage (m : Core.Module) (op : UnaryOp) (arg : Core.Term)
     (ann : Core.Result) (vs : Values) (fuel : Nat) (resolve : Resolver) (world : World) :
     LowersUnary op arg ann ∧
@@ -319,8 +348,14 @@ theorem unary_constructor_coverage (m : Core.Module) (op : UnaryOp) (arg : Core.
         code.tag ∈ unaryTags ∧ code.valid m.declarations.indexed = true ∧ code.operands = [] ∧
         Ty.ofCore ann.type = some code.result ∧
         ∀ v, ValueHasType m.declarations world v arg.result.type → eval m fuel vs arg = some v →
+          denote m.declarations.indexed code [] resolve = eval m (fuel+1) vs (.unary op arg ann)) ∧
+    (∀ value, op = .text value → Core.Typing.UnaryTyping op arg.result.type ann.type →
+      ∀ phase, let code := Opcode.text (p := phase) value
+        code.tag ∈ unaryTags ∧ code.valid m.declarations.indexed = true ∧ code.operands = [] ∧
+        Ty.ofCore ann.type = some code.result ∧
+        ∀ v, ValueHasType m.declarations world v arg.result.type → eval m fuel vs arg = some v →
           denote m.declarations.indexed code [] resolve = eval m (fuel+1) vs (.unary op arg ann)) := by
-  refine ⟨lowers_unary .., ?_, ?_, ?_, ?_, ?_, ?_⟩
+  refine ⟨lowers_unary .., ?_, ?_, ?_, ?_, ?_, ?_, ?_⟩
   · intro instruction typed
     have observed : ∀ {code : Option Value} {v : Value}, code = evalUnary op v →
         code = evalUnary op v ∧ (eval m fuel vs arg = some v → code = eval m (fuel+1) vs (.unary op arg ann)) := by
@@ -328,7 +363,8 @@ theorem unary_constructor_coverage (m : Core.Module) (op : UnaryOp) (arg : Core.
       refine ⟨equal, fun evaluated => ?_⟩
       rw [eval, evaluated, equal]; rfl
     rcases unary_shapes instruction typed with
-      ⟨f,k,rfl,input,output⟩ | option | vec | outcome | fault | ⟨kind, rfl, unsigned, input, output⟩ | ⟨same,shape⟩
+      ⟨f,k,rfl,input,output⟩ | option | vec | outcome | fault | text | ⟨kind, rfl, unsigned, input, output⟩ |
+      ⟨same,shape⟩
     · rw [input,output]
       refine ⟨?_, rfl, fun phase => ⟨rfl, ?_, ?_, ?_, fun v _ => observed (scalar_from_core ..), ?_⟩⟩
       · cases f <;> cases k with
@@ -402,6 +438,17 @@ theorem unary_constructor_coverage (m : Core.Module) (op : UnaryOp) (arg : Core.
           · rfl
           · cases wrong rfl
           · cases v <;> rfl
+    · have computes := fun phase v => text_from_core m.declarations.indexed phase op _ _ text v resolve
+      rcases text with ⟨rfl | rfl, input, output⟩
+      all_goals
+        rw [input] at computes
+        rw [input, output]
+        refine ⟨text_tag _ (by simp), rfl, fun phase =>
+          ⟨rfl, rfl, rfl, rfl, fun v _ => observed (computes phase v), ?_⟩⟩
+        rintro (_ | ⟨v, _ | ⟨w, rest⟩⟩) wrong
+        · rfl
+        · cases wrong rfl
+        · cases v <;> rfl
     · rw [input, output]
       refine ⟨?_, rfl, fun phase => ⟨rfl, rfl, ?_, rfl, fun v held => ?_, ?_⟩⟩
       · show (Opcode.exactOp (p := .optimization) .natToInt).tag ∈ unaryTags
@@ -477,6 +524,15 @@ theorem unary_constructor_coverage (m : Core.Module) (op : UnaryOp) (arg : Core.
       cases v <;> try exact False.elim held
       rw [eval, evaluated]
       rfl
+  · rintro value rfl typed phase
+    obtain ⟨input, output⟩ := typed
+    have tagged : (Opcode.text (p := .optimization) "").tag ∈ unaryTags := by decide
+    refine ⟨tagged, rfl, rfl, by rw [output]; rfl, ?_⟩
+    intro v held evaluated
+    rw [input] at held
+    cases v <;> try exact False.elim held
+    rw [eval, evaluated]
+    rfl
 
 /-- The admitted method's owner, specialization and Core call select the same
 typed result at every call depth in both linked MidIR modules. -/
@@ -586,6 +642,15 @@ theorem linked_unary_method {json main} {req : PackageLink.Request json main}
       cases part <;> cases v <;> try exact False.elim typed
       all_goals simpa [fn, guard, denote, unaryCode, unaryParameter, unaryType, unaryOutput, evalUnary,
         Evaluation.exactValue, Ty.ofPure, VastitasKernel.IOPart.type, VastitasKernel.IOPart.fault] using observed
+    case text value => cases canonical
+    case byteLength =>
+      cases v <;> try exact False.elim typed
+      all_goals simpa [fn, guard, denote, unaryCode, unaryParameter, unaryType, unaryOutput, evalUnary,
+        Evaluation.textValue] using observed
+    case scalarLength =>
+      cases v <;> try exact False.elim typed
+      all_goals simpa [fn, guard, denote, unaryCode, unaryParameter, unaryType, unaryOutput, evalUnary,
+        Evaluation.textValue] using observed
     case widen kind =>
       have unsigned : kind.signed = false := by simpa [unaryCanonical] using canonical
       rcases fixed_value typed with ⟨n, rfl, signed, _⟩ | ⟨n, rfl, _⟩

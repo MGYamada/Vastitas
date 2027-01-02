@@ -1362,6 +1362,26 @@
     {
       "effect": "value",
       "evidence": [
+        "VastitasOracle.MidIR.unary_constructor_coverage"
+      ],
+      "family": "pure",
+      "lowering": {
+        "rule": "same"
+      },
+      "phases": [
+        "optimization",
+        "execution"
+      ],
+      "signature": {
+        "operands": [],
+        "result": "String",
+        "rule": "fixed"
+      },
+      "tag": "text.const.v1"
+    },
+    {
+      "effect": "value",
+      "evidence": [
         "VastitasOracle.MidIR.real_neg_from_core",
         "VastitasOracle.MidIR.unary_constructor_coverage"
       ],
@@ -2158,6 +2178,76 @@
       "tag": "result_get_err.v1"
     },
     {
+      "effect": "value",
+      "evidence": [
+        "VastitasOracle.MidIR.text_from_core",
+        "VastitasOracle.MidIR.unary_constructor_coverage"
+      ],
+      "family": "pure",
+      "lowering": {
+        "rule": "same"
+      },
+      "phases": [
+        "optimization",
+        "execution"
+      ],
+      "signature": {
+        "operands": [
+          "String"
+        ],
+        "result": "Nat",
+        "rule": "fixed"
+      },
+      "tag": "text_bytes.v1"
+    },
+    {
+      "effect": "value",
+      "evidence": [
+        "VastitasOracle.MidIR.text_from_core",
+        "VastitasOracle.MidIR.unary_constructor_coverage"
+      ],
+      "family": "pure",
+      "lowering": {
+        "rule": "same"
+      },
+      "phases": [
+        "optimization",
+        "execution"
+      ],
+      "signature": {
+        "operands": [
+          "String"
+        ],
+        "result": "Nat",
+        "rule": "fixed"
+      },
+      "tag": "text_scalars.v1"
+    },
+    {
+      "effect": "value",
+      "evidence": [
+        "VastitasOracle.MidIR.selected_binary",
+        "VastitasOracle.MidIR.binary_constructor_coverage"
+      ],
+      "family": "pure",
+      "lowering": {
+        "rule": "same"
+      },
+      "phases": [
+        "optimization",
+        "execution"
+      ],
+      "signature": {
+        "operands": [
+          "String",
+          "Int"
+        ],
+        "result": "Bool",
+        "rule": "fixed"
+      },
+      "tag": "text_boundary.v1"
+    },
+    {
       "effect": "transfer",
       "evidence": [
         "VastitasOracle.MidIR.execute_run_with",
@@ -2699,6 +2789,10 @@
       "theorem": "VastitasKernel.MidIR.Registry.resultOps_complete"
     },
     {
+      "declaration": "VastitasKernel.MidIR.TextOp",
+      "theorem": "VastitasKernel.MidIR.Registry.textOps_complete"
+    },
+    {
       "declaration": "VastitasKernel.MidIR.IntLiteral",
       "theorem": "VastitasKernel.MidIR.Registry.intLiteral_registered"
     },
@@ -2734,6 +2828,9 @@
     "vastitas_f64_of_int_v1",
     "vastitas_floor_f32_v1",
     "vastitas_floor_f64_v1",
+    "vastitas_text_v1",
+    "vastitas_text_eq_v1",
+    "vastitas_text_ne_v1",
     "vastitas_nat_add_v1",
     "vastitas_nat_sub_v1",
     "vastitas_nat_mul_v1",
@@ -2794,7 +2891,10 @@
     "vastitas_result_err_v1",
     "vastitas_result_is_ok_v1",
     "vastitas_result_get_ok_v1",
-    "vastitas_result_get_err_v1"
+    "vastitas_result_get_err_v1",
+    "vastitas_text_bytes_v1",
+    "vastitas_text_scalars_v1",
+    "vastitas_text_boundary_v1"
   ],
   "storage_symbols": [
     "vq_storage_allocate",

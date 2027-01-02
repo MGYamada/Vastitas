@@ -6,7 +6,8 @@ set_option autoImplicit false
 namespace VastitasKernel.MidIR.Evaluation
 open Indexed Indexed.Core.Semantics
 
-/-- Comparisons read both unbounded numbers or two tags of the exact declared sort. -/
+/-- Comparisons read both unbounded numbers, two tags of the exact declared
+sort or two strings. -/
 def compareValues (k : Comparison) : VastitasKernel.MidIR.Ty → Value → Value → Option Value
   | .nat, .natural a, .natural b => some (.boolean (k.numbers a b))
   | .int, .integer a, .integer b => some (.boolean (k.numbers a b))
@@ -15,6 +16,7 @@ def compareValues (k : Comparison) : VastitasKernel.MidIR.Ty → Value → Value
     return .boolean (k.reals (BinaryFloat.fromBits f a) (BinaryFloat.fromBits f b))
   | .unit, .unit, .unit => .boolean <$> k.equality true
   | .bool, .boolean a, .boolean b => .boolean <$> k.equality (a == b)
+  | .string, .text a, .text b => .boolean <$> k.equality (a == b)
   | .finite s, .finiteTag l a, .finiteTag r b => do
     guard (s == l && s == r)
     .boolean <$> k.equality (a == b)
@@ -76,7 +78,15 @@ def defaultValue : Ty → Value
   | .vec _ => .vector []
   | .result value _ => .success (defaultValue value)
   | .ioError => .fault .unexpectedEof .unit
+  | .string => .text ""
   | _ => .unit
+
+/-- The values of the steps on a string, as the operators of Core give them. -/
+def textValue : TextOp → List Value → Option Value
+  | .bytes, [.text value] => some (.natural value.utf8ByteSize)
+  | .scalars, [.text value] => some (.natural value.length)
+  | .boundary, [.text value, .integer index] => some (.boolean (textBoundary value index))
+  | _, _ => none
 
 /-- The values of the steps on a vector, as the operators of Core give them. -/
 def vecValue : VecOp → List Value → Option Value
@@ -175,6 +185,8 @@ def denote {p : Phase} (env : Environment) (op : Opcode p) (args : List Value)
   | .optionOp payload op => optionValue (defaultValue payload) op args
   | .vecOp _ op => vecValue op args
   | .resultOp value error op => resultValue (defaultValue value) (defaultValue error) op args
+  | .text value => if args.isEmpty then some (.text value) else none
+  | .textOp op => textValue op args
   | .finiteTag c t => if args.isEmpty then some (.finiteTag c t) else none
   | .finiteOrdinal c n => do
     guard args.isEmpty

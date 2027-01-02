@@ -365,10 +365,10 @@
    "issue": 531,
    "input": "flat",
    "source": "fn main() -> Int { \"unterminated }\n",
-   "code": "E_UNSUPPORTED",
+   "code": "E_LEX",
    "line": 1,
    "column": 20,
-   "message": "string literals are not supported"
+   "message": "unterminated string literal"
   },
   {
    "issue": 531,

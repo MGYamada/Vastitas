@@ -112,6 +112,7 @@ import tests.stdlib_group
 import tests.stdlib_spectral
 import tests.storage
 import tests.storage_reports
+import tests.strings
 import tests.structured_assemble
 import tests.tensor_source
 import tests.tree_source

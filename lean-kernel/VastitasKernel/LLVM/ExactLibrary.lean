@@ -42,6 +42,8 @@ inductive Kind where
   | outcome
   /-- An `IOError`, as an object of the exact runtime. -/
   | fault
+  /-- A string, as the string object of the runtime. -/
+  | text
   deriving DecidableEq, Repr
 
 def Kind.name : Kind → String
@@ -49,22 +51,23 @@ def Kind.name : Kind → String
   | .complex f => f.label ++ "<CC>"
   | .real f => f.label ++ "<RR>" | .indexed => "Indexed" | .finite => "Finite"
   | .status => "Status" | .option => "Option" | .vec => "Vec" | .outcome => "Result" | .fault => "IOError"
+  | .text => "String"
 def Kind.read : String → Option Kind
   | "Nat" => some .nat | "Int" => some .int | "Bool" => some .bool
   | "Pair<Nat>" => some (.pair .nat) | "Pair<Int>" => some (.pair .int) | _ => none
 def Kind.ofTy : MidIR.Ty → Option Kind
   | .nat => some .nat | .int => some .int | .bool => some .bool | .pair e => some (.pair e)
-  | .ioError => some .fault | _ => none
+  | .ioError => some .fault | .string => some .text | _ => none
 
 /-- The kinds of the payload of an option, and of the value and the error of
 a result: the objects of the exact runtime with a default value of their kind. -/
 def Kind.boxed : Kind → Bool
-  | .nat | .int | .pair _ | .option | .vec | .fault => true
+  | .nat | .int | .pair _ | .option | .vec | .fault | .text => true
   | _ => false
 
 /-- The default value of the payload of an option, by its kind: zero, a
-pair of zeros, the option without a value, the vector without an item or the
-`IOError` of the first constructor. -/
+pair of zeros, the option without a value, the vector without an item, the
+`IOError` of the first constructor or the string without a byte. -/
 def Kind.default : Kind → Indexed.Core.Semantics.Value
   | .nat => .natural 0
   | .int => .integer 0
@@ -73,6 +76,7 @@ def Kind.default : Kind → Indexed.Core.Semantics.Value
   | .option => .absent
   | .vec => .vector []
   | .fault => .fault .unexpectedEof .unit
+  | .text => .text ""
   | _ => .unit
 
 /-- The kind of an item of a vector. -/

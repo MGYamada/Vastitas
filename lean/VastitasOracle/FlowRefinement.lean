@@ -294,6 +294,12 @@ theorem compare_same (k : Comparison) {t : VastitasKernel.MidIR.Ty} (scalar : t 
   · refine scalars_same (compareValues k _) (fun v u o => ?_) (fun v u o => ?_) ha hb <;>
       rcases opaque_cases o with ⟨x, rfl⟩ | ⟨x, rfl⟩ | ⟨x, y, rfl⟩ <;> first | rfl | (cases v <;> rfl)
 
+/-- A comparison of two strings reads only scalars. -/
+theorem text_compare_same (k : Comparison) {a b x y : Value} (ha : Represents env .string a x)
+    (hb : Represents env .string b y) : compareValues k .string a b = compareValues k .string x y := by
+  refine scalars_same (compareValues k _) (fun v u o => ?_) (fun v u o => ?_) ha hb <;>
+    rcases opaque_cases o with ⟨x, rfl⟩ | ⟨x, rfl⟩ | ⟨x, y, rfl⟩ <;> first | rfl | (cases v <;> rfl)
+
 /-- Distinct tags of a sort have distinct ordinals. -/
 theorem tags_equal {sort : FiniteSort} {a b x y : Value} (ha : Represents env (.finite sort) a x)
     (hb : Represents env (.finite sort) b y) :
@@ -421,7 +427,7 @@ private theorem boxed_payload {payload : VastitasKernel.MidIR.Ty} {kind : ExactL
     obtain ⟨_, _, last⟩ := Option.bind_eq_some_iff.mp rest
     cases Option.some.inj last
     cases boxed
-  | nat | int | vec _ | ioError => cases found; exact ⟨fun _ _ => Iff.rfl, rfl⟩
+  | nat | int | vec _ | ioError | string => cases found; exact ⟨fun _ _ => Iff.rfl, rfl⟩
   | pair e => cases e <;> (cases found; exact ⟨fun _ _ => Iff.rfl, rfl⟩)
   | _ => first | (cases found; cases boxed) | cases found
 
@@ -560,6 +566,60 @@ theorem op_agrees (cells : Cells) {m : VastitasKernel.MidIR.Module .execution} {
     refine booleans (· != ·) atA atB ha hb ?_
     rename_i v u
     cases v <;> first | rfl | (cases u <;> rfl)
+  · -- equality of strings
+    rename_i a b
+    cases Option.some.inj lowered
+    have right : evalOp invoke vs (.text .equal [a, b]) c.primitives c.tables cells =
+        LLVM.ExactFlow.textStepValue .equal ws := by
+      simp only [evalOp, liftM, monadLift, read, Option.bind_eq_bind, Option.bind_some]
+    rw [right]
+    obtain ⟨x, y, rfl, _, _⟩ := read_two read
+    obtain _ | ⟨ha, _ | ⟨hb, ⟨⟩⟩⟩ := h
+    exact scalar_agrees (t := .bool) (fun _ => Or.inl rfl) (text_compare_same .eq ha hb)
+  · rename_i a b
+    cases Option.some.inj lowered
+    have right : evalOp invoke vs (.text .differ [a, b]) c.primitives c.tables cells =
+        LLVM.ExactFlow.textStepValue .differ ws := by
+      simp only [evalOp, liftM, monadLift, read, Option.bind_eq_bind, Option.bind_some]
+    rw [right]
+    obtain ⟨x, y, rfl, _, _⟩ := read_two read
+    obtain _ | ⟨ha, _ | ⟨hb, ⟨⟩⟩⟩ := h
+    exact scalar_agrees (t := .bool) (fun _ => Or.inl rfl) (text_compare_same .ne ha hb)
+  · -- a string literal
+    cases Option.some.inj lowered; cases h; exact .some (.inl rfl)
+  · -- A step on a string. Its operands are scalars of the exact runtime, so
+    -- both sides compute on the same values.
+    rename_i step
+    obtain ⟨_, _, last⟩ := Option.bind_eq_some_iff.mp lowered
+    cases Option.some.inj last
+    have right : evalOp invoke vs (.text (.ofOp step) slots) c.primitives c.tables cells =
+        VastitasKernel.MidIR.Evaluation.textValue step ws := by
+      simp only [evalOp, liftM, monadLift, read, Option.bind_eq_bind, Option.bind_some]
+      cases step <;> rfl
+    rw [right]
+    have first : ∀ (step : VastitasKernel.MidIR.TextOp) v u, Opaque v →
+        VastitasKernel.MidIR.Evaluation.textValue step [v, u] = none := by
+      intro step v u o
+      rcases opaque_cases o with ⟨x, rfl⟩ | ⟨x, rfl⟩ | ⟨x, y, rfl⟩ <;> cases step <;> rfl
+    have second : ∀ (step : VastitasKernel.MidIR.TextOp) v u, Opaque u →
+        VastitasKernel.MidIR.Evaluation.textValue step [v, u] = none := by
+      intro step v u o
+      rcases opaque_cases o with ⟨x, rfl⟩ | ⟨x, rfl⟩ | ⟨x, y, rfl⟩ <;> cases step <;> cases v <;> rfl
+    have one : ∀ (step : VastitasKernel.MidIR.TextOp) v, Opaque v →
+        VastitasKernel.MidIR.Evaluation.textValue step [v] = none := by
+      intro step v o
+      rcases opaque_cases o with ⟨x, rfl⟩ | ⟨x, rfl⟩ | ⟨x, y, rfl⟩ <;> cases step <;> rfl
+    cases step with
+    | bytes =>
+      obtain _ | ⟨ha, ⟨⟩⟩ := h
+      exact scalar_agrees (t := .nat) (fun _ => Or.inl rfl) (scalar_same _ (one .bytes) ha)
+    | scalars =>
+      obtain _ | ⟨ha, ⟨⟩⟩ := h
+      exact scalar_agrees (t := .nat) (fun _ => Or.inl rfl) (scalar_same _ (one .scalars) ha)
+    | boundary =>
+      obtain _ | ⟨ha, _ | ⟨hb, ⟨⟩⟩⟩ := h
+      exact scalar_agrees (t := .bool) (fun _ => Or.inl rfl)
+        (scalars_same _ (first .boundary) (second .boundary) ha hb)
   · -- represented scalars
     cases Option.some.inj lowered; cases h; exact .some (.inl rfl)
   · rename_i f op

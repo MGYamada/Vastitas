@@ -53,7 +53,7 @@ theorem default_typed (env : Declarations) (world : World) (type : PureType) :
   induction type with
   | pair element => cases element <;> trivial
   | vec element => cases element; trivial
-  | nat | int | bool | unit | option _ | code _ | ioError => trivial
+  | nat | int | bool | unit | option _ | code _ | ioError | string => trivial
   | fixed kind => exact fixed_typed env world kind 0 (by cases kind <;> rfl)
   | real format => exact ⟨rfl, Nat.two_pow_pos _⟩
   | complex format => exact ⟨rfl, Nat.two_pow_pos _, Nat.two_pow_pos _⟩
@@ -195,6 +195,18 @@ theorem unary_total {env : Declarations} {world : World} {operator : UnaryOp}
     · have differ : (tag == part.fault) = false := by simpa using same
       simp only [differ]
       exact default_typed env world part.type
+  case text literal =>
+    obtain ⟨rfl, rfl⟩ := rule
+    cases value <;> simp only [ValueHasType] at typed
+    exact ⟨_, rfl, trivial⟩
+  case byteLength =>
+    obtain ⟨rfl, rfl⟩ := rule
+    cases value <;> simp only [ValueHasType] at typed
+    exact ⟨_, rfl, trivial⟩
+  case scalarLength =>
+    obtain ⟨rfl, rfl⟩ := rule
+    cases value <;> simp only [ValueHasType] at typed
+    exact ⟨_, rfl, trivial⟩
 
 /-- Every operator of a represented scalar has a value: IEEE arithmetic is total,
 and its comparisons decide. -/
@@ -212,7 +224,7 @@ theorem real_binary_total (env : Declarations) (world : World) {operator : Binar
       | exact ⟨_, rfl, realValue_typed env world _⟩
   case eq | ne | lt | le | gt | ge => obtain ⟨_, _, rfl⟩ := rule; exact ⟨_, rfl, trivial⟩
   case and | or => cases rule.2.1
-  case push | item => cases rule.1
+  case push | item | boundary => cases rule.1
   case complex f =>
     obtain ⟨h, _, rfl⟩ := rule
     cases h
@@ -233,7 +245,7 @@ theorem binary_total {env : Declarations} {world : World} {operator : BinaryOp}
       cases operator <;> simp only [BinaryTyping] at rule
       case div => rcases rule with ⟨h, _⟩ | ⟨h, _⟩ | ⟨h, _⟩ | ⟨h, _⟩ | ⟨_, h, _⟩ <;> first | exact h | cases h
       case complex => exact rule.2.1.trans rule.1.symm
-      case push | item => cases rule.1
+      case push | item | boundary => cases rule.1
       all_goals exact rule.1.symm
     subst same
     obtain ⟨a, rfl⟩ := real_value leftTyped
@@ -279,12 +291,17 @@ theorem binary_total {env : Declarations} {world : World} {operator : BinaryOp}
         · split <;> trivial
       | _ => cases holds
     | _ => cases holds
+  case boundary =>
+    obtain ⟨rfl, rfl, rfl⟩ := rule
+    cases lhs <;> simp only [ValueHasType] at leftTyped
+    cases rhs <;> simp only [ValueHasType] at rightTyped
+    exact ⟨_, rfl, trivial⟩
   all_goals obtain ⟨same, rule⟩ := rule; subst right
   all_goals rcases rule with ⟨choice, rfl⟩
   case eq | ne =>
-    rcases choice with rfl | rfl | rfl | rfl | finite | h | fixed
+    rcases choice with rfl | rfl | rfl | rfl | finite | h | fixed | rfl
     case inr.inr.inr.inr.inr.inl => exact absurd h represented
-    case inr.inr.inr.inr.inr.inr =>
+    case inr.inr.inr.inr.inr.inr.inl =>
       obtain ⟨kind, rfl⟩ := fixed_kind fixed
       rcases fixed_value leftTyped with ⟨a, rfl, signed, _⟩ | ⟨a, rfl, signed, _⟩ <;>
         rcases fixed_value rightTyped with ⟨b, rfl, other, _⟩ | ⟨b, rfl, other, _⟩ <;>
@@ -487,6 +504,9 @@ theorem unary_not_object {operator : UnaryOp} {argument result : DataType}
   · cases rule.2
   · cases argument <;> simp [DataType.success?] at rule
   · cases argument <;> simp [DataType.failure?] at rule
+  · cases rule.2
+  · cases rule.2
+  · cases rule.2
   · cases rule.2
   · cases rule.2
   · cases rule.2

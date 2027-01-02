@@ -22,7 +22,8 @@ def imports : List Sig :=
    foreignFn "lean_big_int64_to_int" [.i64] obj, foreignFn "lean_int64_of_big_int" [obj] .i64,
    foreignFn "lean_nat_log2" [obj] obj, foreignFn "lean_big_int_to_nat" [obj] obj,
    foreignFn "lean_nat_overflow_mul" [.i64,.i64] obj, foreignFn "lean_int_big_neg" [obj] obj,
-   foreignFn "mi_malloc" [.i64] obj, foreignFn "lean_array_push" [obj,obj] obj] ++
+   foreignFn "mi_malloc" [.i64] obj, foreignFn "lean_array_push" [obj,obj] obj,
+   foreignFn "memcmp" [ro,ro,.i64] .i32, foreignFn "lean_mk_string_unchecked" [ro,.i64,.i64] obj] ++
   ["nat","int"].flatMap fun kind =>
     let ops := if kind == "nat" then ["div","mod"] else ["ediv","emod"]
     (["add","sub","mul"] ++ ops ++ ["eq","lt","le"]).map fun name =>
@@ -86,12 +87,13 @@ private def optionIsSome := fn (v "option_is_some") [obj] .i32 do
 
 /-- The value of the option. For an option without one, the default value of
 the payload type, which the second argument selects: 1 is a pair of zeros, 2
-is the vector without an item, and 0 is the scalar 0, which is the zero of
-`Nat` and `Int` and the option without a value. -/
+is the vector without an item, 3 is the string without a byte, and 0 is the
+scalar 0, which is the zero of `Nat` and `Int` and the option without a value. -/
 private def optionGet := fn (v "option_get") [obj,.i32] obj do
   whenE (scalar (p 0)) do
     reject ((p 1).eq (n32 0)) (.box 0)
     reject ((p 1).eq (n32 2)) (.call (v "vec_new") [n32 0])
+    reject ((p 1).eq (n32 3)) (.call (v "text") [.string "",0,0])
     ret (.pair (.box 0) (.box 0))
   let value ← save (.field (p 0) false)
   keep value
@@ -118,6 +120,7 @@ private def resultGet (name : String) (tag : Nat) := fn (v name) [obj,.i32] obj 
   whenE ((E.tag (p 0)).ne (n8 tag)) do
     reject ((p 1).eq (n32 0)) (.box 0)
     reject ((p 1).eq (n32 2)) (.call (v "vec_new") [n32 0])
+    reject ((p 1).eq (n32 3)) (.call (v "text") [.string "",0,0])
     ret (.pair (.box 0) (.box 0))
   let value ← save (.field (p 0) false)
   keep value
@@ -211,6 +214,51 @@ private def vecGet := fn (v "vec_get") [obj,obj] obj do
   initHeap out (n8 1) 1
   poke (.refSlot out) value
   ret out
+
+/-- The size with the final NUL, the capacity and the number of the scalars
+of a string, after its header. -/
+private def textHeader (s : E) := E.payload .text s
+
+/-- The bytes of a string. -/
+private def textData (s : E) := E.payload .stringData s
+
+/-- A string is the string object of the runtime of Lean: the header with the
+tag 249, the size with a final NUL, the capacity, the number of the scalars
+and then the bytes. The runtime of the macro and IO route has the same object
+for an owned string, so one passes between the two routes. The function
+copies `p 1` bytes, which hold `p 2` scalars, and the result owns the string. -/
+private def textNew := fn (v "text") [ro,.i64,.i64] obj do
+  ret (.call "lean_mk_string_unchecked" [p 0,p 1,p 2])
+
+/-- The number of the bytes of a string, as a `Nat`. -/
+private def textBytes := fn (v "text_bytes") [obj] obj do
+  ret (.box ((textHeader (p 0)).get 0 - 1))
+
+/-- The number of the scalars of a string, as a `Nat`. -/
+private def textScalars := fn (v "text_scalars") [obj] obj do
+  ret (.box ((textHeader (p 0)).get 16))
+
+/-- Whether two strings have the same bytes. -/
+private def textSame := helper "vx_text_same" [obj,obj] .bit do
+  let size ← save ((textHeader (p 0)).get 0)
+  reject (size.ne ((textHeader (p 1)).get 0)) (.const .bit 0)
+  ret ((E.call "memcmp" [textData (p 0),textData (p 1),size]).eq (n32 0))
+
+/-- The equality of two strings, or its negation. -/
+private def textCompare (name : String) (equal : Bool) := fn (v name) [obj,obj] .i32 do
+  let same := E.call "vx_text_same" [p 0,p 1]
+  ret (.cast .zero .i32 (if equal then same else same.negated))
+
+/-- Whether a byte offset of type `Int` is the start of a scalar or the end
+of the string. `vx_index` gives the number after the size for an offset that
+is negative or beyond the end. A byte that continues a scalar has the two
+high bits `10`. -/
+private def textBoundary := fn (v "text_boundary") [obj,obj] .i32 do
+  let size ← save ((textHeader (p 0)).get 0 - 1)
+  let i ← save (.call "vx_index" [p 1,size + 1])
+  reject (i.gt size) (n32 0)
+  reject (i.eq size) (n32 1)
+  ret (.cast .zero .i32 ((((E.addr (textData (p 0)) i).get8 0) &&& 0xc0).ne 0x80))
 
 private def toInt := fn (v "nat_to_int") [obj] obj do
   let a := p 0
@@ -361,6 +409,7 @@ def functions (storage : Bool) :=
   [optionNone,optionSome,optionIsSome,optionGet,vecNew,vecPush,vecLen,vecIndex,vecGet] ++
   [resultBox "result_ok" 0,resultBox "result_err" 1,resultIsOk,resultGet "result_get_ok" 0,
    resultGet "result_get_err" 1] ++
+  [textNew,textBytes,textScalars,textSame,textCompare "text_eq" true,textCompare "text_ne" false,textBoundary] ++
   faults.map (fun (key, tag, part) => faultBox key tag part) ++ [faultTag] ++
   (faults.filter (·.2.2)).map (fun (key, tag, _) => faultGet key tag) ++
   (if storage then [extent] else []) ++

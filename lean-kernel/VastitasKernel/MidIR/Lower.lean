@@ -82,6 +82,7 @@ def binaryCode {phase : Phase} (op : BinaryOp) (left right : Core.DataType) : Op
   | .complex f => some (.realOp f .complex)
   | .push => some (.vecOp (Ty.elementOf left) .push)
   | .item => some (.vecOp (Ty.elementOf left) .get)
+  | .boundary => some (.textOp .boundary)
   | .and => some Opcode.boolAnd
   | .or => some Opcode.boolOr
   | .eq => (Ty.ofCore left).map (.compare .eq ·)
@@ -108,7 +109,8 @@ a `Nat`; with a sign the value is the `Int`, and the lowering appends no
 instruction. A value of an error type of one number is its `Nat`, so the two
 steps between them append no instruction either, and no statement reads the
 code that this function gives them. A constructor of `IOError` without a
-part is a constant after its operand, as the literal is. -/
+part is a constant after its operand, as the literal is, and so is a string
+literal. -/
 def unaryCode (phase : Phase) (op : UnaryOp) (operand : Core.DataType) : Opcode phase :=
   match op, operand with
   | .not, _ => .boolNot
@@ -129,6 +131,9 @@ def unaryCode (phase : Phase) (op : UnaryOp) (operand : Core.DataType) : Opcode 
   | .fault tag, _ => .exactOp (.fault tag)
   | .faultTag, _ => .exactOp .faultTag
   | .faultPart part, _ => .exactOp (.faultPart part)
+  | .text value, _ => .text value
+  | .byteLength, _ => .textOp .bytes
+  | .scalarLength, _ => .textOp .scalars
   | .neg, .pure (.real f) => .realOp f .neg
   | .neg, _ => .exactOp .neg
 
@@ -271,6 +276,11 @@ private def lowerTerm (resolve : Links) (ctx : List (Nat × Ref)) : Core.Term �
       emit (.exactOp (.fault tag)) []
   | .unary .faultTag arg _ => do emit (.exactOp .faultTag) [← lowerTerm resolve ctx arg]
   | .unary (.faultPart part) arg _ => do emit (.exactOp (.faultPart part)) [← lowerTerm resolve ctx arg]
+  | .unary (.text value) arg _ => do
+    let _ ← lowerTerm resolve ctx arg
+    emit (.text value) []
+  | .unary .byteLength arg _ => do emit (.textOp .bytes) [← lowerTerm resolve ctx arg]
+  | .unary .scalarLength arg _ => do emit (.textOp .scalars) [← lowerTerm resolve ctx arg]
   | .natural n => emit (.natural n) []
   | .integer n => emit (.integer n) []
   | .unary .neg arg ann => do
@@ -589,6 +599,8 @@ def unaryType : UnaryOp → VastitasKernel.MidIR.Ty
   | .isSuccess | .successValue .. | .failureValue .. => .result .int .int
   | .fault tag => Ty.ofPure tag.operand
   | .faultTag | .faultPart _ => .ioError
+  | .text _ => .unit
+  | .byteLength | .scalarLength => .string
 
 def unaryParameter (op : UnaryOp) : Core.Result :=
   ⟨match op with
@@ -606,7 +618,9 @@ def unaryParameter (op : UnaryOp) : Core.Result :=
     | .success _ | .failure _ => .pure .int
     | .isSuccess | .successValue .. | .failureValue .. => .pure (.result .int .int)
     | .fault tag => .pure tag.operand
-    | .faultTag | .faultPart _ => .pure .ioError, none⟩
+    | .faultTag | .faultPart _ => .pure .ioError
+    | .text _ => .pure .unit
+    | .byteLength | .scalarLength => .pure .string, none⟩
 
 def unaryOutput : UnaryOp → Ty
   | .scalar f k => RealOp.result f (.scalar k)
@@ -626,6 +640,8 @@ def unaryOutput : UnaryOp → Ty
   | .fault _ => .ioError
   | .faultTag => .nat
   | .faultPart part => Ty.ofPure part.type
+  | .text _ => .string
+  | .byteLength | .scalarLength => .nat
   | op => unaryType op
 
 def unaryResult : UnaryOp → Core.Result
@@ -648,6 +664,8 @@ def unaryResult : UnaryOp → Core.Result
   | .fault _ => ⟨.pure .ioError, none⟩
   | .faultTag => ⟨.pure .nat, none⟩
   | .faultPart part => ⟨.pure part.type, none⟩
+  | .text _ => ⟨.pure .string, none⟩
+  | .byteLength | .scalarLength => ⟨.pure .nat, none⟩
   | op => unaryParameter op
 
 /-- `None` and the read of a payload name the payload type, and the steps on
@@ -655,11 +673,11 @@ a result name the types of its parts. The statements
 about a function with one parameter take the integer, as for the other steps
 on an option. They are about a step that is one instruction on its operand,
 which a literal of an integer type of a fixed width, `int(x)` of a value of
-such a type with a sign, the two steps on an error type of one number and a
-constructor of `IOError` without a part are not. -/
+such a type with a sign, the two steps on an error type of one number, a
+constructor of `IOError` without a part and a string literal are not. -/
 def unaryCanonical : UnaryOp → Bool
   | .absent payload | .payload payload => payload == .int
-  | .literal .. | .encode _ | .decode _ => false
+  | .literal .. | .encode _ | .decode _ | .text _ => false
   | .widen kind => !kind.signed
   | .fault tag => tag.part?.isSome
   | .success type | .failure type => type == .int
@@ -670,9 +688,9 @@ def unaryCanonical : UnaryOp → Bool
 integer type of a fixed width is a constant after its operand. `int(x)` of a
 value of such a type with a sign appends no instruction, and neither do the
 two steps on an error type of one number. A constructor of `IOError` without
-a part is a constant after its operand. -/
+a part is a constant after its operand, and so is a string literal. -/
 def unaryInstruction : UnaryOp → Bool
-  | .literal .. | .encode _ | .decode _ => false
+  | .literal .. | .encode _ | .decode _ | .text _ => false
   | .widen kind => !kind.signed
   | .fault tag => tag.part?.isSome
   | _ => true
@@ -683,8 +701,10 @@ def LowersUnary (op : UnaryOp) (arg : Core.Term) (result : Core.Result) : Prop :
   match op with
   | .scalar f k => AppendsOperand (.unary op arg result) arg (.realOp f (.scalar k))
   | .absent _ | .present | .isPresent | .payload _ | .emptyVec _ | .length
-  | .success _ | .failure _ | .isSuccess | .successValue .. | .failureValue .. | .faultTag | .faultPart _ =>
+  | .success _ | .failure _ | .isSuccess | .successValue .. | .failureValue .. | .faultTag | .faultPart _
+  | .byteLength | .scalarLength =>
     AppendsOperand (.unary op arg result) arg (unaryCode _ op arg.result.type)
+  | .text value => AppendsConstant (.unary op arg result) arg (.text value)
   | .fault tag =>
     match tag.part? with
     | some _ => AppendsOperand (.unary op arg result) arg (.exactOp (.fault tag))
@@ -721,6 +741,9 @@ theorem lowers_unary (op : UnaryOp) (arg : Core.Term) (result : Core.Result) : L
     | _ => exact appends_operand (fun _ _ => rfl)
   | faultTag => exact appends_operand (fun _ _ => rfl)
   | faultPart part => exact appends_operand (fun _ _ => rfl)
+  | text value => exact appends_constant (fun _ _ => rfl)
+  | byteLength => exact appends_operand (fun _ _ => rfl)
+  | scalarLength => exact appends_operand (fun _ _ => rfl)
   | literal kind value => exact appends_constant (fun _ _ => rfl)
   | widen kind =>
     simp only [LowersUnary]
@@ -1644,6 +1667,9 @@ theorem lower_unary_parameter (env : Environment) (key : FunctionSource.Compiler
       | kind => exact lowers_unary (.fault .kind) (.variable symbol ann) (unaryResult (.fault .kind))
     | faultTag => exact lowers_unary .faultTag (.variable symbol ann) (unaryResult .faultTag)
     | faultPart part => exact lowers_unary (.faultPart part) (.variable symbol ann) (unaryResult (.faultPart part))
+    | text value => cases canonical
+    | byteLength => exact lowers_unary .byteLength (.variable symbol ann) (unaryResult .byteLength)
+    | scalarLength => exact lowers_unary .scalarLength (.variable symbol ann) (unaryResult .scalarLength)
   have step := (append resolve ctx start).2 ⟨0,0⟩ #[] #[unaryType op] none #[] arg
   have type : Ty.ofCore (unaryResult op).type = some (unaryOutput op) := by
     cases op <;> try rfl
@@ -1694,6 +1720,7 @@ theorem lower_unary_parameter (env : Environment) (key : FunctionSource.Compiler
       | unexpectedEof | invalidInteger | outOfRange => cases canonical
       | _ => with_unfolding_all rfl
     case faultPart part => cases part <;> with_unfolding_all rfl
+    case text value => cases canonical
 
 /-- The incoming integer on each edge is a different entry slot, even though
 the two parameters have identical types. Both jump to one typed join. -/

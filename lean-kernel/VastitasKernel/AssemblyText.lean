@@ -722,10 +722,11 @@ private def singletonOpening (f : File) (finite : Bool) : Nat → Token → Exce
         let (parts, after) ← path f t.after
         if after.kind matches .symbol ',' | .symbol ')' then
           -- An integer type of a fixed width is a type and no selector, and
-          -- so are an error type of one number and `IOError`.
+          -- so are an error type of one number, `IOError` and `String`.
           let name := parts.headD ""
           unless parts.length == 1 && (["Nat", "Int", "Bool", "Unit", "Scheme", "CInfScheme"].contains name ||
-              (FixedInt.ofLabel? name).isSome || (ErrorCode.ofLabel? name).isSome || name == "IOError") do
+              (FixedInt.ofLabel? name).isSome || (ErrorCode.ofLabel? name).isSome || name == "IOError" ||
+              name == "String") do
             throw "physical method with a dispatch selector missing from request"
         return ← singletonOpening f finite fuel after
     | .word "requires" =>

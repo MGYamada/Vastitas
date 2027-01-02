@@ -100,13 +100,14 @@ private def localWork (exact : Bool) (s : Sizes) : Indexed.Core.Term → Work
   | .unary (.literal ..) arg _ | .unary (.widen _) arg _ | .unary (.encode _) arg _ | .unary (.decode _) arg _
   | .unary (.success _) arg _ | .unary (.failure _) arg _
   | .unary .isSuccess arg _ | .unary (.successValue ..) arg _ | .unary (.failureValue ..) arg _
-  | .unary (.fault _) arg _ | .unary .faultTag arg _ | .unary (.faultPart _) arg _ =>
+  | .unary (.fault _) arg _ | .unary .faultTag arg _ | .unary (.faultPart _) arg _
+  | .unary (.text _) arg _ | .unary .byteLength arg _ | .unary .scalarLength arg _ =>
     if exact then atom 1 + localWork exact s arg else atom outside
   | .unary .not arg _ => atom 1 + localWork exact s arg
   | .binary op a b _ =>
     match op with
     | .eq | .ne | .and | .or => atom 1 + localWork exact s a + localWork exact s b
-    | .add | .sub | .mul | .div | .lt | .le | .gt | .ge | .complex _ | .push | .item =>
+    | .add | .sub | .mul | .div | .lt | .le | .gt | .ge | .complex _ | .push | .item | .boundary =>
       if exact then atom 1 + localWork exact s a + localWork exact s b else atom outside
   | .call _ args substitution _ => if substitution.isEmpty || exact then
       args.foldl (fun w t => w + localWork exact s t) (atom 1 s.symbols) else atom outside

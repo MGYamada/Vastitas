@@ -190,6 +190,10 @@ private def explain (json : Lean.Json) (d : Diagnostic) : Diagnostic := Id.run d
   let start := d.span.start - file.offset
   let text := pathAt (file.text.toUTF8.extract start (start + 4096))
   if text.isEmpty then return d
+  -- The name of the diagnostic is a name of the path at its place. A name of
+  -- a quote has the place of its macro call, and the path there is the macro.
+  let missing := (((d.message.drop "undefined name '".length).copy).splitOn "'").headD ""
+  unless (text.splitOn "::").contains missing do return d
   let .ok index := Effects.Index.build input.project | return d
   let target ← match index.resolve { text, span := d.span, scope := src.scope } with
     | .ok target => pure target

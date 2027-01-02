@@ -40,6 +40,16 @@ inductive Named where
   | other
   deriving Inhabited
 
+/-- The reading of a macro call in a function that the ordinary checker
+reads. -/
+inductive Reading where
+  /-- The tree of the ordinary wire for the expansion, with the names that
+  the tree takes from the module of the macro. -/
+  | tree (value : Lean.Json) (names : List String)
+  /-- The expansion has a form that the ordinary checker does not have. The
+  reason completes "the expansion of `m!` …". -/
+  | outside (reason : String)
+
 /-- The answers of the index of the declarations for the choice of the route
 of each function. -/
 structure Routes where
@@ -47,6 +57,10 @@ structure Routes where
   named : Tok → Named
   /-- What a declaration or an import of the scope has the name of a binding. -/
   bound : Tok → Named
+  /-- The reading of the macro call `name!(raw)` in a function of a scope,
+  with the place of the call, and the last mark and the work of the calls
+  before it. The result has the mark and the work after the call. -/
+  expand : Scope → Tok → Tokens → Span → Nat → Nat → Check (Reading × Nat × Nat)
 
 end VastitasKernel.Effects
 
@@ -99,25 +113,74 @@ private def tokenModule (m : Json) : Except String Unit := do
     unless (← array m key).isEmpty do
       throw "the declaration table of a token-bearing module holds only imports and functions"
 
-/-- Keep the rows of a table of a module whose start is not in `dropped`. -/
-private def keepRows (m : Json) (key : String) (dropped : Std.HashSet Nat) : Except String Json := do
+/-- Keep the rows of a table of a module whose start is not in `dropped`. A
+row in `expanded` gives its place to the row there. -/
+private def keepRows (m : Json) (key : String) (dropped : Std.HashSet Nat)
+    (expanded : Std.HashMap Nat Json := {}) : Except String Json := do
   let rows ← (← field m key).getArr?
-  let kept ← rows.filterM fun row => do return !dropped.contains (← decodeSpan row).start
+  let mut kept := #[]
+  for row in rows do
+    let start := (← decodeSpan row).start
+    if dropped.contains start then continue
+    kept := kept.push (expanded[start]?.getD row)
   return m.setObjVal! key (.arr kept)
+
+/-- The levels of a request below a function row. The decoder reads a body
+to the depth `Limits.sourceNesting`, and each of its steps goes down a few
+levels of the text. -/
+private def rowNesting : Nat := 8 * Limits.sourceNesting
+
+/-- Whether a request holds the expansion of a macro call. The kernel alone
+makes an expansion, from the tokens of the call, so no request can hold one.
+The search goes over every array and object of the request, to any depth,
+and a request has fewer of them than bytes. -/
+def holdsExpansion (request : Json) : Bool := Id.run do
+  let mut pending : Array Json := #[request]
+  for _ in [:Limits.requestBytes] do
+    let some node := pending.back? | return false
+    pending := pending.pop
+    match node with
+    | .arr items =>
+      for item in items do
+        if item matches .arr _ | .obj _ then pending := pending.push item
+    | .obj fields =>
+      if let (.ok (.str "macro"), .ok _) := (node.getObjVal? "kind", node.getObjVal? "value") then return true
+      for (_, value) in fields do
+        if value matches .arr _ | .obj _ then pending := pending.push value
+    | _ => pure ()
+  return true
+
+/-- Put the expansion of each macro call of a body in the node of the call,
+by the start of the call. -/
+private def withExpansions (values : Std.HashMap Nat Json) : Nat → Json → Except String Json
+  | 0, _ => throw "function body nesting limit"
+  | fuel + 1, .arr items => .arr <$> items.mapM (withExpansions values fuel)
+  | fuel + 1, .obj fields => do
+    let node := Json.obj fields
+    if let .ok (.str "macro") := node.getObjVal? "kind" then
+      let some value := values[(← decodeSpan node).start]? | throw "macro call without an expansion"
+      return node.setObjVal! "value" value
+    let mut out := node
+    for (key, value) in fields do
+      out := out.setObjVal! key (← withExpansions values fuel value)
+    return out
+  | _, j => return j
 
 /-- Take the rows in `dropped` out of the tables of the modules in `modules`:
 the functions that the token route reads, and the imports that name its
 declarations. The ordinary checker reads the other rows. `places` holds the
-new place of a root module whose first item went with them. -/
+new place of a root module whose first item went with them. `expanded` holds
+the rows of the functions with a macro call, each with the expansions of its
+calls. -/
 private def dropRows (j : Json) (modules : Std.HashSet Scope) (dropped : Std.HashSet Nat)
-    (places : Std.HashMap Scope Span) : Except String Json := do
-  if dropped.isEmpty then return j
+    (places : Std.HashMap Scope Span) (expanded : Std.HashMap Nat Json) : Except String Json := do
+  if dropped.isEmpty && expanded.isEmpty then return j
   let packages ← (← (← field j "packages").getArr?).mapM fun pkg => do
     let owner ← str pkg "source"
     let rows ← (← (← field pkg "modules").getArr?).mapM fun m => do
       let scope := Scope.mk owner (← segments m "path")
       if !modules.contains scope then return m
-      let m ← keepRows (← keepRows m "functions" dropped) "imports" dropped
+      let m ← keepRows (← keepRows m "functions" dropped expanded) "imports" dropped
       let some span := places[scope]? | return m
       return m.setObjVal! "span" (Json.mkObj [("start", span.start), ("end", span.end),
         ("line", span.line), ("column", span.column)])
@@ -233,7 +296,10 @@ mutual
       exprNames scrutinee ++ (patterns.flatMap fun p => p.bindings.map .inl) ++ (values.map exprNames).flatten
     | .vector _ operands _ => (operands.map exprNames).flatten
     | .text _ operands _ => (operands.map exprNames).flatten
-    | .integer .. | .float .. | .boolean .. | .unit .. | .lifted .. => []
+    -- The tokens of a macro call are no part of the tree. The names of the
+    -- call are those of its expansion.
+    | .expansion _ value _ => exprNames value
+    | .integer .. | .float .. | .boolean .. | .unit .. | .lifted .. | .macroCall .. => []
   private def stmtNames : Indexed.FunctionSource.Stmt → List ((String × Span) ⊕ TypePath)
     | .letE name _ value span | .mutE name _ value span => .inl (name, span) :: exprNames value
     | .unpack value witness fields span =>
@@ -269,7 +335,9 @@ mutual
     | .matchE scrutinee _ values _ => exprOrdinary scrutinee || (values.map exprOrdinary).any id
     | .vector _ operands _ => (operands.map exprOrdinary).any id
     | .text _ operands _ => (operands.map exprOrdinary).any id
-    | .integer .. | .float .. | .boolean .. | .unit .. | .variable .. | .functionValue .. | .lifted .. => false
+    | .expansion _ value _ => exprOrdinary value
+    | .integer .. | .float .. | .boolean .. | .unit .. | .variable .. | .functionValue .. | .lifted ..
+    | .macroCall .. => false
   private def stmtOrdinary : Indexed.FunctionSource.Stmt → Bool
     | .whileE .. | .loopE .. => true
     | .letE _ annotation value _ | .mutE _ annotation value _ =>
@@ -282,6 +350,36 @@ mutual
     | .continueE _ => false
   private def blockOrdinary : Indexed.FunctionSource.Block → Bool
     | .mk statements result _ => (statements.map stmtOrdinary).any id || exprOrdinary result
+end
+
+mutual
+  /-- The macro calls of a body, each with the place of the call. -/
+  private def exprMacros : Indexed.FunctionSource.Expr → List (TypePath × Span)
+    | .macroCall callee span | .expansion callee _ span => [(callee, span)]
+    | .call _ arguments _ | .finiteCall _ _ arguments _ | .finiteLookup _ arguments _ =>
+      (arguments.map exprMacros).flatten
+    | .invoke callee arguments _ => exprMacros callee ++ (arguments.map exprMacros).flatten
+    | .lambda _ _ body _ => blockMacros body
+    | .unary _ operand _ => exprMacros operand
+    | .binary _ left right _ => exprMacros left ++ exprMacros right
+    | .branch condition yes no _ => exprMacros condition ++ blockMacros yes ++ blockMacros no
+    | .block body _ | .loopE body _ => blockMacros body
+    | .pack _ witness fields _ => exprMacros witness ++ (fields.map exprMacros).flatten
+    | .matchE scrutinee _ values _ => exprMacros scrutinee ++ (values.map exprMacros).flatten
+    | .vector _ operands _ => (operands.map exprMacros).flatten
+    | .text _ operands _ => (operands.map exprMacros).flatten
+    | .integer .. | .float .. | .boolean .. | .unit .. | .variable .. | .functionValue .. | .lifted .. => []
+  private def stmtMacros : Indexed.FunctionSource.Stmt → List (TypePath × Span)
+    | .letE _ _ value _ | .mutE _ _ value _ | .unpack value _ _ _ | .assign _ value _ => exprMacros value
+    | .ifE condition yes no _ =>
+      exprMacros condition ++ blockMacros yes ++ (match no with | some body => blockMacros body | none => [])
+    | .forE _ first last _ body _ => exprMacros first ++ exprMacros last ++ blockMacros body
+    | .whileE condition body _ => exprMacros condition ++ blockMacros body
+    | .loopE body _ => blockMacros body
+    | .breakE value _ => (match value with | some e => exprMacros e | none => [])
+    | .continueE _ => []
+  private def blockMacros : Indexed.FunctionSource.Block → List (TypePath × Span)
+    | .mk statements result _ => (statements.map stmtMacros).flatten ++ exprMacros result
 end
 
 /-- Whether only the ordinary checker can read a function: it has a finite
@@ -408,6 +506,30 @@ private def sharedFunctions (table : Std.HashMap Nat Indexed.FunctionSource.Func
     | none => unavailable := unavailable.insert (scope.key f.name) (uncallable f.name f.span)
   return (functions, unavailable)
 
+/-- The name and the tokens between the parentheses of the macro call that
+the tree of a function has at `site`, from the tokens of the file. `starts`
+holds the index of each token by its start. The place of a call in
+parentheses has the parentheses, as the place of every expression does: the
+call begins after the opening ones, and as many closing ones follow it. -/
+private def invocationAt (tokens : Tokens) (starts : Std.HashMap Nat Nat) (callee : TypePath) (site : Span) :
+    Except String (Tok × Tokens) := do
+  let differs := "a macro call of a function differs from the tokens of its file"
+  let some start := starts[site.start]? | throw differs
+  let mut first := start
+  for _ in [:tokens.size] do
+    unless tokens.val first == "(" do break
+    first := first + 1
+  let grouped := first - start
+  let bang := first + (2 * callee.path.length - 1)
+  let .ok name := Effects.Parse.path (tokens.slice first bang) | throw differs
+  let close := tokens.after (bang + 1) - 1
+  unless !callee.path.isEmpty && name.text == callee.name && name.mark == 0 && tokens.val bang == "!" &&
+      tokens.val (bang + 1) == "(" && tokens.val close == ")" do throw differs
+  for k in [:grouped] do
+    unless tokens.val (close + 1 + k) == ")" do throw differs
+  unless (tokens.token (close + grouped)).span.end == site.end do throw differs
+  return (name, tokens.inside (bang + 1))
+
 /-- Reconstruct every quoted token and all declarations before projecting
 the ordinary module headers. No syntax is accepted from a replacement
 string, a generated function or a user-supplied hygiene mark.
@@ -421,7 +543,16 @@ table, and the ordinary checker does not see it. The same holds for the
 functions that name it, and so on, and for the entry `main` of a program
 with `--dep`. `routes` tells
 what a path names, from the index of the declarations. Each item of a file is
-read by this path or by the ordinary checker, from the same bytes. -/
+read by this path or by the ordinary checker, from the same bytes.
+
+A function of the table can hold a macro call. Its tree names the macro and
+the place of the call, and not the tokens between the parentheses. The
+ordinary checker reads such a function where only it can: the function has a
+`while`, a `loop`, a finite binder or a type `Fn<…>`. Then this path expands
+each call from the tokens of the file and gives the ordinary checker the
+tree of the expansion in the node of the call. The names of an expansion
+choose the route of the function like the names of its tree. A function with
+an expansion that only this path can read is one of this path. -/
 def surfaceWith (routes : Project → Effects.Check Routes) (j : Json) : Effects.Check SurfaceInput := do
   let raw ← readEffects (field j "effects")
   readEffects (fields raw ["flat", "files"])
@@ -494,6 +625,8 @@ def surfaceWith (routes : Project → Effects.Check Routes) (j : Json) : Effects
   let mut table : Std.HashMap Nat Indexed.FunctionSource.Function := {}
   -- The rows that the ordinary checker does not read, by their starts.
   let mut dropped : Std.HashSet Nat := {}
+  -- The rows of the functions with a macro call, with the expansions.
+  let mut expanded : Std.HashMap Nat Json := {}
   let mut expected := 0
   let mut parts : Array Part := #[]
   for file in layout.files, i in [:layout.files.size] do
@@ -578,20 +711,98 @@ def surfaceWith (routes : Project → Effects.Check Routes) (j : Json) : Effects
         items := items.push (p, item)
     let mut users : Array (Array (Nat × TypePath)) := Array.replicate items.size #[]
     let mut moved := Array.replicate items.size false
-    -- The path that leads a function to the token route, for a diagnostic.
-    let mut reasons : Array (Option TypePath) := Array.replicate items.size none
+    -- What leads a function to the token route, for a diagnostic: the end of
+    -- the sentence "… because …", with its place.
+    let mut reasons : Array (Option (String × Span)) := Array.replicate items.size none
+    let naming := fun (path : TypePath) => (s!"it names `{path.name}`", path.span)
     let mut work : Array Nat := #[]
+    -- The rows and the tokens of the modules with a macro call in a function
+    -- of the table, by their starts.
+    let calling := fun (p : Part) => p.source.shared.any fun item =>
+      table[item.start]?.any fun f => !(blockMacros f.body).isEmpty
+    let mut rowAt : Std.HashMap Nat Json := {}
+    let mut tokenAt : Std.HashMap Nat (Std.HashMap Nat Nat) := {}
+    for p in parts do
+      unless calling p do continue
+      let some m := modules[p.module]? | throw (protocolError "unknown surface module")
+      for row in ← readEffects ((field m "functions").bind Json.getArr?) do
+        rowAt := rowAt.insert (← readEffects (decodeSpan row)).start row
+      let mut indices : Std.HashMap Nat Nat := {}
+      for t in p.tokens, i in [:p.tokens.size] do indices := indices.insert t.span.start i
+      tokenAt := tokenAt.insert p.offset indices
+    -- The marks of the quotes and the work of the expansions, over every
+    -- function of the tables.
+    let mut mark := 0
+    let mut spent := 0
     for (p, item) in items, k in [:items.size] do
       -- With `--dep` the entry is in a module below the generated root, and
       -- only this path reads an entry there.
       if flat && item.name.text == "main" then
         moved := moved.set! k true
         work := work.push k
-      let some f := table[item.start]? | continue
+      let some proposed := table[item.start]? | continue
+      let mut f := proposed
+      if let (callee, site) :: _ := blockMacros f.body then
+        if !ordinaryOnly f then
+          -- This path reads the function as it does every function with a
+          -- macro call that it can read.
+          if reasons[k]!.isNone then reasons := reasons.set! k (some (naming ⟨callee.path, site⟩))
+          unless moved[k]! do
+            moved := moved.set! k true
+            work := work.push k
+          continue
+        let some indices := tokenAt[p.offset]? | throw (protocolError "unknown surface module")
+        let mut values : Std.HashMap Nat Json := {}
+        let mut taken : List String := []
+        let mut outside : Option (String × Span) := none
+        for (callee, site) in blockMacros f.body do
+          let (name, raw) ← readEffects (invocationAt p.tokens indices callee site)
+          let (reading, last, charged) ← match answers.expand p.scope name raw site mark spent with
+            | .ok result => pure result
+            | .error d =>
+              -- The parser of the tokens has the forms of a function with
+              -- macros or IO, and its messages name that kind of function.
+              if d.code == "E_UNSUPPORTED" then
+                throw { d with notes := d.notes ++ [⟨s!"the arguments and the expansion of `{callee.name}!` are " ++
+                  "read with the forms of a function with macros or IO", site⟩] }
+              throw d
+          mark := last
+          spent := charged
+          match reading with
+          | .tree value used =>
+            values := values.insert site.start value
+            taken := used ++ taken
+          | .outside reason =>
+            outside := some (s!"the expansion of `{callee.name}!` {reason}", site)
+            break
+        if let some reason := outside then
+          if reasons[k]!.isNone then reasons := reasons.set! k (some reason)
+          unless moved[k]! do
+            moved := moved.set! k true
+            work := work.push k
+          continue
+        let some row := rowAt[item.start]? | throw (protocolError "unknown surface function")
+        let row ← readEffects do
+          return row.setObjVal! "body" (← withExpansions values rowNesting (← field row "body"))
+        f ← match Indexed.Wire.function row with
+          | .ok read => pure read
+          | .error message =>
+            throw (Effects.problem "E_LIMIT"
+              s!"the ordinary checker cannot read `{item.name.text}` with the expansions of its macro calls: {message}"
+              item.name.span)
+        -- A name that an expansion takes from the module of its macro is a
+        -- declaration. No binding of the function can stand for it.
+        let declared : Std.HashSet String := taken.foldl (·.insert ·) {}
+        for (name, span) in (references f).1 ++ f.finiteBinders.map (·.nameSpan) do
+          if declared.contains name then
+            throw (Effects.problem "E_DUPLICATE"
+              s!"binding '{name}' has the name of a declaration that the expansion of a macro call uses" span)
+        table := table.insert item.start f
+        expanded := expanded.insert item.start row
       for path in (references f).2 do
         match named { text := path.name, span := path.span, scope := p.scope } with
         | .token =>
-          if reasons[k]!.isNone then reasons := reasons.set! k (some path)
+          if reasons[k]!.isNone then reasons := reasons.set! k (some (naming path))
           unless moved[k]! do
             moved := moved.set! k true
             work := work.push k
@@ -599,7 +810,7 @@ def surfaceWith (routes : Project → Effects.Check Routes) (j : Json) : Effects
           -- This path cannot read a function with a form of the ordinary
           -- grammar alone, and the ordinary checker has the constructors.
           unless ordinaryOnly f do
-            if reasons[k]!.isNone then reasons := reasons.set! k (some path)
+            if reasons[k]!.isNone then reasons := reasons.set! k (some (naming path))
             unless moved[k]! do
               moved := moved.set! k true
               work := work.push k
@@ -613,7 +824,7 @@ def surfaceWith (routes : Project → Effects.Check Routes) (j : Json) : Effects
       let some k := work[next]? | break
       next := next + 1
       for (user, path) in users[k]! do
-        if reasons[user]!.isNone then reasons := reasons.set! user (some path)
+        if reasons[user]!.isNone then reasons := reasons.set! user (some (naming path))
         unless moved[user]! do
           moved := moved.set! user true
           work := work.push user
@@ -626,8 +837,7 @@ def surfaceWith (routes : Project → Effects.Check Routes) (j : Json) : Effects
         movedNames := movedNames.insert item.name.span.start
         -- Tell why this path reads the function.
         let note : DiagnosticNote := match reasons[k]! with
-          | some path => ⟨s!"`{item.name.text}` is read as a function with macros or IO because it names " ++
-              s!"`{path.name}`", path.span⟩
+          | some (why, place) => ⟨s!"`{item.name.text}` is read as a function with macros or IO because {why}", place⟩
           | none => ⟨"with `--dep`, the entry of a file that has or names macros or IO is read as " ++
               "a function with macros or IO", item.name.span⟩
         movedItems := movedItems.push (item.extent.1, item.extent.2, note)
@@ -699,7 +909,7 @@ def surfaceWith (routes : Project → Effects.Check Routes) (j : Json) : Effects
     project := { project with unavailable
                               sources := project.sources.push { p.source with functions := p.source.functions ++ functions } }
   project := ordinarySources decoded seen project
-  let tablesOf ← readEffects (dropRows (revisionInput j) seen dropped places)
+  let tablesOf ← readEffects (dropRows (revisionInput j) seen dropped places expanded)
   -- The entry is a function like the others. Where it stays in the table,
   -- the ordinary checker reads it and this path has no entry.
   let ordinary := parts.any fun p => p.source.shared.any (·.name.text == "main")

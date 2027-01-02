@@ -241,6 +241,7 @@ mutual
     | .boolean value => tag "boolean"; field "value" (raw (toString value))
     | .unit => tag "unit"
     | .variable name => tag "variable"; field "name" (string name)
+    | .macroCall callee => tag "macro"; field "callee" (string callee)
     | .call name args =>
       tag "call"
       field "callee" (string name)

@@ -102,9 +102,37 @@ def checkEscape (input : Input) (ctx : TypeContext) (type : Core.DataType) (span
     fail span "E_ESCAPE" s!"{← typeLabel input type} contains a local object index; package its witness and fields before returning"
       (← objectNotes input escaped)
 
+/-- The start of the name that the expansion of a macro call gives to a
+binding of its quote. No source has `$` in a name, and the replay compares
+every name of a tree outside an expansion with the text of its file. So the
+kernel alone makes such a name, and a name of a quote meets no name of the
+function with the call. -/
+def quotePrefix : String := "$quote_"
+
+/-- A text with each name of a quote as its macro spells it: the prefix, the
+mark and the `_` after the mark go. A diagnostic of a function with a macro
+call names a binding of a quote that way. -/
+def quoteSpelling (text : String) : String := Id.run do
+  let parts := text.splitOn quotePrefix
+  let mut out := parts.headD ""
+  for part in parts.tail do
+    let chars := part.toList
+    let rest := chars.dropWhile Char.isDigit
+    if rest.length < chars.length && rest.head? == some '_' then out := out ++ String.ofList rest.tail
+    else out := out ++ quotePrefix ++ part
+  return out
+
+/-- A diagnostic with the names of the quotes as their macros spell them. -/
+def quoteSpellings (d : Diagnostic) : Diagnostic :=
+  { d with message := quoteSpelling d.message
+           notes := d.notes.map fun note => { note with message := quoteSpelling note.message } }
+
 def bindName (input : Input) (scope : Namespace.Scope) (ctx : TypeContext)
     (name : String) (span : Span) : M Unit := do
-  let _ ← Namespace.binder input.index scope name span
+  -- No declaration, import or alias has the name of a quote, and the name is
+  -- no identifier of a source.
+  unless name.startsWith quotePrefix do
+    let _ ← Namespace.binder input.index scope name span
   if (ctx.lookup name).isSome then fail span "E_DUPLICATE" s!"binding '{name}' is already in scope"
 
 /-- The names in the type that are types and no reserved words, each with the

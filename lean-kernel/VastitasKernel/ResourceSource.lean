@@ -1099,7 +1099,9 @@ mutual
         invalidExpression fuel scrutinee <|> values.findSome? (invalidExpression fuel)
       | .vector _ operands _ => operands.findSome? (invalidExpression fuel)
       | .text _ operands _ => operands.findSome? (invalidExpression fuel)
-      | .integer .. | .float .. | .boolean .. | .unit _ | .variable .. | .functionValue .. | .lifted .. => none
+      | .expansion _ value _ => invalidExpression fuel value
+      | .integer .. | .float .. | .boolean .. | .unit _ | .variable .. | .functionValue .. | .lifted ..
+      | .macroCall .. => none
   private def invalidStatement : Nat → Indexed.FunctionSource.Stmt → Option (Span × String)
     | 0, _ => none
     | fuel + 1, .letE _ annotation value span | fuel + 1, .mutE _ annotation value span =>

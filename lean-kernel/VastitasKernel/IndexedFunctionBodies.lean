@@ -1054,6 +1054,10 @@ mutual
   def expression : Nat → Input → Namespace.Scope → Context → Expr → Option Core.DataType → M Value
     | 0, _, _, _, expr, _ => checkingBudgetExceeded expr.span
     | fuel + 1, whole, scope, ctx, expr, expected => do
+      -- The expansion of a macro call stands where the call stands, like an
+      -- expression in parentheses.
+      if let .expansion _ inner _ := expr then
+        return ← expression fuel whole scope ctx inner expected
       -- Only the arms and blocks of an expression at the end of a block are
       -- still a part of that block.
       let input := whole.operand
@@ -1258,6 +1262,12 @@ mutual
           let subject ← data (← expression fuel input scope ctx subject none) subject.span
           textBoundary subject (← data (← expression fuel input scope ctx index none) index.span) span
       | .text .. => error span "E_INTERNAL_FUNCTION" "a string form has no operand, one or two"
+      | .macroCall callee _ =>
+          -- The kernel expands the calls of a file with tokens before this
+          -- checker reads its functions. A request without the tokens of the
+          -- file holds the call as the source has it, and no driver makes one.
+          error span "E_PROTOCOL" s!"the macro call `{callee.name}!` has no expansion: the request has no tokens of its file"
+      | .expansion .. => error span "E_INTERNAL_FUNCTION" "the expansion of a macro call was not read"
       expect input expected value span fun _ => annotationNote ctx expr expected value.term
 
   def call : Nat → Input → Namespace.Scope → Context → Source.Path → List Expr → Span → Option Core.DataType → M Value

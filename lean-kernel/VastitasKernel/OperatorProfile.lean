@@ -54,7 +54,8 @@ mutual
     | .matchE scrutinee patterns arms _ => values candidate bound scrutinee ++ armValues candidate bound patterns arms
     | .vector _ operands _ => operands.flatMap (values candidate bound)
     | .text _ operands _ => operands.flatMap (values candidate bound)
-    | .unit _ | .integer .. | .float .. | .boolean .. | .lifted .. => []
+    | .expansion _ value _ => values candidate bound value
+    | .unit _ | .integer .. | .float .. | .boolean .. | .lifted .. | .macroCall .. => []
     termination_by expr => (sizeOf expr, 0)
   def armValues (candidate : String → Bool) (bound : Bound) : List Pattern → List Expr → List Mention
     | pattern :: patterns, arm :: arms =>

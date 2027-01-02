@@ -280,13 +280,13 @@ private def declarations (initial : Declarations) : Parser Declarations := do
 
 /-- Lexical errors take priority over syntax errors within one file. On
 failure, check just the unscanned suffix without retaining its tokens. -/
-def whole (limits : Limits) (file : Source) (package : Bool) (parse : Parser α) :
+def whole (limits : Limits) (file : Source) (package : Bool) (parse : Parser α) (macros := false) :
     Except Diagnostic α := do
   if file.offset + file.text.utf8ByteSize > UInt64.size - 1 then
     throw ⟨"E_LIMIT", "source byte positions exceed the supported range",
       { start := file.offset, stop := file.offset }⟩
   let (token, next) ← lex file {}
-  match parse.run { limits, file, token, next, package } with
+  match parse.run { limits, file, token, next, package, macros } with
   | .ok result _ => return result
   | .error e c =>
     let mut p := c.next
@@ -297,8 +297,8 @@ def whole (limits : Limits) (file : Source) (package : Bool) (parse : Parser α)
       p := next
     throw e
 
-def parseFile (limits : Limits) (file : Source) (initial : Declarations) :
-    Except Diagnostic Declarations := whole limits file false (declarations initial)
+def parseFile (limits : Limits) (file : Source) (initial : Declarations) (macros := false) :
+    Except Diagnostic Declarations := whole limits file false (declarations initial) macros
 
 end Parser
 end Vastitas.Frontend

@@ -142,7 +142,7 @@ end Parser
 item that declares it. Without one the file is the root of a package. -/
 def parseModule (limits : Limits) (file : Source) (path : Array String) (isPublic : Bool)
     (declaration : Option Span) (remaining : Nat) (proposal := false) : Except Diagnostic Parsed :=
-  Parser.whole limits file true do
+  Parser.whole limits file true (macros := proposal) do
     let span := declaration.getD (← Parser.peek).span
     let mut parsed : Parsed := { remaining }
     if declaration.isNone then parsed ← Parser.reserve parsed span

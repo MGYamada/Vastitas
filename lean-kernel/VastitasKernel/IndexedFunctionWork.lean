@@ -23,7 +23,9 @@ mutual
       1 + expression scrutinee + (patterns.map Pattern.nodes).sum + (values.map expression).sum
     | .vector _ operands _ => 1 + (operands.map expression).sum
     | .text _ operands _ => 1 + (operands.map expression).sum
-    | .integer .. | .float .. | .boolean .. | .unit _ | .variable .. | .functionValue .. | .lifted .. => 1
+    | .expansion _ value _ => 1 + expression value
+    | .integer .. | .float .. | .boolean .. | .unit _ | .variable .. | .functionValue .. | .lifted ..
+    | .macroCall .. => 1
   def statement : Stmt → Nat
     | .letE _ _ value _ | .mutE _ _ value _ | .assign _ value _ | .breakE (some value) _ => 1 + expression value
     | .unpack value _ fields _ => 2 + fields.length + expression value

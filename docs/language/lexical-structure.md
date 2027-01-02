@@ -36,8 +36,8 @@ Rules:
 - `&` introduces a borrow. In the indexed language the stream borrow
   follows `:` in a callback. `&&` denotes logical and.
 - In [macros and IO](macros-and-io.md) `$` introduces a macro parameter,
-  repetition or splice and `?` propagates an error. `|` alone is an error
-  (`E_UNSUPPORTED`). `||` denotes logical or.
+  repetition or splice. `?` [propagates an error](expressions.md#propagation-expressions).
+  `|` alone is an error (`E_UNSUPPORTED`). `||` denotes logical or.
 
 ## Comments
 
@@ -324,7 +324,8 @@ matches, so `<=` is one token, not `<` followed by `=`.
 | `,` `:` `;` `=` | Separators |
 | `.` | Ports of a [tensor network](../linalg/networks-and-packing.md) |
 | `..` `..=` | Ranges of a [`for` statement](statements.md#for-statements) |
-| `$` `?` | [Macro substitution and error propagation](macros-and-io.md) |
+| `$` | [Macro substitution](macros-and-io.md) |
+| `?` | [Propagation of an error](expressions.md#propagation-expressions) |
 | `^` | Exponents in [polynomials](smooth-declarations.md#polynomial-expressions) |
 
 Rules:

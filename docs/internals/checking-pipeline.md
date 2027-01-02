@@ -121,6 +121,45 @@ public commands and the changed requests.
 > So the forms of an expansion are a list, and a helper of a macro needs a
 > path from the function. [History](#history) names the issues.
 
+### Early returns
+
+The source expression of a [`?`](../language/expressions.md#propagation-expressions)
+is `propagate` (`IndexedFunctionSource.lean`). Core has no term and MidIR no
+operation for it. `propagate` of `IndexedFunctionBodies.lean` checks the
+types and gives `operand?` the term of a `let`: it binds a symbol to the
+operand and reads the value of the result. It marks the symbol in the state
+of the body (`propagated` of `IndexedFunctionState.lean`).
+
+`IndexedEarlyReturn.lean` makes control flow from the marks. Each marked
+`let` becomes a step: the function tests the result, goes on with its value
+and otherwise jumps to the label of the body with the error
+(`Input.returns`). A term of Core has no jump to a label outside it. So the
+pass turns a term with a mark into the steps that run before it and a
+remaining term without a mark:
+
+- The steps have the order in which the term evaluates its parts. A part
+  without a mark stays in the remaining term, so it runs after the steps of
+  the parts behind it. No program observes that, because a term of Core is
+  pure and total.
+- A step in a branch of a conditional runs in that branch. The branches
+  then meet at a join whose parameter is the value of the conditional.
+- A condition with a step in an operand of `&&` or `||` becomes one branch
+  for each operand (`Condition`), and its comparisons stay conditions of
+  branches. The search for the rank of a loop and the kernel's check of the
+  rank read them there.
+
+The body checker calls `flow` for the steps of a loop before it looks for
+the rank, and `complete` for the body of a function. `complete` leaves what
+precedes the first step in front of the control flow (`whole`), because a
+piece of control flow creates no geometric object. An object after the first
+step is an error there.
+
+The pass runs before the typing audit of the exact returned Core, and the
+audit checks its output like every other body. No theorem relates a `?` of
+the source to the jump. `tests/propagation.lean` compares the results of
+both checkers for the positions of a `?`, and it has the loops, the
+diagnostics and the changed requests.
+
 ## Dispatch checking
 
 For a generic with `n` parameters, the kernel enumerates every key in
@@ -428,3 +467,7 @@ manifest location and logical module owners are unchanged.
   expansion, which go by their spelling, and
   [#1363](https://github.com/MGYamada/Vastitas/issues/1363) a call as a
   statement.
+- The early returns come from step 3b of
+  [#1323](https://github.com/MGYamada/Vastitas/issues/1323).
+  [#1343](https://github.com/MGYamada/Vastitas/issues/1343) lists the forms
+  that the indexed language does not have.

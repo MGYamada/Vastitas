@@ -1,0 +1,38 @@
+use monad::io::println;
+use monad::error::exit_status;
+
+// The smallest factor of n above 1, or n as the error where n has none.
+fn smallest_factor(n: Int) -> Result<Int, Int> {
+    let mut factor = 2;
+    while factor < n && n / factor * factor != n {
+        factor = factor + 1;
+    }
+    if n < 2 { Err(n) } else { Ok(factor) }
+}
+
+// The sum of the smallest factors of the numbers from `first` through `last`.
+// ANCHOR: propagation
+fn factor_sum(first: Int, last: Int) -> Result<Int, Int> {
+    let mut sum = 0;
+    let mut n = first;
+    while n <= last {
+        sum = sum + smallest_factor(n)?;
+        n = n + 1;
+    }
+    Ok(sum)
+}
+// ANCHOR_END: propagation
+
+fn program(out: &mut StdOut) -> Result<Int, IOError> !{io.stdout(out)} {
+    for first in 0..3 {
+        match factor_sum(first + first, 9) {
+            Ok(sum) => println!("sum {}", sum),
+            Err(n) => println!("no factor of {}", n),
+        };
+    }
+    Ok(0)
+}
+
+fn main() -> StdIO<Int> {
+    bind(StdIO::from_fn(program), exit_status)
+}

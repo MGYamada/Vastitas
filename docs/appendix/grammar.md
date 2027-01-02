@@ -284,7 +284,7 @@ Chapter: [Expressions](../language/expressions.md).
 ```text
 Expression -> LiteralExpression | UnitExpression | PathExpression
     | GroupedExpression | BlockExpression | NewmathExpression | FloatExpression | IfExpression | MatchExpression
-    | VectorExpression | ItemExpression | LengthExpression | StringExpression | MacroCallExpression
+    | PropagationExpression | VectorExpression | ItemExpression | LengthExpression | StringExpression | MacroCallExpression
     | CallExpression | OperatorExpression | LambdaExpression | PackExpression | FiniteLookupExpression
     | FiniteCallExpression
 ```
@@ -342,6 +342,12 @@ MatchCase -> Pattern `=>` Expression
 Pattern -> `true` | `false` | `None` | `Some` `(` Pattern `)`
     | `Ok` `(` Pattern `)` | `Err` `(` Pattern `)`
     | `IOError` `::` IDENTIFIER ( `(` Pattern `)` )? | IDENTIFIER
+```
+
+[Propagation expressions](../language/expressions.md#propagation-expressions):
+
+```text
+PropagationExpression -> Expression `?`
 ```
 
 [Vector expressions](../language/expressions.md#vector-expressions):

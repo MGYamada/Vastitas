@@ -351,7 +351,9 @@ path of a file. For a function
 with one of the four forms above the scan counts none of them (`options` of
 `Surface.chooser`), so such a function is in the proposal with its `match`
 expressions, its options, its results, its vectors, its integers of a
-fixed width, its error types and its strings. The names `Some`, `None`,
+fixed width, its error types and its strings. The scan does not count an
+expression statement of such a function either, so the parser of the
+ordinary grammar gives its error. The names `Some`, `None`,
 `Option`, `Ok`, `Err`, `Result`, `Vec`, `len`, `get`, `byte_len`,
 `scalar_len` and `is_boundary` in it do not count as names of the
 macro and IO language either. A function without these forms that has a
@@ -389,6 +391,15 @@ source again and decodes it. `.byte_len()`, `.scalar_len()` and
 `.is_boundary(i)` after a value are the node `method`, as `.len()` and
 `.get(i)` are (`textMethods` of `Frontend/Expressions.lean`), and the parser
 counts their arguments (`E_ARITY`).
+
+A `?` after an operand is the node `propagate` of `Frontend/Syntax.lean`
+(`operators` of `Frontend/Expressions.lean`), with the same precedence as a
+call. After a conditional with `else` and after a floating-point block it
+takes their value, because no statement begins with `?`. The parser refuses
+`a ? b : c` itself: `ternary` looks for the `:` after the operand that
+follows the `?`, over 64 tokens at most. The scan that selects the path of a
+file does not count a `?`: a function with one has a result type in its
+signature.
 
 In the proposal of a file with macros or IO, a path before `!` and `(` is
 a macro call of the ordinary grammar (`macroCall` of
@@ -1119,6 +1130,7 @@ states what it establishes. `tests/internal_lean_audit.lean` tests it.
   [#718](https://github.com/MGYamada/Vastitas/issues/718) cover the names of
   control characters in paths, manifests and messages.
 - The macro call of the ordinary grammar comes from step 3a of
-  [#1323](https://github.com/MGYamada/Vastitas/issues/1323).
+  [#1323](https://github.com/MGYamada/Vastitas/issues/1323), and its `?`
+  from step 3b.
 - [#704](https://github.com/MGYamada/Vastitas/issues/704) gave the two
   bounds on resource functions a place at the function.

@@ -438,7 +438,7 @@ too, and so is each function that names that one.
 `match`, `Option<T>`, `Some` and `None` are forms of this chapter and of the
 indexed language. So are `Result<T, E>`, `Ok` and `Err`, and so are
 `Vec<Int>`, a vector in brackets, an index in
-brackets, `len` and `get`, and so are the types `I64`, `I32`, `U8`, `USize`
+brackets, `len` and `get`, and so is `?`, and so are the types `I64`, `I32`, `U8`, `USize`
 and `U64` with their literals, their comparisons and `int`, and the types
 `ErrorKind`, `UTF8Error` and `IOError` with the constants `ErrorKind::Name`,
 the equality of two kinds and the constructors and the patterns
@@ -451,6 +451,7 @@ language:
 [option types](types.md#option-types), [option values](expressions.md#option-values),
 [result types](types.md#result-types), [result values](expressions.md#result-values),
 [`match` expressions](expressions.md#match-expressions),
+[propagation expressions](expressions.md#propagation-expressions),
 [vector types](types.md#vector-types),
 [vector expressions](expressions.md#vector-expressions),
 [integer types of a fixed width](types.md#integer-types-of-a-fixed-width),
@@ -467,7 +468,8 @@ A result of the indexed language has a value and an error of the types that
 [Result types](types.md#result-types) lists, so a function with a `while`
 and a `Result<Bool, Int>` has none either. In
 the indexed language `Ok(e)` and `Err(e)` take both types from the expected
-type, and `?` is no form of it.
+type. The `?` of the indexed language converts no error: the error types
+must be the same (`E_RESULT`).
 A `match` of the indexed language has no pattern `ErrorKind::Name`
 (`E_UNSUPPORTED`), and a `UTF8Error` of the indexed language has no
 `offset` (`E_PARSE`). An `IOError` of the indexed language has no `kind()`
@@ -658,6 +660,7 @@ The expansion must have the forms that both checkers have:
 - `match` with a name and with the patterns `true`, `false`, `Some`,
   `None`, `Ok`, `Err` and `IOError::Name`; `Option::Some`, `Option::None`,
   `Result::Ok` and `Result::Err` are the same constructors in a quote,
+- `?`, which returns from the function of the call,
 - a vector in brackets, an index in brackets and the methods `len`, `get`,
   `byte_len`, `scalar_len` and `is_boundary`,
 - `stringify!`, whose value is a string literal.
@@ -666,7 +669,7 @@ A binding of a quote with a type has one of the types that
 [pass between the two checkers](#calls-of-ordinary-functions).
 
 An expansion with another form of this chapter makes the function a
-function with macros or IO. Such forms are `?`, `&`, an
+function with macros or IO. Such forms are `&`, an
 [output macro](#output-macros), an inline function, `break`, `continue`,
 a `float` block, a vector `[x; n]`, a range of bytes, explicit type
 arguments, another method and another pattern. The function has a form

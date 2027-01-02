@@ -369,13 +369,18 @@ MANIFEST = '[package]\nedition = \'2026\'\nname = "derived"\nversion = "0.1.0"\n
 COMPARISONS = frozenset({"==", "!=", "<", "<=", ">", ">="})
 
 
+# The expressions that can begin with the value that they read.
+POSTFIX_FORMS = frozenset({"CallExpression", "PropagationExpression", "ItemExpression", "LengthExpression",
+                           "StringExpression"})
+
+
 def operator_chain(node):
     """The binary operators that join the operands of an operator expression without parentheses,
     each with the operand after it.
 
-    A call binds more tightly than any operator, and a unary operator applies
-    to the operand that follows it, so the chain continues through the
-    callee of a call and the operand of a unary operator.
+    A call, `?`, an index and a method bind more tightly than any operator, and a
+    unary operator applies to the operand that follows it, so the chain continues
+    through the value before such a form and the operand of a unary operator.
     """
     if node.name == "EffectExpression":
         return [(operator.children[0], operand)
@@ -387,7 +392,7 @@ def operator_chain(node):
             return operator_chain(node.children[1])
         left, operator, right = node.children
         return [*operator_chain(left), (operator.children[0], right), *operator_chain(right)]
-    if node.name == "CallExpression":
+    if node.name in POSTFIX_FORMS and isinstance(node.children[0], Node):
         return operator_chain(node.children[0])
     return []
 
@@ -551,6 +556,13 @@ def flat_generic_segment(tree, mode, grammar):
         yield from (node for node in tree.nodes() if node.name == "PathSegment" and node.children[0] == "generic")
 
 
+def bare_generic_action(tree, mode, grammar):
+    """`let x = generic(…);` in an action. The callee there is a path expression."""
+    for node in tree.nodes():
+        if node.name == "StdIOBinding" and list(node.children[3].leaves())[:2] == ["generic", "("]:
+            yield node.children[3]
+
+
 # The reserved type names, including the two explicit indexed forms, with the
 # production of the type that a name followed by `<` begins.
 TYPE_NAMES = {"Nat": "ScalarType", "Int": "ScalarType", "Bool": "ScalarType", "Unit": "ScalarType",
@@ -682,12 +694,14 @@ def nodes_with(node, inside):
 
 
 def misplaced_exit(tree, mode, grammar):
-    """A `break` or `continue` that is no statement of a loop body."""
+    """A `break` or `continue` that is no statement of a loop body. There `break [` is an item of a
+    name, and brackets without one expression are an error of the parser."""
     for node, inside in nodes_with(tree, ()):
         if node.name in EXITS:
             expression = max((i for i, name in enumerate(inside) if name == "Expression"), default=-1)
             if not LOOPS & set(inside[expression + 1:]):
-                yield node
+                item = list(node.leaves())[1:2] == ["["]
+                yield (node, PARSE_CODES) if item else node
 
 
 def exit_word_result(tree, mode, grammar):
@@ -764,7 +778,7 @@ def item_after_conditional(tree, mode, grammar):
 
 SHARED_FORMS = frozenset({"MatchExpression", "OptionType", "VectorType", "VectorExpression", "ItemExpression",
                           "LengthExpression", "FixedWidthType", "ResultType", "ErrorType", "StringType",
-                          "StringExpression"})
+                          "StringExpression", "PropagationExpression"})
 
 
 def ordinary_alone(tokens, before=""):
@@ -781,8 +795,8 @@ def ordinary_alone(tokens, before=""):
 
 
 def shared_form(tree, mode, grammar):
-    """A `match` expression, an option type, a result type, a form of a vector, an integer type of a fixed
-    width, an error type or a form of a string that the checker of macros and IO reads: one outside
+    """A `match` expression, a `?`, an option type, a result type, a form of a vector, an integer type of a
+    fixed width, an error type or a form of a string that the checker of macros and IO reads: one outside
     an ordinary function with a form of the ordinary grammar alone, and each one of flat mode
     beside `pub` or a path. The other checker has its own grammar for the whole function."""
     tokens = [leaf for leaf in tree.leaves()]
@@ -944,6 +958,9 @@ RULES = (
          "mode a path with :: is E_NAME in a selector, a parent or a subtype", "E_NAME", flat_selector_path),
     Rule("generic as a path segment in flat mode", "Names and paths, Resolution: in flat mode a path "
          "segment is an identifier, and generic as a segment is an error", "E_PARSE", flat_generic_segment),
+    Rule("generic alone as the callee of an action that a let binds", "Names and paths, Resolution: a path "
+         "expression must not be generic alone, and the callee in let x = p(…); of an action is one", "E_PARSE",
+         bare_generic_action),
     Rule("type name as the family of an indexed type", "Types, Indexed types: a name followed by < is an "
          "indexed type only when it is no type name of Types or Geometric types, and Object<…> has two paths; "
          "the rules of the type that the name begins give E_TYPE or E_UNSUPPORTED for its arguments",
@@ -981,9 +998,9 @@ RULES = (
          "resource function and a function with finite binders contain no mutable variable, loop or "
          "assignment",
          "E_UNSUPPORTED", resource_loop, optional=True),
-    Rule("match, an option type, a result type, a vector, an integer type of a fixed width, an error type or a "
+    Rule("match, ?, an option type, a result type, a vector, an integer type of a fixed width, an error type or a "
          "string that the checker of macros and IO reads", "Macros, IO and UTF-8, "
-         "Calls of ordinary functions: match, Option<T>, Result<T, E>, Vec<Int>, the forms of a vector, the "
+         "Calls of ordinary functions: match, ?, Option<T>, Result<T, E>, Vec<Int>, the forms of a vector, the "
          "integer types of a fixed width, the error types, the type String and the forms of a string are the "
          "forms of "
          "the indexed language in a function with a while, a loop, a finite binder or an Fn type, and the "

@@ -94,6 +94,16 @@ stderr = ""
 exit_code = 0
 
 [[case]]
+id = "book.expressions.propagation"
+kind = "source"
+path = "book/expressions/propagation.vast"
+dependencies = { monad = "monad" }
+expect = "accept"
+stdout = "no factor of 0\nsum 26\nsum 21\n"
+stderr = ""
+exit_code = 0
+
+[[case]]
 id = "book.expressions.result-match"
 kind = "source"
 path = "book/expressions/result-match.vast"

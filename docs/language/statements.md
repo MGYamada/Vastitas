@@ -318,7 +318,8 @@ Rules:
 - `break` and `continue` must be statements of the body of a loop, of a block
   of an `if` statement in that body, or of a block that is the result of such a
   block. At another place, such as inside the value of a `let`, they are errors
-  (`E_UNSUPPORTED`).
+  (`E_UNSUPPORTED`). The word in `break [` is a name there, and brackets that
+  hold no index are an error (`E_PARSE`).
 - `break e;` in a `for` or `while` statement, or in a `loop` whose value no
   one takes, is an error (`E_TYPE`).
 - A statement that no path reaches, because every path before it ends in

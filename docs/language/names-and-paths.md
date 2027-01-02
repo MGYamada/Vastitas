@@ -61,8 +61,9 @@ Rules:
   the alias the `use` is an error (`E_RESERVED`).
 - Two constructs do not take a path that begins with `generic`. A
   [path expression](expressions.md#path-expressions) must not be `generic`
-  alone, and the family of an [indexed type](types.md#indexed-types) must
-  not begin with `generic` (`E_PARSE`). Another path that names a
+  alone, also as the callee of an action in `let x = generic();`, and the
+  family of an [indexed type](types.md#indexed-types) must not begin with
+  `generic` (`E_PARSE`). Another path that names a
   declaration may begin with it. Its first segment then names a module
   `generic` of the current module, and without such a module the path is an
   error (`E_NAME`).

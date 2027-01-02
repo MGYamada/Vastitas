@@ -287,7 +287,7 @@ mutual
       .inr callee :: (arguments.map exprNames).flatten
     | .invoke callee arguments _ => exprNames callee ++ (arguments.map exprNames).flatten
     | .lambda params _ body _ => params.map (fun p => .inl (p.name, p.span)) ++ blockNames body
-    | .unary _ operand _ => exprNames operand
+    | .unary _ operand _ | .propagate operand _ => exprNames operand
     | .binary _ left right _ => exprNames left ++ exprNames right
     | .branch condition yes no _ => exprNames condition ++ blockNames yes ++ blockNames no
     | .block body _ | .loopE body _ => blockNames body
@@ -335,7 +335,7 @@ mutual
     | .matchE scrutinee _ values _ => exprOrdinary scrutinee || (values.map exprOrdinary).any id
     | .vector _ operands _ => (operands.map exprOrdinary).any id
     | .text _ operands _ => (operands.map exprOrdinary).any id
-    | .expansion _ value _ => exprOrdinary value
+    | .propagate value _ | .expansion _ value _ => exprOrdinary value
     | .integer .. | .float .. | .boolean .. | .unit .. | .variable .. | .functionValue .. | .lifted ..
     | .macroCall .. => false
   private def stmtOrdinary : Indexed.FunctionSource.Stmt → Bool
@@ -360,7 +360,7 @@ mutual
       (arguments.map exprMacros).flatten
     | .invoke callee arguments _ => exprMacros callee ++ (arguments.map exprMacros).flatten
     | .lambda _ _ body _ => blockMacros body
-    | .unary _ operand _ => exprMacros operand
+    | .unary _ operand _ | .propagate operand _ => exprMacros operand
     | .binary _ left right _ => exprMacros left ++ exprMacros right
     | .branch condition yes no _ => exprMacros condition ++ blockMacros yes ++ blockMacros no
     | .block body _ | .loopE body _ => blockMacros body

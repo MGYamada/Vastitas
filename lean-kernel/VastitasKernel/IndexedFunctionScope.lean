@@ -60,7 +60,7 @@ mutual
     | bound, .matchE scrutinee patterns values _ => freeExpr bound scrutinee ++ freeArms bound patterns values
     | bound, .vector _ operands _ => operands.flatMap (freeExpr bound)
     | bound, .text _ operands _ => operands.flatMap (freeExpr bound)
-    | bound, .expansion _ value _ => freeExpr bound value
+    | bound, .propagate value _ | bound, .expansion _ value _ => freeExpr bound value
     | _, .integer .. | _, .float .. | _, .boolean .. | _, .unit _ | _, .lifted .. | _, .macroCall .. => []
   termination_by _ expr => (sizeOf expr, 0)
   /-- The value of an arm reads the names of its pattern. -/
@@ -120,7 +120,7 @@ mutual
       exprBindings scrutinee ++ patterns.flatMap Pattern.bindings ++ values.flatMap exprBindings
     | .vector _ operands _ => operands.flatMap exprBindings
     | .text _ operands _ => operands.flatMap exprBindings
-    | .expansion _ value _ => exprBindings value
+    | .propagate value _ | .expansion _ value _ => exprBindings value
     | .integer .. | .float .. | .boolean .. | .unit _ | .variable .. | .functionValue .. | .lifted ..
     | .macroCall .. => []
   def blockBindings : Block → List (String × Span)
@@ -158,7 +158,7 @@ mutual
     | outer, .matchE scrutinee patterns values _ => lambdaScopes outer scrutinee ++ armScopes outer patterns values
     | outer, .vector _ operands _ => operands.flatMap (lambdaScopes outer)
     | outer, .text _ operands _ => operands.flatMap (lambdaScopes outer)
-    | outer, .expansion _ value _ => lambdaScopes outer value
+    | outer, .propagate value _ | outer, .expansion _ value _ => lambdaScopes outer value
     | _, .integer .. | _, .float .. | _, .boolean .. | _, .unit _ | _, .variable .. | _, .functionValue .. | _, .lifted ..
     | _, .macroCall .. => []
   termination_by _ expr => (sizeOf expr, 0)
@@ -205,7 +205,7 @@ mutual
     | .matchE scrutinee _ values _ => exprControl scrutinee ++ values.flatMap exprControl
     | .vector _ operands _ => operands.flatMap exprControl
     | .text _ operands _ => operands.flatMap exprControl
-    | .expansion _ value _ => exprControl value
+    | .propagate value _ | .expansion _ value _ => exprControl value
     | .integer .. | .float .. | .boolean .. | .unit _ | .variable .. | .functionValue .. | .lifted ..
     | .macroCall .. => []
   def blockControl : Block → List Span

@@ -206,7 +206,9 @@ private def scan (file : Source) (names : Names) (here : Thunk Bindings) (start 
         exprStmt := t.value == "(" || (t.kind == .name && !reserved t.value &&
           !["show", "println", "break", "continue"].contains t.value)
       if ["=", ".", "!", "}", "{", "+", "-", "*"].contains t.value then exprStmt := false
-      if t.value == ";" && exprStmt then return .tokens
+      -- The ordinary grammar has no expression statement. Its parser has the
+      -- error for one in a function that it alone can read.
+      if options && t.value == ";" && exprStmt then return .tokens
       if t.value == "}" then body := body - 1
     if options && before == "Vec" && previous == "<" && ["Int", "I64", "U8"].contains t.value then return .tokens
     bang := custom && t.value == "!"
@@ -257,7 +259,8 @@ token `first` up to the byte `stop`, with the declarations and the imports of
 the whole file. With `options` false, `match`, `Option<T>`, `Vec<Int>`,
 `Result<T, E>`, the brackets of a vector, the integer types of a fixed width,
 the error types of one number, `IOError`, `String`, a string literal and a
-macro call choose nothing: the ordinary grammar has them. -/
+macro call choose nothing: the ordinary grammar has them. An expression
+statement chooses nothing then either, and the ordinary parser refuses it. -/
 def chooser (file : Source) (names : Names := {}) : Token → Nat → Bool → Choice :=
   let here := Thunk.mk fun _ => bindings file
   fun first stop options =>

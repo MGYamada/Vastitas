@@ -150,6 +150,30 @@ private def deeper (childDepth : Nat) (span : Span) : Parser Unit := do
   if childDepth ≥ limit then
     throw ⟨"E_LIMIT", s!"expression tree exceeds the supported depth limit of {limit}", span⟩
 
+/-- Whether the `?` at the cursor begins `a ? b : c`: an operand follows it, and
+after the operand a `:` outside all brackets. No expression has such a `:`. The
+search reads 64 tokens at most, so each `?` has a bounded cost. -/
+private def ternary : Parser Bool := do
+  let cursor ← get
+  let .ok (first, _) := lex cursor.file cursor.next | return false
+  unless (first.kind matches .number | .floating | .text) || (first.kind == .name && first.value != "as") ||
+      ["(", "[", "{", "-", "!"].contains first.value do return false
+  let mut place := cursor.next
+  let mut depth := 0
+  for _ in [:64] do
+    let .ok (t, next) := lex cursor.file place | return false
+    if t.kind == .eof then return false
+    if ["(", "[", "{"].contains t.value then depth := depth + 1
+    else if [")", "]", "}"].contains t.value then
+      if depth == 0 then return false
+      depth := depth - 1
+    else if depth == 0 then
+      if t.value == ":" then return true
+      -- The expression of the `?` ends here.
+      if [";", ",", "=", "=>", "..", "..=", "let", "unpack", "for", "while"].contains t.value then return false
+    place := next
+  return false
+
 /-- `name =`, and a hint for `name += …`. -/
 private def assigns : Parser Bool := do
   let t ← peek
@@ -172,7 +196,7 @@ private def beginsStatement (observing : Bool) : Parser Bool := do
     -- Outside a loop the words are names. No expression continues with one of
     -- these tokens after a name, so the text means the statement.
     let after ← lookahead
-    return (after.kind matches .name | .number | .floating) || [";", "{", "!"].contains after.value
+    return (after.kind matches .name | .number | .floating | .text) || [";", "{", "!"].contains after.value
   | _ => assigns
 
 /-- A form that ends in a block at the start of a statement: a statement, the
@@ -492,8 +516,9 @@ mutual
       let value ← native t.span outputs
       let next := (← peek).value
       let .block body := value.kind | throw ⟨"E_PARSE", "expected a floating-point block", t.span⟩
-      -- No statement begins with `.`: a method of a vector takes the value.
-      if next == "}" || next == "as" || (← vectorMethod) ||
+      -- No statement begins with `.` or `?`: a method of a vector and `?` take
+      -- the value.
+      if next == "}" || next == "as" || next == "?" || (← vectorMethod) ||
           ((power next > 0 || next == "(") && ((next != "-" && next != "(") || valued body)) then
         return .result (← operators value 0)
       -- A one-arm scope on the wire. The checker replays the header and
@@ -510,7 +535,7 @@ mutual
     if conditional.complete then
       let taken := power next > 0 || next == "("
       if next == "}" || (taken && ((next != "-" && next != "(") || conditional.valued)) ||
-          next == ";" || next == "as" || (← vectorMethod) then
+          next == ";" || next == "as" || next == "?" || (← vectorMethod) then
         return .result (← operators (← conditional.expression) 0)
       if next == "[" then return ← brackets conditional.expression conditional.statement
     if next == ";" then
@@ -571,8 +596,8 @@ mutual
         s!"found {args.size}", name.span.through span⟩
     some <$> node (.method name.value receiver args) span (args.foldl (fun d e => max d e.depth) receiver.depth)
 
-  /-- The calls, the indices, the methods and the binary operators after a
-  first operand. -/
+  /-- The calls, the indices, the methods, each `?` and the binary operators
+  after a first operand. -/
   private partial def operators (first : Expr) (minPower : Nat) : Parser Expr := do
     let mut left := first
     let mut comparison := false
@@ -590,6 +615,12 @@ mutual
         continue
       if let some read ← method left then
         left := read
+        continue
+      if t.value == "?" then
+        if ← ternary then
+          throw ⟨"E_UNSUPPORTED", "`a ? b : c` is not supported; choose between values with `if … { … } else { … }`", t.span⟩
+        discard advance
+        left ← node (.propagate left) (← through left.span) left.depth
         continue
       let p := power t.value
       if p == 0 || p < minPower then break

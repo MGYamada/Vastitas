@@ -1,5 +1,6 @@
 import VastitasKernel.FiniteFunctionCall
 import VastitasKernel.IndexedLoopRanks
+import VastitasKernel.IndexedEarlyReturn
 import VastitasKernel.IndexedObservation
 import VastitasKernel.FloatLiteral
 import VastitasKernel.IndexedComplex
@@ -863,7 +864,33 @@ private def ownType : Nat → Expr → Bool
     | .block (.mk _ result _) _ => ownType depth result
     | .branch _ (.mk _ yes _) (.mk _ no _) _ => ownType depth yes && ownType depth no
     | .matchE _ _ values _ => values.all (ownType depth)
+    | .propagate operand _ => ownType depth operand
     | _ => false
+
+/-- Whether the operand of a `?` takes its type from its context: a call of `Ok`
+or `Err`, or an expression whose first result is one. Another operand has the
+type of its own error, which the function must return. -/
+private def untypedResult : Nat → Expr → Bool
+  | 0, _ => false
+  | depth + 1, expr => match expr with
+    | .call ⟨[name], _⟩ .. => name == "Ok" || name == "Err"
+    | .block (.mk _ result _) _ | .branch _ (.mk _ result _) _ _ => untypedResult depth result
+    | .matchE _ _ (first :: _) _ | .expansion _ first _ => untypedResult depth first
+    | _ => false
+
+/-- `operand?`: the value of `Ok`. The `let` of the operand has a mark, and the
+early return with the error is the work of `EarlyReturn`, which makes control
+flow from the marks. -/
+private def propagate (input : Input) (operand : Core.Term) (span : Span) : M Value := do
+  let .pure (.result value failure) := operand.result.type
+    | error span "E_TYPE" "the operand of ? must be a Result"
+  unless input.returns.any (·.failure == failure) do
+    let label ← body (Source.Bodies.typeLabel input.body (.pure failure))
+    error span "E_RESULT" s!"? needs a Result return with error type {label}"
+  let symbol ← fresh
+  modify fun state => { state with propagated := state.propagated.insert symbol span }
+  return ⟨.letE symbol operand
+    (.unary (.successValue value failure) (.variable symbol operand.result) ⟨.pure value, none⟩), none, none⟩
 
 /-- A value of an integer type of a fixed width. -/
 private def Value.fixedData (value : Value) : Bool :=
@@ -1262,6 +1289,12 @@ mutual
           let subject ← data (← expression fuel input scope ctx subject none) subject.span
           textBoundary subject (← data (← expression fuel input scope ctx index none) index.span) span
       | .text .. => error span "E_INTERNAL_FUNCTION" "a string form has no operand, one or two"
+      | .propagate operand _ => do
+          let hint := if untypedResult fuel operand then do
+              let .pure value ← expected | none
+              some (Core.DataType.pure (.result value (← input.returns).failure))
+            else none
+          propagate input (← data (← expression fuel input scope ctx operand hint) operand.span) span
       | .macroCall callee _ =>
           -- The kernel expands the calls of a file with tokens before this
           -- checker reads its functions. A request without the tokens of the
@@ -1775,7 +1808,7 @@ mutual
             jump header (.binary .add index one plain :: ctx.current variables) place
           let steps ← flow fuel input scope inner { after := again, next := some again, leave := some leave } body_
           let guard := Core.Term.binary (if inclusive then .le else .lt) index (.variable high plain) ⟨.pure .bool, none⟩
-          let steps := Core.Flow.branch guard steps (← jump label (inner.current kept) span)
+          let steps ← EarlyReturn.flow input (.branch guard steps (← jump label (inner.current kept) span))
           let parameters := ⟨counter, plain⟩ :: parameters
           let start := Core.Termination.header (Core.Termination.variables
             (⟨high, plain⟩ :: ctx.parameters) parameters steps)
@@ -1797,6 +1830,7 @@ mutual
                 let steps ← flow fuel input scope inner exits body_
                 pure (.branch condition steps (← jump label (inner.current kept) span))
             | _ => flow fuel input scope inner exits body_
+          let steps ← EarlyReturn.flow input steps
           let repeats := (← get).repeats.reverse
           modify fun state => { state with repeats := outer }
           let rank ← rankOf ctx variables parameters repeats steps span

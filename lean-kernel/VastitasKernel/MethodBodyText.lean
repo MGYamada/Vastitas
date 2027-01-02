@@ -473,7 +473,7 @@ mutual
         | .binary _ left _ _ | .invoke left _ _ => some left.span.start
         -- An index and a method follow their first operand.
         | .vector form (left :: _) _ => if form == .literal then none else some left.span.start
-        | .text _ (left :: _) _ => some left.span.start
+        | .text _ (left :: _) _ | .propagate left _ => some left.span.start
         | _ => none
       let mut grouped ← openings Limits.sourceNesting firstOperand
       let required := if grouped > 0 then 0 else minPower
@@ -645,6 +645,9 @@ mutual
         spell [".", "is_boundary", "("]
         separated [index] (expr fuel 0) ")"
       | .text .. => throw "a string form has no operand, one or two"
+      | .propagate operand _ =>
+        expr fuel 15 operand
+        takeText "?"
       for _ in [:grouped] do takeText ")"
       sameSpan start e.span
 

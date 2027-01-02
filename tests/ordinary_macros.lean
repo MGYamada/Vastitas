@@ -430,14 +430,13 @@ expansion uses: the name in the expansion means the declaration. -/
     "fn f(double: Fn<Int, Int>, n: Int) -> Int { quad!(double(n)) }\nfn main() -> Int { f(double, 1) }")
     "E_DUPLICATE" "helper.vast" #["binding 'double'"]
 
-/-- The checker of macros and IO alone reads an expansion with `?`, with a
+/-- The checker of macros and IO alone reads an expansion with `&`, with a
 write to a stream and with `break`. A function with a loop and such a call has
 no checker, and the note names the call. An expansion is a block in the
 place of its call: it changes a variable of the function where a block of the
 function can, at the result of the body, and a call is no statement. -/
 @[test] def an_expansion_of_the_other_checker_keeps_the_function_from_the_ordinary_checker : IO Unit := do
   for (macros, call, reason) in #[
-      ("macro get($x:expr) -> expr { quote { $x? } }", "get!(i)", "the expansion of `get!` has `?`"),
       ("macro stop() -> expr { quote { { break; } } }", "stop!()", "the expansion of `stop!` has `break`"),
       ("macro borrow($x:expr) -> expr { quote { &$x } }", "borrow!(i)", "the expansion of `borrow!` has `&`"),
       ("macro many($x:expr) -> expr { quote { [$x; 3] } }", "many!(i)",

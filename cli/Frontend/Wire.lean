@@ -305,6 +305,7 @@ mutual
       field "name" (string name)
       field "receiver" (expr receiver)
       field "args" (array args expr)
+    | .propagate operand => tag "propagate"; field "operand" (expr operand)
     location e.span
     raw "}"
 

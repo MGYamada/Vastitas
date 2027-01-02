@@ -273,6 +273,9 @@ mutual
       | "text" =>
         fields j (common ++ ["spelling"])
         return .text (.literal (← str j "spelling")) [] span
+      | "propagate" =>
+        fields j (common ++ ["operand"])
+        return .propagate (← expression fuel (← field j "operand")) span
       | "macro" =>
         -- A request names the macro and the place of the call. The kernel
         -- adds `value`, the expression of the expansion, before the ordinary

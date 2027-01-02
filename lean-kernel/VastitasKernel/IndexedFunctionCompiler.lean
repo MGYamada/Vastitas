@@ -62,10 +62,15 @@ def compileInstance (input : Input) (id : Nat) (targets : List Target) (span : S
       else
         let hint := Signature.dataHint definition.resultType
         -- Even main is pure here. Only a checked stream block enables writes.
+        let input ← match hint with
+          | some (.pure (.result value failure)) => do
+              let label ← fresh
+              pure { input with returns := some { label, value, failure } }
+          | _ => pure input
         let v ← block Limits.bodyChecking input definition.definition.bodyScope context definition.definition.function.body hint
         let v ← coerceAnnotation input definition.resultType v span
         if definition.resultType.isFunction then recordTarget (← target v span) definition.resultType
-        pure v
+        pure { v with term := ← EarlyReturn.complete input v.term }
   if Source.Bodies.generatedLets value.term > Limits.generatedLets then
     -- A write also introduces a let. Name the output bound when a block
     -- of writes alone would exceed it, before lowering the entry.
@@ -151,7 +156,7 @@ mutual
     | .matchE scrutinee _ values _ => requests scrutinee + (values.map requests).sum
     | .vector _ operands _ => (operands.map requests).sum
     | .text _ operands _ => (operands.map requests).sum
-    | .expansion _ value _ => requests value
+    | .propagate value _ | .expansion _ value _ => requests value
     | .integer .. | .float .. | .boolean .. | .unit _ | .variable .. | .functionValue .. | .lifted ..
     | .macroCall .. => 0
   def blockRequests : Block → Nat

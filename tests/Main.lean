@@ -79,6 +79,7 @@ import tests.pairs
 import tests.physical_models
 import tests.process
 import tests.promotion
+import tests.propagation
 import tests.protocol_epoch
 import tests.protocol_shape
 import tests.rejected_diagnostics

@@ -90,6 +90,8 @@ with a macro too, also where the checker of macros and IO has other rules. -/
         "an assignment inside an expression cannot change 'x'"),
       ("fn f(n: Int) -> Int { let mut s = 0; for i in 0..n { let y = if i > 2 { break; 0 } else { i }; s = s + y; } s }",
         "E_UNSUPPORTED", "`break` is allowed only among the statements of a loop body"),
+      ("fn f(n: Int) -> Int { let y = { break \"a\"; 0 }; let mut s = y; while s < n { s = s + 1; } s }",
+        "E_UNSUPPORTED", "`break` is allowed only among the statements of a loop body"),
       ("fn f(n: Int) -> Int { let mut s = 0; for i in 0..n { if i > 1 { break; } else { continue; } s = s + 1; } s }",
         "E_UNSUPPORTED", "control never reaches this statement")] do
     let error ← fails (one ++ function ++ "\nfn main() -> Int { one!() }\n") code

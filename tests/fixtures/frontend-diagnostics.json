@@ -989,7 +989,7 @@
    "code": "E_UNSUPPORTED",
    "line": 1,
    "column": 36,
-   "message": "the operator `?` is not supported; choose between values with `if \u2026 { \u2026 } else { \u2026 }`"
+   "message": "`a ? b : c` is not supported; choose between values with `if \u2026 { \u2026 } else { \u2026 }`"
   },
   {
    "issue": 1163,
